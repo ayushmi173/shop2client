@@ -64,15 +64,13 @@ localconnect/
 │   │       ├── redis/     # Redis service
 │   │       └── common/    # Shared utilities
 │   │
-│   ├── ui/                # Next.js Frontend
+│   └── ui/                # Next.js Frontend
 │   │   ├── app/           # App Router pages
 │   │   ├── components/    # React components
 │   │   ├── lib/           # Utilities
 │   │   ├── hooks/         # Custom hooks
 │   │   ├── stores/        # Zustand stores
 │   │   └── types/         # TypeScript types
-│   │
-│   └── admin-ui/          # Admin Dashboard
 │
 ├── docker-compose.yml
 └── .env.example

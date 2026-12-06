@@ -224,22 +224,24 @@ export default function WorkerDetailPage() {
                     const slot = worker.availabilitySlots.find(
                       (s) => s.dayOfWeek === day && s.isActive,
                     );
-                    return (
-                      <div
+                    return slot ? (
+                      <Link
                         key={day}
-                        className={cn(
-                          'text-center p-3 rounded-lg',
-                          slot ? 'bg-green-50 border border-green-200' : 'bg-muted',
-                        )}
+                        href={`/requests/new?worker=${worker.id}`}
+                        className="block text-center p-3 rounded-lg bg-green-50 border border-green-200 hover:bg-green-100 transition-colors cursor-pointer"
                       >
                         <div className="font-medium text-sm">{dayLabels[day]}</div>
-                        {slot ? (
-                          <div className="text-xs text-green-700 mt-1">
-                            {slot.startTime}-{slot.endTime}
-                          </div>
-                        ) : (
-                          <div className="text-xs text-muted-foreground mt-1">Off</div>
-                        )}
+                        <div className="text-xs text-green-700 mt-1">
+                          {slot.startTime}-{slot.endTime}
+                        </div>
+                      </Link>
+                    ) : (
+                      <div
+                        key={day}
+                        className="text-center p-3 rounded-lg bg-muted text-slate-400"
+                      >
+                        <div className="font-medium text-sm">{dayLabels[day]}</div>
+                        <div className="text-xs mt-1">Off</div>
                       </div>
                     );
                   })}
@@ -328,11 +330,13 @@ export default function WorkerDetailPage() {
 
                 {/* Actions */}
                 <div className="space-y-2 pt-4">
-                  <Button className="w-full" size="lg">
-                    <Phone className="w-4 h-4 mr-2" />
-                    Contact Now
-                  </Button>
-                  <Link href={`/requests/new?worker=${worker.userId}`}>
+                  <a href={`tel:${worker.user.phone}`} className="block">
+                    <Button className="w-full" size="lg">
+                      <Phone className="w-4 h-4 mr-2" />
+                      Contact Now ({worker.user.phone})
+                    </Button>
+                  </a>
+                  <Link href={`/requests/new?worker=${worker.id}`}>
                     <Button variant="outline" className="w-full" size="lg">
                       <Calendar className="w-4 h-4 mr-2" />
                       Book Service

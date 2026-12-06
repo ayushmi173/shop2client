@@ -61,7 +61,7 @@ interface WorkerProfile {
 
 export default function WorkerDashboardPage() {
   const router = useRouter();
-  const { user, isAuthenticated, isLoading: authLoading } = useAuthStore();
+  const { user, isAuthenticated, isLoading: authLoading, hydrated } = useAuthStore();
   const [profile, setProfile] = useState<WorkerProfile | null>(null);
   const [requests, setRequests] = useState<ServiceRequest[]>([]);
   const [stats, setStats] = useState<WorkerStats | null>(null);
@@ -69,6 +69,8 @@ export default function WorkerDashboardPage() {
   const [actionLoading, setActionLoading] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!hydrated) return;
+
     if (!authLoading && !isAuthenticated) {
       router.push('/auth?return=/worker/dashboard');
       return;
@@ -79,19 +81,24 @@ export default function WorkerDashboardPage() {
       return;
     }
 
-    if (isAuthenticated) {
+    if (isAuthenticated && hydrated) {
       fetchDashboardData();
     }
-  }, [isAuthenticated, authLoading, user, router]);
+  }, [isAuthenticated, authLoading, hydrated, user, router]);
 
   const fetchDashboardData = async () => {
     try {
-      const [profileRes, requestsRes] = await Promise.all([
+      // Fetch independently so a failure in one (e.g. requests are not
+      // available yet for a PENDING worker) doesn't hide the worker profile.
+      const [profileRes, requestsRes] = await Promise.allSettled([
         api.get<WorkerProfile>('/api/v1/workers/me/profile'),
         api.get<{ items: ServiceRequest[] }>('/api/v1/service-requests/worker'),
+      ]).then(([profile, requests]) => [
+        profile.status === 'fulfilled' ? profile.value : null,
+        requests.status === 'fulfilled' ? requests.value : null,
       ]);
 
-      if (profileRes.success && profileRes.data) {
+      if (profileRes?.success && profileRes.data) {
         setProfile(profileRes.data);
         // Calculate stats from profile
         setStats({
@@ -105,7 +112,7 @@ export default function WorkerDashboardPage() {
         });
       }
 
-      if (requestsRes.success && requestsRes.data) {
+      if (requestsRes?.success && requestsRes.data) {
         setRequests(requestsRes.data.items || []);
         // Update stats with request counts
         const pending = requestsRes.data.items?.filter((r) => r.status === 'PENDING').length || 0;

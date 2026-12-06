@@ -9,7 +9,7 @@ export const CreateServiceRequestSchema = z.object({
   professionId: z.string().uuid(),
   title: z.string().min(5).max(200),
   description: z.string().min(10).max(2000),
-  preferredDate: z.string().datetime().optional(),
+  preferredDate: z.string().optional(),
   preferredTimeSlot: z.string().optional(), // e.g., "09:00-12:00"
   urgency: z.enum(['NORMAL', 'URGENT', 'EMERGENCY']).default('NORMAL'),
   serviceLatitude: z.number().min(-90).max(90).optional(),
@@ -26,7 +26,7 @@ export type CreateServiceRequestDto = z.infer<typeof CreateServiceRequestSchema>
 export const UpdateServiceRequestSchema = z.object({
   title: z.string().min(5).max(200).optional(),
   description: z.string().min(10).max(2000).optional(),
-  preferredDate: z.string().datetime().optional(),
+  preferredDate: z.string().optional(),
   preferredTimeSlot: z.string().optional(),
   serviceAddress: z.string().max(500).optional(),
 });

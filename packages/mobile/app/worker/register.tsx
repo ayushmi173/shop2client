@@ -7,6 +7,7 @@ import {
   Pressable,
   Alert,
   Animated,
+  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   Image,
@@ -16,13 +17,14 @@ import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
+import * as Location from 'expo-location';
 import { Card, Button, Input } from '../../src/components/ui';
 import { useWorkerStore } from '../../src/stores/worker';
 import { useAuthStore } from '../../src/stores/auth';
 import { api } from '../../src/lib/api';
 import { colors } from '../../src/theme/colors';
 import { spacing, fontSize, fontWeight, borderRadius } from '../../src/theme/spacing';
-import { Profession } from '../../src/types';
+import { Profession, AuthResponse } from '../../src/types';
 
 type Step = 'services' | 'profile' | 'location' | 'verification' | 'review';
 
@@ -312,6 +314,7 @@ const VerificationCard = ({
   imageUri,
   onCapture,
   isCompleted,
+  isUploading = false,
 }: {
   title: string;
   description: string;
@@ -319,6 +322,7 @@ const VerificationCard = ({
   imageUri: string | null;
   onCapture: () => void;
   isCompleted: boolean;
+  isUploading?: boolean;
 }) => (
   <Card style={verifyStyles.card}>
     <View style={verifyStyles.header}>
@@ -331,8 +335,11 @@ const VerificationCard = ({
       </View>
       <View style={verifyStyles.headerText}>
         <Text style={verifyStyles.title}>{title}</Text>
-        <Text style={verifyStyles.description}>{description}</Text>
+        <Text style={verifyStyles.description}>
+          {isUploading ? 'Uploading…' : description}
+        </Text>
       </View>
+      {isUploading && <ActivityIndicator color={colors.primary[600]} />}
     </View>
     
     {imageUri ? (
@@ -452,6 +459,12 @@ export default function WorkerRegisterScreen() {
   const [selfieUri, setSelfieUri] = useState<string | null>(null);
   const [aadhaarFrontUri, setAadhaarFrontUri] = useState<string | null>(null);
   const [aadhaarBackUri, setAadhaarBackUri] = useState<string | null>(null);
+  const [selfieUrl, setSelfieUrl] = useState<string | null>(null);
+  const [aadhaarFrontUrl, setAadhaarFrontUrl] = useState<string | null>(null);
+  const [aadhaarBackUrl, setAadhaarBackUrl] = useState<string | null>(null);
+  const [uploadingType, setUploadingType] = useState<
+    'selfie' | 'aadhaar-front' | 'aadhaar-back' | null
+  >(null);
   
   // Search state
   const [searchQuery, setSearchQuery] = useState('');
@@ -495,6 +508,29 @@ export default function WorkerRegisterScreen() {
     }
   };
 
+  const uploadImage = async (
+    uri: string,
+    kind: 'avatar' | 'document',
+  ): Promise<string> => {
+    const formData = new FormData();
+    formData.append('file', {
+      uri,
+      name: `${kind}-${Date.now()}.jpg`,
+      type: 'image/jpeg',
+    } as any);
+
+    const response = await api.upload<{ url: string }>(
+      `/uploads/${kind}`,
+      formData,
+    );
+
+    if (!response.success || !response.data?.url) {
+      throw new Error('Upload failed');
+    }
+
+    return response.data.url;
+  };
+
   const pickImage = async (type: 'selfie' | 'aadhaar-front' | 'aadhaar-back') => {
     const { status } = await ImagePicker.requestCameraPermissionsAsync();
     if (status !== 'granted') {
@@ -509,19 +545,54 @@ export default function WorkerRegisterScreen() {
       quality: 0.8,
     });
 
-    if (!result.canceled && result.assets[0]) {
-      const uri = result.assets[0].uri;
+    if (result.canceled || !result.assets[0]) {
+      return;
+    }
+
+    const uri = result.assets[0].uri;
+
+    // Reset any previously uploaded URL for this slot.
+    switch (type) {
+      case 'selfie':
+        setSelfieUri(uri);
+        setSelfieUrl(null);
+        break;
+      case 'aadhaar-front':
+        setAadhaarFrontUri(uri);
+        setAadhaarFrontUrl(null);
+        break;
+      case 'aadhaar-back':
+        setAadhaarBackUri(uri);
+        setAadhaarBackUrl(null);
+        break;
+    }
+
+    // Upload immediately so the backend receives the image on capture.
+    setUploadingType(type);
+    try {
+      const url = await uploadImage(
+        uri,
+        type === 'selfie' ? 'avatar' : 'document',
+      );
+
       switch (type) {
         case 'selfie':
-          setSelfieUri(uri);
+          setSelfieUrl(url);
           break;
         case 'aadhaar-front':
-          setAadhaarFrontUri(uri);
+          setAadhaarFrontUrl(url);
           break;
         case 'aadhaar-back':
-          setAadhaarBackUri(uri);
+          setAadhaarBackUrl(url);
           break;
       }
+    } catch (error: any) {
+      Alert.alert(
+        'Upload Failed',
+        error?.error?.message || 'Could not upload the image. Please try again.',
+      );
+    } finally {
+      setUploadingType(null);
     }
   };
 
@@ -558,6 +629,17 @@ export default function WorkerRegisterScreen() {
           Alert.alert('Required', 'Please capture both sides of your Aadhaar card');
           return false;
         }
+        if (uploadingType) {
+          Alert.alert('Upload in progress', 'Please wait for the images to finish uploading');
+          return false;
+        }
+        if (!selfieUrl || !aadhaarFrontUrl || !aadhaarBackUrl) {
+          Alert.alert(
+            'Upload Required',
+            'One or more images failed to upload. Please retake them.',
+          );
+          return false;
+        }
         return true;
       default:
         return true;
@@ -589,28 +671,51 @@ export default function WorkerRegisterScreen() {
   };
 
   const handleSubmit = async () => {
+    if (!validateStep()) return;
+
     setIsLoading(true);
 
     try {
-      const response = await api.post('/workers/register', {
-        professionIds: selectedProfessions,
-        bio,
-        experience: parseInt(experience) || 0,
-        hourlyRate: parseInt(hourlyRate) || null,
-        serviceRadius: parseInt(serviceRadius),
-        location: {
-          address,
-          city,
-          state,
-        },
-        verification: {
-          selfieUri,
-          aadhaarFrontUri,
-          aadhaarBackUri,
-        },
+      // Get the worker's coordinates for distance-based search.
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert(
+          'Location Required',
+          'Location access is needed so customers can find workers near them.',
+        );
+        return;
+      }
+
+      const position = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
       });
 
-      if (response.success) {
+      const response = await api.post<AuthResponse>('/auth/register/worker', {
+        firstName: user?.firstName || 'Worker',
+        lastName: user?.lastName,
+        role: 'WORKER',
+        professionIds: selectedProfessions,
+        bio,
+        experience: parseInt(experience, 10) || 0,
+        hourlyRate: hourlyRate ? parseInt(hourlyRate, 10) : undefined,
+        serviceRadius: parseInt(serviceRadius, 10) || 5,
+        latitude: position.coords.latitude,
+        longitude: position.coords.longitude,
+        city,
+        state,
+        avatarUrl: selfieUrl,
+        selfieUrl,
+        aadhaarFrontUrl,
+        aadhaarBackUrl,
+      });
+
+      if (response.success && response.data) {
+        const { user: updatedUser, tokens } = response.data;
+
+        // Refresh the stored session with the worker role + tokens.
+        await api.setAccessToken(tokens.accessToken, tokens.refreshToken);
+        useAuthStore.getState().setUser(updatedUser);
+
         Alert.alert(
           'Registration Successful!',
           'Your profile is under review. We\'ll notify you once verified.',
@@ -877,7 +982,8 @@ export default function WorkerRegisterScreen() {
               icon="person"
               imageUri={selfieUri}
               onCapture={() => pickImage('selfie')}
-              isCompleted={!!selfieUri}
+              isCompleted={!!selfieUrl}
+              isUploading={uploadingType === 'selfie'}
             />
 
             <VerificationCard
@@ -886,7 +992,8 @@ export default function WorkerRegisterScreen() {
               icon="card"
               imageUri={aadhaarFrontUri}
               onCapture={() => pickImage('aadhaar-front')}
-              isCompleted={!!aadhaarFrontUri}
+              isCompleted={!!aadhaarFrontUrl}
+              isUploading={uploadingType === 'aadhaar-front'}
             />
 
             <VerificationCard
@@ -895,7 +1002,8 @@ export default function WorkerRegisterScreen() {
               icon="card-outline"
               imageUri={aadhaarBackUri}
               onCapture={() => pickImage('aadhaar-back')}
-              isCompleted={!!aadhaarBackUri}
+              isCompleted={!!aadhaarBackUrl}
+              isUploading={uploadingType === 'aadhaar-back'}
             />
 
             <View style={styles.privacyNote}>

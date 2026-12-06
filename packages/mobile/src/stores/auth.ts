@@ -150,5 +150,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   setUser: (user) => {
     set({ user, isAuthenticated: !!user });
+
+    if (user) {
+      safeSetItem(USER_KEY, JSON.stringify(user));
+    } else {
+      safeRemoveItem(USER_KEY);
+    }
   },
 }));

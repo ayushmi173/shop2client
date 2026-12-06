@@ -24,7 +24,7 @@ type ProfileFormData = z.infer<typeof profileSchema>;
 
 export default function CompleteProfilePage() {
   const router = useRouter();
-  const { user } = useAuthStore();
+  const { user, setAuth } = useAuthStore();
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -45,7 +45,8 @@ export default function CompleteProfilePage() {
 
     try {
       const response = await api.post('/api/v1/auth/register/complete', data);
-      if (response.success) {
+      if (response.success && response.data) {
+        setAuth(response.data.user, response.data.tokens);
         router.push('/');
       }
     } catch (err: any) {

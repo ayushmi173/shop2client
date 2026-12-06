@@ -12,7 +12,7 @@ import { api } from '@/lib/api';
 
 export default function ProfilePage() {
   const router = useRouter();
-  const { user, isAuthenticated, isLoading: authLoading, logout } = useAuthStore();
+  const { user, isAuthenticated, isLoading: authLoading, hydrated, logout } = useAuthStore();
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [formData, setFormData] = useState({
@@ -22,6 +22,8 @@ export default function ProfilePage() {
   });
 
   useEffect(() => {
+    if (!hydrated) return;
+
     if (!authLoading && !isAuthenticated) {
       router.push('/auth?return=/profile');
       return;
@@ -34,7 +36,7 @@ export default function ProfilePage() {
         email: user.email || '',
       });
     }
-  }, [user, isAuthenticated, authLoading, router]);
+  }, [user, isAuthenticated, authLoading, hydrated, router]);
 
   const handleSave = async () => {
     setIsSaving(true);
@@ -88,8 +90,14 @@ export default function ProfilePage() {
         <Card>
           <CardContent className="py-6">
             <div className="flex items-center gap-4">
-              <div className="w-20 h-20 rounded-full bg-primary/10 flex items-center justify-center text-3xl font-semibold text-primary">
-                {user.firstName?.[0] || 'U'}
+              <div className="relative w-20 h-20 rounded-full bg-primary/10 flex items-center justify-center overflow-hidden">
+                {user.avatarUrl ? (
+                  <img src={user.avatarUrl} alt="Avatar" className="w-full h-full object-cover" />
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center text-3xl font-semibold text-primary">
+                    {user.firstName?.[0] || 'U'}
+                  </div>
+                )}
               </div>
               <div className="flex-1">
                 <h2 className="text-xl font-semibold">

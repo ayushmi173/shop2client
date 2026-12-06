@@ -5,6 +5,9 @@ import { z } from 'zod';
 // ============================================
 
 export const WorkerSearchSchema = z.object({
+  // Free-text search (worker name, bio, or profession)
+  search: z.string().trim().max(100).optional(),
+
   // Location
   latitude: z.coerce.number().min(-90).max(90).optional(),
   longitude: z.coerce.number().min(-180).max(180).optional(),

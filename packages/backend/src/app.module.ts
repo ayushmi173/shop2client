@@ -6,6 +6,7 @@ import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
 // Core modules
 import { PrismaModule } from './prisma';
 import { RedisModule } from './redis';
+import { UploadsModule } from './uploads/uploads.module';
 
 // Feature modules
 import { AuthModule } from './auth';
@@ -14,6 +15,7 @@ import { ProfessionsModule } from './professions';
 import { ServiceRequestsModule } from './service-requests';
 import { ReviewsModule } from './reviews';
 import { FavoritesModule } from './favorites';
+import { AdminModule } from './admin';
 
 // Common
 import { JwtAuthGuard, RolesGuard } from './common/guards';
@@ -24,7 +26,7 @@ import { GlobalExceptionFilter } from './common/filters';
     // Configuration
     ConfigModule.forRoot({
       isGlobal: true,
-      envFilePath: ['.env.local', '.env'],
+      envFilePath: ['.env.local', '.env', '../../.env'],
     }),
 
     // Rate limiting
@@ -36,6 +38,7 @@ import { GlobalExceptionFilter } from './common/filters';
     // Core modules
     PrismaModule,
     RedisModule,
+    UploadsModule,
 
     // Feature modules
     AuthModule,
@@ -44,6 +47,7 @@ import { GlobalExceptionFilter } from './common/filters';
     ServiceRequestsModule,
     ReviewsModule,
     FavoritesModule,
+    AdminModule,
   ],
   providers: [
     // Global exception filter

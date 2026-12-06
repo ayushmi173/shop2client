@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import { ApiResponse } from '../types';
 
-const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
+const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3004/api/v1';
 
 const TOKEN_KEY = 'accessToken';
 const REFRESH_TOKEN_KEY = 'refreshToken';
@@ -113,6 +113,47 @@ class ApiClient {
       method: 'POST',
       body: body ? JSON.stringify(body) : undefined,
     });
+  }
+
+  /**
+   * Upload multipart/form-data (e.g. profile images, verification docs).
+   * Do not set Content-Type manually so fetch adds the multipart boundary.
+   */
+  async upload<T>(endpoint: string, formData: FormData): Promise<ApiResponse<T>> {
+    const url = `${this.baseUrl}${endpoint}`;
+    const token = await this.getAccessToken();
+
+    const headers: HeadersInit = {};
+    if (token) {
+      (headers as Record<string, string>)['Authorization'] = `Bearer ${token}`;
+    }
+
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers,
+        body: formData,
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw data;
+      }
+
+      return data;
+    } catch (error: any) {
+      if (error.error) {
+        throw error;
+      }
+      throw {
+        success: false,
+        error: {
+          code: 'UPLOAD_ERROR',
+          message: error.message || 'Upload failed',
+        },
+      };
+    }
   }
 
   async put<T>(endpoint: string, body?: any): Promise<ApiResponse<T>> {

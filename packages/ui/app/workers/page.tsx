@@ -34,11 +34,15 @@ const defaultFilters: FilterBarFilters = {
 export default function WorkersPage() {
   const searchParams = useSearchParams();
   const initialProfession = searchParams.get('profession') || '';
+  const initialCity = searchParams.get('city') || '';
+  const initialService = searchParams.get('search') || '';
 
   const [filters, setFilters] = useState<FilterBarFilters>({
     ...defaultFilters,
     professionSlug: initialProfession,
+    search: initialCity,
   });
+  const [serviceQuery, setServiceQuery] = useState(initialService);
 
   const [selectedWorkerId, setSelectedWorkerId] = useState<string | null>(null);
   const [showFiltersMobile, setShowFiltersMobile] = useState(false);
@@ -61,6 +65,7 @@ export default function WorkersPage() {
   const { data: workersData, isLoading, error } = useQuery({
     queryKey: [
       'workers',
+      serviceQuery,
       debouncedLocationSearch,
       filters.latitude,
       filters.longitude,
@@ -72,6 +77,7 @@ export default function WorkersPage() {
     ],
     queryFn: async () => {
       const params = new URLSearchParams();
+      if (serviceQuery.trim()) params.append('search', serviceQuery.trim());
       if (filters.professionSlug) params.append('professionSlug', filters.professionSlug);
       if (debouncedLocationSearch) {
         params.append('city', debouncedLocationSearch);
@@ -110,9 +116,11 @@ export default function WorkersPage() {
 
   const clearFilters = useCallback(() => {
     setFilters({ ...defaultFilters });
+    setServiceQuery('');
   }, []);
 
   const activeFilterCount = [
+    serviceQuery,
     filters.search,
     filters.professionSlug,
     filters.minRating,
@@ -203,6 +211,21 @@ export default function WorkersPage() {
           className="flex flex-col flex-1 min-w-0 min-h-0 bg-[#F8FAFC]"
           aria-label="Worker results"
         >
+          {serviceQuery.trim() && (
+            <div className="flex items-center gap-2 px-4 py-2 bg-primary/5 border-b border-slate-200 text-sm">
+              <span className="text-slate-500">Service:</span>
+              <span className="font-medium text-slate-900">{serviceQuery}</span>
+              <button
+                type="button"
+                onClick={() => setServiceQuery('')}
+                className="ml-1 rounded-full p-0.5 text-slate-500 hover:bg-slate-200 hover:text-slate-700"
+                aria-label="Clear service search"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+
           {/* Sticky filter bar (desktop) */}
           <div className="hidden lg:block">
             <FilterBar

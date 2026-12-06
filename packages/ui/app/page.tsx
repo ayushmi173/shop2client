@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
   Search,
@@ -21,7 +22,6 @@ import {
   Play,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Carousel, TestimonialCarousel } from '@/components/ui/carousel';
@@ -31,6 +31,9 @@ import {
   GrowthIllustration,
   MobileAppIllustration,
 } from '@/components/ui/illustrations';
+import { api } from '@/lib/api';
+import { useQuery } from '@tanstack/react-query';
+import type { Profession } from '@/types';
 
 const heroSlides = [
   {
@@ -148,8 +151,42 @@ const howItWorks = [
 ];
 
 export default function HomePage() {
-  const [searchQuery, setSearchQuery] = useState('');
+  const router = useRouter();
+  const [selectedProfession, setSelectedProfession] = useState<string>('');
   const [location, setLocation] = useState('');
+
+  const { data: professions = [] } = useQuery({
+    queryKey: ['professions'],
+    queryFn: async () => {
+      const response = await api.get<Profession[]>('/api/v1/professions');
+      return response.data || [];
+    },
+  });
+
+  const popularCities = [
+    'Mumbai',
+    'Delhi',
+    'Bangalore',
+    'Hyderabad',
+    'Chennai',
+    'Kolkata',
+    'Pune',
+    'Ahmedabad',
+    'Jaipur',
+    'Lucknow',
+    'Kanpur',
+    'Nagpur',
+  ];
+
+  const handleSearch = (e?: React.FormEvent) => {
+    e?.preventDefault();
+
+    const params = new URLSearchParams();
+    if (selectedProfession) params.set('profession', selectedProfession);
+    if (location.trim()) params.set('city', location.trim());
+
+    router.push(`/workers${params.toString() ? `?${params.toString()}` : ''}`);
+  };
 
   return (
     <div className="flex flex-col">
@@ -182,34 +219,53 @@ export default function HomePage() {
                   </p>
 
                   {/* Search Box */}
-                  <div className="bg-white rounded-2xl p-2 shadow-2xl max-w-xl">
+                  <form
+                    onSubmit={handleSearch}
+                    className="bg-white rounded-2xl p-2 shadow-2xl max-w-xl"
+                  >
                     <div className="flex flex-col sm:flex-row gap-2">
+                      {/* Service Category Select */}
                       <div className="flex-1 relative">
                         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-                        <Input
-                          value={searchQuery}
-                          onChange={(e) => setSearchQuery(e.target.value)}
-                          placeholder="What service do you need?"
-                          className="pl-10 h-12 border-0 focus-visible:ring-0 text-gray-900"
-                        />
+                        <select
+                          value={selectedProfession}
+                          onChange={(e) => setSelectedProfession(e.target.value)}
+                          className="pl-10 h-12 border-0 focus-visible:ring-0 text-gray-900 w-full bg-transparent appearance-none"
+                        >
+                          <option value="">What service do you need?</option>
+                          {professions.map((p) => (
+                            <option key={p.slug} value={p.slug}>
+                              {p.name}
+                            </option>
+                          ))}
+                        </select>
                       </div>
+                      {/* Location Select */}
                       <div className="relative sm:w-40">
                         <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-                        <Input
+                        <select
                           value={location}
                           onChange={(e) => setLocation(e.target.value)}
-                          placeholder="Location"
-                          className="pl-10 h-12 border-0 focus-visible:ring-0 text-gray-900"
-                        />
+                          className="pl-10 h-12 border-0 focus-visible:ring-0 text-gray-900 w-full bg-transparent appearance-none"
+                        >
+                          <option value="">Location</option>
+                          {popularCities.map((city) => (
+                            <option key={city} value={city}>
+                              {city}
+                            </option>
+                          ))}
+                        </select>
                       </div>
-                      <Link href={`/workers?search=${searchQuery}&city=${location}`}>
-                        <Button size="lg" className="h-12 px-6 w-full sm:w-auto shadow-lg">
-                          Search
-                          <ArrowRight className="w-4 h-4 ml-2" />
-                        </Button>
-                      </Link>
+                      <Button
+                        type="submit"
+                        size="lg"
+                        className="h-12 px-6 w-full sm:w-auto shadow-lg"
+                      >
+                        Search
+                        <ArrowRight className="w-4 h-4 ml-2" />
+                      </Button>
                     </div>
-                  </div>
+                  </form>
 
                   {/* Trust Indicators */}
                   <div className="flex flex-wrap items-center gap-4 mt-6">
@@ -529,7 +585,7 @@ export default function HomePage() {
                       <Button 
                         size="lg" 
                         variant="outline" 
-                        className="w-full sm:w-auto border-2 border-white/60 text-white hover:bg-white/10 hover:border-white"
+                        className="w-full sm:w-auto bg-white text-teal-600 hover:bg-gray-50 shadow-lg font-semibold"
                       >
                         Learn More
                       </Button>
@@ -658,7 +714,7 @@ export default function HomePage() {
               <Button 
                 size="xl" 
                 variant="outline" 
-                className="w-full sm:w-auto border-2 border-white/80 text-white hover:bg-white/10 font-semibold"
+                className="w-full sm:w-auto bg-white text-indigo-600 hover:bg-gray-50 shadow-lg font-semibold"
               >
                 Create Free Account
               </Button>

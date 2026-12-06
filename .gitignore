@@ -74,6 +74,9 @@ typings/
 .env*.local
 .env.test
 
+# Local uploads
+packages/backend/uploads/
+
 # parcel-bundler cache (https://parceljs.org/)
 .cache
 

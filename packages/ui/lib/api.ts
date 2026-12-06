@@ -22,6 +22,8 @@ interface ApiResponse<T> {
 class ApiClient {
   private baseUrl: string;
   private accessToken: string | null = null;
+  private isRefreshing = false;
+  private refreshPromise: Promise<string | null> | null = null;
 
   constructor(baseUrl: string) {
     this.baseUrl = baseUrl;
@@ -44,9 +46,45 @@ class ApiClient {
     return null;
   }
 
+  private async tryRefresh(): Promise<string | null> {
+    if (this.refreshPromise) return this.refreshPromise;
+
+    this.refreshPromise = (async () => {
+      try {
+        const { useAuthStore } = await import('@/stores/auth');
+        const state = useAuthStore.getState();
+        if (!state.tokens?.refreshToken) return null;
+
+        const response = await fetch(`${this.baseUrl}/api/v1/auth/refresh`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ refreshToken: state.tokens.refreshToken }),
+        });
+
+        if (!response.ok) return null;
+
+        const data = await response.json();
+        if (data.success && data.data) {
+          const { accessToken } = data.data as { accessToken: string };
+          this.setAccessToken(accessToken);
+          return accessToken;
+        }
+        return null;
+      } catch {
+        return null;
+      } finally {
+        this.refreshPromise = null;
+      }
+    })();
+
+    return this.refreshPromise;
+  }
+
   private async request<T>(
     endpoint: string,
     options: RequestInit = {},
+    retryCount = 0,
   ): Promise<ApiResponse<T>> {
     const url = `${this.baseUrl}${endpoint}`;
     const token = this.getAccessToken();
@@ -70,6 +108,17 @@ class ApiClient {
       const data = await response.json();
 
       if (!response.ok) {
+        // Auto-refresh on 401 if we haven't retried yet
+        if (response.status === 401 && retryCount === 0 && token) {
+          const newToken = await this.tryRefresh();
+          if (newToken) {
+            return this.request<T>(endpoint, options, 1);
+          }
+          // Refresh failed — logout
+          const { useAuthStore } = await import('@/stores/auth');
+          useAuthStore.getState().logout();
+        }
+
         throw data;
       }
 

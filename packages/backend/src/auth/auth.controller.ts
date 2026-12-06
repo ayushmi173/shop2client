@@ -2,6 +2,7 @@ import {
   Controller,
   Post,
   Get,
+  Put,
   Body,
   HttpCode,
   HttpStatus,
@@ -14,11 +15,13 @@ import {
   VerifyOtpSchema,
   RegisterSchema,
   RegisterWorkerSchema,
+  UpdateProfileSchema,
   RefreshTokenSchema,
   SendOtpDto,
   VerifyOtpDto,
   RegisterDto,
   RegisterWorkerDto,
+  UpdateProfileDto,
   RefreshTokenDto,
 } from './dto';
 import { ZodValidate } from '../common/pipes';
@@ -143,6 +146,23 @@ export class AuthController {
     return {
       success: true,
       data: fullUser,
+    };
+  }
+
+  @Put('me')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Update current user profile' })
+  @ApiResponse({ status: 200, description: 'Profile updated' })
+  async updateProfile(
+    @CurrentUser() user: User,
+    @Body(ZodValidate(UpdateProfileSchema)) dto: UpdateProfileDto,
+  ) {
+    const updated = await this.authService.updateProfile(user.id, dto);
+    return {
+      success: true,
+      message: 'Profile updated successfully',
+      data: updated,
     };
   }
 }

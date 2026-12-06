@@ -1,0 +1,331 @@
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+  ForbiddenException,
+} from '@nestjs/common';
+import { PrismaService } from '../prisma';
+import { RedisService } from '../redis';
+import { VerificationStatus, UserRole } from '@prisma/client';
+import {
+  WorkerVerificationActionDto,
+  PendingWorkerItem,
+} from './dto';
+
+@Injectable()
+export class AdminService {
+  constructor(
+    private prisma: PrismaService,
+    private redis: RedisService,
+  ) {}
+
+  async listPendingWorkers(page = 1, limit = 20) {
+    const skip = (page - 1) * limit;
+
+    const [workerProfiles, total] = await Promise.all([
+      this.prisma.workerProfile.findMany({
+        where: {
+          verificationStatus: VerificationStatus.PENDING,
+          deletedAt: null,
+        },
+        include: {
+          user: {
+            select: {
+              id: true,
+              firstName: true,
+              lastName: true,
+              phone: true,
+              email: true,
+              createdAt: true,
+              location: {
+                select: { city: true, state: true },
+              },
+            },
+          },
+          professions: {
+            include: {
+              profession: {
+                select: { name: true, slug: true },
+              },
+            },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take: limit,
+      }),
+      this.prisma.workerProfile.count({
+        where: {
+          verificationStatus: VerificationStatus.PENDING,
+          deletedAt: null,
+        },
+      }),
+    ]);
+
+    const items: PendingWorkerItem[] = workerProfiles.map((wp) => {
+      const user = wp.user as any;
+      return {
+        id: wp.id,
+        userId: wp.userId,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        phone: user.phone,
+        email: user.email,
+        profession: wp.professions
+          .map((p) => p.profession.name)
+          .join(', ') || 'Not specified',
+        city: user.location?.city,
+        state: user.location?.state,
+        experience: wp.experience ?? undefined,
+        hourlyRate: wp.hourlyRate
+          ? parseFloat(wp.hourlyRate.toString())
+          : undefined,
+        submittedAt: wp.createdAt,
+        verificationStatus: wp.verificationStatus,
+      };
+    });
+
+    return {
+      data: items,
+      meta: {
+        page,
+        limit,
+        totalItems: total,
+        totalPages: Math.ceil(total / limit),
+        hasNextPage: page < Math.ceil(total / limit),
+        hasPrevPage: page > 1,
+      },
+    };
+  }
+
+  async listAllWorkers(page = 1, limit = 20, status?: string) {
+    const skip = (page - 1) * limit;
+
+    const where: any = {
+      deletedAt: null,
+    };
+
+    if (status) {
+      where.verificationStatus = status;
+    }
+
+    const [workerProfiles, total] = await Promise.all([
+      this.prisma.workerProfile.findMany({
+        where,
+        include: {
+          user: {
+            select: {
+              id: true,
+              firstName: true,
+              lastName: true,
+              phone: true,
+              email: true,
+              isActive: true,
+              isBlocked: true,
+              createdAt: true,
+              location: {
+                select: { city: true, state: true },
+              },
+            },
+          },
+          professions: {
+            include: {
+              profession: {
+                select: { name: true, slug: true },
+              },
+            },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take: limit,
+      }),
+      this.prisma.workerProfile.count({ where }),
+    ]);
+
+    const items = workerProfiles.map((wp) => {
+      const user = wp.user as any;
+      return {
+        id: wp.id,
+        userId: wp.userId,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        phone: user.phone,
+        email: user.email,
+        isActive: user.isActive,
+        isBlocked: user.isBlocked,
+        profession: wp.professions
+          .map((p) => p.profession.name)
+          .join(', ') || 'Not specified',
+        city: user.location?.city,
+        state: user.location?.state,
+        experience: wp.experience ?? undefined,
+        hourlyRate: wp.hourlyRate
+          ? parseFloat(wp.hourlyRate.toString())
+          : undefined,
+        verificationStatus: wp.verificationStatus,
+        submittedAt: wp.createdAt,
+        verifiedAt: wp.verifiedAt,
+      };
+    });
+
+    return {
+      data: items,
+      meta: {
+        page,
+        limit,
+        totalItems: total,
+        totalPages: Math.ceil(total / limit),
+        hasNextPage: page < Math.ceil(total / limit),
+        hasPrevPage: page > 1,
+      },
+    };
+  }
+
+  async verifyWorker(
+    workerId: string,
+    adminId: string,
+    dto: WorkerVerificationActionDto,
+  ) {
+    const workerProfile = await this.prisma.workerProfile.findUnique({
+      where: { id: workerId },
+      include: { user: true },
+    });
+
+    if (!workerProfile) {
+      throw new NotFoundException('Worker profile not found');
+    }
+
+    if (dto.action === 'approve') {
+      if (workerProfile.verificationStatus === VerificationStatus.VERIFIED) {
+        throw new BadRequestException('Worker is already verified');
+      }
+
+      await this.prisma.workerProfile.update({
+        where: { id: workerId },
+        data: {
+          verificationStatus: VerificationStatus.VERIFIED,
+          verifiedAt: new Date(),
+          verifiedById: adminId,
+        },
+      });
+
+      await this.prisma.verificationLog.create({
+        data: {
+          workerId,
+          action: 'APPROVED',
+          previousStatus: workerProfile.verificationStatus,
+          newStatus: VerificationStatus.VERIFIED,
+          performedById: adminId,
+          notes: dto.note || 'Worker verification approved by admin',
+        },
+      });
+
+      await this.redis.del(`worker:detail:${workerId}`);
+      await this.redis.del(`user:${workerProfile.userId}`);
+      await this.redis.invalidatePattern('workers:search:*');
+
+      return { workerId, status: VerificationStatus.VERIFIED };
+    } else {
+      if (workerProfile.verificationStatus === VerificationStatus.REJECTED) {
+        throw new BadRequestException('Worker is already rejected');
+      }
+
+      await this.prisma.workerProfile.update({
+        where: { id: workerId },
+        data: {
+          verificationStatus: VerificationStatus.REJECTED,
+          verifiedAt: new Date(),
+          verifiedById: adminId,
+        },
+      });
+
+      await this.prisma.verificationLog.create({
+        data: {
+          workerId,
+          action: 'REJECTED',
+          previousStatus: workerProfile.verificationStatus,
+          newStatus: VerificationStatus.REJECTED,
+          performedById: adminId,
+          notes: dto.note || 'Worker verification rejected by admin',
+        },
+      });
+
+      await this.redis.del(`worker:detail:${workerId}`);
+      await this.redis.del(`user:${workerProfile.userId}`);
+      await this.redis.invalidatePattern('workers:search:*');
+
+      return { workerId, status: VerificationStatus.REJECTED };
+    }
+  }
+
+  async blockUser(userId: string, adminId: string, reason: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+    });
+
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+    if (user.role === UserRole.ADMIN) {
+      throw new ForbiddenException('Cannot block another admin');
+    }
+
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: {
+        isBlocked: true,
+        blockedReason: reason,
+      },
+    });
+
+    await this.prisma.auditLog.create({
+      data: {
+        userId,
+        performedById: adminId,
+        action: 'BLOCK',
+        entityType: 'User',
+        entityId: userId,
+        newValue: { isBlocked: true, blockedReason: reason },
+      },
+    });
+
+    await this.redis.del(`user:${userId}`);
+
+    return { userId, isBlocked: true, blockedReason: reason };
+  }
+
+  async unblockUser(userId: string, adminId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+    });
+
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: {
+        isBlocked: false,
+        blockedReason: null,
+      },
+    });
+
+    await this.prisma.auditLog.create({
+      data: {
+        userId,
+        performedById: adminId,
+        action: 'UNBLOCK',
+        entityType: 'User',
+        entityId: userId,
+        newValue: { isBlocked: false },
+      },
+    });
+
+    await this.redis.del(`user:${userId}`);
+
+    return { userId, isBlocked: false };
+  }
+}

@@ -91,6 +91,33 @@ export class WorkersService {
       where.hourlyRate = { lte: dto.maxHourlyRate };
     }
 
+    // Free-text search across worker name, bio, and profession
+    if (dto.search) {
+      where.OR = [
+        { user: { firstName: { contains: dto.search, mode: 'insensitive' } } },
+        { user: { lastName: { contains: dto.search, mode: 'insensitive' } } },
+        { bio: { contains: dto.search, mode: 'insensitive' } },
+        {
+          professions: {
+            some: {
+              profession: {
+                name: { contains: dto.search, mode: 'insensitive' },
+              },
+            },
+          },
+        },
+        {
+          professions: {
+            some: {
+              profession: {
+                slug: { contains: dto.search, mode: 'insensitive' },
+              },
+            },
+          },
+        },
+      ];
+    }
+
     // Filter by profession
     if (dto.professionId || dto.professionSlug) {
       where.professions = {
@@ -110,6 +137,7 @@ export class WorkersService {
 
     // Get worker IDs within radius if geo-coordinates provided
     let nearbyWorkerIds: string[] | null = null;
+    let useInMemoryDistanceFilter = false;
     if (dto.latitude && dto.longitude) {
       nearbyWorkerIds = await this.redis.geoRadius(
         'workers:geo',
@@ -119,12 +147,13 @@ export class WorkersService {
         500, // Max 500 workers
       );
 
-      if (nearbyWorkerIds.length === 0) {
-        // Fallback to city-based search if no geo results
-        return createPaginatedResponse([], page, limit, 0);
+      if (nearbyWorkerIds.length > 0) {
+        where.userId = { in: nearbyWorkerIds };
+      } else {
+        // Redis geo index can be empty (e.g. freshly seeded data).
+        // Fall back to filtering by distance in memory instead of returning nothing.
+        useInMemoryDistanceFilter = true;
       }
-
-      where.userId = { in: nearbyWorkerIds };
     }
 
     // Build order by
@@ -151,14 +180,14 @@ export class WorkersService {
     }
 
     // Get total count
-    const totalItems = await this.prisma.workerProfile.count({ where });
+    let totalItems = await this.prisma.workerProfile.count({ where });
 
     // Get workers
     const workers = await this.prisma.workerProfile.findMany({
       where,
       orderBy,
-      skip,
-      take: limit,
+      skip: useInMemoryDistanceFilter ? 0 : skip,
+      take: useInMemoryDistanceFilter ? 500 : limit,
       include: {
         user: {
           select: {
@@ -195,7 +224,7 @@ export class WorkersService {
     });
 
     // Calculate distances if geo-coordinates provided
-    const workersWithDistance = workers.map((worker) => {
+    let workersWithDistance = workers.map((worker) => {
       let distance: number | undefined;
       
       if (dto.latitude && dto.longitude && worker.user.location) {
@@ -210,6 +239,15 @@ export class WorkersService {
       return this.mapToWorkerListItem(worker, distance);
     });
 
+    // If the Redis geo index had no matches, apply the radius filter from
+    // stored coordinates so location search still works.
+    if (useInMemoryDistanceFilter) {
+      workersWithDistance = workersWithDistance.filter(
+        (worker) => worker.distance !== undefined && worker.distance <= radiusKm,
+      );
+      totalItems = workersWithDistance.length;
+    }
+
     // Sort by distance if requested
     if (sortBy === 'distance' && dto.latitude) {
       workersWithDistance.sort((a, b) => {
@@ -219,7 +257,12 @@ export class WorkersService {
       });
     }
 
-    const result = createPaginatedResponse(workersWithDistance, page, limit, totalItems);
+    // In-memory filtering invalidates DB pagination, so paginate manually.
+    const pagedWorkers = useInMemoryDistanceFilter
+      ? workersWithDistance.slice(skip, skip + limit)
+      : workersWithDistance;
+
+    const result = createPaginatedResponse(pagedWorkers, page, limit, totalItems);
 
     // Cache popular city searches for 5 minutes
     if (dto.city && !dto.latitude && totalItems > 0) {

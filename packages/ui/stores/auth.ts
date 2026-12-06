@@ -8,11 +8,13 @@ interface AuthState {
   tokens: AuthTokens | null;
   isLoading: boolean;
   isAuthenticated: boolean;
-  
+  hydrated: boolean;
+
   // Actions
   setAuth: (user: User, tokens: AuthTokens) => void;
   logout: () => void;
   refreshTokens: () => Promise<void>;
+  setHydrated: () => void;
 }
 
 export const useAuthStore = create<AuthState>()(
@@ -22,6 +24,7 @@ export const useAuthStore = create<AuthState>()(
       tokens: null,
       isLoading: false,
       isAuthenticated: false,
+      hydrated: false,
 
       setAuth: (user, tokens) => {
         api.setAccessToken(tokens.accessToken);
@@ -31,6 +34,10 @@ export const useAuthStore = create<AuthState>()(
           isAuthenticated: true,
           isLoading: false,
         });
+      },
+
+      setHydrated: () => {
+        set({ hydrated: true });
       },
 
       logout: async () => {
@@ -79,6 +86,11 @@ export const useAuthStore = create<AuthState>()(
         tokens: state.tokens,
         isAuthenticated: state.isAuthenticated,
       }),
+      onRehydrateStorage: () => (state) => {
+        if (state) {
+          state.hydrated = true;
+        }
+      },
     },
   ),
 );

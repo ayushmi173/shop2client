@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { User, Heart, FileText, LogOut, Menu, X, LayoutDashboard, ChevronDown } from 'lucide-react';
+import { User, Heart, FileText, LogOut, Menu, X, LayoutDashboard, ChevronDown, Shield } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Logo } from '@/components/ui/logo';
 import { useAuthStore } from '@/stores/auth';
@@ -67,6 +67,20 @@ export function Header() {
                       >
                         <LayoutDashboard className="w-4 h-4" />
                         Dashboard
+                      </Button>
+                    </Link>
+                  )}
+
+                  {/* Admin Dashboard Link */}
+                  {user?.role === 'ADMIN' && (
+                    <Link href="/admin">
+                      <Button
+                        variant={pathname.startsWith('/admin') ? 'default' : 'outline'}
+                        size="sm"
+                        className="gap-2"
+                      >
+                        <Shield className="w-4 h-4" />
+                        Admin
                       </Button>
                     </Link>
                   )}
@@ -211,6 +225,28 @@ export function Header() {
                     >
                       <LayoutDashboard className="w-5 h-5" />
                       Dashboard
+                    </Link>
+                  </div>
+                )}
+
+                {/* Admin Dashboard */}
+                {user?.role === 'ADMIN' && (
+                  <div className="mb-6">
+                    <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2 px-4">
+                      Admin
+                    </p>
+                    <Link
+                      href="/admin"
+                      onClick={closeMobileMenu}
+                      className={cn(
+                        'flex items-center gap-3 px-4 py-3 rounded-xl text-base font-medium transition-all',
+                        pathname.startsWith('/admin')
+                          ? 'bg-primary text-white'
+                          : 'text-gray-700 hover:bg-gray-100',
+                      )}
+                    >
+                      <Shield className="w-5 h-5" />
+                      Admin Dashboard
                     </Link>
                   </div>
                 )}

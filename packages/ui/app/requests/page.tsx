@@ -17,14 +17,12 @@ interface ServiceRequest {
   scheduledTime?: string;
   address: string;
   createdAt: string;
-  worker: {
+  worker?: {
     id: string;
-    user: {
-      firstName: string;
-      lastName?: string;
-      phone: string;
-    };
-    professions: Array<{ name: string; isPrimary: boolean }>;
+    firstName: string;
+    lastName?: string;
+    phone?: string;
+    professions?: Array<{ name: string; isPrimary: boolean }>;
   };
 }
 
@@ -39,12 +37,14 @@ const statusConfig: Record<string, { label: string; color: string; icon: any }> 
 
 export default function RequestsPage() {
   const router = useRouter();
-  const { isAuthenticated, isLoading: authLoading } = useAuthStore();
+  const { isAuthenticated, isLoading: authLoading, hydrated } = useAuthStore();
   const [requests, setRequests] = useState<ServiceRequest[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [filter, setFilter] = useState<string>('all');
 
   useEffect(() => {
+    if (!hydrated) return;
+
     if (!authLoading && !isAuthenticated) {
       router.push('/auth?return=/requests');
       return;
@@ -53,13 +53,13 @@ export default function RequestsPage() {
     if (isAuthenticated) {
       fetchRequests();
     }
-  }, [isAuthenticated, authLoading, router]);
+  }, [isAuthenticated, authLoading, hydrated, router]);
 
   const fetchRequests = async () => {
     try {
-      const response = await api.get<{ items: ServiceRequest[] }>('/api/v1/service-requests/user');
+      const response = await api.get<ServiceRequest[]>('/api/v1/service-requests/my-requests');
       if (response.success && response.data) {
-        setRequests(response.data.items || []);
+        setRequests(response.data || []);
       }
     } catch (error) {
       console.error('Failed to fetch requests:', error);
@@ -140,8 +140,8 @@ export default function RequestsPage() {
           {filteredRequests.map((request) => {
             const status = statusConfig[request.status] || statusConfig.PENDING;
             const StatusIcon = status.icon;
-            const workerName = `${request.worker.user.firstName} ${request.worker.user.lastName || ''}`.trim();
-            const profession = request.worker.professions.find((p) => p.isPrimary)?.name;
+            const workerName = `${request.worker?.firstName} ${request.worker?.lastName || ''}`.trim();
+            const profession = request.worker?.professions?.find((p) => p.isPrimary)?.name;
 
             return (
               <Card key={request.id}>
@@ -181,7 +181,7 @@ export default function RequestsPage() {
                     <div className="flex flex-col gap-2 ml-4">
                       {request.status === 'ACCEPTED' && (
                         <Button size="sm" variant="outline" asChild>
-                          <a href={`tel:${request.worker.user.phone}`}>
+                          <a href={`tel:${request.worker?.phone}`}>
                             <Phone className="w-4 h-4 mr-1" />
                             Call
                           </a>

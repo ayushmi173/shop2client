@@ -39,12 +39,14 @@ interface FavoriteWorker {
 
 export default function FavoritesPage() {
   const router = useRouter();
-  const { isAuthenticated, isLoading: authLoading } = useAuthStore();
+  const { isAuthenticated, isLoading: authLoading, hydrated } = useAuthStore();
   const [favorites, setFavorites] = useState<FavoriteWorker[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [removingId, setRemovingId] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!hydrated) return;
+
     if (!authLoading && !isAuthenticated) {
       router.push('/auth?return=/favorites');
       return;
@@ -53,7 +55,7 @@ export default function FavoritesPage() {
     if (isAuthenticated) {
       fetchFavorites();
     }
-  }, [isAuthenticated, authLoading, router]);
+  }, [isAuthenticated, authLoading, hydrated, router]);
 
   const fetchFavorites = async () => {
     try {

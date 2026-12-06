@@ -27,6 +27,7 @@ import { CameraCapture } from '@/components/ui/camera-capture';
 import { AadhaarUpload } from '@/components/ui/aadhaar-upload';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/stores/auth';
+import type { AuthResponse } from '@/types';
 
 interface Profession {
   id: string;
@@ -61,7 +62,7 @@ const stepInfo = [
 
 export default function WorkerRegisterPage() {
   const router = useRouter();
-  const { user, isAuthenticated, isLoading: authLoading } = useAuthStore();
+  const { user, isAuthenticated, isLoading: authLoading, hydrated } = useAuthStore();
   const [step, setStep] = useState(1);
   const [professions, setProfessions] = useState<Profession[]>([]);
   const [selectedProfessions, setSelectedProfessions] = useState<string[]>([]);
@@ -81,9 +82,9 @@ export default function WorkerRegisterPage() {
     resolver: zodResolver(workerSchema),
     defaultValues: {
       bio: '',
-      experience: 0,
-      serviceRadius: 10,
-      hourlyRate: 0,
+      experience: undefined,
+      serviceRadius: undefined,
+      hourlyRate: undefined,
       city: '',
       state: '',
       address: '',
@@ -92,6 +93,8 @@ export default function WorkerRegisterPage() {
   });
 
   useEffect(() => {
+    if (!hydrated) return;
+
     if (!authLoading && !isAuthenticated) {
       router.push('/auth?return=/worker/register');
       return;
@@ -103,7 +106,7 @@ export default function WorkerRegisterPage() {
     }
 
     fetchProfessions();
-  }, [isAuthenticated, authLoading, user, router]);
+  }, [isAuthenticated, authLoading, hydrated, user, router]);
 
   const fetchProfessions = async () => {
     try {
@@ -160,15 +163,13 @@ export default function WorkerRegisterPage() {
     try {
       const payload = {
         ...data,
+        firstName: user?.firstName || 'Worker',
+        lastName: user?.lastName,
+        role: 'WORKER' as const,
         professionIds: selectedProfessions,
         primaryProfessionId: primaryProfession,
-        location: {
-          city: data.city,
-          state: data.state,
-          address: data.address,
-          latitude: data.latitude || 28.6139,
-          longitude: data.longitude || 77.2090,
-        },
+        latitude: data.latitude ?? 28.6139,
+        longitude: data.longitude ?? 77.2090,
         verification: {
           selfieImage,
           aadhaarFrontImage: aadhaarData.frontImage,
@@ -177,8 +178,16 @@ export default function WorkerRegisterPage() {
         },
       };
 
-      const response = await api.post('/api/v1/auth/register/worker', payload);
-      if (response.success) {
+      const response = await api.post<AuthResponse>(
+        '/api/v1/auth/register/worker',
+        payload,
+      );
+
+      if (response.success && response.data) {
+        // The registration promotes the account from USER to WORKER and issues
+        // fresh tokens. Persist both so the worker dashboard/profile (including
+        // a PENDING verification profile) is immediately accessible.
+        useAuthStore.getState().setAuth(response.data.user, response.data.tokens);
         router.push('/worker/dashboard?registered=true');
       }
     } catch (err: any) {
@@ -395,6 +404,7 @@ export default function WorkerRegisterPage() {
                     {...form.register('experience', { valueAsNumber: true })}
                     min={0}
                     max={50}
+                    placeholder="Experience in years"
                     className="mt-1.5"
                   />
                 </div>
@@ -407,6 +417,7 @@ export default function WorkerRegisterPage() {
                     type="number"
                     {...form.register('hourlyRate', { valueAsNumber: true })}
                     min={0}
+                    placeholder="Hourly rate (₹)"
                     className="mt-1.5"
                   />
                 </div>
@@ -417,13 +428,14 @@ export default function WorkerRegisterPage() {
                   <MapPin className="w-4 h-4 text-gray-400" />
                   Service Radius (km)
                 </label>
-                <Input
-                  type="number"
-                  {...form.register('serviceRadius', { valueAsNumber: true })}
-                  min={1}
-                  max={100}
-                  className="mt-1.5"
-                />
+                  <Input
+                    type="number"
+                    {...form.register('serviceRadius', { valueAsNumber: true })}
+                    min={1}
+                    max={100}
+                    placeholder="Service radius (km)"
+                    className="mt-1.5"
+                  />
                 <p className="text-xs text-muted-foreground mt-1">
                   How far are you willing to travel for jobs?
                 </p>

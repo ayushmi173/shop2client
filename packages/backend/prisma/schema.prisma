@@ -64,6 +64,25 @@ enum NotificationType {
   SYSTEM
 }
 
+enum DocumentType {
+  SELFIE
+  AADHAAR_FRONT
+  AADHAAR_BACK
+  PAN_CARD
+  DRIVING_LICENSE
+  VOTER_ID
+  PASSPORT
+  SKILL_CERTIFICATE
+  OTHER
+}
+
+enum DocumentCategory {
+  IDENTITY
+  ADDRESS
+  SKILL_CERTIFICATE
+  OTHER
+}
+
 enum AuditAction {
   CREATE
   UPDATE
@@ -296,20 +315,28 @@ model AvailabilitySlot {
 model WorkerDocument {
   id              String    @id @default(uuid())
   workerId        String
-  documentType    String    // e.g., "ID_PROOF", "ADDRESS_PROOF", "SKILL_CERTIFICATE"
-  documentUrl     String
-  isVerified      Boolean   @default(false)
-  verifiedAt      DateTime?
-  verifiedById    String?
-  rejectionReason String?
-  
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  documentType        DocumentType    // SELFIE, AADHAAR_FRONT, AADHAAR_BACK, etc.
+  documentCategory    DocumentCategory @default(IDENTITY)
+  documentUrl         String
+  aadhaarNumber       String?         // Encrypted Aadhaar number (for Aadhaar documents)
+  isVerified          Boolean         @default(false)
+  verifiedAt          DateTime?
+  verifiedById        String?
+  rejectionReason     String?
+  ocrData             Json?           // OCR extraction results (name, dob, gender, etc.)
+  verificationAttempts Int          @default(0)
+  lastVerificationAt  DateTime?
 
-  worker          WorkerProfile @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  worker              WorkerProfile @relation(fields: [workerId], references: [id], onDelete: Cascade)
 
   @@index([workerId])
   @@index([documentType])
+  @@index([documentCategory])
+  @@index([isVerified])
+  @@index([aadhaarNumber])
   @@map("worker_documents")
 }
 

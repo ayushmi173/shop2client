@@ -1,5 +1,6 @@
 import { PrismaClient, UserRole, VerificationStatus, DayOfWeek } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
+import Redis from 'ioredis';
 
 const prisma = new PrismaClient();
 
@@ -201,7 +202,9 @@ async function main() {
   
   const adminUser = await prisma.user.upsert({
     where: { phone: '+911234567890' },
-    update: {},
+    update: {
+      avatarUrl: 'https://i.pravatar.cc/300?img=68',
+    },
     create: {
       phone: '+911234567890',
       phoneVerified: true,
@@ -210,6 +213,7 @@ async function main() {
       passwordHash,
       firstName: 'Admin',
       lastName: 'User',
+      avatarUrl: 'https://i.pravatar.cc/300?img=68',
       role: UserRole.ADMIN,
     },
   });
@@ -221,24 +225,30 @@ async function main() {
   // ============================================
   const user1 = await prisma.user.upsert({
     where: { phone: '+919876543210' },
-    update: {},
+    update: {
+      avatarUrl: 'https://i.pravatar.cc/300?img=12',
+    },
     create: {
       phone: '+919876543210',
       phoneVerified: true,
       firstName: 'Rahul',
       lastName: 'Sharma',
+      avatarUrl: 'https://i.pravatar.cc/300?img=12',
       role: UserRole.USER,
     },
   });
 
   const user2 = await prisma.user.upsert({
     where: { phone: '+919876543211' },
-    update: {},
+    update: {
+      avatarUrl: 'https://i.pravatar.cc/300?img=47',
+    },
     create: {
       phone: '+919876543211',
       phoneVerified: true,
       firstName: 'Priya',
       lastName: 'Patel',
+      avatarUrl: 'https://i.pravatar.cc/300?img=47',
       role: UserRole.USER,
     },
   });
@@ -276,6 +286,25 @@ async function main() {
 
   console.log(`✅ Created ${2} sample users with locations`);
 
+  // Optional geo index sync so location search works for seeded workers.
+  let redis: Redis | null = null;
+  try {
+    redis = new Redis({
+      host: process.env.REDIS_HOST || 'localhost',
+      port: Number(process.env.REDIS_PORT) || 6379,
+      password: process.env.REDIS_PASSWORD || undefined,
+      db: Number(process.env.REDIS_DB) || 0,
+      lazyConnect: true,
+      maxRetriesPerRequest: 1,
+      retryStrategy: () => null,
+    });
+    redis.on('error', () => {});
+    await redis.connect();
+  } catch {
+    console.warn('⚠️  Redis unavailable, skipping worker geo index');
+    redis = null;
+  }
+
   // ============================================
   // SAMPLE WORKERS
   // ============================================
@@ -284,6 +313,7 @@ async function main() {
       phone: '+919111111111',
       firstName: 'Ramesh',
       lastName: 'Kumar',
+      avatarUrl: 'https://i.pravatar.cc/300?img=33',
       bio: 'Experienced plumber with 10+ years in residential and commercial plumbing',
       experience: 10,
       serviceRadius: 8,
@@ -299,6 +329,7 @@ async function main() {
       phone: '+919111111112',
       firstName: 'Suresh',
       lastName: 'Electricals',
+      avatarUrl: 'https://i.pravatar.cc/300?img=52',
       bio: 'Certified electrician specializing in home wiring and appliance repair',
       experience: 8,
       serviceRadius: 10,
@@ -314,6 +345,7 @@ async function main() {
       phone: '+919111111113',
       firstName: 'Lakshmi',
       lastName: 'Devi',
+      avatarUrl: 'https://i.pravatar.cc/300?img=45',
       bio: 'Reliable house helper with experience in cooking and cleaning',
       experience: 5,
       serviceRadius: 5,
@@ -329,6 +361,7 @@ async function main() {
       phone: '+919111111114',
       firstName: 'Mohammed',
       lastName: 'Salim',
+      avatarUrl: 'https://i.pravatar.cc/300?img=14',
       bio: 'Expert mechanic for all types of two-wheelers and four-wheelers',
       experience: 15,
       serviceRadius: 12,
@@ -344,6 +377,7 @@ async function main() {
       phone: '+919111111115',
       firstName: 'Sunita',
       lastName: 'Verma',
+      avatarUrl: 'https://i.pravatar.cc/300?img=49',
       bio: 'Professional painter with expertise in interior and exterior painting',
       experience: 7,
       serviceRadius: 15,
@@ -360,12 +394,15 @@ async function main() {
   for (const data of workerData) {
     const worker = await prisma.user.upsert({
       where: { phone: data.phone },
-      update: {},
+      update: {
+        avatarUrl: data.avatarUrl,
+      },
       create: {
         phone: data.phone,
         phoneVerified: true,
         firstName: data.firstName,
         lastName: data.lastName,
+        avatarUrl: data.avatarUrl,
         role: UserRole.WORKER,
       },
     });
@@ -434,6 +471,10 @@ async function main() {
     }
 
     // Create availability slots (Mon-Sat, 9am-6pm)
+    await prisma.availabilitySlot.deleteMany({
+      where: { workerId: workerProfile.id },
+    });
+
     const workDays = [DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY, DayOfWeek.THURSDAY, DayOfWeek.FRIDAY, DayOfWeek.SATURDAY];
     for (const day of workDays) {
       await prisma.availabilitySlot.create({
@@ -468,6 +509,15 @@ async function main() {
           score: data.rating,
         },
       });
+    }
+
+    // Keep the Redis geo index in sync so distance/location search works.
+    if (redis) {
+      try {
+        await redis.geoadd('workers:geo', data.longitude, data.latitude, worker.id);
+      } catch {
+        // Ignore geo sync failures; search falls back to DB distance filtering.
+      }
     }
   }
 
@@ -513,6 +563,10 @@ async function main() {
   });
 
   console.log(`✅ Created feature flags`);
+
+  if (redis) {
+    await redis.quit();
+  }
 
   console.log('🎉 Seed completed successfully!');
 }

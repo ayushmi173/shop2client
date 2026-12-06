@@ -7,6 +7,7 @@ import { OtpService } from './otp.service';
 import { 
   RegisterDto, 
   RegisterWorkerDto, 
+  UpdateProfileDto,
   AuthResponse, 
   AuthTokens,
   VerifyOtpDto,
@@ -28,7 +29,7 @@ export class AuthService {
     private otpService: OtpService,
   ) {
     this.accessTokenExpiry = this.config.get('JWT_ACCESS_TOKEN_EXPIRY', '15m');
-    this.refreshTokenExpiry = this.config.get('JWT_REFRESH_TOKEN_EXPIRY', '7d');
+    this.refreshTokenExpiry = this.config.get('JWT_REFRESH_TOKEN_EXPIRY', '60d');
   }
 
   /**
@@ -58,7 +59,7 @@ export class AuthService {
         data: {
           phone: dto.phone,
           phoneVerified: true,
-          firstName: 'User',
+          firstName: '',
           role: UserRole.USER,
         },
       });
@@ -101,6 +102,7 @@ export class AuthService {
         firstName: dto.firstName,
         lastName: dto.lastName,
         email: dto.email,
+        avatarUrl: dto.avatarUrl,
       },
     });
 
@@ -124,6 +126,7 @@ export class AuthService {
         firstName: dto.firstName,
         lastName: dto.lastName,
         email: dto.email,
+        avatarUrl: dto.avatarUrl,
         role: UserRole.WORKER,
       },
     });
@@ -136,6 +139,7 @@ export class AuthService {
         longitude: dto.longitude,
         city: dto.city,
         state: dto.state,
+        address: dto.address,
       },
       create: {
         userId: user.id,
@@ -143,12 +147,21 @@ export class AuthService {
         longitude: dto.longitude,
         city: dto.city,
         state: dto.state,
+        address: dto.address,
       },
     });
 
-    // Create worker profile
-    const workerProfile = await this.prisma.workerProfile.create({
-      data: {
+    // Create (or refresh) the worker profile so retries are idempotent.
+    const workerProfile = await this.prisma.workerProfile.upsert({
+      where: { userId: user.id },
+      update: {
+        bio: dto.bio,
+        experience: dto.experience,
+        serviceRadius: dto.serviceRadius,
+        hourlyRate: dto.hourlyRate,
+        verificationStatus: VerificationStatus.PENDING,
+      },
+      create: {
         userId: user.id,
         bio: dto.bio,
         experience: dto.experience,
@@ -158,7 +171,35 @@ export class AuthService {
       },
     });
 
-    // Link professions
+    // Persist verification documents that were uploaded by the client.
+    const verification = dto.verification;
+    const documents = [
+      { type: 'SELFIE', category: 'IDENTITY', url: verification?.selfieImage },
+      { type: 'AADHAAR_FRONT', category: 'IDENTITY', url: verification?.aadhaarFrontImage, aadhaarNumber: verification?.aadhaarNumber },
+      { type: 'AADHAAR_BACK', category: 'IDENTITY', url: verification?.aadhaarBackImage },
+    ].filter((doc): doc is { type: string; category: string; url: string; aadhaarNumber?: string } => Boolean(doc.url));
+
+    if (documents.length > 0) {
+      await this.prisma.workerDocument.deleteMany({
+        where: { workerId: workerProfile.id },
+      });
+
+      await this.prisma.workerDocument.createMany({
+        data: documents.map((doc) => ({
+          workerId: workerProfile.id,
+          documentType: doc.type as any,
+          documentCategory: doc.category as any,
+          documentUrl: doc.url,
+          aadhaarNumber: doc.aadhaarNumber,
+        })),
+      });
+    }
+
+    // Link professions (replace any previous selection on retry).
+    await this.prisma.workerProfession.deleteMany({
+      where: { workerId: workerProfile.id },
+    });
+
     await this.prisma.workerProfession.createMany({
       data: dto.professionIds.map((professionId, index) => ({
         workerId: workerProfile.id,
@@ -182,6 +223,25 @@ export class AuthService {
       tokens,
       isNewUser: false,
     };
+  }
+
+  /**
+   * Update the current user's profile (name, email, avatar).
+   */
+  async updateProfile(userId: string, dto: UpdateProfileDto) {
+    const user = await this.prisma.user.update({
+      where: { id: userId },
+      data: {
+        ...(dto.firstName !== undefined && { firstName: dto.firstName }),
+        ...(dto.lastName !== undefined && { lastName: dto.lastName }),
+        ...(dto.email !== undefined && { email: dto.email }),
+        ...(dto.avatarUrl !== undefined && { avatarUrl: dto.avatarUrl }),
+      },
+    });
+
+    await this.redis.del(`user:${userId}`);
+
+    return this.sanitizeUser(user);
   }
 
   /**

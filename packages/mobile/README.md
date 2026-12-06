@@ -51,7 +51,7 @@ A React Native mobile application for the LocalConnect platform - connecting loc
 
 3. Update `.env` with your API URL:
    ```
-   EXPO_PUBLIC_API_URL=http://localhost:3001
+   EXPO_PUBLIC_API_URL=http://localhost:3004
    ```
 
 ### Running the App

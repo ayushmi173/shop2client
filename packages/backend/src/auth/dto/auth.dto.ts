@@ -28,11 +28,15 @@ export const VerifyOtpSchema = z.object({
 // ============================================
 
 export const RegisterSchema = z.object({
-  phone: PhoneSchema,
-  otp: z.string().length(6, 'OTP must be 6 digits'),
   firstName: z.string().min(2, 'First name must be at least 2 characters').max(50),
   lastName: z.string().max(50).optional(),
-  email: z.string().email().optional(),
+  email: z
+    .string()
+    .email()
+    .optional()
+    .or(z.literal(''))
+    .transform((value) => value || undefined),
+  avatarUrl: z.string().url().max(2048).optional(),
   role: z.enum(['USER', 'WORKER']).default('USER'),
 });
 
@@ -47,7 +51,29 @@ export const RegisterWorkerSchema = RegisterSchema.extend({
   longitude: z.number().min(-180).max(180),
   city: z.string().min(2),
   state: z.string().min(2),
+  address: z.string().min(5).optional(),
+  verification: z.object({
+    selfieImage: z.string().url().max(2048).optional(),
+    aadhaarFrontImage: z.string().url().max(2048).optional(),
+    aadhaarBackImage: z.string().url().max(2048).optional(),
+    aadhaarNumber: z.string().optional(),
+  }).optional(),
+  saveDraft: z.boolean().default(false).optional(),
 });
+
+export const UpdateProfileSchema = z.object({
+  firstName: z.string().min(2, 'First name must be at least 2 characters').max(50).optional(),
+  lastName: z.string().max(50).optional(),
+  email: z
+    .string()
+    .email()
+    .optional()
+    .or(z.literal(''))
+    .transform((value) => value || undefined),
+  avatarUrl: z.string().url().max(2048).optional(),
+});
+
+export type UpdateProfileDto = z.infer<typeof UpdateProfileSchema>;
 
 // ============================================
 // Refresh Token Schema

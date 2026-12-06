@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Phone, ArrowRight, Loader2, ArrowLeft, Shield, CheckCircle } from 'lucide-react';
+import { Phone, ArrowRight, Loader2, ArrowLeft, Shield, CheckCircle, User, AlertCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -25,6 +25,8 @@ const otpSchema = z.object({
 type PhoneFormData = z.infer<typeof phoneSchema>;
 type OtpFormData = z.infer<typeof otpSchema>;
 
+type AuthMode = 'login' | 'signup';
+
 const features = [
   { icon: Shield, text: 'Secure OTP verification' },
   { icon: CheckCircle, text: 'No password required' },
@@ -36,11 +38,16 @@ export default function AuthPage() {
   const searchParams = useSearchParams();
   const { setAuth } = useAuthStore();
 
+  const [mode, setMode] = useState<AuthMode>('login');
   const [step, setStep] = useState<'phone' | 'otp'>('phone');
   const [phone, setPhone] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
   const [devOtp, setDevOtp] = useState('');
+  const [otp, setOtp] = useState<string[]>(new Array(6).fill(''));
+  const [focusedIndex, setFocusedIndex] = useState(0);
+
+  const isLogin = mode === 'login';
 
   const phoneForm = useForm<PhoneFormData>({
     resolver: zodResolver(phoneSchema),
@@ -88,10 +95,27 @@ export default function AuthPage() {
       });
 
       if (response.success && response.data) {
+        const { isNewUser } = response.data;
+
+        // Login mode: user must already exist
+        if (isLogin && isNewUser) {
+          setError('No account found with this phone number. Please sign up instead.');
+          setIsLoading(false);
+          return;
+        }
+
+        // Signup mode: user must not already exist
+        if (!isLogin && !isNewUser) {
+          setError('An account already exists with this phone number. Please log in instead.');
+          setIsLoading(false);
+          return;
+        }
+
         setAuth(response.data.user, response.data.tokens);
-        
-        // Redirect based on user role or if new user
-        if (response.data.isNewUser) {
+
+        // Redirect based on flow
+        if (!isLogin && isNewUser) {
+          // New user signed up — complete profile
           router.push('/profile/complete');
         } else {
           const returnUrl = searchParams.get('return') || '/';
@@ -102,6 +126,29 @@ export default function AuthPage() {
       setError(err.error?.message || 'Invalid OTP');
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const handleSwitchMode = () => {
+    setMode((prev) => (prev === 'login' ? 'signup' : 'login'));
+    setStep('phone');
+    setError('');
+    setDevOtp('');
+    setPhone('');
+  };
+
+  const handleOtpChange = (value: string, index: number) => {
+    const newOtp = [...otp];
+    newOtp[index] = value;
+    setOtp(newOtp);
+    if (value && index < 5) {
+      setFocusedIndex(index + 1);
+    }
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent, index: number) => {
+    if (e.key === 'Backspace' && !otp[index] && index > 0) {
+      setFocusedIndex(index - 1);
     }
   };
 
@@ -155,24 +202,72 @@ export default function AuthPage() {
       </div>
 
       {/* Right Side - Auth Form */}
-      <div className="flex-1 flex items-center justify-center p-6 bg-gradient-to-br from-gray-50 to-white">
+      <div className="flex-1 flex items-center justify-center p-6 bg-gradient-to-br from-gray-50 via-indigo-50 to-white">
         <div className="w-full max-w-md">
           {/* Mobile Logo */}
           <div className="lg:hidden text-center mb-8">
-            <Logo size="lg" className="justify-center" />
+            <div className="w-12 h-12 bg-gradient-to-br from-primary to-purple-600 rounded-2xl flex items-center justify-center mx-auto shadow-lg shadow-primary/30">
+              <Phone className="w-6 h-6 text-white" />
+            </div>
           </div>
 
-          <Card variant="elevated" className="shadow-2xl">
-            <CardHeader className="text-center pb-2">
-              <div className="w-14 h-14 bg-gradient-to-br from-primary to-purple-600 rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg shadow-primary/30">
-                <Phone className="w-7 h-7 text-white" />
+          <Card className="border shadow-xl overflow-hidden">
+            {/* Accent header strip */}
+            <div className={`h-3 bg-gradient-to-r ${isLogin ? 'from-primary to-indigo-600' : 'from-pink-500 to-rose-600'}`} />
+            <CardHeader className="text-center pb-6">
+              {/* Icon */}
+              <div className={`w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-4 ${
+                isLogin
+                  ? 'bg-gradient-to-br from-primary to-indigo-600 shadow-lg shadow-primary/30'
+                  : 'bg-gradient-to-br from-pink-500 to-rose-600 shadow-lg shadow-pink-500/30'
+              }`}>
+                {isLogin ? (
+                  <Phone className="w-8 h-8 text-white" />
+                ) : (
+                  <User className="w-8 h-8 text-white" />
+                )}
               </div>
-              <CardTitle className="text-2xl">
-                {step === 'phone' ? 'Sign in to LocalConnect' : 'Verify Your Phone'}
-              </CardTitle>
-              <CardDescription className="text-base">
+
+              {/* Mode Toggle - Segmented Control */}
+              <div className="inline-flex items-center justify-center p-1 bg-gray-100 rounded-xl mb-4">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className={`rounded-lg px-6 py-2 transition-all ${
+                    isLogin
+                      ? 'bg-white text-primary shadow-sm'
+                      : 'text-gray-600 hover:text-primary'
+                  }`}
+                  onClick={() => setMode('login')}
+                >
+                  Log In
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className={`rounded-lg px-6 py-2 transition-all ${
+                    !isLogin
+                      ? 'bg-white text-pink-600 shadow-sm'
+                      : 'text-gray-600 hover:text-pink-600'
+                  }`}
+                  onClick={() => setMode('signup')}
+                >
+                  Sign Up
+                </Button>
+              </div>
+
+              <CardTitle className="text-3xl font-bold tracking-tight">
                 {step === 'phone'
-                  ? 'Enter your phone number to continue'
+                  ? isLogin
+                    ? 'Welcome Back'
+                    : 'Create Account'
+                  : 'Verify Phone'}
+              </CardTitle>
+              <CardDescription className="text-lg text-gray-600">
+                {step === 'phone'
+                  ? isLogin
+                    ? 'Enter your phone number to log in'
+                    : 'Join LocalConnect with your phone number'
                   : `Enter the 6-digit code sent to ${phone}`}
               </CardDescription>
             </CardHeader>
@@ -181,16 +276,18 @@ export default function AuthPage() {
               {step === 'phone' ? (
                 <form onSubmit={phoneForm.handleSubmit(handleSendOtp)} className="space-y-5">
                   <div>
-                    <label className="text-sm font-medium text-gray-700 mb-1.5 block">
+                    <label className="text-sm font-semibold text-gray-700 mb-2 block">
                       Phone Number
                     </label>
-                    <Input
-                      {...phoneForm.register('phone')}
-                      placeholder="+919876543210"
-                      className="h-12 text-lg"
-                      disabled={isLoading}
-                      leftIcon={<Phone className="w-5 h-5" />}
-                    />
+                    <div className="relative">
+                      <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
+                      <Input
+                        {...phoneForm.register('phone')}
+                        placeholder="+91 98765 43210"
+                        className="h-14 pl-11 text-lg border-2 border-gray-200 focus:border-primary focus:ring-1 focus:ring-primary"
+                        disabled={isLoading}
+                      />
+                    </div>
                     {phoneForm.formState.errors.phone && (
                       <p className="text-sm text-destructive mt-1.5">
                         {phoneForm.formState.errors.phone.message}
@@ -199,17 +296,20 @@ export default function AuthPage() {
                   </div>
 
                   {error && (
-                    <div className="bg-destructive/10 text-destructive text-sm p-3 rounded-xl text-center">
-                      {error}
+                    <div className="bg-red-50 border border-red-100 rounded-xl p-4">
+                      <div className="flex items-start gap-2">
+                        <AlertCircle className="w-5 h-5 text-red-500 mt-0.5 shrink-0" />
+                        <span className="text-sm text-red-700">{error}</span>
+                      </div>
                     </div>
                   )}
 
-                  <Button type="submit" size="lg" className="w-full" disabled={isLoading}>
+                  <Button type="submit" size="lg" className="w-full h-14 font-semibold" disabled={isLoading}>
                     {isLoading ? (
                       <Loader2 className="w-5 h-5 animate-spin" />
                     ) : (
                       <>
-                        Get OTP
+                        {isLogin ? 'Get OTP' : 'Send OTP'}
                         <ArrowRight className="w-5 h-5 ml-2" />
                       </>
                     )}
@@ -265,7 +365,7 @@ export default function AuthPage() {
                     {isLoading ? (
                       <Loader2 className="w-5 h-5 animate-spin" />
                     ) : (
-                      'Verify & Continue'
+                      isLogin ? 'Log In' : 'Verify & Create Account'
                     )}
                   </Button>
 
@@ -300,11 +400,16 @@ export default function AuthPage() {
             </CardContent>
           </Card>
 
-          {/* Bottom Text */}
+          {/* Bottom Text - Switch between login and signup */}
           <p className="text-center text-sm text-muted-foreground mt-6">
-            New to LocalConnect?{' '}
-            <span className="text-foreground font-medium">
-              Sign up automatically when you verify your phone
+            {isLogin
+              ? "Don't have an account? "
+              : 'Already have an account? '}
+            <span
+              className="text-foreground font-medium cursor-pointer hover:underline"
+              onClick={handleSwitchMode}
+            >
+              {isLogin ? 'Sign Up' : 'Log In'}
             </span>
           </p>
         </div>

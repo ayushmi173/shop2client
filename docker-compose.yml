@@ -125,7 +125,7 @@ services:
   #     - '${UI_PORT:-3000}:3000'
   #   environment:
   #     - NODE_ENV=production
-  #     - NEXT_PUBLIC_API_URL=http://backend:3001
+  #     - NEXT_PUBLIC_API_URL=http://backend:3004
   #   depends_on:
   #     - backend
   #   networks:
@@ -141,10 +141,10 @@ services:
   #     context: ./packages/admin-ui
   #     dockerfile: Dockerfile
   #   ports:
-  #     - '${ADMIN_WEB_PORT:-3002}:3002'
+  #     - '${ADMIN_WEB_PORT:-3003}:3003'
   #   environment:
   #     - NODE_ENV=production
-  #     - NEXT_PUBLIC_API_URL=http://backend:3001
+  #     - NEXT_PUBLIC_API_URL=http://backend:3004
   #   depends_on:
   #     - backend
   #   networks:
