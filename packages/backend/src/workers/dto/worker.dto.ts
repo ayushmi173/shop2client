@@ -84,6 +84,19 @@ export const AddProfessionSchema = z.object({
 export type AddProfessionDto = z.infer<typeof AddProfessionSchema>;
 
 // ============================================
+// Worker Document Management
+// ============================================
+
+export const UpdateWorkerDocumentsSchema = z.object({
+  selfieImage: z.string().url().max(2048).optional(),
+  aadhaarFrontImage: z.string().url().max(2048).optional(),
+  aadhaarBackImage: z.string().url().max(2048).optional(),
+  aadhaarNumber: z.string().optional(),
+});
+
+export type UpdateWorkerDocumentsDto = z.infer<typeof UpdateWorkerDocumentsSchema>;
+
+// ============================================
 // Response Types
 // ============================================
 

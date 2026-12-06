@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { useForm } from 'react-hook-form';
+import { useForm, type FieldErrors } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import {
@@ -100,12 +100,34 @@ export default function WorkerRegisterPage() {
       return;
     }
 
-    if (isAuthenticated && user?.role === 'WORKER') {
-      router.push('/worker/dashboard');
-      return;
-    }
+    let cancelled = false;
 
-    fetchProfessions();
+    const init = async () => {
+      if (isAuthenticated && user?.role === 'WORKER') {
+        // A WORKER role without a worker profile means an earlier registration
+        // never finished (e.g. the submit failed). Let them complete it here
+        // instead of bouncing to a dashboard that has no profile to show.
+        const hasProfile = await api
+          .get('/api/v1/workers/me/profile')
+          .then((response) => Boolean(response.success))
+          .catch(() => false);
+
+        if (cancelled) return;
+
+        if (hasProfile) {
+          router.push('/worker/dashboard');
+          return;
+        }
+      }
+
+      fetchProfessions();
+    };
+
+    init();
+
+    return () => {
+      cancelled = true;
+    };
   }, [isAuthenticated, authLoading, hydrated, user, router]);
 
   const fetchProfessions = async () => {
@@ -135,6 +157,7 @@ export default function WorkerRegisterPage() {
   };
 
   const handleSubmit = async (data: WorkerFormData) => {
+    console.log('data', data);
     if (selectedProfessions.length === 0) {
       setError('Please select at least one profession');
       return;
@@ -177,7 +200,7 @@ export default function WorkerRegisterPage() {
           aadhaarNumber: aadhaarData.aadhaarNumber,
         },
       };
-
+      console.log('payload', payload);
       const response = await api.post<AuthResponse>(
         '/api/v1/auth/register/worker',
         payload,
@@ -197,8 +220,46 @@ export default function WorkerRegisterPage() {
     }
   };
 
+  // Which wizard step each form field lives on, so validation errors can be
+  // surfaced on the step that actually renders that input.
+  const fieldSteps: Record<string, number> = {
+    bio: 2,
+    experience: 2,
+    serviceRadius: 2,
+    hourlyRate: 2,
+    latitude: 2,
+    longitude: 2,
+    emergencyAvailable: 2,
+    city: 3,
+    state: 3,
+    address: 3,
+  };
+
+  const handleInvalid = (errors: FieldErrors<WorkerFormData>) => {
+    const firstField = Object.keys(errors)[0];
+    if (!firstField) {
+      setError('Please complete all required fields');
+      return;
+    }
+
+    const message = (errors as Record<string, { message?: string }>)[firstField]
+      ?.message;
+    setError(message || 'Please complete all required fields');
+    setStep(fieldSteps[firstField] ?? 2);
+  };
+
+  // Validate the fields of the current step before advancing, otherwise the
+  // user can reach step 4 with invalid data and the final submit silently fails.
+  const goToStep = async (nextStep: number, fields: (keyof WorkerFormData)[]) => {
+    const valid = await form.trigger(fields);
+    if (!valid) return;
+
+    setError('');
+    setStep(nextStep);
+  };
+
   const handleFinalSubmit = () => {
-    form.handleSubmit(handleSubmit)();
+    form.handleSubmit(handleSubmit, handleInvalid)();
   };
 
   // Group professions by category
@@ -248,6 +309,12 @@ export default function WorkerRegisterPage() {
         </CardHeader>
 
         <CardContent className="pt-6">
+          {error && (
+            <div className="mb-6 bg-red-50 text-red-600 text-sm p-4 rounded-xl">
+              {error}
+            </div>
+          )}
+
           {/* Progress Steps */}
           <div className="mb-8">
             {/* Desktop Progress */}
@@ -407,6 +474,11 @@ export default function WorkerRegisterPage() {
                     placeholder="Experience in years"
                     className="mt-1.5"
                   />
+                  {form.formState.errors.experience && (
+                    <p className="text-sm text-destructive mt-1">
+                      {form.formState.errors.experience.message}
+                    </p>
+                  )}
                 </div>
                 <div>
                   <label className="text-sm font-medium flex items-center gap-1.5">
@@ -420,6 +492,11 @@ export default function WorkerRegisterPage() {
                     placeholder="Hourly rate (₹)"
                     className="mt-1.5"
                   />
+                  {form.formState.errors.hourlyRate && (
+                    <p className="text-sm text-destructive mt-1">
+                      {form.formState.errors.hourlyRate.message}
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -436,6 +513,11 @@ export default function WorkerRegisterPage() {
                     placeholder="Service radius (km)"
                     className="mt-1.5"
                   />
+                {form.formState.errors.serviceRadius && (
+                  <p className="text-sm text-destructive mt-1">
+                    {form.formState.errors.serviceRadius.message}
+                  </p>
+                )}
                 <p className="text-xs text-muted-foreground mt-1">
                   How far are you willing to travel for jobs?
                 </p>
@@ -463,7 +545,12 @@ export default function WorkerRegisterPage() {
                   <ArrowLeft className="w-4 h-4 mr-2" />
                   Back
                 </Button>
-                <Button className="flex-1 h-12" onClick={() => setStep(3)}>
+                <Button
+                  className="flex-1 h-12"
+                  onClick={() =>
+                    goToStep(3, ['bio', 'experience', 'hourlyRate', 'serviceRadius'])
+                  }
+                >
                   Continue
                   <ArrowRight className="w-4 h-4 ml-2" />
                 </Button>
@@ -529,7 +616,10 @@ export default function WorkerRegisterPage() {
                   <ArrowLeft className="w-4 h-4 mr-2" />
                   Back
                 </Button>
-                <Button className="flex-1 h-12" onClick={() => setStep(4)}>
+                <Button
+                  className="flex-1 h-12"
+                  onClick={() => goToStep(4, ['city', 'state', 'address'])}
+                >
                   Continue
                   <ArrowRight className="w-4 h-4 ml-2" />
                 </Button>
@@ -611,12 +701,6 @@ export default function WorkerRegisterPage() {
                 />
               </div>
 
-              {error && (
-                <div className="bg-red-50 text-red-600 text-sm p-4 rounded-xl">
-                  {error}
-                </div>
-              )}
-
               <div className="flex gap-3 pt-4">
                 <Button variant="outline" onClick={() => setStep(3)} className="h-12">
                   <ArrowLeft className="w-4 h-4 mr-2" />
@@ -625,7 +709,7 @@ export default function WorkerRegisterPage() {
                 <Button
                   className="flex-1 h-12"
                   onClick={handleFinalSubmit}
-                  disabled={isLoading || !selfieImage || !aadhaarData?.frontImage}
+                  disabled={isLoading || !selfieImage || !aadhaarData?.frontImage || !selectedProfessions.length || !primaryProfession}
                 >
                   {isLoading ? (
                     <Loader2 className="w-4 h-4 animate-spin" />

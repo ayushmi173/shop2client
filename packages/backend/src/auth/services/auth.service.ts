@@ -15,6 +15,7 @@ import {
 import { User, UserRole, VerificationStatus } from '@prisma/client';
 import { v4 as uuidv4 } from 'uuid';
 import { ErrorCodes } from '../../common';
+import { optimizeDataUrlImage, optimizeDataUrlImages } from '../../common/images/image-optimizer';
 
 @Injectable()
 export class AuthService {
@@ -102,9 +103,11 @@ export class AuthService {
         firstName: dto.firstName,
         lastName: dto.lastName,
         email: dto.email,
-        avatarUrl: dto.avatarUrl,
+        avatarUrl: await optimizeDataUrlImage(dto.avatarUrl, 'avatar'),
       },
     });
+
+    await this.invalidateUserCache(user.id);
 
     const tokens = await this.generateTokens(user);
 
@@ -119,6 +122,16 @@ export class AuthService {
    * Register as worker
    */
   async registerWorker(userId: string, dto: RegisterWorkerDto): Promise<AuthResponse> {
+    // Re-encode the captured images before anything is stored: the client sends
+    // full-resolution camera/base64 images and Postgres should never hold those.
+    const [selfieImage, aadhaarFrontImage, aadhaarBackImage, avatarUrl] =
+      await optimizeDataUrlImages([
+        { value: dto.verification?.selfieImage, kind: 'avatar' },
+        { value: dto.verification?.aadhaarFrontImage, kind: 'document' },
+        { value: dto.verification?.aadhaarBackImage, kind: 'document' },
+        { value: dto.avatarUrl, kind: 'avatar' },
+      ]);
+
     // Update user to WORKER role
     const user = await this.prisma.user.update({
       where: { id: userId },
@@ -126,10 +139,15 @@ export class AuthService {
         firstName: dto.firstName,
         lastName: dto.lastName,
         email: dto.email,
-        avatarUrl: dto.avatarUrl,
+        // Use the live selfie captured during registration as the profile photo.
+        avatarUrl: selfieImage ?? avatarUrl,
         role: UserRole.WORKER,
       },
     });
+
+    // Freshly promoted WORKERs would otherwise keep hitting worker-only routes
+    // with the cached USER role for the rest of the cache TTL.
+    await this.invalidateUserCache(user.id);
 
     // Create location
     await this.prisma.location.upsert({
@@ -174,9 +192,9 @@ export class AuthService {
     // Persist verification documents that were uploaded by the client.
     const verification = dto.verification;
     const documents = [
-      { type: 'SELFIE', category: 'IDENTITY', url: verification?.selfieImage },
-      { type: 'AADHAAR_FRONT', category: 'IDENTITY', url: verification?.aadhaarFrontImage, aadhaarNumber: verification?.aadhaarNumber },
-      { type: 'AADHAAR_BACK', category: 'IDENTITY', url: verification?.aadhaarBackImage },
+      { type: 'SELFIE', category: 'IDENTITY', url: selfieImage },
+      { type: 'AADHAAR_FRONT', category: 'IDENTITY', url: aadhaarFrontImage, aadhaarNumber: verification?.aadhaarNumber },
+      { type: 'AADHAAR_BACK', category: 'IDENTITY', url: aadhaarBackImage },
     ].filter((doc): doc is { type: string; category: string; url: string; aadhaarNumber?: string } => Boolean(doc.url));
 
     if (documents.length > 0) {
@@ -235,7 +253,9 @@ export class AuthService {
         ...(dto.firstName !== undefined && { firstName: dto.firstName }),
         ...(dto.lastName !== undefined && { lastName: dto.lastName }),
         ...(dto.email !== undefined && { email: dto.email }),
-        ...(dto.avatarUrl !== undefined && { avatarUrl: dto.avatarUrl }),
+        ...(dto.avatarUrl !== undefined && {
+          avatarUrl: await optimizeDataUrlImage(dto.avatarUrl, 'avatar'),
+        }),
       },
     });
 
@@ -335,6 +355,14 @@ export class AuthService {
    */
   async validateUser(payload: { sub: string; phone: string }): Promise<User | null> {
     return this.getUserById(payload.sub);
+  }
+
+  /**
+   * Drop the cached user record. The JWT strategy reads the user through that
+   * cache, so leaving it stale serves the old role/name for up to 5 minutes.
+   */
+  async invalidateUserCache(userId: string) {
+    await this.redis.del(`user:${userId}`);
   }
 
   /**

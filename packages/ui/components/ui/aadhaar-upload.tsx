@@ -10,7 +10,6 @@ import {
   Eye,
   EyeOff,
   Shield,
-  Save,
 } from 'lucide-react';
 import { Button } from './button';
 import { Input } from './input';
@@ -18,7 +17,11 @@ import { cn } from '@/lib/utils';
 
 
   // Compress image using Canvas API
-  const compressImage = (image: string, maxWidth: number = 800, maxHeight: number = 1200): string => {
+  const compressImage = (
+    image: string,
+    maxWidth: number = 800,
+    maxHeight: number = 1200,
+  ): Promise<string> => {
     return new Promise<string>(resolve => {
       const img = new Image();
       img.onload = () => {
@@ -57,6 +60,15 @@ import { cn } from '@/lib/utils';
       img.src = image;
     });
   };
+
+  const readFileAsDataUrl = (file: File): Promise<string> =>
+    new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as string);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(file);
+    });
+
 interface AadhaarUploadProps {
   onUpload: (data: { frontImage: string; backImage?: string; aadhaarNumber?: string }) => void;
   frontImage?: string | null;
@@ -74,41 +86,27 @@ export function AadhaarUpload({
 }: AadhaarUploadProps) {
   const [frontImage, setFrontImage] = useState<string | null>(initialFront || null);
 
-  // Helper to compress and set front image
-  const setFrontImageCompressed = async (file: File | string) => {
-    if (typeof file === 'string') {
-      setFrontImage(file);
-      return;
-    }
-    const compressed = await compressImage(file, 800, 1200);
-    setFrontImage(compressed);
-  };
   const [backImage, setBackImage] = useState<string | null>(initialBack || null);
-
-  // Helper to compress and set back image
-  const setBackImageCompressed = async (file: File | string) => {
-    if (typeof file === 'string') {
-      setBackImage(file);
-      return;
-    }
-    const compressed = await compressImage(file, 800, 1200);
-    setBackImage(compressed);
-  };
   const [aadhaarNumber, setAadhaarNumber] = useState(initialNumber || '');
   const [showNumber, setShowNumber] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [activeUpload, setActiveUpload] = useState<'front' | 'back' | null>(null);
-  // Whether the current draft (images + number) has been saved to the parent form.
-  const [saved, setSaved] = useState<boolean>(Boolean(initialFront));
+
+  // Push the current document state up to the form as soon as it changes.
+  const syncToParent = (
+    front: string | null,
+    back: string | null,
+    number: string,
+  ) => {
+    onUpload({
+      frontImage: front || '',
+      backImage: back || undefined,
+      aadhaarNumber: number.replace(/\s/g, '') || undefined,
+    });
+  };
 
   const frontInputRef = useRef<HTMLInputElement>(null);
   const backInputRef = useRef<HTMLInputElement>(null);
-
-  const validateAadhaar = (number: string): boolean => {
-    // Remove spaces and check if it's 12 digits
-    const cleaned = number.replace(/\s/g, '');
-    return /^\d{12}$/.test(cleaned);
-  };
 
   const formatAadhaar = (value: string): string => {
     // Remove all non-digits
@@ -124,8 +122,8 @@ export function AadhaarUpload({
   const handleAadhaarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const formatted = formatAadhaar(e.target.value);
     setAadhaarNumber(formatted);
-    setSaved(false);
     setError(null);
+    syncToParent(frontImage, backImage, formatted);
   };
 
   const handleFileSelect = async (
@@ -151,23 +149,19 @@ export function AadhaarUpload({
     setError(null);
 
     try {
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const imageData = event.target?.result as string;
+      // Compress before storing so the base64 data URL submitted with the
+      // registration payload stays small.
+      const imageData = await compressImage(await readFileAsDataUrl(file), 800, 1200);
 
-        // Keep the uploaded image in local draft state only. The parent form is
-        // updated when the user explicitly clicks "Save Aadhaar Details".
-        if (side === 'front') {
-          setFrontImage(imageData);
-        } else {
-          setBackImage(imageData);
-        }
-        setSaved(false);
-        setActiveUpload(null);
-      };
-      reader.readAsDataURL(file);
+      const nextFront = side === 'front' ? imageData : frontImage;
+      const nextBack = side === 'back' ? imageData : backImage;
+
+      setFrontImage(nextFront);
+      setBackImage(nextBack);
+      syncToParent(nextFront, nextBack, aadhaarNumber);
     } catch (err) {
       setError('Failed to process image. Please try again.');
+    } finally {
       setActiveUpload(null);
     }
   };
@@ -180,35 +174,10 @@ export function AadhaarUpload({
     setBackImage(nextBack);
     if (side === 'front' && frontInputRef.current) frontInputRef.current.value = '';
     if (side === 'back' && backInputRef.current) backInputRef.current.value = '';
-    setSaved(false);
 
-    // Removing an image must invalidate any previously saved data so the
-    // parent form cannot continue without a valid Aadhaar front image.
-    onUpload({
-      frontImage: nextFront || '',
-      backImage: nextBack || undefined,
-      aadhaarNumber: aadhaarNumber.replace(/\s/g, '') || undefined,
-    });
-  };
-
-  const handleSubmit = () => {
-    if (!frontImage) {
-      setError('Please upload the front side of your Aadhaar card');
-      return;
-    }
-
-    if (aadhaarNumber && !validateAadhaar(aadhaarNumber)) {
-      setError('Please enter a valid 12-digit Aadhaar number');
-      return;
-    }
-
-    setError(null);
-    onUpload({
-      frontImage,
-      backImage: backImage || undefined,
-      aadhaarNumber: aadhaarNumber.replace(/\s/g, '') || undefined,
-    });
-    setSaved(true);
+    // Removing an image must invalidate the document state so the parent form
+    // cannot continue without a valid Aadhaar front image.
+    syncToParent(nextFront, nextBack, aadhaarNumber);
   };
 
   return (
@@ -378,41 +347,6 @@ export function AadhaarUpload({
         </div>
       )}
 
-      {/* Save button — uploaded images/number are only kept as a draft until
-          the user explicitly saves them. */}
-      <Button
-        type="button"
-        onClick={handleSubmit}
-        disabled={!frontImage}
-        className="w-full"
-        size="lg"
-      >
-        <Save className="w-4 h-4 mr-2" />
-        Save Aadhaar Details
-      </Button>
-
-      {/* Status Summary */}
-      {saved && frontImage ? (
-        <div className="bg-green-50 border border-green-100 rounded-xl p-4">
-          <div className="flex items-center gap-2 text-green-700">
-            <CheckCircle className="w-5 h-5" />
-            <span className="font-medium">Aadhaar details saved</span>
-          </div>
-          <p className="text-xs text-green-600 mt-1">
-            These documents will be verified within 24-48 hours after registration.
-          </p>
-        </div>
-      ) : frontImage ? (
-        <div className="bg-amber-50 border border-amber-100 rounded-xl p-4">
-          <div className="flex items-center gap-2 text-amber-700">
-            <AlertCircle className="w-5 h-5" />
-            <span className="font-medium">Not saved yet</span>
-          </div>
-          <p className="text-xs text-amber-600 mt-1">
-            Review the images and Aadhaar number, then click “Save Aadhaar Details”.
-          </p>
-        </div>
-      ) : null}
     </div>
   );
 }

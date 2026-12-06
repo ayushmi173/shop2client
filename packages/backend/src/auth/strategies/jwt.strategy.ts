@@ -26,13 +26,22 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   async validate(payload: JwtPayload) {
-    const user = await this.authService.validateUser({
+    let user = await this.authService.validateUser({
       sub: payload.sub,
       phone: payload.phone,
     });
 
     if (!user) {
       throw new UnauthorizedException('User not found');
+    }
+
+    // The token is signed with the role at issue time, while the user record is
+    // served from a short-lived cache. If they disagree the cache is stale (for
+    // example right after a promotion to WORKER), so drop it and re-read rather
+    // than rejecting a valid token with 403.
+    if (payload.role && user.role !== payload.role) {
+      await this.authService.invalidateUserCache(user.id);
+      user = (await this.authService.getUserById(user.id)) ?? user;
     }
 
     if (user.isBlocked) {

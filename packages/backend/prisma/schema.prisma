@@ -129,6 +129,8 @@ model User {
   workerRequests    ServiceRequest[] @relation("WorkerRequests")
   reviewsGiven      Review[]         @relation("ReviewAuthor")
   reviewsReceived   Review[]         @relation("ReviewTarget")
+  reviewReports     ReviewReport[]   @relation("ReviewReports")
+  reviewHelpfuls    ReviewHelpful[]  @relation("ReviewHelpful")
   refreshTokens     RefreshToken[]
   notifications     Notification[]
   auditLogs         AuditLog[]       @relation("AuditUser")
@@ -452,12 +454,46 @@ model Review {
   serviceRequest      ServiceRequest @relation(fields: [serviceRequestId], references: [id])
   author              User           @relation("ReviewAuthor", fields: [authorId], references: [id])
   target              User           @relation("ReviewTarget", fields: [targetId], references: [id])
+  reports             ReviewReport[]
+  helpfulMarks        ReviewHelpful[]
 
   @@index([targetId, status])
+  @@index([targetId, status, createdAt])
   @@index([authorId])
   @@index([rating])
   @@index([createdAt])
   @@map("reviews")
+}
+
+// One row per customer who reported a review (prevents one person inflating the count)
+model ReviewReport {
+  id          String    @id @default(uuid())
+  reviewId    String
+  reporterId  String
+  reason      String?
+  createdAt   DateTime  @default(now())
+
+  review      Review    @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  reporter    User      @relation("ReviewReports", fields: [reporterId], references: [id], onDelete: Cascade)
+
+  @@unique([reviewId, reporterId])
+  @@index([reviewId])
+  @@map("review_reports")
+}
+
+// One row per user who marked a review helpful
+model ReviewHelpful {
+  id          String    @id @default(uuid())
+  reviewId    String
+  userId      String
+  createdAt   DateTime  @default(now())
+
+  review      Review    @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  user        User      @relation("ReviewHelpful", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([reviewId, userId])
+  @@index([reviewId])
+  @@map("review_helpful")
 }
 
 // ============================================

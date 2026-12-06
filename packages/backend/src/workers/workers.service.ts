@@ -1,16 +1,18 @@
 import { Injectable, Logger, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma';
 import { RedisService } from '../redis';
-import { Prisma, VerificationStatus, DayOfWeek } from '@prisma/client';
+import { Prisma, VerificationStatus, DayOfWeek, ReviewStatus } from '@prisma/client';
 import {
   WorkerSearchDto,
   UpdateWorkerProfileDto,
+  UpdateWorkerDocumentsDto,
   UpdateAvailabilityDto,
   AddProfessionDto,
   WorkerListItem,
   WorkerDetail,
 } from './dto';
 import { createPaginatedResponse, PaginatedResponse } from '../common';
+import { optimizeDataUrlImages } from '../common/images/image-optimizer';
 
 @Injectable()
 export class WorkersService {
@@ -405,6 +407,109 @@ export class WorkersService {
   }
 
   /**
+   * Get the worker's own identity documents (Aadhaar, selfie)
+   */
+  async getWorkerDocuments(userId: string) {
+    const worker = await this.prisma.workerProfile.findUnique({
+      where: { userId },
+      select: { id: true },
+    });
+
+    if (!worker) {
+      throw new NotFoundException('Worker profile not found');
+    }
+
+    return this.prisma.workerDocument.findMany({
+      where: { workerId: worker.id },
+      select: {
+        id: true,
+        documentType: true,
+        documentCategory: true,
+        documentUrl: true,
+        aadhaarNumber: true,
+        isVerified: true,
+        verifiedAt: true,
+        rejectionReason: true,
+        createdAt: true,
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  /**
+   * Update worker identity documents (Aadhaar, selfie)
+   */
+  async updateWorkerDocuments(userId: string, dto: UpdateWorkerDocumentsDto) {
+    const worker = await this.prisma.workerProfile.findUnique({
+      where: { userId },
+    });
+
+    if (!worker) {
+      throw new NotFoundException('Worker profile not found');
+    }
+
+    // Re-encode images before they reach Postgres (cameras produce multi-MB base64).
+    const [selfieImage, aadhaarFrontImage, aadhaarBackImage] = await optimizeDataUrlImages([
+      { value: dto.selfieImage, kind: 'avatar' },
+      { value: dto.aadhaarFrontImage, kind: 'document' },
+      { value: dto.aadhaarBackImage, kind: 'document' },
+    ]);
+
+    const documents = [
+      { type: 'SELFIE', category: 'IDENTITY', url: selfieImage },
+      { type: 'AADHAAR_FRONT', category: 'IDENTITY', url: aadhaarFrontImage, aadhaarNumber: dto.aadhaarNumber },
+      { type: 'AADHAAR_BACK', category: 'IDENTITY', url: aadhaarBackImage },
+    ].filter((doc): doc is { type: string; category: string; url: string; aadhaarNumber?: string } => Boolean(doc.url));
+
+    if (documents.length > 0) {
+      // Delete existing documents of these types, then recreate
+      const docTypes = documents.map((d) => d.type);
+      await this.prisma.workerDocument.deleteMany({
+        where: {
+          workerId: worker.id,
+          documentType: { in: docTypes as any },
+        },
+      });
+
+      await this.prisma.workerDocument.createMany({
+        data: documents.map((doc) => ({
+          workerId: worker.id,
+          documentType: doc.type as any,
+          documentCategory: doc.category as any,
+          documentUrl: doc.url,
+          aadhaarNumber: doc.aadhaarNumber,
+          isVerified: false, // Re-submitted documents need re-verification
+          verificationAttempts: 0,
+        })),
+      });
+    }
+
+    // The live selfie doubles as the worker's profile photo.
+    if (selfieImage) {
+      await this.prisma.user.update({
+        where: { id: userId },
+        data: { avatarUrl: selfieImage },
+      });
+      await this.redis.del(`user:${userId}`);
+    }
+
+    // Reset verification status to PENDING since documents changed
+    await this.prisma.workerProfile.update({
+      where: { id: worker.id },
+      data: {
+        verificationStatus: VerificationStatus.PENDING,
+        verifiedAt: null,
+        verifiedById: null,
+      },
+    });
+
+    // Invalidate cache
+    await this.invalidateWorkerCache(worker.id, userId);
+
+    return { workerId: worker.id, verificationStatus: VerificationStatus.PENDING };
+  }
+
+  /**
    * Update availability slots
    */
   async updateAvailability(userId: string, dto: UpdateAvailabilityDto) {
@@ -592,37 +697,65 @@ export class WorkersService {
   }
 
   /**
-   * Update worker stats after job completion
+   * Update worker stats after job completion. Job counters belong to the
+   * service-request lifecycle only; ratings are derived from reviews by
+   * recomputeRatingAggregates.
    */
-  async updateWorkerStats(workerId: string, newRating?: number) {
+  async updateWorkerStats(workerId: string) {
     const worker = await this.prisma.workerProfile.findUnique({
       where: { id: workerId },
     });
 
     if (!worker) return;
 
-    const updateData: Prisma.WorkerProfileUpdateInput = {
-      completedJobs: { increment: 1 },
-      totalJobs: { increment: 1 },
-    };
-
-    if (newRating !== undefined) {
-      // Calculate new average rating
-      const newTotalReviews = worker.totalReviews + 1;
-      const newAverageRating = 
-        ((worker.averageRating * worker.totalReviews) + newRating) / newTotalReviews;
-
-      updateData.averageRating = parseFloat(newAverageRating.toFixed(2));
-      updateData.totalReviews = newTotalReviews;
-    }
-
     await this.prisma.workerProfile.update({
       where: { id: workerId },
-      data: updateData,
+      data: {
+        completedJobs: { increment: 1 },
+        totalJobs: { increment: 1 },
+      },
     });
 
-    // Recalculate trust score
+    await this.recomputeRatingAggregates(worker.userId);
     await this.updateTrustScore(workerId);
+    await this.updateWorkerTags(workerId);
+  }
+
+  /**
+   * Recompute rating aggregates from APPROVED reviews. This is the only writer
+   * of averageRating/totalReviews, so the cached values always match the
+   * reviews that are actually visible. `userId` is the worker's user id, which
+   * is what reviews store in `targetId`.
+   */
+  async recomputeRatingAggregates(userId: string) {
+    const worker = await this.prisma.workerProfile.findUnique({
+      where: { userId },
+      select: { id: true },
+    });
+
+    if (!worker) return null;
+
+    const aggregate = await this.prisma.review.aggregate({
+      where: {
+        targetId: userId,
+        status: ReviewStatus.APPROVED,
+        deletedAt: null,
+      },
+      _avg: { rating: true },
+      _count: { _all: true },
+    });
+
+    const updated = await this.prisma.workerProfile.update({
+      where: { id: worker.id },
+      data: {
+        averageRating: parseFloat((aggregate._avg.rating ?? 0).toFixed(2)),
+        totalReviews: aggregate._count._all,
+      },
+    });
+
+    await this.invalidateWorkerCache(worker.id, userId);
+
+    return updated;
   }
 
   // ============================================

@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import { useParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
@@ -46,6 +47,16 @@ export default function WorkerDetailPage() {
     enabled: !!id,
   });
 
+  const [reviewSort, setReviewSort] = useState<'recent' | 'highest' | 'lowest'>('recent');
+  const [reviewLimit, setReviewLimit] = useState(5);
+
+  const { data: reviewsResponse } = useQuery({
+    queryKey: ['worker-reviews', id, reviewSort, reviewLimit],
+    queryFn: async () =>
+      api.get<any>(`/api/v1/reviews/worker/${id}?page=1&limit=${reviewLimit}&sort=${reviewSort}`),
+    enabled: !!id,
+  });
+
   if (isLoading) {
     return (
       <div className="container py-8">
@@ -80,6 +91,14 @@ export default function WorkerDetailPage() {
 
   const worker = data;
   const primaryProfession = worker.professions.find((p) => p.isPrimary) || worker.professions[0];
+
+  const reviews: any[] = (reviewsResponse as any)?.data || [];
+  const reviewSummary = (reviewsResponse as any)?.summary || {
+    averageRating: worker.averageRating,
+    totalReviews: worker.totalReviews,
+    distribution: {} as Record<string, number>,
+  };
+  const reviewMeta = (reviewsResponse as any)?.meta;
 
   return (
     <div className="container py-8">
@@ -148,12 +167,6 @@ export default function WorkerDetailPage() {
                         {tag}
                       </Badge>
                     ))}
-                    {worker.isAvailable && (
-                      <Badge variant="success">
-                        <Clock className="w-3 h-3 mr-1" />
-                        Available Now
-                      </Badge>
-                    )}
                     {worker.emergencyAvailable && (
                       <Badge variant="destructive">Emergency Ready</Badge>
                     )}
@@ -214,8 +227,17 @@ export default function WorkerDetailPage() {
 
           {/* Availability */}
           <Card>
-            <CardHeader>
+            <CardHeader className="flex flex-row items-center justify-between space-y-0">
               <CardTitle>Availability</CardTitle>
+              <div className="flex items-center gap-2">
+                <Badge variant={worker.isAvailable ? 'success' : 'secondary'}>
+                  <Clock className="w-3 h-3 mr-1" />
+                  {worker.isAvailable ? 'Available now' : 'Not accepting requests'}
+                </Badge>
+                {worker.emergencyAvailable && (
+                  <Badge variant="destructive">Emergency Ready</Badge>
+                )}
+              </div>
             </CardHeader>
             <CardContent>
               {worker.availabilitySlots.length > 0 ? (
@@ -255,14 +277,79 @@ export default function WorkerDetailPage() {
           {/* Reviews */}
           <Card>
             <CardHeader>
-              <CardTitle>Recent Reviews</CardTitle>
+              <CardTitle>
+                Reviews{' '}
+                {reviewSummary.totalReviews > 0 && `(${reviewSummary.totalReviews})`}
+              </CardTitle>
             </CardHeader>
-            <CardContent>
-              {worker.recentReviews.length > 0 ? (
+            <CardContent className="space-y-6">
+              {/* Summary + distribution */}
+              <div className="flex flex-col sm:flex-row gap-6">
+                <div className="text-center sm:text-left">
+                  <p className="text-4xl font-bold">{formatRating(reviewSummary.averageRating)}</p>
+                  <div className="flex items-center justify-center sm:justify-start gap-0.5 mt-1">
+                    {[...Array(5)].map((_, i) => (
+                      <Star
+                        key={i}
+                        className={cn(
+                          'w-4 h-4',
+                          i < Math.round(reviewSummary.averageRating)
+                            ? 'fill-yellow-400 text-yellow-400'
+                            : 'text-muted',
+                        )}
+                      />
+                    ))}
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    {reviewSummary.totalReviews} review
+                    {reviewSummary.totalReviews !== 1 ? 's' : ''}
+                  </p>
+                </div>
+
+                <div className="flex-1 space-y-1">
+                  {[5, 4, 3, 2, 1].map((stars) => {
+                    const count = reviewSummary.distribution?.[String(stars)] || 0;
+                    const percent =
+                      reviewSummary.totalReviews > 0
+                        ? Math.round((count / reviewSummary.totalReviews) * 100)
+                        : 0;
+                    return (
+                      <div key={stars} className="flex items-center gap-2 text-xs">
+                        <span className="w-3 text-muted-foreground">{stars}</span>
+                        <Star className="w-3 h-3 fill-yellow-400 text-yellow-400" />
+                        <div className="flex-1 h-2 bg-muted rounded overflow-hidden">
+                          <div className="h-full bg-yellow-400" style={{ width: `${percent}%` }} />
+                        </div>
+                        <span className="w-6 text-right text-muted-foreground">{count}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Sort */}
+              {reviewSummary.totalReviews > 0 && (
+                <div className="flex gap-2">
+                  {(['recent', 'highest', 'lowest'] as const).map((option) => (
+                    <Button
+                      key={option}
+                      type="button"
+                      size="sm"
+                      variant={reviewSort === option ? 'default' : 'outline'}
+                      onClick={() => setReviewSort(option)}
+                    >
+                      {option === 'recent' ? 'Most recent' : option === 'highest' ? 'Highest' : 'Lowest'}
+                    </Button>
+                  ))}
+                </div>
+              )}
+
+              {/* List */}
+              {reviews.length > 0 ? (
                 <div className="space-y-4">
-                  {worker.recentReviews.map((review) => (
+                  {reviews.map((review) => (
                     <div key={review.id} className="border-b pb-4 last:border-0 last:pb-0">
-                      <div className="flex items-center justify-between mb-2">
+                      <div className="flex items-center justify-between mb-1">
                         <span className="font-medium">{review.authorName}</span>
                         <div className="flex items-center gap-1">
                           {[...Array(5)].map((_, i) => (
@@ -278,11 +365,32 @@ export default function WorkerDetailPage() {
                           ))}
                         </div>
                       </div>
+                      <p className="text-xs text-muted-foreground mb-2">
+                        {review.professionName && `${review.professionName} · `}
+                        {new Date(review.createdAt).toLocaleDateString()}
+                      </p>
+                      {review.title && <p className="font-medium text-sm">{review.title}</p>}
                       {review.comment && (
-                        <p className="text-muted-foreground text-sm">{review.comment}</p>
+                        <p className="text-muted-foreground text-sm mt-1">{review.comment}</p>
+                      )}
+                      {review.workerResponse && (
+                        <div className="mt-3 pl-3 border-l-2 border-primary/30">
+                          <p className="text-xs font-medium text-muted-foreground">Response from the worker</p>
+                          <p className="text-sm mt-1">{review.workerResponse}</p>
+                        </div>
                       )}
                     </div>
                   ))}
+
+                  {reviewMeta?.hasNextPage && (
+                    <Button
+                      variant="outline"
+                      className="w-full"
+                      onClick={() => setReviewLimit((limit) => limit + 5)}
+                    >
+                      Show more reviews
+                    </Button>
+                  )}
                 </div>
               ) : (
                 <p className="text-muted-foreground">No reviews yet</p>

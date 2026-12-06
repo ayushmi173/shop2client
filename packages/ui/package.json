@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev -p 3004",
-    "start:dev": "next dev -p 3004",
+    "start:dev": "lsof -ti:3004 | xargs kill -9 2>/dev/null || true; next dev -p 3004",
     "build": "next build",
     "start": "next start",
     "lint": "next lint"

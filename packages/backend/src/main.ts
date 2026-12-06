@@ -3,14 +3,22 @@ import { ConfigService } from '@nestjs/config';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { Logger, ValidationPipe } from '@nestjs/common';
 import helmet from 'helmet';
+import { json, urlencoded } from 'express';
 import { AppModule } from './app.module';
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
 
   const app = await NestFactory.create(AppModule, {
+    bodyParser: false,
     logger: ['error', 'warn', 'log', 'debug', 'verbose'],
   });
+
+  // Worker registration sends the selfie and Aadhaar images inline as base64
+  // data URLs, which is far beyond the default 100kb body limit.
+  // TODO: lower this once uploads go through a file endpoint instead.
+  app.use(json({ limit: '200mb' }));
+  app.use(urlencoded({ extended: true, limit: '200mb' }));
 
   const configService = app.get(ConfigService);
 

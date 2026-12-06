@@ -1,10 +1,19 @@
-import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+  ForbiddenException,
+  ConflictException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma';
 import { RedisService } from '../redis';
 import { WorkersService } from '../workers';
-import { ServiceRequestStatus, ReviewStatus } from '@prisma/client';
+import { AuditAction, ServiceRequestStatus, ReviewStatus } from '@prisma/client';
 import { z } from 'zod';
 import { createPaginatedResponse } from '../common';
+
+/** How long after completion a customer may leave a review */
+const REVIEW_WINDOW_DAYS = 30;
 
 // ============================================
 // DTOs
@@ -12,17 +21,55 @@ import { createPaginatedResponse } from '../common';
 
 export const CreateReviewSchema = z.object({
   serviceRequestId: z.string().uuid(),
-  rating: z.number().int().min(1).max(5),
-  title: z.string().max(100).optional(),
-  comment: z.string().max(1000).optional(),
+  rating: z.coerce.number().int().min(1, 'Rating must be between 1 and 5').max(5, 'Rating must be between 1 and 5'),
+  title: z.string().trim().max(100).optional(),
+  comment: z.string().trim().max(1000).optional(),
 });
 
 export const WorkerResponseSchema = z.object({
-  response: z.string().min(10).max(500),
+  response: z.string().trim().min(10, 'Response must be at least 10 characters').max(500),
+});
+
+export const ModerateReviewSchema = z.object({
+  action: z.enum(['approve', 'remove', 'restore']),
+  note: z.string().trim().max(500).optional(),
 });
 
 export type CreateReviewDto = z.infer<typeof CreateReviewSchema>;
 export type WorkerResponseDto = z.infer<typeof WorkerResponseSchema>;
+export type ModerateReviewDto = z.infer<typeof ModerateReviewSchema>;
+
+export interface ReviewSummary {
+  averageRating: number;
+  totalReviews: number;
+  distribution: Record<'1' | '2' | '3' | '4' | '5', number>;
+}
+
+const emptyDistribution = (): ReviewSummary['distribution'] => ({
+  '1': 0,
+  '2': 0,
+  '3': 0,
+  '4': 0,
+  '5': 0,
+});
+
+/**
+ * Cheap text heuristics so obvious spam/spam-like reviews are flagged for
+ * moderation instead of being published straight away.
+ */
+const looksLikeSpam = (comment?: string): boolean => {
+  if (!comment) return false;
+
+  const linkCount = (comment.match(/https?:\/\/|www\./gi) || []).length;
+  const hasEmail = /[\w.+-]+@[\w-]+\.[\w.]+/.test(comment);
+  const hasLongPhone = /(?:\+?\d[\s-]?){10,}/.test(comment);
+
+  const letters = comment.replace(/[^a-zA-Z]/g, '');
+  const upper = comment.replace(/[^A-Z]/g, '');
+  const isShouty = letters.length > 12 && upper.length / letters.length > 0.6;
+
+  return linkCount > 2 || hasEmail || hasLongPhone || isShouty;
+};
 
 @Injectable()
 export class ReviewsService {
@@ -32,11 +79,244 @@ export class ReviewsService {
     private workersService: WorkersService,
   ) {}
 
+  // ============================================
+  // READ
+  // ============================================
+
   /**
-   * Create a review for a completed service request
+   * Reviews for a worker, addressed by worker profile id or user id.
+   */
+  async getWorkerReviews(
+    workerIdOrUserId: string,
+    page = 1,
+    limit = 10,
+    sort: 'recent' | 'highest' | 'lowest' = 'recent',
+    rating?: number,
+  ) {
+    const worker = await this.resolveWorker(workerIdOrUserId);
+    const safeLimit = Math.min(Math.max(limit, 1), 50);
+    const skip = (Math.max(page, 1) - 1) * safeLimit;
+
+    const where = {
+      targetId: worker.userId,
+      status: ReviewStatus.APPROVED,
+      deletedAt: null,
+      ...(rating ? { rating } : {}),
+    };
+
+    const orderBy =
+      sort === 'highest'
+        ? [{ rating: 'desc' as const }, { createdAt: 'desc' as const }]
+        : sort === 'lowest'
+          ? [{ rating: 'asc' as const }, { createdAt: 'desc' as const }]
+          : [{ createdAt: 'desc' as const }];
+
+    const [reviews, total, grouped] = await Promise.all([
+      this.prisma.review.findMany({
+        where,
+        orderBy,
+        skip,
+        take: safeLimit,
+        include: {
+          author: { select: { firstName: true, lastName: true } },
+          serviceRequest: { include: { profession: { select: { name: true } } } },
+        },
+      }),
+      this.prisma.review.count({ where }),
+      this.prisma.review.groupBy({
+        by: ['rating'],
+        where: { targetId: worker.userId, status: ReviewStatus.APPROVED, deletedAt: null },
+        _count: { _all: true },
+      }),
+    ]);
+
+    const summary = this.buildSummary(grouped);
+
+    const paginated = createPaginatedResponse(
+      reviews.map((review) => ({
+        id: review.id,
+        rating: review.rating,
+        title: review.title,
+        comment: review.comment,
+        authorName: this.abbreviateName(review.author.firstName, review.author.lastName),
+        professionName: review.serviceRequest.profession?.name,
+        workerResponse: review.workerResponse,
+        workerRespondedAt: review.workerRespondedAt,
+        helpfulCount: review.helpfulCount,
+        createdAt: review.createdAt,
+      })),
+      Math.max(page, 1),
+      safeLimit,
+      total,
+    );
+
+    return { ...paginated, summary };
+  }
+
+  /**
+   * Reviews written by the signed-in customer.
+   */
+  async getAuthoredReviews(userId: string) {
+    const reviews = await this.prisma.review.findMany({
+      where: { authorId: userId, deletedAt: null },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        target: { select: { firstName: true, lastName: true } },
+        serviceRequest: { select: { title: true, requestNumber: true } },
+      },
+    });
+
+    return reviews.map((review) => ({
+      id: review.id,
+      rating: review.rating,
+      title: review.title,
+      comment: review.comment,
+      status: review.status,
+      workerName: this.abbreviateName(review.target.firstName, review.target.lastName),
+      requestTitle: review.serviceRequest.title,
+      requestNumber: review.serviceRequest.requestNumber,
+      workerResponse: review.workerResponse,
+      createdAt: review.createdAt,
+    }));
+  }
+
+  /**
+   * Reviews received by the signed-in worker, including ones awaiting
+   * moderation so the worker knows what is pending.
+   */
+  async getReceivedReviews(workerUserId: string, page = 1, limit = 20) {
+    const safeLimit = Math.min(Math.max(limit, 1), 50);
+    const where = { targetId: workerUserId, deletedAt: null };
+
+    const [reviews, total] = await Promise.all([
+      this.prisma.review.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        skip: (Math.max(page, 1) - 1) * safeLimit,
+        take: safeLimit,
+        include: {
+          author: { select: { firstName: true, lastName: true } },
+          serviceRequest: { include: { profession: { select: { name: true } } } },
+        },
+      }),
+      this.prisma.review.count({ where }),
+    ]);
+
+    const paginated = createPaginatedResponse(
+      reviews.map((review) => ({
+        id: review.id,
+        rating: review.rating,
+        title: review.title,
+        comment: review.comment,
+        status: review.status,
+        authorName: this.abbreviateName(review.author.firstName, review.author.lastName),
+        professionName: review.serviceRequest.profession?.name,
+        workerResponse: review.workerResponse,
+        createdAt: review.createdAt,
+      })),
+      Math.max(page, 1),
+      safeLimit,
+      total,
+    );
+
+    return paginated;
+  }
+
+  /**
+   * Moderation queue for admins.
+   */
+  async listReviewsForAdmin(status?: string, page = 1, limit = 20) {
+    const validStatuses = Object.values(ReviewStatus) as string[];
+    const where: any = { deletedAt: null };
+
+    if (status && validStatuses.includes(status)) {
+      where.status = status;
+    }
+
+    const [reviews, total] = await Promise.all([
+      this.prisma.review.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        skip: (page - 1) * limit,
+        take: limit,
+        include: {
+          author: { select: { firstName: true, lastName: true, phone: true } },
+          target: { select: { firstName: true, lastName: true, phone: true } },
+          serviceRequest: { select: { title: true, requestNumber: true } },
+        },
+      }),
+      this.prisma.review.count({ where }),
+    ]);
+
+    const paginated = createPaginatedResponse(
+      reviews.map((review) => ({
+        id: review.id,
+        rating: review.rating,
+        title: review.title,
+        comment: review.comment,
+        status: review.status,
+        reportCount: review.reportCount,
+        moderationNote: review.moderationNote,
+        authorName: `${review.author.firstName} ${review.author.lastName || ''}`.trim(),
+        authorPhone: review.author.phone,
+        workerName: `${review.target.firstName} ${review.target.lastName || ''}`.trim(),
+        workerPhone: review.target.phone,
+        requestTitle: review.serviceRequest.title,
+        requestNumber: review.serviceRequest.requestNumber,
+        createdAt: review.createdAt,
+      })),
+      page,
+      limit,
+      total,
+    );
+
+    return paginated;
+  }
+
+  /**
+   * Can the signed-in customer review this request?
+   */
+  async getEligibility(serviceRequestId: string, userId: string) {
+    const request = await this.prisma.serviceRequest.findUnique({
+      where: { id: serviceRequestId },
+      include: { review: true },
+    });
+
+    if (!request) {
+      throw new NotFoundException('Service request not found');
+    }
+
+    if (request.userId !== userId) {
+      return { canReview: false, reason: 'This request is not yours' };
+    }
+
+    if (request.status !== ServiceRequestStatus.COMPLETED) {
+      return { canReview: false, reason: 'The job must be completed first' };
+    }
+
+    if (request.review) {
+      return { canReview: false, reason: 'You already reviewed this request' };
+    }
+
+    if (!request.workerId) {
+      return { canReview: false, reason: 'No worker assigned to this request' };
+    }
+
+    if (this.isOutsideWindow(request.completedAt)) {
+      return { canReview: false, reason: `Reviews are accepted within ${REVIEW_WINDOW_DAYS} days of completion` };
+    }
+
+    return { canReview: true, reason: null };
+  }
+
+  // ============================================
+  // WRITE
+  // ============================================
+
+  /**
+   * Create a review for a completed service request.
    */
   async createReview(userId: string, dto: CreateReviewDto) {
-    // Verify service request exists and is completed
     const serviceRequest = await this.prisma.serviceRequest.findUnique({
       where: { id: dto.serviceRequestId },
       include: { review: true },
@@ -55,144 +335,105 @@ export class ReviewsService {
     }
 
     if (serviceRequest.review) {
-      throw new BadRequestException('Review already exists for this service request');
+      throw new ConflictException('You have already reviewed this service request');
     }
 
     if (!serviceRequest.workerId) {
       throw new BadRequestException('No worker assigned to this request');
     }
 
-    // Create review
+    if (serviceRequest.workerId === userId) {
+      throw new ForbiddenException('You cannot review yourself');
+    }
+
+    if (this.isOutsideWindow(serviceRequest.completedAt)) {
+      throw new BadRequestException(
+        `Reviews are accepted within ${REVIEW_WINDOW_DAYS} days of completion`,
+      );
+    }
+
+    const comment = dto.comment?.trim() || undefined;
+    const title = dto.title?.trim() || undefined;
+
+    if (comment && looksLikeSpam(comment)) {
+      throw new BadRequestException(
+        'Your review looks like spam (links or contact details). Please remove them and try again.',
+      );
+    }
+
+    // Clean reviews publish immediately; reports move them to FLAGGED later.
+    const status = ReviewStatus.APPROVED;
+
     const review = await this.prisma.review.create({
       data: {
-        serviceRequestId: dto.serviceRequestId,
+        serviceRequestId: serviceRequest.id,
         authorId: userId,
         targetId: serviceRequest.workerId,
         rating: dto.rating,
-        title: dto.title,
-        comment: dto.comment,
-        status: ReviewStatus.PENDING, // Pending moderation
+        title,
+        comment,
+        status,
         isVerifiedPurchase: true,
       },
       include: {
         author: { select: { firstName: true, lastName: true } },
-        serviceRequest: {
-          include: { profession: { select: { name: true } } },
-        },
       },
     });
 
-    // Update worker stats
-    const workerProfile = await this.prisma.workerProfile.findUnique({
-      where: { userId: serviceRequest.workerId },
-    });
-
-    if (workerProfile) {
-      await this.workersService.updateWorkerStats(workerProfile.id, dto.rating);
-      await this.workersService.updateWorkerTags(workerProfile.id);
-    }
-
-    // Invalidate caches
-    await this.redis.invalidatePattern(`worker:*`);
+    // Cached rating aggregates are always derived from APPROVED reviews.
+    await this.workersService.recomputeRatingAggregates(serviceRequest.workerId);
+    await this.redis.invalidatePattern('worker:*');
+    await this.redis.invalidatePattern('workers:search:*');
 
     return review;
   }
 
   /**
-   * Get reviews for a worker
+   * Worker responds to a review they received.
    */
-  async getWorkerReviews(workerId: string, page = 1, limit = 20) {
-    const skip = (page - 1) * limit;
-
-    const [reviews, total] = await Promise.all([
-      this.prisma.review.findMany({
-        where: {
-          targetId: workerId,
-          status: ReviewStatus.APPROVED,
-          deletedAt: null,
-        },
-        orderBy: { createdAt: 'desc' },
-        skip,
-        take: limit,
-        include: {
-          author: { select: { firstName: true, lastName: true } },
-          serviceRequest: {
-            include: { profession: { select: { name: true } } },
-          },
-        },
-      }),
-      this.prisma.review.count({
-        where: {
-          targetId: workerId,
-          status: ReviewStatus.APPROVED,
-          deletedAt: null,
-        },
-      }),
-    ]);
-
-    return createPaginatedResponse(
-      reviews.map((r) => ({
-        id: r.id,
-        rating: r.rating,
-        title: r.title,
-        comment: r.comment,
-        authorName: `${r.author.firstName} ${r.author.lastName || ''}`.trim(),
-        professionName: r.serviceRequest.profession.name,
-        workerResponse: r.workerResponse,
-        workerRespondedAt: r.workerRespondedAt,
-        helpfulCount: r.helpfulCount,
-        createdAt: r.createdAt,
-      })),
-      page,
-      limit,
-      total,
-    );
-  }
-
-  /**
-   * Worker responds to a review
-   */
-  async respondToReview(reviewId: string, workerId: string, dto: WorkerResponseDto) {
-    const review = await this.prisma.review.findUnique({
-      where: { id: reviewId },
-    });
+  async respondToReview(reviewId: string, workerUserId: string, dto: WorkerResponseDto) {
+    const review = await this.prisma.review.findUnique({ where: { id: reviewId } });
 
     if (!review) {
       throw new NotFoundException('Review not found');
     }
 
-    if (review.targetId !== workerId) {
+    if (review.targetId !== workerUserId) {
       throw new ForbiddenException('You can only respond to your own reviews');
     }
 
-    if (review.workerResponse) {
-      throw new BadRequestException('You have already responded to this review');
+    if (review.status !== ReviewStatus.APPROVED) {
+      throw new BadRequestException('You can only respond to published reviews');
     }
 
-    const updated = await this.prisma.review.update({
+    if (review.workerResponse) {
+      throw new ConflictException('You have already responded to this review');
+    }
+
+    return this.prisma.review.update({
       where: { id: reviewId },
       data: {
         workerResponse: dto.response,
         workerRespondedAt: new Date(),
       },
     });
-
-    return updated;
   }
 
   /**
-   * Mark review as helpful
+   * Mark a review helpful (one row per user, so counts cannot be inflated).
    */
   async markHelpful(reviewId: string, userId: string) {
-    // Using Redis to track who marked what helpful (simple dedup)
-    const key = `review:helpful:${reviewId}:${userId}`;
-    const already = await this.redis.exists(key);
+    const review = await this.prisma.review.findUnique({ where: { id: reviewId } });
 
-    if (already) {
-      throw new BadRequestException('You have already marked this review as helpful');
+    if (!review) {
+      throw new NotFoundException('Review not found');
     }
 
-    await this.redis.set(key, '1', 86400 * 30); // 30 days
+    try {
+      await this.prisma.reviewHelpful.create({ data: { reviewId, userId } });
+    } catch {
+      throw new ConflictException('You have already marked this review as helpful');
+    }
 
     await this.prisma.review.update({
       where: { id: reviewId },
@@ -203,31 +444,143 @@ export class ReviewsService {
   }
 
   /**
-   * Report a review
+   * Report a review. Two distinct reporters flag it for moderation.
    */
-  async reportReview(reviewId: string, _userId: string, _reason: string) {
-    const review = await this.prisma.review.findUnique({
-      where: { id: reviewId },
-    });
+  async reportReview(reviewId: string, userId: string, reason?: string) {
+    const review = await this.prisma.review.findUnique({ where: { id: reviewId } });
 
     if (!review) {
       throw new NotFoundException('Review not found');
     }
 
-    // Increment report count
-    await this.prisma.review.update({
-      where: { id: reviewId },
-      data: { reportCount: { increment: 1 } },
-    });
-
-    // Flag for moderation if too many reports
-    if (review.reportCount >= 2) {
-      await this.prisma.review.update({
-        where: { id: reviewId },
-        data: { status: ReviewStatus.FLAGGED },
+    try {
+      await this.prisma.reviewReport.create({
+        data: { reviewId, reporterId: userId, reason },
       });
+    } catch {
+      throw new ConflictException('You have already reported this review');
     }
 
-    return { success: true };
+    const reportCount = await this.prisma.reviewReport.count({ where: { reviewId } });
+    const shouldFlag =
+      reportCount >= 2 && review.status === ReviewStatus.APPROVED;
+
+    await this.prisma.review.update({
+      where: { id: reviewId },
+      data: {
+        reportCount,
+        ...(shouldFlag ? { status: ReviewStatus.FLAGGED } : {}),
+      },
+    });
+
+    if (shouldFlag) {
+      await this.workersService.recomputeRatingAggregates(review.targetId);
+    }
+
+    return { success: true, reportCount };
+  }
+
+  /**
+   * Admin moderation decision.
+   */
+  async moderateReview(
+    reviewId: string,
+    adminId: string,
+    dto: ModerateReviewDto,
+  ) {
+    const review = await this.prisma.review.findUnique({ where: { id: reviewId } });
+
+    if (!review) {
+      throw new NotFoundException('Review not found');
+    }
+
+    const nextStatus =
+      dto.action === 'remove' ? ReviewStatus.REMOVED : ReviewStatus.APPROVED;
+
+    if (nextStatus === review.status) {
+      throw new BadRequestException(`Review is already ${review.status.toLowerCase()}`);
+    }
+
+    if (dto.action === 'remove' && !dto.note) {
+      throw new BadRequestException('A reason is required to remove a review');
+    }
+
+    const updated = await this.prisma.review.update({
+      where: { id: reviewId },
+      data: {
+        status: nextStatus,
+        moderatedById: adminId,
+        moderatedAt: new Date(),
+        moderationNote: dto.note ?? null,
+        ...(nextStatus === ReviewStatus.APPROVED ? { reportCount: 0 } : {}),
+      },
+    });
+
+    await this.prisma.auditLog.create({
+      data: {
+        userId: review.targetId,
+        performedById: adminId,
+        action: AuditAction.MODERATE,
+        entityType: 'Review',
+        entityId: reviewId,
+        oldValue: { status: review.status },
+        newValue: { status: nextStatus, note: dto.note ?? null },
+      },
+    });
+
+    await this.workersService.recomputeRatingAggregates(review.targetId);
+
+    return updated;
+  }
+
+  // ============================================
+  // HELPERS
+  // ============================================
+
+  private async resolveWorker(workerIdOrUserId: string) {
+    const worker = await this.prisma.workerProfile.findFirst({
+      where: { OR: [{ id: workerIdOrUserId }, { userId: workerIdOrUserId }] },
+      select: { id: true, userId: true },
+    });
+
+    if (!worker) {
+      throw new NotFoundException('Worker not found');
+    }
+
+    return worker;
+  }
+
+  private buildSummary(grouped: Array<{ rating: number; _count: { _all: number } }>): ReviewSummary {
+    const distribution = emptyDistribution();
+    let totalReviews = 0;
+    let ratingSum = 0;
+
+    for (const row of grouped) {
+      const key = String(row.rating) as keyof ReviewSummary['distribution'];
+      if (distribution[key] !== undefined) {
+        distribution[key] = row._count._all;
+      }
+      totalReviews += row._count._all;
+      ratingSum += row.rating * row._count._all;
+    }
+
+    return {
+      averageRating: totalReviews > 0 ? parseFloat((ratingSum / totalReviews).toFixed(2)) : 0,
+      totalReviews,
+      distribution,
+    };
+  }
+
+  /** Public reviews show an abbreviated surname: "Ramesh K." */
+  private abbreviateName(firstName: string, lastName?: string | null) {
+    const trimmed = `${firstName || ''} ${lastName || ''}`.trim();
+    if (!lastName) return trimmed || 'Anonymous';
+    return `${firstName} ${lastName.charAt(0).toUpperCase()}.`.trim();
+  }
+
+  private isOutsideWindow(completedAt?: Date | null) {
+    if (!completedAt) return false;
+    const days = (Date.now() - completedAt.getTime()) / (1000 * 60 * 60 * 24);
+    return days > REVIEW_WINDOW_DAYS;
   }
 }

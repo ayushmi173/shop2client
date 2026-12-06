@@ -2,11 +2,23 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { User, Phone, Mail, MapPin, Edit2, LogOut, Shield, Loader2 } from 'lucide-react';
+import {
+  User,
+  Phone,
+  Mail,
+  Edit2,
+  LogOut,
+  Shield,
+  Loader2,
+  Camera,
+  CheckCircle,
+  AlertCircle,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
+import { CameraCapture } from '@/components/ui/camera-capture';
 import { useAuthStore } from '@/stores/auth';
 import { api } from '@/lib/api';
 
@@ -15,6 +27,9 @@ export default function ProfilePage() {
   const { user, isAuthenticated, isLoading: authLoading, hydrated, logout } = useAuthStore();
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [isSavingPhoto, setIsSavingPhoto] = useState(false);
+  const [photoError, setPhotoError] = useState('');
+  const [photoSuccess, setPhotoSuccess] = useState('');
   const [formData, setFormData] = useState({
     firstName: '',
     lastName: '',
@@ -52,6 +67,25 @@ export default function ProfilePage() {
       console.error('Failed to update profile:', error);
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  // Any signed-in user (worker or not) can set a profile photo from a live capture.
+  const handleLivePhotoSave = async (image: string) => {
+    setIsSavingPhoto(true);
+    setPhotoError('');
+    setPhotoSuccess('');
+
+    try {
+      await api.put('/api/v1/auth/me', { avatarUrl: image });
+      useAuthStore.setState({
+        user: user ? { ...user, avatarUrl: image } : user,
+      });
+      setPhotoSuccess('Profile photo updated');
+    } catch (err: any) {
+      setPhotoError(err.error?.message || 'Failed to save your photo');
+    } finally {
+      setIsSavingPhoto(false);
     }
   };
 
@@ -120,6 +154,43 @@ export default function ProfilePage() {
                 </div>
               </div>
             </div>
+          </CardContent>
+        </Card>
+
+        {/* Live Profile Photo */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Camera className="w-5 h-5 text-primary" />
+              Profile Photo
+            </CardTitle>
+            <CardDescription>
+              Take a live photo to use as your profile picture
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {photoError && (
+              <div className="mb-4 bg-red-50 text-red-600 text-sm p-3 rounded-xl flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0" />
+                {photoError}
+              </div>
+            )}
+            {photoSuccess && (
+              <div className="mb-4 bg-green-50 text-green-700 text-sm p-3 rounded-xl flex items-start gap-2">
+                <CheckCircle className="w-4 h-4 mt-0.5 flex-shrink-0" />
+                {photoSuccess}
+              </div>
+            )}
+            {isSavingPhoto && (
+              <p className="mb-4 text-sm text-muted-foreground flex items-center gap-2">
+                <Loader2 className="w-4 h-4 animate-spin" />
+                Saving your photo...
+              </p>
+            )}
+            <CameraCapture
+              onCapture={handleLivePhotoSave}
+              capturedImage={user.avatarUrl || null}
+            />
           </CardContent>
         </Card>
 

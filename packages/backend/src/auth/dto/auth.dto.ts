@@ -52,13 +52,16 @@ export const RegisterWorkerSchema = RegisterSchema.extend({
   city: z.string().min(2),
   state: z.string().min(2),
   address: z.string().min(5).optional(),
-  verification: z.object({
-    selfieImage: z.string().url().max(2048).optional(),
-    aadhaarFrontImage: z.string().url().max(2048).optional(),
-    aadhaarBackImage: z.string().url().max(2048).optional(),
-    aadhaarNumber: z.string().optional(),
-  }).optional(),
-  saveDraft: z.boolean().default(false).optional(),
+  verification: z
+    .object({
+      // Base64 data URLs from the camera/upload flow (or hosted URLs). The cap
+      // matches the 200mb request body limit used for testing.
+      selfieImage: z.string().max(200_000_000).optional(),
+      aadhaarFrontImage: z.string().max(200_000_000).optional(),
+      aadhaarBackImage: z.string().max(200_000_000).optional(),
+      aadhaarNumber: z.string().optional(),
+    })
+    .optional(),
 });
 
 export const UpdateProfileSchema = z.object({
@@ -70,7 +73,10 @@ export const UpdateProfileSchema = z.object({
     .optional()
     .or(z.literal(''))
     .transform((value) => value || undefined),
-  avatarUrl: z.string().url().max(2048).optional(),
+  // Also accepts a base64 data URL from the live-photo capture flow. The cap
+  // is generous because the raw camera image is resized/compressed server-side
+  // before it is stored (see common/images/image-optimizer).
+  avatarUrl: z.string().max(25_000_000).optional(),
 });
 
 export type UpdateProfileDto = z.infer<typeof UpdateProfileSchema>;

@@ -3,6 +3,7 @@ import {
   Get,
   Post,
   Put,
+  Patch,
   Delete,
   Body,
   Param,
@@ -16,10 +17,12 @@ import { WorkersService } from './workers.service';
 import {
   WorkerSearchSchema,
   UpdateWorkerProfileSchema,
+  UpdateWorkerDocumentsSchema,
   UpdateAvailabilitySchema,
   AddProfessionSchema,
   WorkerSearchDto,
   UpdateWorkerProfileDto,
+  UpdateWorkerDocumentsDto,
   UpdateAvailabilityDto,
   AddProfessionDto,
 } from './dto';
@@ -89,6 +92,20 @@ export class WorkersController {
     };
   }
 
+  @Get('me/documents')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.WORKER)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Get own identity documents' })
+  @ApiResponse({ status: 200, description: 'Worker identity documents' })
+  async getMyDocuments(@CurrentUser() user: User) {
+    const documents = await this.workersService.getWorkerDocuments(user.id);
+    return {
+      success: true,
+      data: documents,
+    };
+  }
+
   @Put('me/profile')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.WORKER)
@@ -121,6 +138,24 @@ export class WorkersController {
     return {
       success: true,
       message: 'Availability updated successfully',
+      data: result,
+    };
+  }
+
+  @Patch('me/documents')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.WORKER)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Update identity documents (Aadhaar, selfie)' })
+  @ApiResponse({ status: 200, description: 'Documents updated' })
+  async updateDocuments(
+    @CurrentUser() user: User,
+    @Body(ZodValidate(UpdateWorkerDocumentsSchema)) dto: UpdateWorkerDocumentsDto,
+  ) {
+    const result = await this.workersService.updateWorkerDocuments(user.id, dto);
+    return {
+      success: true,
+      message: 'Documents updated successfully. Re-verification required.',
       data: result,
     };
   }

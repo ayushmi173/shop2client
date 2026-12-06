@@ -16,6 +16,8 @@ import {
   Phone,
   MapPin,
   DollarSign,
+  X,
+  MessageCircle,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -67,6 +69,23 @@ export default function WorkerDashboardPage() {
   const [stats, setStats] = useState<WorkerStats | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
+  // Shown only after the registration form was actually submitted.
+  const [showRegisteredNotice, setShowRegisteredNotice] = useState(false);
+
+  // Reviews received from customers
+  const [reviews, setReviews] = useState<any[]>([]);
+  const [respondTarget, setRespondTarget] = useState<string | null>(null);
+  const [respondText, setRespondText] = useState('');
+  const [respondError, setRespondError] = useState('');
+  const [respondLoading, setRespondLoading] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    if (new URLSearchParams(window.location.search).get('registered') === 'true') {
+      setShowRegisteredNotice(true);
+    }
+  }, []);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -83,6 +102,7 @@ export default function WorkerDashboardPage() {
 
     if (isAuthenticated && hydrated) {
       fetchDashboardData();
+      fetchReviews();
     }
   }, [isAuthenticated, authLoading, hydrated, user, router]);
 
@@ -90,13 +110,13 @@ export default function WorkerDashboardPage() {
     try {
       // Fetch independently so a failure in one (e.g. requests are not
       // available yet for a PENDING worker) doesn't hide the worker profile.
-      const [profileRes, requestsRes] = await Promise.allSettled([
+      const [profileOutcome, requestsOutcome] = await Promise.allSettled([
         api.get<WorkerProfile>('/api/v1/workers/me/profile'),
-        api.get<{ items: ServiceRequest[] }>('/api/v1/service-requests/worker'),
-      ]).then(([profile, requests]) => [
-        profile.status === 'fulfilled' ? profile.value : null,
-        requests.status === 'fulfilled' ? requests.value : null,
+        api.get<{ items: ServiceRequest[] }>('/api/v1/service-requests/worker-requests'),
       ]);
+
+      const profileRes = profileOutcome.status === 'fulfilled' ? profileOutcome.value : null;
+      const requestsRes = requestsOutcome.status === 'fulfilled' ? requestsOutcome.value : null;
 
       if (profileRes?.success && profileRes.data) {
         setProfile(profileRes.data);
@@ -127,6 +147,41 @@ export default function WorkerDashboardPage() {
       console.error('Failed to fetch dashboard data:', error);
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const fetchReviews = async () => {
+    try {
+      const response = await api.get<any[]>('/api/v1/reviews/received?limit=20');
+      if (response.success) {
+        setReviews(response.data || []);
+      }
+    } catch {
+      // Reviews are optional on the dashboard; ignore failures here.
+    }
+  };
+
+  const submitResponse = async () => {
+    if (!respondTarget) return;
+
+    const trimmed = respondText.trim();
+    if (trimmed.length < 10) {
+      setRespondError('Please write at least 10 characters');
+      return;
+    }
+
+    setRespondLoading(true);
+    setRespondError('');
+
+    try {
+      await api.post(`/api/v1/reviews/${respondTarget}/respond`, { response: trimmed });
+      setRespondTarget(null);
+      setRespondText('');
+      fetchReviews();
+    } catch (err: any) {
+      setRespondError(err.error?.message || 'Failed to add your response');
+    } finally {
+      setRespondLoading(false);
     }
   };
 
@@ -184,6 +239,28 @@ export default function WorkerDashboardPage() {
 
   return (
     <div className="container py-8">
+      {showRegisteredNotice && (
+        <div className="mb-6 bg-green-50 border border-green-100 rounded-xl p-4 flex items-start gap-3">
+          <CheckCircle className="w-5 h-5 text-green-600 mt-0.5 flex-shrink-0" />
+          <div className="flex-1">
+            <p className="text-sm font-medium text-green-800">
+              Aadhaar details submitted
+            </p>
+            <p className="text-xs text-green-700 mt-0.5">
+              Your documents will be verified within 24-48 hours.
+            </p>
+          </div>
+          <button
+            type="button"
+            aria-label="Dismiss"
+            onClick={() => setShowRegisteredNotice(false)}
+            className="text-green-700 hover:text-green-900"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {/* Header */}
       <div className="flex items-center justify-between mb-8">
         <div className="flex items-center gap-3">
@@ -450,11 +527,115 @@ export default function WorkerDashboardPage() {
               </Badge>
             </div>
           </div>
-          <div className="mt-6">
+          <div className="mt-6 flex gap-3">
             <Button variant="outline" onClick={() => router.push('/worker/dashboard/settings')}>
               Edit Profile
             </Button>
+            <Button variant="outline" onClick={() => router.push('/worker/documents')}>
+              Update Documents
+            </Button>
           </div>
+        </CardContent>
+      </Card>
+
+      {/* Reviews from customers */}
+      <Card className="mt-6">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <MessageCircle className="w-5 h-5 text-primary" />
+            Reviews ({reviews.length})
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          {reviews.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No reviews yet.</p>
+          ) : (
+            <div className="space-y-4">
+              {reviews.map((review) => (
+                <div key={review.id} className="border-b pb-4 last:border-0 last:pb-0">
+                  <div className="flex items-center justify-between mb-1">
+                    <div className="flex items-center gap-2">
+                      <span className="font-medium">{review.authorName}</span>
+                      {review.status !== 'APPROVED' && (
+                        <Badge variant="secondary">{review.status}</Badge>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-0.5">
+                      {[...Array(5)].map((_, i) => (
+                        <Star
+                          key={i}
+                          className={
+                            i < review.rating
+                              ? 'w-4 h-4 fill-yellow-400 text-yellow-400'
+                              : 'w-4 h-4 text-muted'
+                          }
+                        />
+                      ))}
+                    </div>
+                  </div>
+                  <p className="text-xs text-muted-foreground mb-2">
+                    {new Date(review.createdAt).toLocaleDateString()}
+                  </p>
+                  {review.title && <p className="text-sm font-medium">{review.title}</p>}
+                  {review.comment && (
+                    <p className="text-sm text-muted-foreground mt-1">{review.comment}</p>
+                  )}
+
+                  {review.workerResponse ? (
+                    <div className="mt-3 pl-3 border-l-2 border-primary/30">
+                      <p className="text-xs font-medium text-muted-foreground">Your response</p>
+                      <p className="text-sm mt-1">{review.workerResponse}</p>
+                    </div>
+                  ) : review.status === 'APPROVED' ? (
+                    respondTarget === review.id ? (
+                      <div className="mt-3">
+                        <textarea
+                          value={respondText}
+                          onChange={(e) => setRespondText(e.target.value)}
+                          maxLength={500}
+                          placeholder="Reply to this review..."
+                          className="w-full p-3 border rounded-xl text-sm min-h-[80px]"
+                        />
+                        {respondError && (
+                          <p className="text-xs text-destructive mt-1">{respondError}</p>
+                        )}
+                        <div className="flex gap-2 mt-2">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              setRespondTarget(null);
+                              setRespondText('');
+                              setRespondError('');
+                            }}
+                            disabled={respondLoading}
+                          >
+                            Cancel
+                          </Button>
+                          <Button size="sm" onClick={submitResponse} disabled={respondLoading}>
+                            {respondLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Post reply'}
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="mt-3"
+                        onClick={() => {
+                          setRespondTarget(review.id);
+                          setRespondText('');
+                          setRespondError('');
+                        }}
+                      >
+                        Respond
+                      </Button>
+                    )
+                  ) : null}
+                </div>
+              ))}
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>

@@ -182,6 +182,101 @@ export class AdminService {
     };
   }
 
+  /**
+   * Full worker profile for admin review, including uploaded identity images.
+   */
+  async getWorkerDetail(workerId: string) {
+    const worker = await this.prisma.workerProfile.findUnique({
+      where: { id: workerId },
+      include: {
+        user: {
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            phone: true,
+            email: true,
+            avatarUrl: true,
+            isActive: true,
+            isBlocked: true,
+            createdAt: true,
+            location: {
+              select: {
+                city: true,
+                state: true,
+                address: true,
+                latitude: true,
+                longitude: true,
+              },
+            },
+          },
+        },
+        professions: {
+          include: {
+            profession: { select: { id: true, name: true, slug: true } },
+          },
+        },
+        documents: { orderBy: { createdAt: 'desc' } },
+        availabilitySlots: { orderBy: { dayOfWeek: 'asc' } },
+        verificationLogs: { orderBy: { createdAt: 'desc' }, take: 10 },
+      },
+    });
+
+    if (!worker) {
+      throw new NotFoundException('Worker profile not found');
+    }
+
+    return {
+      id: worker.id,
+      userId: worker.userId,
+      bio: worker.bio,
+      experience: worker.experience,
+      serviceRadius: worker.serviceRadius,
+      hourlyRate: worker.hourlyRate != null ? parseFloat(worker.hourlyRate.toString()) : null,
+      minimumCharge:
+        worker.minimumCharge != null ? parseFloat(worker.minimumCharge.toString()) : null,
+      isAvailable: worker.isAvailable,
+      emergencyAvailable: worker.emergencyAvailable,
+      verificationStatus: worker.verificationStatus,
+      profileComplete: worker.profileComplete,
+      verifiedAt: worker.verifiedAt,
+      createdAt: worker.createdAt,
+      completedJobs: worker.completedJobs,
+      averageRating: worker.averageRating,
+      totalReviews: worker.totalReviews,
+      trustScore: worker.trustScore,
+      user: worker.user,
+      professions: worker.professions.map((p) => ({
+        id: p.profession.id,
+        name: p.profession.name,
+        slug: p.profession.slug,
+        isPrimary: p.isPrimary,
+      })),
+      documents: worker.documents.map((d) => ({
+        id: d.id,
+        documentType: d.documentType,
+        documentCategory: d.documentCategory,
+        documentUrl: d.documentUrl,
+        aadhaarNumber: d.aadhaarNumber,
+        isVerified: d.isVerified,
+        rejectionReason: d.rejectionReason,
+        createdAt: d.createdAt,
+      })),
+      availabilitySlots: worker.availabilitySlots.map((slot) => ({
+        dayOfWeek: slot.dayOfWeek,
+        startTime: slot.startTime,
+        endTime: slot.endTime,
+        isActive: slot.isActive,
+      })),
+      verificationLogs: worker.verificationLogs.map((log) => ({
+        action: log.action,
+        newStatus: log.newStatus,
+        notes: log.notes,
+        createdAt: log.createdAt,
+      })),
+    };
+  }
+
   async verifyWorker(
     workerId: string,
     adminId: string,
@@ -207,6 +302,17 @@ export class AdminService {
           verificationStatus: VerificationStatus.VERIFIED,
           verifiedAt: new Date(),
           verifiedById: adminId,
+        },
+      });
+
+      // Approving the worker approves the documents that were reviewed with it.
+      await this.prisma.workerDocument.updateMany({
+        where: { workerId },
+        data: {
+          isVerified: true,
+          verifiedAt: new Date(),
+          verifiedById: adminId,
+          rejectionReason: null,
         },
       });
 
@@ -237,6 +343,16 @@ export class AdminService {
           verificationStatus: VerificationStatus.REJECTED,
           verifiedAt: new Date(),
           verifiedById: adminId,
+        },
+      });
+
+      await this.prisma.workerDocument.updateMany({
+        where: { workerId },
+        data: {
+          isVerified: false,
+          verifiedAt: null,
+          verifiedById: null,
+          rejectionReason: dto.note || 'Rejected by admin',
         },
       });
 

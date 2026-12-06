@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ClipboardList, Clock, CheckCircle, XCircle, Loader2, Phone, MapPin } from 'lucide-react';
+import { ClipboardList, Clock, CheckCircle, XCircle, Loader2, Phone, MapPin, Star, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -42,6 +42,110 @@ export default function RequestsPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [filter, setFilter] = useState<string>('all');
 
+  // Review dialog
+  const [reviewTarget, setReviewTarget] = useState<ServiceRequest | null>(null);
+  const [rating, setRating] = useState(0);
+  const [reviewTitle, setReviewTitle] = useState('');
+  const [comment, setComment] = useState('');
+  const [reviewError, setReviewError] = useState('');
+  const [reviewSuccess, setReviewSuccess] = useState('');
+  const [isSubmittingReview, setIsSubmittingReview] = useState(false);
+  // Eligibility comes from the server so it survives a page reload.
+  const [eligibility, setEligibility] = useState<
+    Record<string, { canReview: boolean; reason: string | null }>
+  >({});
+
+  const loadEligibility = async (requestList: ServiceRequest[]) => {
+    const completed = requestList.filter((request) => request.status === 'COMPLETED');
+    if (completed.length === 0) return;
+
+    const results = await Promise.all(
+      completed.map(async (request) => {
+        try {
+          const response = await api.get<{ canReview: boolean; reason: string | null }>(
+            `/api/v1/reviews/eligibility/${request.id}`,
+          );
+          return response.data ? ([request.id, response.data] as const) : null;
+        } catch {
+          // Unknown state: leave it so the button still renders and the API
+          // remains the final judge on submit.
+          return null;
+        }
+      }),
+    );
+
+    setEligibility((prev) => {
+      const next = { ...prev };
+      results.forEach((result) => {
+        if (result) next[result[0]] = result[1];
+      });
+      return next;
+    });
+  };
+
+  const reviewStateFor = (requestId: string) => eligibility[requestId];
+
+  const reviewButtonLabel = (reason: string | null | undefined) => {
+    if (!reason) return 'Review unavailable';
+    if (/already reviewed/i.test(reason)) return 'Reviewed';
+    if (/within \d+ days/i.test(reason)) return 'Review window closed';
+    return 'Review unavailable';
+  };
+
+  const resetReviewDialog = () => {
+    setReviewTarget(null);
+    setRating(0);
+    setReviewTitle('');
+    setComment('');
+    setReviewError('');
+  };
+
+  const submitReview = async () => {
+    if (!reviewTarget) return;
+
+    if (rating < 1 || rating > 5) {
+      setReviewError('Please choose a rating between 1 and 5 stars');
+      return;
+    }
+
+    const trimmedComment = comment.trim();
+    if (trimmedComment && trimmedComment.length < 10) {
+      setReviewError('Please write at least 10 characters, or leave the comment empty');
+      return;
+    }
+
+    setIsSubmittingReview(true);
+    setReviewError('');
+
+    try {
+      const reviewedId = reviewTarget.id;
+      await api.post('/api/v1/reviews', {
+        serviceRequestId: reviewedId,
+        rating,
+        title: reviewTitle.trim() || undefined,
+        comment: trimmedComment || undefined,
+      });
+      setEligibility((prev) => ({
+        ...prev,
+        [reviewedId]: { canReview: false, reason: 'You already reviewed this request' },
+      }));
+      setReviewSuccess('Thanks! Your review has been posted.');
+      resetReviewDialog();
+    } catch (err: any) {
+      const message = err.error?.message || 'Failed to submit your review';
+      setReviewError(message);
+      // A conflict means another tab/session already reviewed it.
+      if (/already reviewed/i.test(message) && reviewTarget) {
+        setEligibility((prev) => ({
+          ...prev,
+          [reviewTarget.id]: { canReview: false, reason: 'You already reviewed this request' },
+        }));
+      }
+    } finally {
+      setIsSubmittingReview(false);
+    }
+  };
+
   useEffect(() => {
     if (!hydrated) return;
 
@@ -60,6 +164,7 @@ export default function RequestsPage() {
       const response = await api.get<ServiceRequest[]>('/api/v1/service-requests/my-requests');
       if (response.success && response.data) {
         setRequests(response.data || []);
+        loadEligibility(response.data || []);
       }
     } catch (error) {
       console.error('Failed to fetch requests:', error);
@@ -109,6 +214,13 @@ export default function RequestsPage() {
           </div>
         </div>
       </div>
+
+      {reviewSuccess && (
+        <div className="mb-6 bg-green-50 border border-green-100 text-green-800 text-sm rounded-xl p-4 flex items-start gap-2">
+          <CheckCircle className="w-4 h-4 mt-0.5 flex-shrink-0" />
+          {reviewSuccess}
+        </div>
+      )}
 
       {/* Filters */}
       <div className="flex gap-2 mb-6">
@@ -196,20 +308,113 @@ export default function RequestsPage() {
                           Cancel
                         </Button>
                       )}
-                      {request.status === 'COMPLETED' && (
-                        <Button
-                          size="sm"
-                          onClick={() => router.push(`/worker/${request.worker.id}?review=true`)}
-                        >
-                          Review
-                        </Button>
-                      )}
+                      {request.status === 'COMPLETED' &&
+                        (reviewStateFor(request.id)?.canReview === false ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled
+                            title={reviewStateFor(request.id)?.reason || undefined}
+                          >
+                            {reviewButtonLabel(reviewStateFor(request.id)?.reason)}
+                          </Button>
+                        ) : (
+                          <Button
+                            size="sm"
+                            onClick={() => {
+                              setReviewSuccess('');
+                              setReviewError('');
+                              setRating(0);
+                              setReviewTitle('');
+                              setComment('');
+                              setReviewTarget(request);
+                            }}
+                          >
+                            Review
+                          </Button>
+                        ))}
                     </div>
                   </div>
                 </CardContent>
               </Card>
             );
           })}
+        </div>
+      )}
+
+      {/* Review dialog */}
+      {reviewTarget && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl shadow-xl w-full max-w-md p-6">
+            <div className="flex items-start justify-between mb-4">
+              <div>
+                <h2 className="text-lg font-bold">Rate your worker</h2>
+                <p className="text-sm text-muted-foreground">
+                  {`${reviewTarget.worker?.firstName || ''} ${reviewTarget.worker?.lastName || ''}`.trim()}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close"
+                onClick={resetReviewDialog}
+                className="text-muted-foreground hover:text-foreground"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex justify-center gap-2 mb-4">
+              {[1, 2, 3, 4, 5].map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-label={`${value} star`}
+                  onClick={() => setRating(value)}
+                  className="p-1"
+                >
+                  <Star
+                    className={
+                      value <= rating
+                        ? 'w-8 h-8 fill-yellow-400 text-yellow-400'
+                        : 'w-8 h-8 text-muted-foreground'
+                    }
+                  />
+                </button>
+              ))}
+            </div>
+
+            <input
+              value={reviewTitle}
+              onChange={(e) => setReviewTitle(e.target.value)}
+              maxLength={100}
+              placeholder="Title (optional)"
+              className="w-full mb-3 p-3 border rounded-xl text-sm"
+            />
+
+            <textarea
+              value={comment}
+              onChange={(e) => setComment(e.target.value)}
+              maxLength={1000}
+              placeholder="How was the service? (optional)"
+              className="w-full p-3 border rounded-xl min-h-[110px] text-sm"
+            />
+            <p className="text-xs text-muted-foreground mt-1">{comment.length}/1000</p>
+
+            {reviewError && (
+              <div className="mt-3 bg-red-50 text-red-600 text-sm p-3 rounded-lg">
+                {reviewError}
+              </div>
+            )}
+
+            <div className="flex gap-2 mt-4">
+              <Button variant="outline" onClick={resetReviewDialog} disabled={isSubmittingReview}>
+                Cancel
+              </Button>
+              <Button className="flex-1" onClick={submitReview} disabled={isSubmittingReview}>
+                {isSubmittingReview ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Submit review'}
+              </Button>
+            </div>
+          </div>
         </div>
       )}
     </div>
