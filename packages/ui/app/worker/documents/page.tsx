@@ -114,7 +114,7 @@ export default function WorkerDocumentsPage() {
       <div className="flex items-center justify-between mb-6">
         <h1 className="text-2xl font-bold">Update Identity Documents</h1>
         <Button variant="outline" size="sm" onClick={() => router.back()}>
-          Back
+          <ArrowLeft className="mr-2 w-4 h-4" /> Back
         </Button>
       </div>
 
@@ -131,14 +131,14 @@ export default function WorkerDocumentsPage() {
         </div>
       )}
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Identity Verification</CardTitle>
-          <p className="text-sm text-muted-foreground">
-            Update your Aadhaar details and selfie. Documents will be re-verified after submission.
-          </p>
-        </CardHeader>
-        <CardContent className="space-y-6">
+      <section className="pro-card">
+        <div className="p-6">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-lg font-bold">Identity Verification</h2>
+            <p className="text-sm text-muted-foreground">
+              Update your Aadhaar details and selfie. Documents will be re-verified after submission.
+            </p>
+          </div>
 
           {/* Live Selfie Capture */}
           <div className="border rounded-xl p-4 sm:p-6">
@@ -193,7 +193,7 @@ export default function WorkerDocumentsPage() {
             <Button
               type="button"
               onClick={handleSubmit}
-              className="w-full h-12"
+              className="w-full h-12 rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 hover:shadow-md transition-colors disabled:opacity-50 disabled:pointer-events-none flex items-center justify-center gap-3"
               disabled={submitLoading || !documents.selfieImage || !documents.frontImage}
             >
               {submitLoading ? (
@@ -210,8 +210,8 @@ export default function WorkerDocumentsPage() {
           <p className="text-xs text-muted-foreground text-center">
             All documents are encrypted and stored securely. Re-verification takes 24-48 hours.
           </p>
-        </CardContent>
-      </Card>
+        </div>
+      </section>
     </div>
   );
 }

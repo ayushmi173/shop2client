@@ -18,9 +18,10 @@
     --popover: 0 0% 100%;
     --popover-foreground: 222 47% 11%;
     
-    /* Primary - Soft Indigo */
-    --primary: 234 89% 74%;
+    /* Primary - Indigo 600 (designer-tuned for contrast) */
+    --primary: 243 75% 59%;
     --primary-foreground: 0 0% 100%;
+    --primary-soft: 243 100% 97%;
     
     /* Secondary - Light Slate */
     --secondary: 220 14% 96%;
@@ -48,7 +49,7 @@
     /* UI Elements */
     --border: 220 13% 91%;
     --input: 220 13% 91%;
-    --ring: 234 89% 74%;
+    --ring: 243 75% 59%;
     --radius: 0.75rem;
     
     /* Shadows - Softer */
@@ -69,7 +70,7 @@
     --popover: 224 71% 4%;
     --popover-foreground: 213 31% 91%;
     
-    --primary: 239 84% 67%;
+    --primary: 243 75% 59%;
     --primary-foreground: 0 0% 100%;
     
     --secondary: 215 28% 17%;
@@ -112,7 +113,7 @@
   
   /* Typography Scale */
   h1, h2, h3, h4, h5, h6 {
-    @apply font-bold tracking-tight;
+    @apply font-bold tracking-tight font-display;
   }
   
   h1 {
@@ -508,3 +509,19 @@
 .skip-link:focus {
   @apply top-4;
 }
+/* Professional Card Component */
+.pro-card { @apply bg-white rounded-xl border border-border shadow-sm hover:shadow-md transition-shadow overflow-hidden; }
+/* Upload area with enhanced hover */
+.upload-area { @apply border-2 border-dashed rounded-xl p-8 text-center cursor-pointer transition-all hover:border-primary hover:bg-primary/5 active:border-primary active:bg-primary/10; }
+@layer base {
+  /* Input defaults live in the base layer so component utilities can override them */
+  input, select, textarea {
+    @apply border-border text-sm transition-colors;
+  }
+
+  button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible {
+    @apply outline-none ring-2 ring-primary ring-offset-2;
+  }
+}
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; } }

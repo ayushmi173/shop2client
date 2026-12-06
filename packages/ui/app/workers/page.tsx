@@ -1,24 +1,38 @@
 'use client';
 
-import { useState, useCallback, useMemo } from 'react';
+import { Suspense, useState, useCallback, useMemo, type ReactNode } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import dynamic from 'next/dynamic';
-import { SlidersHorizontal, Map as MapIcon, X } from 'lucide-react';
+import {
+  SlidersHorizontal,
+  Map as MapIcon,
+  X,
+  Search,
+  ShieldCheck,
+  Star,
+  IndianRupee,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { FilterBar, type FilterBarFilters } from '@/components/workers/filter-bar';
 import { WorkerList } from '@/components/workers/worker-list';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { useDebouncedValue } from '@/lib/hooks/use-debounced-value';
-import type { WorkerListItem, Profession, PaginatedResponse } from '@/types';
+import type { WorkerListItem, Profession } from '@/types';
 
 const MapSection = dynamic(
   () => import('@/components/workers/map-section').then((m) => ({ default: m.MapSection })),
-  { ssr: false, loading: () => <div className="min-h-[280px] rounded-2xl bg-slate-200 animate-pulse" /> },
+  {
+    ssr: false,
+    loading: () => (
+      <div className="h-full min-h-[280px] w-full animate-pulse rounded-2xl bg-slate-100" />
+    ),
+  },
 );
 
 const LOCATION_SEARCH_DEBOUNCE_MS = 400;
+const PAGE_SIZE = 20;
 
 const defaultFilters: FilterBarFilters = {
   search: '',
@@ -31,7 +45,33 @@ const defaultFilters: FilterBarFilters = {
   longitude: undefined,
 };
 
-export default function WorkersPage() {
+function FilterChip({
+  active,
+  children,
+  onClick,
+}: {
+  active: boolean;
+  children: ReactNode;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={cn(
+        'shrink-0 rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors',
+        active
+          ? 'border-primary bg-primary text-primary-foreground'
+          : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900',
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
+function WorkersSearchPage() {
   const searchParams = useSearchParams();
   const initialProfession = searchParams.get('profession') || '';
   const initialCity = searchParams.get('city') || '';
@@ -43,10 +83,12 @@ export default function WorkersPage() {
     search: initialCity,
   });
   const [serviceQuery, setServiceQuery] = useState(initialService);
+  const [limit, setLimit] = useState(PAGE_SIZE);
 
   const [selectedWorkerId, setSelectedWorkerId] = useState<string | null>(null);
   const [showFiltersMobile, setShowFiltersMobile] = useState(false);
   const [showMapMobile, setShowMapMobile] = useState(false);
+  const [mapOpen, setMapOpen] = useState(false);
 
   const locationSearch = (filters.search || '').trim();
   const debouncedLocationSearch = useDebouncedValue(
@@ -62,7 +104,7 @@ export default function WorkersPage() {
     },
   });
 
-  const { data: workersData, isLoading, error } = useQuery({
+  const { data: workersData, isLoading, isFetching, error } = useQuery({
     queryKey: [
       'workers',
       serviceQuery,
@@ -74,14 +116,13 @@ export default function WorkersPage() {
       filters.availableNow,
       filters.isVerified,
       filters.sortBy,
+      limit,
     ],
     queryFn: async () => {
       const params = new URLSearchParams();
       if (serviceQuery.trim()) params.append('search', serviceQuery.trim());
       if (filters.professionSlug) params.append('professionSlug', filters.professionSlug);
-      if (debouncedLocationSearch) {
-        params.append('city', debouncedLocationSearch);
-      }
+      if (debouncedLocationSearch) params.append('city', debouncedLocationSearch);
       if (filters.latitude != null && filters.longitude != null) {
         params.append('latitude', String(filters.latitude));
         params.append('longitude', String(filters.longitude));
@@ -91,17 +132,18 @@ export default function WorkersPage() {
       if (filters.isVerified) params.append('isVerified', filters.isVerified);
       params.append('sortBy', filters.sortBy);
       params.append('page', '1');
-      params.append('limit', '20');
+      params.append('limit', String(limit));
 
-      const response = await api.get<PaginatedResponse<WorkerListItem>>(
+      const response = await api.get<WorkerListItem[]>(
         `/api/v1/workers/search?${params.toString()}`,
       );
-      return response;
+      return { workers: response.data ?? [], meta: response.meta };
     },
   });
 
-  const workers = workersData?.data || [];
+  const workers = workersData?.workers ?? [];
   const meta = workersData?.meta;
+  const total = meta?.totalItems ?? workers.length;
 
   const resultLocationSuggestions = useMemo(() => {
     const byCity = new Map<string, number>();
@@ -117,6 +159,7 @@ export default function WorkersPage() {
   const clearFilters = useCallback(() => {
     setFilters({ ...defaultFilters });
     setServiceQuery('');
+    setLimit(PAGE_SIZE);
   }, []);
 
   const activeFilterCount = [
@@ -129,74 +172,67 @@ export default function WorkersPage() {
   ].filter((v) => (typeof v === 'string' ? v !== '' : v === true)).length;
 
   return (
-    <div className="flex flex-col min-h-[calc(100vh-4rem)] flex-1 bg-[#F8FAFC]">
-      {/* Mobile: Filters slide-over */}
+    <div className="min-h-[calc(100vh-4rem)] bg-slate-50/70">
+      {/* Mobile filters */}
       {showFiltersMobile && (
         <>
           <div
-            className="fixed inset-0 bg-black/40 z-40 lg:hidden"
+            className="fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-sm lg:hidden"
             onClick={() => setShowFiltersMobile(false)}
             aria-hidden
           />
-          <aside className="fixed top-0 right-0 bottom-0 w-full max-w-sm bg-white shadow-xl z-50 lg:hidden overflow-y-auto">
-            <div className="sticky top-0 flex items-center justify-between p-4 border-b bg-white z-10">
-              <h3 className="font-semibold text-lg">Filters</h3>
+          <aside
+            className="fixed inset-y-0 right-0 z-50 flex w-full max-w-sm flex-col bg-white shadow-2xl lg:hidden"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Filters"
+          >
+            <div className="flex h-16 shrink-0 items-center justify-between border-b border-slate-200 px-4">
+              <h2 className="text-lg font-semibold text-slate-900">Filters</h2>
               <Button
                 variant="ghost"
                 size="icon"
                 onClick={() => setShowFiltersMobile(false)}
                 aria-label="Close filters"
               >
-                <X className="w-5 h-5" />
+                <X className="h-5 w-5" />
               </Button>
             </div>
-            <div className="p-4">
-            <FilterBar
-              filters={filters}
-              onFiltersChange={setFilters}
-              professions={professionsData}
-              resultCount={meta?.totalItems}
-              resultLocationSuggestions={resultLocationSuggestions}
-              onClearFilters={clearFilters}
-              activeFilterCount={activeFilterCount}
-              className="!static border-0 shadow-none bg-transparent"
-            />
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              <FilterBar
+                filters={filters}
+                onFiltersChange={setFilters}
+                professions={professionsData}
+                resultLocationSuggestions={resultLocationSuggestions}
+                onClearFilters={clearFilters}
+                activeFilterCount={activeFilterCount}
+                className="!static !border-0 !bg-transparent !shadow-none !backdrop-blur-none"
+              />
+            </div>
+            <div className="shrink-0 border-t border-slate-200 p-4">
+              <Button className="w-full" onClick={() => setShowFiltersMobile(false)}>
+                Show {total} {total === 1 ? 'result' : 'results'}
+              </Button>
             </div>
           </aside>
         </>
       )}
 
-      <div className="flex flex-1 min-h-0">
-        {/* LEFT: Map (40%) - hidden on mobile unless toggled */}
-        <section
-          className={cn(
-            'hidden lg:flex lg:w-[40%] flex-shrink-0 flex-col p-4 pl-6 min-h-0 lg:min-h-[420px]',
-            showMapMobile && '!flex fixed inset-0 z-30 bg-[#F8FAFC] p-4 h-full',
-          )}
-          aria-label="Map"
-        >
-          {showMapMobile && (
-            <div className="flex items-center justify-between mb-3 lg:hidden">
-              <h3 className="font-semibold">Map</h3>
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => setShowMapMobile(false)}
-                aria-label="Close map"
-              >
-                <X className="w-5 h-5" />
-              </Button>
-            </div>
-          )}
-          <div className="lg:flex lg:items-center lg:gap-2 lg:mb-2">
-            <h2 className="hidden lg:block text-sm font-semibold text-slate-600">Map</h2>
-            {locationSearch && (
-              <span className="hidden lg:inline text-xs text-muted-foreground truncate">
-                · {locationSearch}
-              </span>
-            )}
+      {/* Mobile map */}
+      {showMapMobile && (
+        <div className="fixed inset-0 z-50 flex flex-col bg-white lg:hidden">
+          <div className="flex h-16 shrink-0 items-center justify-between border-b border-slate-200 px-4">
+            <h2 className="text-lg font-semibold text-slate-900">Map</h2>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => setShowMapMobile(false)}
+              aria-label="Close map"
+            >
+              <X className="h-5 w-5" />
+            </Button>
           </div>
-          <div className="flex-1 min-h-[280px] lg:min-h-[360px] rounded-2xl overflow-hidden shadow-md">
+          <div className="min-h-0 flex-1">
             <MapSection
               workers={workers}
               selectedWorkerId={selectedWorkerId}
@@ -204,105 +240,236 @@ export default function WorkersPage() {
               className="h-full"
             />
           </div>
-        </section>
+        </div>
+      )}
 
-        {/* RIGHT: Results (60%) */}
-        <section
-          className="flex flex-col flex-1 min-w-0 min-h-0 bg-[#F8FAFC]"
-          aria-label="Worker results"
-        >
-          {serviceQuery.trim() && (
-            <div className="flex items-center gap-2 px-4 py-2 bg-primary/5 border-b border-slate-200 text-sm">
-              <span className="text-slate-500">Service:</span>
-              <span className="font-medium text-slate-900">{serviceQuery}</span>
-              <button
-                type="button"
-                onClick={() => setServiceQuery('')}
-                className="ml-1 rounded-full p-0.5 text-slate-500 hover:bg-slate-200 hover:text-slate-700"
-                aria-label="Clear service search"
-              >
-                <X className="w-4 h-4" />
-              </button>
+      {/* Search header */}
+      <section className="border-b border-slate-200 bg-white">
+        <div className="mx-auto w-full max-w-[1280px] px-4 pb-5 pt-8 sm:px-6 sm:pt-10 lg:px-8">
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
+            Find a pro
+          </p>
+          <div className="mt-2 flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+            <div className="max-w-2xl">
+              <h1 className="text-3xl leading-tight text-slate-900 sm:text-4xl">
+                Trusted local pros, ready when you are.
+              </h1>
+              <p className="mt-2 text-base leading-7 text-slate-600">
+                Compare verified workers near you — real reviews, clear hourly rates and no
+                hidden fees.
+              </p>
             </div>
-          )}
-
-          {/* Sticky filter bar (desktop) */}
-          <div className="hidden lg:block">
-            <FilterBar
-              filters={filters}
-              onFiltersChange={setFilters}
-              professions={professionsData}
-              resultCount={meta?.totalItems}
-              resultLocationSuggestions={resultLocationSuggestions}
-              onClearFilters={clearFilters}
-              activeFilterCount={activeFilterCount}
-            />
+            <ul className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-slate-600">
+              <li className="inline-flex items-center gap-1.5">
+                <ShieldCheck className="h-4 w-4 text-emerald-600" />
+                ID-verified workers
+              </li>
+              <li className="inline-flex items-center gap-1.5">
+                <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
+                Reviews from real jobs
+              </li>
+              <li className="inline-flex items-center gap-1.5">
+                <IndianRupee className="h-4 w-4 text-slate-400" />
+                Transparent pricing
+              </li>
+            </ul>
           </div>
 
-          {/* Mobile: Filter + Map toggles + result count */}
-          <div className="lg:hidden flex flex-col gap-2 p-3 border-b border-slate-200 bg-white/80">
-            <div className="flex gap-2">
+          <form
+            onSubmit={(e) => e.preventDefault()}
+            className="mt-6 flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm sm:flex-row sm:items-center"
+            role="search"
+          >
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                type="search"
+                value={serviceQuery}
+                onChange={(e) => setServiceQuery(e.target.value)}
+                placeholder="What do you need help with? e.g. plumber, AC repair"
+                aria-label="Search by service or worker name"
+                className="h-11 w-full rounded-xl border-0 bg-transparent pl-10 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:ring-0 focus-visible:ring-0"
+              />
+            </div>
+            <Button type="submit" size="lg" className="h-11 rounded-xl px-6">
+              <Search className="mr-2 h-4 w-4" />
+              Search
+            </Button>
+          </form>
+
+          {professionsData && professionsData.length > 0 && (
+            <div className="mt-4 flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <FilterChip
+                active={!filters.professionSlug}
+                onClick={() => setFilters((f) => ({ ...f, professionSlug: '' }))}
+              >
+                All services
+              </FilterChip>
+              {professionsData.slice(0, 10).map((profession) => (
+                <FilterChip
+                  key={profession.slug}
+                  active={filters.professionSlug === profession.slug}
+                  onClick={() =>
+                    setFilters((f) => ({
+                      ...f,
+                      professionSlug:
+                        f.professionSlug === profession.slug ? '' : profession.slug,
+                    }))
+                  }
+                >
+                  {profession.name}
+                </FilterChip>
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Filter toolbar */}
+      <FilterBar
+        filters={filters}
+        onFiltersChange={setFilters}
+        professions={professionsData}
+        resultLocationSuggestions={resultLocationSuggestions}
+        onClearFilters={clearFilters}
+        activeFilterCount={activeFilterCount}
+      />
+
+      {/* Results */}
+      <section className="mx-auto w-full max-w-[1280px] px-4 py-6 sm:px-6 lg:px-8">
+        <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-semibold text-slate-900">
+              {isLoading
+                ? 'Finding pros near you…'
+                : `${total} ${total === 1 ? 'pro' : 'pros'} found`}
+            </h2>
+            <p className="mt-0.5 text-sm text-slate-500">
+              {locationSearch ? `Near ${locationSearch}` : 'Sorted by trust score'} ·{' '}
+              {filters.minRating ? `${filters.minRating}+ stars` : 'All ratings'}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2">
             <Button
               variant="outline"
               size="sm"
-              className="flex-1 rounded-xl"
+              className="lg:hidden"
+              onClick={() => setShowMapMobile(true)}
+            >
+              <MapIcon className="mr-1.5 h-4 w-4" />
+              Map
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="hidden lg:inline-flex"
+              onClick={() => setMapOpen((open) => !open)}
+              aria-pressed={mapOpen}
+            >
+              <MapIcon className="mr-1.5 h-4 w-4" />
+              {mapOpen ? 'Hide map' : 'Show map'}
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="lg:hidden"
               onClick={() => setShowFiltersMobile(true)}
             >
-              <SlidersHorizontal className="w-4 h-4 mr-2" />
+              <SlidersHorizontal className="mr-1.5 h-4 w-4" />
               Filters
               {activeFilterCount > 0 && (
-                <span className="ml-1 rounded-full bg-primary/20 px-1.5 text-xs font-medium text-primary">
+                <span className="ml-1.5 rounded-full bg-primary/10 px-1.5 text-xs font-semibold text-primary">
                   {activeFilterCount}
                 </span>
               )}
             </Button>
+          </div>
+        </div>
+
+        {mapOpen && (
+          <div className="mb-5 hidden h-[360px] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:block">
+            <MapSection
+              workers={workers}
+              selectedWorkerId={selectedWorkerId}
+              onSelectWorker={setSelectedWorkerId}
+              className="h-full"
+            />
+          </div>
+        )}
+
+        {error ? (
+          <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center">
+            <h3 className="text-lg font-semibold text-slate-900">
+              We couldn&apos;t load workers
+            </h3>
+            <p className="mx-auto mt-1.5 max-w-sm text-sm text-slate-600">
+              Check your connection and try again. Your filters are still here.
+            </p>
+            <Button className="mt-5" onClick={() => window.location.reload()}>
+              Try again
+            </Button>
+          </div>
+        ) : (
+          <WorkerList
+            workers={workers}
+            selectedWorkerId={selectedWorkerId}
+            onSelectWorker={setSelectedWorkerId}
+            isLoading={isLoading}
+            onClearFilters={clearFilters}
+            emptyMessage="Try a nearby city, widen your rating filter, or search for a different service."
+          />
+        )}
+
+        {!isLoading && !error && meta?.hasNextPage && (
+          <div className="mt-8 flex flex-col items-center gap-2">
             <Button
               variant="outline"
-              size="sm"
-              className="flex-1 rounded-xl"
-              onClick={() => setShowMapMobile(true)}
+              size="lg"
+              onClick={() => setLimit((value) => value + PAGE_SIZE)}
+              disabled={isFetching}
             >
-              <MapIcon className="w-4 h-4 mr-2" />
-              Show Map
+              {isFetching ? 'Loading…' : 'Load more pros'}
             </Button>
-            </div>
-            {meta != null && (
-              <p className="text-sm text-muted-foreground">
-                <span className="font-semibold text-slate-700">{meta.totalItems}</span> workers found
-              </p>
-            )}
+            <p className="text-xs text-slate-500">
+              Showing {workers.length} of {meta.totalItems}
+            </p>
           </div>
+        )}
+      </section>
+    </div>
+  );
+}
 
-          {/* Scrollable list */}
-          <div className="flex-1 overflow-y-auto p-4 pr-6">
-            {error ? (
-              <div className="rounded-2xl border-2 border-dashed border-slate-200 bg-white p-8 text-center">
-                <p className="text-muted-foreground mb-4">
-                  Failed to load workers. Please try again.
-                </p>
-                <Button onClick={() => window.location.reload()}>Retry</Button>
-              </div>
-            ) : (
-              <WorkerList
-                workers={workers}
-                selectedWorkerId={selectedWorkerId}
-                onSelectWorker={setSelectedWorkerId}
-                isLoading={isLoading}
-                emptyMessage="Try adjusting your filters or search in a different area."
-              />
-            )}
-
-            {/* Pagination - if backend supports it */}
-            {meta && meta.totalPages > 1 && (
-              <div className="flex justify-center gap-2 mt-6 pb-4">
-                <Button variant="outline" size="sm" disabled>
-                  Load more
-                </Button>
-              </div>
-            )}
-          </div>
-        </section>
+function WorkersSearchFallback() {
+  return (
+    <div className="min-h-[calc(100vh-4rem)] bg-slate-50/70">
+      <div className="border-b border-slate-200 bg-white">
+        <div className="mx-auto w-full max-w-[1280px] px-4 pb-6 pt-10 sm:px-6 lg:px-8">
+          <div className="h-4 w-24 animate-pulse rounded bg-slate-100" />
+          <div className="mt-4 h-9 w-2/3 max-w-xl animate-pulse rounded bg-slate-100" />
+          <div className="mt-3 h-4 w-1/2 max-w-md animate-pulse rounded bg-slate-100" />
+          <div className="mt-6 h-16 w-full animate-pulse rounded-2xl bg-slate-100" />
+        </div>
+      </div>
+      <div className="mx-auto w-full max-w-[1280px] px-4 py-6 sm:px-6 lg:px-8">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {[...Array(6)].map((_, i) => (
+            <div
+              key={i}
+              className="h-72 animate-pulse rounded-2xl border border-slate-200 bg-white"
+            />
+          ))}
+        </div>
       </div>
     </div>
+  );
+}
+
+export default function WorkersPage() {
+  return (
+    <Suspense fallback={<WorkersSearchFallback />}>
+      <WorkersSearchPage />
+    </Suspense>
   );
 }

@@ -1,12 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { User, Heart, FileText, LogOut, Menu, X, LayoutDashboard, ChevronDown, Shield } from 'lucide-react';
+import { User, Heart, FileText, LogOut, Menu, X, LayoutDashboard, ChevronDown, Shield, Bell } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Logo } from '@/components/ui/logo';
 import { useAuthStore } from '@/stores/auth';
+import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 
 const navItems = [
@@ -24,8 +25,36 @@ export function Header() {
   const pathname = usePathname();
   const { user, isAuthenticated, logout } = useAuthStore();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
 
   const closeMobileMenu = () => setMobileMenuOpen(false);
+
+  // Poll the unread badge; cheap and works without a websocket for now.
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setUnreadCount(0);
+      return;
+    }
+
+    let cancelled = false;
+
+    const load = async () => {
+      try {
+        const response = await api.get<{ count: number }>('/api/v1/notifications/unread-count');
+        if (!cancelled) setUnreadCount(response.data?.count ?? 0);
+      } catch {
+        // Badge is non-critical; keep the last value on failure.
+      }
+    };
+
+    load();
+    const timer = setInterval(load, 30000);
+
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [isAuthenticated, pathname]);
 
   return (
     <>
@@ -87,12 +116,30 @@ export function Header() {
 
                   {/* User Nav Icons */}
                   <div className="flex items-center gap-1 border-l pl-3 ml-2">
+                    <Link
+                      href="/notifications"
+                      aria-label="Notifications"
+                      className={cn(
+                        'relative h-9 w-9 flex items-center justify-center rounded-lg transition-colors',
+                        pathname === '/notifications'
+                          ? 'bg-primary/10 text-primary'
+                          : 'text-gray-500 hover:text-gray-900 hover:bg-gray-100',
+                      )}
+                      title="Notifications"
+                    >
+                      <Bell className="w-5 h-5" />
+                      {unreadCount > 0 && (
+                        <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-white text-[10px] font-semibold flex items-center justify-center">
+                          {unreadCount > 9 ? '9+' : unreadCount}
+                        </span>
+                      )}
+                    </Link>
                     {userNavItems.map((item) => (
                       <Link
                         key={item.href}
                         href={item.href}
                         className={cn(
-                          'p-2 rounded-lg transition-colors',
+                          'h-9 w-9 flex items-center justify-center rounded-lg transition-colors',
                           pathname === item.href
                             ? 'bg-primary/10 text-primary'
                             : 'text-gray-500 hover:text-gray-900 hover:bg-gray-100',
@@ -119,6 +166,7 @@ export function Header() {
                     <Button
                       variant="ghost"
                       size="icon"
+                      aria-label="Log out"
                       onClick={() => logout()}
                       className="text-gray-500 hover:text-gray-900"
                       title="Logout"

@@ -17,19 +17,13 @@ const footerLinks = {
     { label: 'Become a Worker', href: '/worker/register' },
     { label: 'Worker Dashboard', href: '/worker/dashboard' },
     { label: 'How It Works', href: '/#how-it-works' },
-    { label: 'Pricing', href: '/pricing' },
+    { label: 'My Requests', href: '/requests' },
   ],
-  company: [
-    { label: 'About Us', href: '/about' },
-    { label: 'Blog', href: '/blog' },
-    { label: 'Careers', href: '/careers' },
-    { label: 'Contact', href: '/contact' },
-  ],
-  legal: [
-    { label: 'Privacy Policy', href: '/privacy' },
-    { label: 'Terms of Service', href: '/terms' },
-    { label: 'Cookie Policy', href: '/cookies' },
-    { label: 'Refund Policy', href: '/refunds' },
+  account: [
+    { label: 'Log in', href: '/auth' },
+    { label: 'Create Account', href: '/auth' },
+    { label: 'Favorites', href: '/favorites' },
+    { label: 'Profile', href: '/profile' },
   ],
 };
 
@@ -45,7 +39,7 @@ export function Footer() {
     <footer className="bg-gray-900 text-gray-300">
       {/* Main Footer */}
       <div className="container py-12 lg:py-16">
-        <div className="grid gap-8 lg:grid-cols-6">
+        <div className="grid gap-8 lg:grid-cols-4">
           {/* Brand Column */}
           <div className="lg:col-span-2">
             <Logo variant="white" size="lg" className="mb-4" />
@@ -110,25 +104,9 @@ export function Footer() {
           </div>
 
           <div>
-            <h4 className="font-semibold text-white mb-4">Company</h4>
+            <h4 className="font-semibold text-white mb-4">Account</h4>
             <ul className="space-y-3">
-              {footerLinks.company.map((link) => (
-                <li key={link.label}>
-                  <Link
-                    href={link.href}
-                    className="text-sm hover:text-white transition-colors"
-                  >
-                    {link.label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          <div>
-            <h4 className="font-semibold text-white mb-4">Legal</h4>
-            <ul className="space-y-3">
-              {footerLinks.legal.map((link) => (
+              {footerLinks.account.map((link) => (
                 <li key={link.label}>
                   <Link
                     href={link.href}
@@ -157,9 +135,9 @@ export function Footer() {
               <Input
                 type="email"
                 placeholder="Enter your email"
-                className="bg-gray-800 border-gray-700 text-white placeholder:text-gray-500"
+                className="bg-gray-800 border-gray-700 text-white placeholder:text-gray-500 h-11"
               />
-              <Button>Subscribe</Button>
+              <Button className="h-11 px-6">Subscribe</Button>
             </div>
           </div>
         </div>

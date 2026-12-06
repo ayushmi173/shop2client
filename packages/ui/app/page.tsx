@@ -20,6 +20,13 @@ import {
   Download,
   Apple,
   Play,
+  Wrench,
+  Hammer,
+  Sparkles,
+  Car,
+  Paintbrush,
+  Snowflake,
+  ChefHat,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -63,14 +70,14 @@ const heroSlides = [
 ];
 
 const popularServices = [
-  { slug: 'plumber', name: 'Plumber', icon: '🔧', color: 'bg-blue-100 hover:bg-blue-200', count: '500+' },
-  { slug: 'electrician', name: 'Electrician', icon: '⚡', color: 'bg-yellow-100 hover:bg-yellow-200', count: '450+' },
-  { slug: 'carpenter', name: 'Carpenter', icon: '🪚', color: 'bg-amber-100 hover:bg-amber-200', count: '320+' },
-  { slug: 'maid', name: 'Maid', icon: '🧹', color: 'bg-green-100 hover:bg-green-200', count: '680+' },
-  { slug: 'mechanic', name: 'Mechanic', icon: '🔩', color: 'bg-slate-100 hover:bg-slate-200', count: '290+' },
-  { slug: 'painter', name: 'Painter', icon: '🎨', color: 'bg-purple-100 hover:bg-purple-200', count: '210+' },
-  { slug: 'ac-technician', name: 'AC Technician', icon: '❄️', color: 'bg-cyan-100 hover:bg-cyan-200', count: '180+' },
-  { slug: 'cook', name: 'Cook', icon: '👨‍🍳', color: 'bg-orange-100 hover:bg-orange-200', count: '150+' },
+  { slug: 'plumber', name: 'Plumber', icon: Wrench, color: 'bg-blue-100 text-blue-600 group-hover:bg-blue-200', count: '500+' },
+  { slug: 'electrician', name: 'Electrician', icon: Zap, color: 'bg-amber-100 text-amber-600 group-hover:bg-amber-200', count: '450+' },
+  { slug: 'carpenter', name: 'Carpenter', icon: Hammer, color: 'bg-orange-100 text-orange-600 group-hover:bg-orange-200', count: '320+' },
+  { slug: 'maid', name: 'Maid', icon: Sparkles, color: 'bg-emerald-100 text-emerald-600 group-hover:bg-emerald-200', count: '680+' },
+  { slug: 'mechanic', name: 'Mechanic', icon: Car, color: 'bg-slate-100 text-slate-600 group-hover:bg-slate-200', count: '290+' },
+  { slug: 'painter', name: 'Painter', icon: Paintbrush, color: 'bg-purple-100 text-purple-600 group-hover:bg-purple-200', count: '210+' },
+  { slug: 'ac-technician', name: 'AC Technician', icon: Snowflake, color: 'bg-cyan-100 text-cyan-600 group-hover:bg-cyan-200', count: '180+' },
+  { slug: 'cook', name: 'Cook', icon: ChefHat, color: 'bg-rose-100 text-rose-600 group-hover:bg-rose-200', count: '150+' },
 ];
 
 const testimonials = [
@@ -230,7 +237,7 @@ export default function HomePage() {
                         <select
                           value={selectedProfession}
                           onChange={(e) => setSelectedProfession(e.target.value)}
-                          className="pl-10 h-12 border-0 focus-visible:ring-0 text-gray-900 w-full bg-transparent appearance-none"
+                          className="pl-10 h-11 border-0 focus-visible:ring-0 text-gray-900 w-full bg-transparent appearance-none"
                         >
                           <option value="">What service do you need?</option>
                           {professions.map((p) => (
@@ -246,7 +253,7 @@ export default function HomePage() {
                         <select
                           value={location}
                           onChange={(e) => setLocation(e.target.value)}
-                          className="pl-10 h-12 border-0 focus-visible:ring-0 text-gray-900 w-full bg-transparent appearance-none"
+                          className="pl-10 h-11 border-0 focus-visible:ring-0 text-gray-900 w-full bg-transparent appearance-none"
                         >
                           <option value="">Location</option>
                           {popularCities.map((city) => (
@@ -259,7 +266,7 @@ export default function HomePage() {
                       <Button
                         type="submit"
                         size="lg"
-                        className="h-12 px-6 w-full sm:w-auto shadow-lg"
+                        className="h-11 px-6 w-full sm:w-auto shadow-lg"
                       >
                         Search
                         <ArrowRight className="w-4 h-4 ml-2" />
@@ -334,9 +341,9 @@ export default function HomePage() {
                 <Card className="card-interactive h-full group border-0 shadow-sm hover:shadow-xl">
                   <CardContent className="p-4 text-center">
                     <div
-                      className={`w-14 h-14 ${service.color} rounded-2xl flex items-center justify-center mx-auto mb-3 text-2xl transition-all group-hover:scale-110 group-hover:rotate-3`}
+                      className={`w-14 h-14 ${service.color} rounded-2xl flex items-center justify-center mx-auto mb-3 transition-all group-hover:scale-110`}
                     >
-                      {service.icon}
+                      <service.icon className="w-7 h-7" />
                     </div>
                     <p className="font-semibold text-sm mb-1">{service.name}</p>
                     <p className="text-xs text-muted-foreground">{service.count} pros</p>
@@ -691,37 +698,6 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Final CTA */}
-      <section className="py-12 sm:py-16 lg:py-20 bg-gradient-to-br from-indigo-400 via-purple-400 to-pink-400 text-white">
-        <div className="container text-center">
-          <h2 className="text-2xl sm:text-3xl lg:text-4xl font-bold mb-4">
-            Ready to Get Started?
-          </h2>
-          <p className="text-white/90 mb-8 max-w-2xl mx-auto text-base sm:text-lg">
-            Join LocalConnect today and experience the easiest way to find trusted local services.
-          </p>
-          <div className="flex flex-col sm:flex-row gap-4 justify-center">
-            <Link href="/workers">
-              <Button 
-                size="xl" 
-                className="w-full sm:w-auto bg-white text-indigo-600 hover:bg-gray-50 shadow-lg font-semibold"
-              >
-                <Search className="w-5 h-5 mr-2" />
-                Find Workers Now
-              </Button>
-            </Link>
-            <Link href="/auth">
-              <Button 
-                size="xl" 
-                variant="outline" 
-                className="w-full sm:w-auto bg-white text-indigo-600 hover:bg-gray-50 shadow-lg font-semibold"
-              >
-                Create Free Account
-              </Button>
-            </Link>
-          </div>
-        </div>
-      </section>
     </div>
   );
 }

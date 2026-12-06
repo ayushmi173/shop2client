@@ -47,6 +47,8 @@ export type WorkerActionDto = z.infer<typeof WorkerActionSchema>;
 export const CompleteRequestSchema = z.object({
   finalPrice: z.number().min(0),
   note: z.string().max(500).optional(),
+  // Optional proof of work, as base64 data URLs or hosted URLs.
+  photos: z.array(z.string().min(1).max(40_000_000)).max(6).optional(),
 });
 
 export type CompleteRequestDto = z.infer<typeof CompleteRequestSchema>;
@@ -98,6 +100,7 @@ export interface ServiceRequestListItem {
     lastName?: string;
   };
   estimatedPrice?: number;
+  priceConfirmedAt?: Date | null;
   preferredDate?: Date;
   createdAt: Date;
 }
@@ -111,8 +114,11 @@ export interface ServiceRequestDetail extends ServiceRequestListItem {
   acceptedAt?: Date;
   startedAt?: Date;
   completedAt?: Date;
+  customerConfirmedAt?: Date | null;
+  completionPhotos?: string[];
   cancelledAt?: Date;
   cancellationReason?: string;
+  cancellationFee?: number;
   review?: {
     id: string;
     rating: number;

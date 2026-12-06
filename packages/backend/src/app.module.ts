@@ -16,6 +16,7 @@ import { ServiceRequestsModule } from './service-requests';
 import { ReviewsModule } from './reviews';
 import { FavoritesModule } from './favorites';
 import { AdminModule } from './admin';
+import { NotificationsModule } from './notifications';
 
 // Common
 import { JwtAuthGuard, RolesGuard } from './common/guards';
@@ -47,6 +48,7 @@ import { GlobalExceptionFilter } from './common/filters';
     ServiceRequestsModule,
     ReviewsModule,
     FavoritesModule,
+    NotificationsModule,
     AdminModule,
   ],
   providers: [

@@ -30,8 +30,8 @@ const buttonVariants = cva(
       size: {
         default: 'h-10 px-5 py-2',
         sm: 'h-9 rounded-lg px-4 text-xs',
-        lg: 'h-12 rounded-xl px-8 text-base',
-        xl: 'h-14 rounded-xl px-10 text-lg',
+        lg: 'h-11 rounded-xl px-6 text-base',
+        xl: 'h-12 rounded-xl px-8 text-lg',
         icon: 'h-10 w-10 rounded-lg',
         'icon-sm': 'h-8 w-8 rounded-lg',
         'icon-lg': 'h-12 w-12 rounded-xl',

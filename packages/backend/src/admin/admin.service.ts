@@ -6,17 +6,19 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma';
 import { RedisService } from '../redis';
-import { VerificationStatus, UserRole } from '@prisma/client';
+import { NotificationType, VerificationStatus, UserRole } from '@prisma/client';
 import {
   WorkerVerificationActionDto,
   PendingWorkerItem,
 } from './dto';
+import { NotificationsService } from '../notifications';
 
 @Injectable()
 export class AdminService {
   constructor(
     private prisma: PrismaService,
     private redis: RedisService,
+    private notifications: NotificationsService,
   ) {}
 
   async listPendingWorkers(page = 1, limit = 20) {
@@ -327,6 +329,14 @@ export class AdminService {
         },
       });
 
+      await this.notifications.notify({
+        userId: workerProfile.userId,
+        type: NotificationType.VERIFICATION_UPDATE,
+        title: 'You are verified',
+        message: 'Your documents were approved. Your profile now shows the verified badge.',
+        data: { workerId },
+      });
+
       await this.redis.del(`worker:detail:${workerId}`);
       await this.redis.del(`user:${workerProfile.userId}`);
       await this.redis.invalidatePattern('workers:search:*');
@@ -365,6 +375,16 @@ export class AdminService {
           performedById: adminId,
           notes: dto.note || 'Worker verification rejected by admin',
         },
+      });
+
+      await this.notifications.notify({
+        userId: workerProfile.userId,
+        type: NotificationType.VERIFICATION_UPDATE,
+        title: 'Verification needs attention',
+        message: dto.note
+          ? `Your verification was rejected: ${dto.note}. Please re-upload your documents.`
+          : 'Your verification was rejected. Please re-upload clearer documents.',
+        data: { workerId },
       });
 
       await this.redis.del(`worker:detail:${workerId}`);

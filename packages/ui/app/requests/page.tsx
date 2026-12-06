@@ -17,6 +17,9 @@ interface ServiceRequest {
   scheduledTime?: string;
   address: string;
   createdAt: string;
+  estimatedPrice?: number;
+  priceConfirmedAt?: string | null;
+  customerConfirmedAt?: string | null;
   worker?: {
     id: string;
     firstName: string;
@@ -54,6 +57,8 @@ export default function RequestsPage() {
   const [eligibility, setEligibility] = useState<
     Record<string, { canReview: boolean; reason: string | null }>
   >({});
+  const [actionError, setActionError] = useState('');
+  const [busyActionId, setBusyActionId] = useState<string | null>(null);
 
   const loadEligibility = async (requestList: ServiceRequest[]) => {
     const completed = requestList.filter((request) => request.status === 'COMPLETED');
@@ -90,6 +95,54 @@ export default function RequestsPage() {
     if (/already reviewed/i.test(reason)) return 'Reviewed';
     if (/within \d+ days/i.test(reason)) return 'Review window closed';
     return 'Review unavailable';
+  };
+
+  const patchRequest = (id: string, patch: Partial<ServiceRequest>) => {
+    setRequests((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)));
+  };
+
+  const confirmPrice = async (request: ServiceRequest) => {
+    setActionError('');
+    setBusyActionId(request.id);
+    try {
+      await api.post(`/api/v1/service-requests/${request.id}/confirm-price`);
+      patchRequest(request.id, { priceConfirmedAt: new Date().toISOString() });
+      setReviewSuccess('Price confirmed. Your worker can start the job.');
+    } catch (err: any) {
+      setActionError(err.error?.message || 'Could not confirm the price');
+    } finally {
+      setBusyActionId(null);
+    }
+  };
+
+  const confirmCompletion = async (request: ServiceRequest) => {
+    setActionError('');
+    setBusyActionId(request.id);
+    try {
+      await api.post(`/api/v1/service-requests/${request.id}/confirm-completion`);
+      patchRequest(request.id, { customerConfirmedAt: new Date().toISOString() });
+      setReviewSuccess('Thanks for confirming the job was completed.');
+    } catch (err: any) {
+      setActionError(err.error?.message || 'Could not confirm completion');
+    } finally {
+      setBusyActionId(null);
+    }
+  };
+
+  const rebook = async (request: ServiceRequest) => {
+    setActionError('');
+    setBusyActionId(request.id);
+    try {
+      const response = await api.post(`/api/v1/service-requests/${request.id}/rebook`);
+      if (response.success) {
+        setReviewSuccess('Booked again — the worker has been notified.');
+        fetchRequests();
+      }
+    } catch (err: any) {
+      setActionError(err.error?.message || 'Could not book again');
+    } finally {
+      setBusyActionId(null);
+    }
   };
 
   const resetReviewDialog = () => {
@@ -222,6 +275,12 @@ export default function RequestsPage() {
         </div>
       )}
 
+      {actionError && (
+        <div className="mb-6 bg-red-50 border border-red-100 text-red-700 text-sm rounded-xl p-4">
+          {actionError}
+        </div>
+      )}
+
       {/* Filters */}
       <div className="flex gap-2 mb-6">
         {['all', 'active', 'completed'].map((f) => (
@@ -297,6 +356,37 @@ export default function RequestsPage() {
                             <Phone className="w-4 h-4 mr-1" />
                             Call
                           </a>
+                        </Button>
+                      )}
+                      {request.status === 'ACCEPTED' &&
+                        request.estimatedPrice != null &&
+                        !request.priceConfirmedAt && (
+                          <Button
+                            size="sm"
+                            onClick={() => confirmPrice(request)}
+                            disabled={busyActionId === request.id}
+                          >
+                            Confirm ₹{request.estimatedPrice}
+                          </Button>
+                        )}
+                      {request.status === 'COMPLETED' && !request.customerConfirmedAt && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => confirmCompletion(request)}
+                          disabled={busyActionId === request.id}
+                        >
+                          Confirm job done
+                        </Button>
+                      )}
+                      {request.status === 'COMPLETED' && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => rebook(request)}
+                          disabled={busyActionId === request.id}
+                        >
+                          Book again
                         </Button>
                       )}
                       {['PENDING', 'ACCEPTED'].includes(request.status) && (

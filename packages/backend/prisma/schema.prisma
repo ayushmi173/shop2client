@@ -389,6 +389,14 @@ model ServiceRequest {
   // Pricing
   estimatedPrice      Decimal?              @db.Decimal(10, 2)
   finalPrice          Decimal?              @db.Decimal(10, 2)
+  priceConfirmedAt    DateTime?             // Customer accepted the quoted price
+
+  // Completion proof
+  completionPhotos    String[]              @default([])
+  customerConfirmedAt DateTime?             // Customer confirmed the job was done
+
+  // Cancellation
+  cancellationFee     Decimal?              @db.Decimal(10, 2)
   
   // Timestamps
   acceptedAt          DateTime?

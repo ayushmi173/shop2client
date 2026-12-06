@@ -236,8 +236,8 @@ export function AadhaarUpload({
             <div className="absolute top-2 right-2 flex gap-2">
               <Button
                 size="icon-sm"
-                variant="secondary"
-                className="bg-white/90 hover:bg-white"
+                variant="ghost"
+                className="p-1 bg-white/90 rounded-lg hover:bg-white transition-colors"
                 onClick={() => removeImage('front')}
               >
                 <X className="w-4 h-4" />
@@ -297,8 +297,8 @@ export function AadhaarUpload({
             <div className="absolute top-2 right-2">
               <Button
                 size="icon-sm"
-                variant="secondary"
-                className="bg-white/90 hover:bg-white"
+                variant="ghost"
+                className="p-1 bg-white/90 rounded-lg hover:bg-white transition-colors"
                 onClick={() => removeImage('back')}
               >
                 <X className="w-4 h-4" />

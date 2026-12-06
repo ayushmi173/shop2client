@@ -8,9 +8,10 @@ import {
 import { PrismaService } from '../prisma';
 import { RedisService } from '../redis';
 import { WorkersService } from '../workers';
-import { AuditAction, ServiceRequestStatus, ReviewStatus } from '@prisma/client';
+import { AuditAction, NotificationType, ServiceRequestStatus, ReviewStatus } from '@prisma/client';
 import { z } from 'zod';
 import { createPaginatedResponse } from '../common';
+import { NotificationsService } from '../notifications';
 
 /** How long after completion a customer may leave a review */
 const REVIEW_WINDOW_DAYS = 30;
@@ -77,6 +78,7 @@ export class ReviewsService {
     private prisma: PrismaService,
     private redis: RedisService,
     private workersService: WorkersService,
+    private notifications: NotificationsService,
   ) {}
 
   // ============================================
@@ -384,6 +386,14 @@ export class ReviewsService {
     await this.workersService.recomputeRatingAggregates(serviceRequest.workerId);
     await this.redis.invalidatePattern('worker:*');
     await this.redis.invalidatePattern('workers:search:*');
+
+    await this.notifications.notify({
+      userId: serviceRequest.workerId,
+      type: NotificationType.NEW_REVIEW,
+      title: `New ${dto.rating}-star review`,
+      message: `${review.author.firstName} reviewed "${serviceRequest.title}". Reply to build trust.`,
+      data: { reviewId: review.id, requestId: serviceRequest.id, rating: dto.rating },
+    });
 
     return review;
   }

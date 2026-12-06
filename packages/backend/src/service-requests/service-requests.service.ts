@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../prisma';
 import { WorkersService } from '../workers';
-import { ServiceRequestStatus, Prisma, UserRole } from '@prisma/client';
+import { ServiceRequestStatus, Prisma, UserRole, NotificationType } from '@prisma/client';
 import {
   CreateServiceRequestDto,
   WorkerActionDto,
@@ -12,6 +12,11 @@ import {
   ServiceRequestDetail,
 } from './dto';
 import { createPaginatedResponse } from '../common';
+import { NotificationsService } from '../notifications';
+import { optimizeDataUrlImages } from '../common/images/image-optimizer';
+
+/** Share of the quoted price charged when a customer cancels mid-job. */
+const LATE_CANCELLATION_FEE_RATE = 0.1;
 
 @Injectable()
 export class ServiceRequestsService {
@@ -28,6 +33,7 @@ export class ServiceRequestsService {
   constructor(
     private prisma: PrismaService,
     private workersService: WorkersService,
+    private notifications: NotificationsService,
   ) {}
 
   // ============================================
@@ -106,8 +112,16 @@ export class ServiceRequestsService {
       },
     });
 
-    // TODO: Send notification to worker
-    // await this.notificationsService.sendServiceRequestNotification(request);
+    // Tell the worker a new job is waiting for them.
+    if (dto.workerId) {
+      await this.notifications.notify({
+        userId: dto.workerId,
+        type: NotificationType.SERVICE_REQUEST,
+        title: 'New service request',
+        message: `${request.user.firstName} sent you a request: ${request.title}`,
+        data: { requestId: request.id, requestNumber: request.requestNumber },
+      });
+    }
 
     return this.mapToListItem(request);
   }
@@ -266,7 +280,13 @@ export class ServiceRequestsService {
       },
     });
 
-    // TODO: Send notification to user
+    await this.notifications.notify({
+      userId: updated.userId,
+      type: NotificationType.REQUEST_ACCEPTED,
+      title: 'Request accepted',
+      message: `${updated.worker?.firstName || 'Your worker'} accepted "${updated.title}"${dto.estimatedPrice ? ` at ₹${dto.estimatedPrice}` : ''}.`,
+      data: { requestId: updated.id },
+    });
 
     return this.mapToListItem(updated);
   }
@@ -291,7 +311,13 @@ export class ServiceRequestsService {
       },
     });
 
-    // TODO: Send notification to user
+    await this.notifications.notify({
+      userId: request.userId,
+      type: NotificationType.REQUEST_REJECTED,
+      title: 'Request declined',
+      message: `Your request "${request.title}" was declined${note ? `: ${note}` : '.'}`,
+      data: { requestId: request.id },
+    });
 
     return { success: true, status: updated.status };
   }
@@ -299,6 +325,177 @@ export class ServiceRequestsService {
   /**
    * Worker starts work
    */
+  /**
+   * Customer accepts the price quoted when the worker accepted the request.
+   */
+  async confirmPrice(requestId: string, userId: string) {
+    const request = await this.prisma.serviceRequest.findUnique({
+      where: { id: requestId },
+    });
+
+    if (!request) {
+      throw new NotFoundException('Service request not found');
+    }
+
+    if (request.userId !== userId) {
+      throw new ForbiddenException('This request is not yours');
+    }
+
+    if (request.status !== ServiceRequestStatus.ACCEPTED) {
+      throw new BadRequestException('The request must be accepted before confirming a price');
+    }
+
+    if (request.estimatedPrice === null) {
+      throw new BadRequestException('The worker has not quoted a price yet');
+    }
+
+    if (request.priceConfirmedAt) {
+      return { success: true, priceConfirmedAt: request.priceConfirmedAt };
+    }
+
+    const confirmedAt = new Date();
+
+    await this.prisma.serviceRequest.update({
+      where: { id: requestId },
+      data: {
+        priceConfirmedAt: confirmedAt,
+        statusHistory: this.addStatusHistory(
+          request.statusHistory as any[],
+          'ACCEPTED',
+          'Customer confirmed the quoted price',
+        ),
+      },
+    });
+
+    if (request.workerId) {
+      await this.notifications.notify({
+        userId: request.workerId,
+        type: NotificationType.SYSTEM,
+        title: 'Price confirmed',
+        message: `The customer accepted your quote of ₹${Number(request.estimatedPrice)} for "${request.title}".`,
+        data: { requestId: request.id },
+      });
+    }
+
+    return { success: true, priceConfirmedAt: confirmedAt };
+  }
+
+  /**
+   * Customer confirms the job was actually done (the other half of completion
+   * proof). This is what disputes and any future guarantee hang off.
+   */
+  async confirmCompletion(requestId: string, userId: string) {
+    const request = await this.prisma.serviceRequest.findUnique({
+      where: { id: requestId },
+    });
+
+    if (!request) {
+      throw new NotFoundException('Service request not found');
+    }
+
+    if (request.userId !== userId) {
+      throw new ForbiddenException('This request is not yours');
+    }
+
+    if (request.status !== ServiceRequestStatus.COMPLETED) {
+      throw new BadRequestException('Only a completed request can be confirmed');
+    }
+
+    if (request.customerConfirmedAt) {
+      return { success: true, customerConfirmedAt: request.customerConfirmedAt };
+    }
+
+    const confirmedAt = new Date();
+
+    await this.prisma.serviceRequest.update({
+      where: { id: requestId },
+      data: {
+        customerConfirmedAt: confirmedAt,
+        statusHistory: this.addStatusHistory(
+          request.statusHistory as any[],
+          'COMPLETED',
+          'Customer confirmed the work was completed',
+        ),
+      },
+    });
+
+    if (request.workerId) {
+      await this.notifications.notify({
+        userId: request.workerId,
+        type: NotificationType.SYSTEM,
+        title: 'Completion confirmed',
+        message: `The customer confirmed "${request.title}" is done.`,
+        data: { requestId: request.id },
+      });
+    }
+
+    return { success: true, customerConfirmedAt: confirmedAt };
+  }
+
+  /**
+   * Book the same worker again with the same details, one tap.
+   */
+  async rebook(requestId: string, userId: string) {
+    const request = await this.prisma.serviceRequest.findUnique({
+      where: { id: requestId },
+    });
+
+    if (!request) {
+      throw new NotFoundException('Service request not found');
+    }
+
+    if (request.userId !== userId) {
+      throw new ForbiddenException('This request is not yours');
+    }
+
+    if (request.status !== ServiceRequestStatus.COMPLETED) {
+      throw new BadRequestException('Only completed requests can be booked again');
+    }
+
+    if (!request.workerId) {
+      throw new BadRequestException('No worker is assigned to this request');
+    }
+
+    const requestNumber = await this.generateRequestNumber();
+
+    const created = await this.prisma.serviceRequest.create({
+      data: {
+        requestNumber,
+        userId,
+        workerId: request.workerId,
+        professionId: request.professionId,
+        title: request.title,
+        description: request.description,
+        urgency: request.urgency,
+        serviceLatitude: request.serviceLatitude,
+        serviceLongitude: request.serviceLongitude,
+        serviceAddress: request.serviceAddress,
+        status: ServiceRequestStatus.PENDING,
+        statusHistory: [
+          {
+            status: 'PENDING',
+            timestamp: new Date().toISOString(),
+            note: 'Request created by rebooking a previous job',
+          },
+        ],
+      },
+      include: {
+        profession: true,
+        worker: { select: { firstName: true, lastName: true } },
+      },
+    });
+
+    await this.notifications.notify({
+      userId: request.workerId,
+      type: NotificationType.SERVICE_REQUEST,
+      title: 'Repeat booking',
+      message: `A returning customer booked you again for "${created.title}".`,
+      data: { requestId: created.id },
+    });
+
+    return this.mapToListItem(created);
+  }
+
   async startWork(requestId: string, workerId: string) {
     const request = await this.getRequestForWorkerAction(requestId, workerId);
 
@@ -317,6 +514,14 @@ export class ServiceRequestsService {
       },
     });
 
+    await this.notifications.notify({
+      userId: request.userId,
+      type: NotificationType.SERVICE_REQUEST,
+      title: 'Work started',
+      message: `Your worker has started "${request.title}".`,
+      data: { requestId: request.id },
+    });
+
     return { success: true, status: updated.status };
   }
 
@@ -328,12 +533,22 @@ export class ServiceRequestsService {
 
     this.validateStatusTransition(request.status, ServiceRequestStatus.COMPLETED);
 
+    // Proof of work: re-encode and cap the number of photos before storing.
+    const photos = dto.photos?.length
+      ? (
+          await optimizeDataUrlImages(
+            dto.photos.map((value) => ({ value, kind: 'document' as const })),
+          )
+        ).filter((photo): photo is string => Boolean(photo))
+      : [];
+
     const updated = await this.prisma.serviceRequest.update({
       where: { id: requestId },
       data: {
         status: ServiceRequestStatus.COMPLETED,
         completedAt: new Date(),
         finalPrice: dto.finalPrice,
+        ...(photos.length > 0 && { completionPhotos: photos }),
         statusHistory: this.addStatusHistory(
           request.statusHistory as any[],
           'COMPLETED',
@@ -350,7 +565,15 @@ export class ServiceRequestsService {
       await this.workersService.updateWorkerStats(workerProfile.id);
     }
 
-    // TODO: Send review reminder notification
+    // Completion doubles as the review prompt: the customer is told the job is
+    // done and asked to rate it in one notification.
+    await this.notifications.notify({
+      userId: request.userId,
+      type: NotificationType.REQUEST_COMPLETED,
+      title: 'Job completed — how did it go?',
+      message: `"${request.title}" is marked complete. Confirm the work and rate your worker to help other customers.`,
+      data: { requestId: request.id, action: 'review' },
+    });
 
     return { success: true, status: updated.status };
   }
@@ -380,6 +603,13 @@ export class ServiceRequestsService {
 
     const cancelledBy = isUser ? 'USER' : isWorker ? 'WORKER' : 'ADMIN';
 
+    // Policy: free while pending/accepted; a customer cancelling once work has
+    // started owes a share of the quoted price (recorded, not yet collected).
+    const cancellationFee =
+      isUser && request.status === ServiceRequestStatus.IN_PROGRESS && request.estimatedPrice
+        ? Number((Number(request.estimatedPrice) * LATE_CANCELLATION_FEE_RATE).toFixed(2))
+        : null;
+
     const updated = await this.prisma.serviceRequest.update({
       where: { id: requestId },
       data: {
@@ -387,6 +617,7 @@ export class ServiceRequestsService {
         cancelledAt: new Date(),
         cancellationReason: dto.reason,
         cancelledBy,
+        ...(cancellationFee !== null && { cancellationFee }),
         statusHistory: this.addStatusHistory(
           request.statusHistory as any[],
           'CANCELLED',
@@ -406,7 +637,21 @@ export class ServiceRequestsService {
       });
     }
 
-    return { success: true, status: updated.status };
+    // Tell the other side about the cancellation.
+    const counterpartId = isUser ? request.workerId : request.userId;
+    if (counterpartId) {
+      await this.notifications.notify({
+        userId: counterpartId,
+        type: NotificationType.SYSTEM,
+        title: 'Request cancelled',
+        message: `"${request.title}" was cancelled: ${dto.reason}${
+          cancellationFee !== null ? ` A cancellation fee of ₹${cancellationFee} applies.` : ''
+        }`,
+        data: { requestId: request.id },
+      });
+    }
+
+    return { success: true, status: updated.status, cancellationFee };
   }
 
   // ============================================
@@ -484,6 +729,7 @@ export class ServiceRequestsService {
         lastName: request.worker.lastName,
       } : undefined,
       estimatedPrice: request.estimatedPrice ? parseFloat(request.estimatedPrice) : undefined,
+      priceConfirmedAt: request.priceConfirmedAt,
       preferredDate: request.preferredDate,
       createdAt: request.createdAt,
     };
@@ -500,8 +746,11 @@ export class ServiceRequestsService {
       acceptedAt: request.acceptedAt,
       startedAt: request.startedAt,
       completedAt: request.completedAt,
+      customerConfirmedAt: request.customerConfirmedAt,
+      completionPhotos: request.completionPhotos,
       cancelledAt: request.cancelledAt,
       cancellationReason: request.cancellationReason,
+      cancellationFee: request.cancellationFee ? parseFloat(request.cancellationFee) : undefined,
       review: request.review,
     };
   }

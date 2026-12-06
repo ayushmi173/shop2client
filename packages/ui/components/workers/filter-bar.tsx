@@ -49,7 +49,6 @@ export function FilterBar({
   filters,
   onFiltersChange,
   professions = [],
-  resultCount,
   resultLocationSuggestions = [],
   onClearFilters,
   activeFilterCount = 0,
@@ -99,13 +98,13 @@ export function FilterBar({
   return (
     <div
       className={cn(
-        'sticky top-0 z-10 bg-[#F8FAFC] border-b border-slate-200/80 shadow-sm',
+        'sticky top-16 z-30 border-b border-slate-200 bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/80',
         className,
       )}
     >
-      <div className="p-4 space-y-3">
+      <div className="mx-auto w-full max-w-[1280px] space-y-3 px-4 py-3 sm:px-6 lg:px-8">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative flex-1 min-w-[180px]" ref={containerRef}>
+          <div className="relative min-w-[200px] flex-1" ref={containerRef}>
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none z-10" />
             <Input
               type="search"
@@ -119,7 +118,7 @@ export function FilterBar({
                   setSuggestionsOpen(false);
                 }
               }}
-              className="pl-9 h-10 rounded-xl border-slate-200 bg-white shadow-sm"
+              className="h-10 rounded-lg border-slate-300 bg-white pl-9 pr-3 text-slate-900 placeholder:text-slate-400 hover:border-slate-400"
               aria-label="Search workers by city"
               aria-expanded={suggestionsOpen && hasSuggestions}
               aria-haspopup="listbox"
@@ -213,9 +212,10 @@ export function FilterBar({
             <select
               value={filters.professionSlug}
               onChange={(e) => update({ professionSlug: e.target.value })}
-              className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 shadow-sm min-w-[140px]"
+              aria-label="Filter by profession"
+              className="h-10 min-w-[150px] rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 hover:border-slate-400"
             >
-              <option value="">All Services</option>
+              <option value="">All services</option>
               {professions.map((p) => (
                 <option key={p.slug} value={p.slug}>
                   {p.name}
@@ -226,40 +226,43 @@ export function FilterBar({
             <select
               value={filters.minRating}
               onChange={(e) => update({ minRating: e.target.value })}
-              className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 shadow-sm min-w-[120px]"
+              aria-label="Filter by minimum rating"
+              className="h-10 min-w-[120px] rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 hover:border-slate-400"
             >
-              <option value="">Any Rating</option>
+              <option value="">Any rating</option>
               <option value="4.5">4.5+</option>
               <option value="4">4+</option>
               <option value="3.5">3.5+</option>
               <option value="3">3+</option>
             </select>
 
-            <label className="inline-flex items-center gap-2 h-10 px-3 rounded-xl border border-slate-200 bg-white shadow-sm cursor-pointer hover:bg-slate-50">
+            <label className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 hover:border-slate-400">
               <input
                 type="checkbox"
                 checked={filters.availableNow}
                 onChange={(e) => update({ availableNow: e.target.checked })}
-                className="rounded border-slate-300 text-primary focus:ring-primary"
+                className="h-4 w-4 rounded border-slate-300 text-primary focus:ring-primary"
               />
-              <span className="text-sm font-medium text-slate-700 whitespace-nowrap">
-                Available Now
+              <span className="whitespace-nowrap text-sm font-medium text-slate-700">
+                Available now
               </span>
             </label>
 
             <select
               value={filters.isVerified}
               onChange={(e) => update({ isVerified: e.target.value })}
-              className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 shadow-sm min-w-[120px]"
+              aria-label="Filter by verification status"
+              className="h-10 min-w-[130px] rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 hover:border-slate-400"
             >
-              <option value="">All Workers</option>
+              <option value="">All workers</option>
               <option value="true">Verified only</option>
             </select>
 
             <select
               value={filters.sortBy}
               onChange={(e) => update({ sortBy: e.target.value })}
-              className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 shadow-sm min-w-[130px]"
+              aria-label="Sort results"
+              className="h-10 min-w-[140px] rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 hover:border-slate-400"
             >
               {SORT_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -273,7 +276,7 @@ export function FilterBar({
                 variant="ghost"
                 size="sm"
                 onClick={onClearFilters}
-                className="text-slate-600 hover:text-slate-900"
+                className="text-primary hover:text-primary/80"
               >
                 Clear all
               </Button>
@@ -281,11 +284,6 @@ export function FilterBar({
           </div>
         </div>
 
-        {resultCount !== undefined && (
-          <p className="text-sm text-muted-foreground">
-            <span className="font-semibold text-slate-700">{resultCount}</span> workers found
-          </p>
-        )}
       </div>
     </div>
   );

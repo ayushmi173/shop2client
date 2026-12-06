@@ -161,6 +161,37 @@ export class ServiceRequestsController {
   }
 
   // ============================================
+  // CUSTOMER CONFIRMATIONS / REBOOK
+  // ============================================
+
+  @Post(':id/confirm-price')
+  @Roles(UserRole.USER)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Accept the price quoted for an accepted request' })
+  async confirmPrice(@CurrentUser() user: User, @Param('id') id: string) {
+    const result = await this.serviceRequestsService.confirmPrice(id, user.id);
+    return { success: true, message: 'Price confirmed', data: result };
+  }
+
+  @Post(':id/confirm-completion')
+  @Roles(UserRole.USER)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Confirm that a completed job was actually done' })
+  async confirmCompletion(@CurrentUser() user: User, @Param('id') id: string) {
+    const result = await this.serviceRequestsService.confirmCompletion(id, user.id);
+    return { success: true, message: 'Completion confirmed', data: result };
+  }
+
+  @Post(':id/rebook')
+  @Roles(UserRole.USER)
+  @ApiOperation({ summary: 'Book the same worker again with the same details' })
+  @ApiResponse({ status: 201, description: 'New pending request created' })
+  async rebook(@CurrentUser() user: User, @Param('id') id: string) {
+    const request = await this.serviceRequestsService.rebook(id, user.id);
+    return { success: true, message: 'Rebooked successfully', data: request };
+  }
+
+  // ============================================
   // SHARED ENDPOINTS
   // ============================================
 
