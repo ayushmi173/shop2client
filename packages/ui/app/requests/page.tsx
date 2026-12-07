@@ -26,6 +26,7 @@ import {
   Textarea,
   buttonVariants,
 } from '@/components/design/ui';
+import { MobileTabBar } from '@/components/layout/mobile-tab-bar';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/stores/auth';
 import { cn } from '@/lib/utils';
@@ -279,16 +280,19 @@ export default function RequestsPage() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-4xl px-4 py-10 sm:px-8">
-      <header className="flex flex-wrap items-end justify-between gap-4">
+    <main className="mx-auto w-full max-w-4xl px-4 pb-24 pt-4 sm:px-8 sm:py-10">
+      <header className="flex flex-wrap items-end justify-between gap-3 sm:gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">My bookings</h1>
+          <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">My bookings</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {requests.length} service request{requests.length !== 1 ? 's' : ''} · confirm prices,
             confirm completion and leave a review.
           </p>
         </div>
-        <a href="/workers" className={cn(buttonVariants({ variant: 'outline' }))}>
+        <a
+          href="/workers"
+          className={cn(buttonVariants({ variant: 'outline' }), 'w-full justify-center sm:w-auto')}
+        >
           Book a service
         </a>
       </header>
@@ -309,12 +313,13 @@ export default function RequestsPage() {
       )}
 
       {/* Filters */}
-      <div className="mt-6 flex gap-2">
+      <div className="mt-5 flex gap-2">
         {['all', 'active', 'completed'].map((f) => (
           <Button
             key={f}
             variant={filter === f ? 'default' : 'outline'}
             size="sm"
+            className="h-10 px-4"
             onClick={() => setFilter(f)}
           >
             {f.charAt(0).toUpperCase() + f.slice(1)}
@@ -402,7 +407,11 @@ export default function RequestsPage() {
                     {request.status === 'ACCEPTED' &&
                       request.estimatedPrice != null &&
                       !request.priceConfirmedAt && (
-                        <Button size="sm" onClick={() => confirmPrice(request)} disabled={busy}>
+                        <Button                         size="sm"
+                        className="h-10"
+                        onClick={() => confirmPrice(request)}
+                        disabled={busy}
+                      >
                           Confirm ₹{request.estimatedPrice}
                         </Button>
                       )}
@@ -562,6 +571,8 @@ export default function RequestsPage() {
           </div>
         </div>
       )}
+
+      <MobileTabBar className="sm:hidden" />
     </main>
   );
 }

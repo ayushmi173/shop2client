@@ -6,6 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import {
   BadgeCheck,
+  ChevronRight,
   MapPin,
   Search,
   SearchX,
@@ -30,6 +31,12 @@ import {
   Input,
   Select,
 } from '@/components/design/ui';
+import { MobileTabBar } from '@/components/layout/mobile-tab-bar';
+import {
+  DiscoverWorkerRow,
+  FeaturedWorkerCard,
+  ServiceTiles,
+} from '@/components/workers/discover-remix';
 import { api } from '@/lib/api';
 import type { Profession, WorkerListItem } from '@/types';
 
@@ -65,8 +72,55 @@ function WorkerCard({ worker }: { worker: WorkerListItem }) {
   const primary = worker.professions.find((p) => p.isPrimary) ?? worker.professions[0];
   const name = `${worker.user.firstName} ${worker.user.lastName ?? ''}`.trim();
 
+  const meta = `${primary?.name ?? 'Local professional'}${
+    worker.location?.city ? ` · ${worker.location.city}` : ''
+  }`;
+  const price =
+    worker.hourlyRate != null ? `₹${Math.round(worker.hourlyRate)}/hr` : 'Rate on request';
+  const rating = worker.averageRating ? worker.averageRating.toFixed(1) : 'New';
+
   return (
     <Card className="overflow-hidden p-0">
+      {/* Phone: compact list row, as in the mobile discover screen */}
+      <Link
+        href={`/worker/${worker.id}`}
+        className="flex items-start gap-3 p-4 sm:hidden"
+      >
+        <div className="size-16 shrink-0 overflow-hidden rounded-xl bg-muted">
+          {worker.user.avatarUrl ? (
+            <img src={worker.user.avatarUrl} alt={name} className="size-full object-cover" />
+          ) : (
+            <div className="flex size-full items-center justify-center text-lg font-semibold text-muted-foreground">
+              {initials(worker.user.firstName, worker.user.lastName)}
+            </div>
+          )}
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5">
+            <h3 className="truncate text-base font-semibold">{name}</h3>
+            {worker.verificationStatus === 'VERIFIED' && (
+              <BadgeCheck className="size-4 shrink-0 text-primary" aria-label="Verified" />
+            )}
+          </div>
+          <p className="truncate text-sm text-muted-foreground">{meta}</p>
+          <div className="mt-1 flex flex-wrap items-center gap-x-2 text-sm">
+            <span className="inline-flex items-center gap-1">
+              <Star className="size-3.5 fill-chart-3 text-chart-3" />
+              <span className="font-medium">{rating}</span>
+              <span className="text-muted-foreground">({worker.totalReviews})</span>
+            </span>
+            <span className="font-semibold">{price}</span>
+          </div>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {worker.isAvailable ? 'Available today' : 'Currently unavailable'}
+            {worker.distance != null ? ` · ${worker.distance.toFixed(1)} km away` : ''}
+          </p>
+        </div>
+        <ChevronRight className="mt-1 size-5 shrink-0 text-muted-foreground" />
+      </Link>
+
+      {/* Tablet and up: image card */}
+      <div className="hidden sm:block">
       <Link href={`/worker/${worker.id}`} className="block">
         <div className="relative h-44 w-full overflow-hidden bg-muted">
           {worker.user.avatarUrl ? (
@@ -78,7 +132,7 @@ function WorkerCard({ worker }: { worker: WorkerListItem }) {
           )}
         </div>
       </Link>
-      <CardContent className="flex flex-col gap-3 p-5 pt-0">
+      <CardContent className="flex flex-col gap-3 p-5">
         {worker.verificationStatus === 'VERIFIED' && (
           <Badge variant="secondary" className="w-fit gap-1">
             <BadgeCheck className="h-3.5 w-3.5" />
@@ -108,6 +162,7 @@ function WorkerCard({ worker }: { worker: WorkerListItem }) {
           {worker.isAvailable ? 'Available today' : 'Currently unavailable'}
         </p>
       </CardContent>
+      </div>
     </Card>
   );
 }
@@ -166,13 +221,21 @@ function WorkersSearchPage() {
 
   return (
     <div className="bg-background text-foreground">
-      <main className="mx-auto w-full max-w-7xl px-4 pb-12 sm:px-8">
-        <section className="pt-10">
-          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Find trusted local pros</h1>
-          <p className="mt-2 text-lg text-muted-foreground">Verified help, right around the corner.</p>
+      <main className="mx-auto w-full max-w-7xl px-4 pb-24 sm:px-8 sm:pb-12">
+        <section className="pt-6 sm:pt-10">
+          <div className="mb-3 flex items-center gap-2 text-sm text-muted-foreground">
+            <MapPin className="size-4 text-primary" />
+            <span>{city ? `${city}, India` : 'All of India'}</span>
+          </div>
+          <h1 className="text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">
+            Good help is closer than you think.
+          </h1>
+          <p className="mt-2 text-sm text-muted-foreground sm:text-lg">
+            Book a trusted local pro in just a few taps.
+          </p>
         </section>
 
-        <section className="mt-8 flex flex-col gap-5 rounded-xl border border-border bg-card p-5 sm:p-6">
+        <section className="mt-5 flex flex-col gap-5 rounded-xl border border-border bg-card p-5 sm:mt-8 sm:p-6">
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
             <Input
@@ -187,13 +250,8 @@ function WorkersSearchPage() {
             />
           </div>
 
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-end">
-            <div className="flex shrink-0 items-center gap-2 pb-3 text-sm text-muted-foreground">
-              <MapPin className="h-4 w-4 text-primary" />
-              <span>{city ? `${city}, India` : 'All of India'}</span>
-            </div>
-            <FieldGroup className="grid min-w-0 flex-1 gap-4 sm:grid-cols-3">
-              <Field>
+          <FieldGroup className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-4">
+              <Field className="hidden sm:flex">
                 <FieldLabel>Profession</FieldLabel>
                 <Select
                   aria-label="Profession"
@@ -203,7 +261,7 @@ function WorkersSearchPage() {
                     setLimit(PAGE_SIZE);
                   }}
                   options={professionOptions}
-                  className="h-11"
+                  className="h-11 min-w-0 px-2 text-xs sm:px-3 sm:text-sm"
                 />
               </Field>
               <Field>
@@ -216,7 +274,7 @@ function WorkersSearchPage() {
                     setLimit(PAGE_SIZE);
                   }}
                   options={[{ value: '', label: 'All cities' }, ...CITIES.map((item) => ({ value: item, label: item }))]}
-                  className="h-11"
+                  className="h-11 min-w-0 px-2 text-xs sm:px-3 sm:text-sm"
                 />
               </Field>
               <Field>
@@ -229,17 +287,27 @@ function WorkersSearchPage() {
                     setLimit(PAGE_SIZE);
                   }}
                   options={RATINGS}
-                  className="h-11"
+                  className="h-11 min-w-0 px-2 text-xs sm:px-3 sm:text-sm"
                 />
-              </Field>
-            </FieldGroup>
-          </div>
+            </Field>
+          </FieldGroup>
         </section>
 
-        <div className="mt-10 grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
+        <ServiceTiles
+          professions={professions}
+          activeSlug={professionSlug}
+          onSelect={(slug) => {
+            setProfessionSlug(slug);
+            setLimit(PAGE_SIZE);
+          }}
+        />
+
+        <div className="mt-7 grid grid-cols-1 items-start gap-8 lg:mt-10 lg:grid-cols-12">
           <section className="lg:col-span-9" aria-label="Worker results">
-            <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-2xl font-semibold tracking-tight">Top rated near you</h2>
+            <div className="mb-5 hidden flex-wrap items-center justify-between gap-3 sm:flex">
+              <h2 className="text-xl font-semibold tracking-tight sm:text-2xl">
+                Trusted around you
+              </h2>
               <span className="text-sm text-muted-foreground">
                 {isLoading ? 'Finding pros…' : `${total} ${total === 1 ? 'professional' : 'professionals'} found`}
               </span>
@@ -283,11 +351,44 @@ function WorkersSearchPage() {
                 </Button>
               </div>
             ) : (
-              <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-                {workers.map((worker) => (
-                  <WorkerCard key={worker.id} worker={worker} />
-                ))}
-              </div>
+              <>
+                <div className="sm:hidden">
+                  <div className="mb-4 flex items-end justify-between gap-3">
+                    <div>
+                      <h2 className="text-xl font-semibold tracking-tight">Trusted around you</h2>
+                      <p className="mt-1 text-sm text-muted-foreground">
+                        Top-rated pros, ready when you are
+                      </p>
+                    </div>
+                    <Badge variant="outline" className="shrink-0 rounded-full">
+                      {total} nearby
+                    </Badge>
+                  </div>
+
+                  {workers[0] && <FeaturedWorkerCard worker={workers[0]} />}
+
+                  {workers.length > 1 && (
+                    <div className="mt-6 flex items-center justify-between">
+                      <h3 className="font-semibold">More trusted pros</h3>
+                      <span className="text-xs text-muted-foreground">
+                        {workers.length - 1} nearby
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="mt-3 flex flex-col gap-3">
+                    {workers.slice(1).map((worker) => (
+                      <DiscoverWorkerRow key={worker.id} worker={worker} />
+                    ))}
+                  </div>
+                </div>
+
+                <div className="hidden gap-5 sm:grid sm:grid-cols-2 xl:grid-cols-3">
+                  {workers.map((worker) => (
+                    <WorkerCard key={worker.id} worker={worker} />
+                  ))}
+                </div>
+              </>
             )}
 
             {!isLoading && data?.meta?.hasNextPage && (
@@ -362,6 +463,8 @@ function WorkersSearchPage() {
             </AccordionDetails>
           </Accordion>
         </section>
+
+        <MobileTabBar className="sm:hidden" />
       </main>
     </div>
   );

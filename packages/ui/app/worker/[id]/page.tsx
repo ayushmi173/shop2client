@@ -7,8 +7,10 @@ import { useQuery } from '@tanstack/react-query';
 import {
   BadgeCheck,
   Calendar as CalendarIcon,
+  ChevronLeft,
   ChevronRight,
   MapPin,
+  MessageSquare,
   Phone,
   Star,
 } from 'lucide-react';
@@ -87,10 +89,25 @@ export default function WorkerDetailPage() {
   const primary = worker.professions.find((p) => p.isPrimary) ?? worker.professions[0];
   const slots = worker.availabilitySlots.filter((slot) => slot.isActive);
   const location = worker.location;
+  const bookHref = `/requests/new?worker=${worker.id}${
+    selectedSlot ? `&slot=${encodeURIComponent(selectedSlot)}` : ''
+  }`;
 
   return (
-    <main className="mx-auto w-full max-w-7xl px-4 py-10 sm:px-8">
-      <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1 text-sm text-muted-foreground">
+    <main className="mx-auto w-full max-w-7xl px-4 pb-28 pt-3 sm:px-8 sm:py-10 lg:pb-10">
+      {/* Phone header, as in the mobile worker profile */}
+      <header className="relative mb-4 flex h-12 items-center justify-between border-b border-border lg:hidden">
+        <Link href="/workers" className="flex h-11 items-center gap-1 text-primary">
+          <ChevronLeft className="size-5" />
+          <span className="text-sm">Search</span>
+        </Link>
+        <h1 className="absolute left-1/2 -translate-x-1/2 text-base font-semibold">
+          Worker profile
+        </h1>
+        <span aria-hidden="true" className="w-12" />
+      </header>
+
+      <nav aria-label="Breadcrumb" className="hidden flex-wrap items-center gap-1 text-sm text-muted-foreground sm:flex">
         <Link href="/workers" className="hover:text-foreground">
           Discover
         </Link>
@@ -102,27 +119,27 @@ export default function WorkerDetailPage() {
         <span className="font-medium text-foreground">{name}</span>
       </nav>
 
-      <h1 className="mt-6 text-2xl font-semibold">Worker profile</h1>
+      <h1 className="mt-6 hidden text-2xl font-semibold sm:block">Worker profile</h1>
 
-      <div className="mt-6 grid items-start gap-8 lg:grid-cols-5">
+      <div className="mt-4 grid items-start gap-8 sm:mt-6 lg:grid-cols-5">
         <div className="flex flex-col gap-6 lg:col-span-3">
           <Card className="border-border/70 shadow-sm">
-            <CardContent className="flex flex-col gap-6 p-6">
-              <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
+            <CardContent className="flex flex-col gap-5 p-5 sm:gap-6 sm:p-6">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-5">
                 {worker.user.avatarUrl ? (
                   <img
                     src={worker.user.avatarUrl}
                     alt={name}
-                    className="h-24 w-24 shrink-0 rounded-full object-cover"
+                    className="size-20 shrink-0 rounded-full object-cover ring-4 ring-accent sm:size-24"
                   />
                 ) : (
-                  <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-full bg-primary/10 text-3xl font-semibold text-primary">
+                  <div className="flex size-20 shrink-0 items-center justify-center rounded-full bg-primary/10 text-3xl font-semibold text-primary ring-4 ring-accent sm:size-24">
                     {name.charAt(0)}
                   </div>
                 )}
-                <div className="flex flex-col gap-3">
-                  <div className="flex flex-wrap items-center gap-3">
-                    <h2 className="text-2xl font-semibold">{name}</h2>
+                <div className="flex min-w-0 flex-col gap-2 sm:gap-3">
+                  <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+                    <h2 className="text-xl font-semibold tracking-tight sm:text-2xl">{name}</h2>
                     <Badge variant={worker.verificationStatus === 'VERIFIED' ? 'secondary' : 'outline'}>
                       {worker.verificationStatus}
                     </Badge>
@@ -143,22 +160,28 @@ export default function WorkerDetailPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-4 border-t border-border pt-6">
-                <div className="flex flex-col items-center gap-1 rounded-lg bg-muted/50 py-4">
-                  <span className="text-xl font-semibold">
+              <div className="grid grid-cols-3 gap-2 border-t border-border pt-5 sm:gap-4 sm:pt-6">
+                <div className="flex flex-col items-center gap-1 rounded-lg bg-muted/50 px-1 py-3 text-center sm:py-4">
+                  <span className="text-lg font-semibold sm:text-xl">
                     {worker.averageRating ? worker.averageRating.toFixed(1) : 'New'}
                   </span>
-                  <span className="text-sm text-muted-foreground">{worker.totalReviews} reviews</span>
+                  <span className="text-xs leading-tight text-muted-foreground sm:text-sm">
+                    {worker.totalReviews} reviews
+                  </span>
                 </div>
-                <div className="flex flex-col items-center gap-1 rounded-lg bg-muted/50 py-4">
-                  <span className="text-xl font-semibold">{worker.completedJobs}</span>
-                  <span className="text-sm text-muted-foreground">Jobs completed</span>
+                <div className="flex flex-col items-center gap-1 rounded-lg bg-muted/50 px-1 py-3 text-center sm:py-4">
+                  <span className="text-lg font-semibold sm:text-xl">{worker.completedJobs}</span>
+                  <span className="text-xs leading-tight text-muted-foreground sm:text-sm">
+                    Jobs
+                  </span>
                 </div>
-                <div className="flex flex-col items-center gap-1 rounded-lg bg-muted/50 py-4">
-                  <span className="text-xl font-semibold">
+                <div className="flex flex-col items-center gap-1 rounded-lg bg-muted/50 px-1 py-3 text-center sm:py-4">
+                  <span className="text-lg font-semibold sm:text-xl">
                     {worker.hourlyRate != null ? `₹${Math.round(worker.hourlyRate)}` : '—'}
                   </span>
-                  <span className="text-sm text-muted-foreground">per hour</span>
+                  <span className="text-xs leading-tight text-muted-foreground sm:text-sm">
+                    per hour
+                  </span>
                 </div>
               </div>
             </CardContent>
@@ -197,8 +220,14 @@ export default function WorkerDetailPage() {
 
           {worker.recentReviews.length > 0 && (
             <Card className="border-border/70 shadow-sm">
-              <CardHeader>
+              <CardHeader className="flex flex-row items-center justify-between gap-3">
                 <CardTitle>Recent reviews</CardTitle>
+                <Link
+                  href={`/worker/${worker.id}/reviews`}
+                  className="text-sm font-medium text-primary hover:underline"
+                >
+                  See all {worker.totalReviews}
+                </Link>
               </CardHeader>
               <CardContent className="flex flex-col gap-5">
                 {worker.recentReviews.map((review) => (
@@ -274,15 +303,17 @@ export default function WorkerDetailPage() {
               )}
             </div>
 
-            <div className="flex flex-col gap-3">
-              <Link
-                href={`/requests/new?worker=${worker.id}${
-                  selectedSlot ? `&slot=${encodeURIComponent(selectedSlot)}` : ''
-                }`}
-              >
+            <div className="hidden flex-col gap-3 lg:flex">
+              <Link href={bookHref}>
                 <Button size="lg" className="h-11 w-full">
                   <CalendarIcon className="h-4 w-4" />
                   Book {worker.user.firstName}
+                </Button>
+              </Link>
+              <Link href={`/messages/${worker.id}`}>
+                <Button variant="outline" size="lg" className="h-11 w-full">
+                  <MessageSquare className="h-4 w-4" />
+                  Message {worker.user.firstName}
                 </Button>
               </Link>
               <a href={`tel:${worker.user.phone}`}>
@@ -292,11 +323,30 @@ export default function WorkerDetailPage() {
                 </Button>
               </a>
             </div>
-            <p className="text-center text-xs text-muted-foreground">
+            <p className="hidden text-center text-xs text-muted-foreground lg:block">
               Direct calls don&apos;t require booking payment.
             </p>
           </CardContent>
         </Card>
+      </div>
+
+      {/* Phone: sticky booking bar, as in the mobile worker profile */}
+      <div className="fixed inset-x-0 bottom-0 z-40 flex items-center gap-2 border-t border-border bg-background/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur lg:hidden">
+        <Link href={bookHref} className="flex-1">
+          <Button size="lg" className="h-11 w-full font-semibold">
+            Book {worker.user.firstName}
+          </Button>
+        </Link>
+        <Link href={`/messages/${worker.id}`} aria-label={`Message ${name}`}>
+          <Button variant="secondary" size="icon" className="size-11">
+            <MessageSquare className="size-5" />
+          </Button>
+        </Link>
+        <a href={`tel:${worker.user.phone}`} aria-label={`Call ${name}`}>
+          <Button variant="secondary" size="icon" className="size-11">
+            <Phone className="size-5" />
+          </Button>
+        </a>
       </div>
     </main>
   );

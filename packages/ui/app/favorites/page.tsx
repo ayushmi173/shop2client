@@ -9,9 +9,8 @@ import {
   Card,
   CardContent,
   buttonVariants,
-  CardHeader,
-  CardTitle,
 } from '@/components/design/ui';
+import { MobileTabBar } from '@/components/layout/mobile-tab-bar';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/stores/auth';
 import { cn } from '@/lib/utils';
@@ -98,9 +97,9 @@ export default function FavoritesPage() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-7xl px-4 py-10 sm:px-8">
+    <main className="mx-auto w-full max-w-7xl px-4 pb-24 pt-4 sm:px-8 sm:py-10">
       <header>
-        <h1 className="text-2xl font-semibold tracking-tight">Saved workers</h1>
+        <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">Saved workers</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           {favorites.length} saved worker{favorites.length !== 1 ? 's' : ''} · call or book them
           again in one tap.
@@ -181,7 +180,7 @@ export default function FavoritesPage() {
                   <div className="mt-auto flex items-center gap-2 pt-1">
                     <Button
                       size="sm"
-                      className="flex-1"
+                      className="h-10 flex-1"
                       onClick={() => router.push(`/worker/${worker.id}`)}
                     >
                       View profile
@@ -189,7 +188,7 @@ export default function FavoritesPage() {
                     <a
                       href={`tel:${worker.user.phone}`}
                       aria-label={`Call ${fullName}`}
-                      className={cn(buttonVariants({ variant: 'outline', size: 'icon-sm' }))}
+                      className={cn(buttonVariants({ variant: 'outline', size: 'icon-sm' }), 'size-10')}
                     >
                       <Phone className="size-4" />
                     </a>
@@ -213,6 +212,8 @@ export default function FavoritesPage() {
           })}
         </div>
       )}
+
+      <MobileTabBar className="sm:hidden" />
     </main>
   );
 }

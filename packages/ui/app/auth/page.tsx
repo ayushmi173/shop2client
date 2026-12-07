@@ -26,6 +26,19 @@ import { useAuthStore } from '@/stores/auth';
 
 type Step = 'phone' | 'otp';
 
+function normalizePhone(value: string) {
+  const digits = value.replace(/\D/g, '');
+  if (digits.startsWith('91') && digits.length > 10) return `+${digits}`;
+  if (digits.length === 10) return `+91${digits}`;
+  return value.startsWith('+') ? value : `+${digits}`;
+}
+
+/** Initial value for the phone field, prefilled from an onboarding link. */
+function phoneFieldValue(raw: string | null) {
+  if (!raw?.trim()) return '+91';
+  return normalizePhone(raw.trim());
+}
+
 function AuthPageInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -35,7 +48,7 @@ function AuthPageInner() {
     searchParams.get('mode') === 'signup' ? 'signup' : 'login',
   );
   const [step, setStep] = useState<Step>('phone');
-  const [phone, setPhone] = useState('+91');
+  const [phone, setPhone] = useState(() => phoneFieldValue(searchParams.get('phone')));
   const [otp, setOtp] = useState('');
   const [devOtp, setDevOtp] = useState('');
   const [loading, setLoading] = useState(false);
@@ -54,13 +67,6 @@ function AuthPageInner() {
       router.replace(returnUrl);
     }
   }, [isAuthenticated, returnUrl, router]);
-
-  const normalizePhone = (value: string) => {
-    const digits = value.replace(/[^\d]/g, '');
-    if (digits.startsWith('91') && digits.length > 10) return `+${digits}`;
-    if (digits.length === 10) return `+91${digits}`;
-    return value.startsWith('+') ? value : `+${digits}`;
-  };
 
   const sendOtp = async () => {
     // Guard against double submits (Enter key + button click) racing each
@@ -133,24 +139,24 @@ function AuthPageInner() {
   };
 
   return (
-    <main className="mx-auto grid w-full max-w-6xl grid-cols-1 items-center gap-10 px-4 py-10 sm:px-8 lg:grid-cols-2 lg:gap-16 lg:py-12">
-      <section className="flex flex-col gap-8">
+    <main className="mx-auto grid w-full max-w-6xl grid-cols-1 items-center gap-6 px-4 pb-10 pt-3 sm:gap-10 sm:px-8 sm:py-10 lg:grid-cols-2 lg:gap-16 lg:py-12">
+      <section className="flex flex-col gap-4 sm:gap-8">
         <img
           alt="Friendly Indian homeowner meeting verified local service professionals outside a Bengaluru apartment."
           src="/assets/generated/344d55cd-4d24-4a7e-a1bb-39e37681af07.jpg"
-          className="mb-2 h-56 w-full max-w-lg rounded-xl object-cover sm:h-64"
+          className="h-36 w-full max-w-lg rounded-xl object-cover sm:mb-2 sm:h-56 lg:h-64"
         />
-        <div className="flex flex-col gap-4">
-          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
+        <div className="flex flex-col gap-2 sm:gap-4">
+          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl lg:text-4xl">
             {isLogin ? 'Trusted help, right at home.' : 'A better way to get things done.'}
           </h1>
-          <p className="text-lg text-muted-foreground">
+          <p className="text-sm text-muted-foreground sm:text-lg">
             {isLogin
               ? 'Book verified local professionals with confidence, from first message to finished job.'
               : 'Join MistriPe to find dependable help nearby, or grow your service business with verified customers.'}
           </p>
         </div>
-        <div className="flex flex-col gap-5">
+        <div className="hidden flex-col gap-5 sm:flex">
           {[
             { icon: ShieldCheck, text: 'Identity-verified professionals' },
             { icon: BadgeIndianRupee, text: 'Clear pricing before work begins' },
@@ -166,9 +172,9 @@ function AuthPageInner() {
         </div>
       </section>
 
-      <section className="flex flex-col items-center gap-6">
+      <section className="flex flex-col items-center gap-4 sm:gap-6">
         <Card className="w-full max-w-lg rounded-xl border shadow-sm">
-          <CardContent className="flex flex-col gap-6 p-6 sm:p-8">
+          <CardContent className="flex flex-col gap-5 p-5 sm:gap-6 sm:p-8">
             <div className="flex flex-col gap-2">
               <CardTitle className="text-2xl">
                 {step === 'phone'

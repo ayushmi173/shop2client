@@ -12,6 +12,7 @@ import {
   Loader2,
   LogOut,
   Mail,
+  MessageSquare,
   Pencil,
   Phone,
   ShieldAlert,
@@ -30,6 +31,7 @@ import {
   Input,
   Separator,
 } from '@/components/design/ui';
+import { MobileTabBar } from '@/components/layout/mobile-tab-bar';
 import { CameraCapture } from '@/components/ui/camera-capture';
 import { useAuthStore } from '@/stores/auth';
 import { api } from '@/lib/api';
@@ -119,21 +121,21 @@ export default function ProfilePage() {
   const isWorker = user.role === 'WORKER';
 
   return (
-    <main className="mx-auto w-full max-w-5xl px-4 py-10 sm:px-8">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Your profile</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Keep your details current so customers and workers can reach you.
-          </p>
+    <main className="mx-auto w-full max-w-5xl px-4 pb-24 pt-4 sm:px-8 sm:py-10">
+      <header className="flex flex-col gap-3">
+        <div className="flex items-start justify-between gap-3">
+          <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">Your profile</h1>
+          <Button variant="outline" className="h-10 shrink-0" onClick={handleLogout}>
+            <LogOut className="size-4" />
+            Sign out
+          </Button>
         </div>
-        <Button variant="outline" onClick={handleLogout}>
-          <LogOut className="size-4" />
-          Sign out
-        </Button>
+        <p className="text-sm text-muted-foreground">
+          Keep your details current so customers and workers can reach you.
+        </p>
       </header>
 
-      <div className="mt-8 grid items-start gap-6 lg:grid-cols-3">
+      <div className="mt-6 grid items-start gap-5 sm:mt-8 sm:gap-6 lg:grid-cols-3">
         <div className="flex flex-col gap-6 lg:col-span-2">
           <Card>
             <CardContent className="flex flex-wrap items-center gap-5">
@@ -345,6 +347,13 @@ export default function ProfilePage() {
                 <Heart className="size-4 text-muted-foreground" />
                 Saved workers
               </Link>
+              <Link
+                href="/messages"
+                className="flex items-center gap-2 rounded-lg px-2 py-2 text-sm font-medium hover:bg-muted"
+              >
+                <MessageSquare className="size-4 text-muted-foreground" />
+                Messages
+              </Link>
               {isWorker ? (
                 <Link
                   href="/worker/dashboard"
@@ -366,6 +375,8 @@ export default function ProfilePage() {
           </Card>
         </aside>
       </div>
+
+      <MobileTabBar className="sm:hidden" />
     </main>
   );
 }

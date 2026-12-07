@@ -1,0 +1,334 @@
+import { Injectable, Logger, BadRequestException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { PrismaService } from '../prisma';
+import { RedisService } from '../redis';
+import {
+  SendSmsDto,
+  SendWhatsAppDto,
+  SendPushDto,
+  ChannelSendResult,
+} from './dto';
+
+@Injectable()
+export class NotificationChannelService {
+  private readonly logger = new Logger(NotificationChannelService.name);
+  private readonly smsProvider: string;
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly redis: RedisService,
+    private readonly config: ConfigService,
+  ) {
+    this.smsProvider = this.config.get('SMS_PROVIDER', 'mock');
+  }
+
+  // ============================================
+  // SMS
+  // ============================================
+
+  async sendSms(dto: SendSmsDto): Promise<ChannelSendResult> {
+    const rateLimitKey = `sms:ratelimit:${dto.phone}`;
+    const { allowed, resetIn } = await this.redis.checkRateLimit(rateLimitKey, 5, 60);
+
+    if (!allowed) {
+      throw new BadRequestException({
+        code: 'SMS_RATE_LIMITED',
+        message: `Too many SMS requests. Try again in ${resetIn} seconds`,
+      });
+    }
+
+    let result: ChannelSendResult;
+
+    switch (this.smsProvider) {
+      case 'msg91':
+        result = await this.sendViaMsg91(dto);
+        break;
+      case 'twilio':
+        result = await this.sendViaTwilio(dto);
+        break;
+      case 'mock':
+      default:
+        result = await this.sendViaMockSms(dto);
+        break;
+    }
+
+    await this.logOutboundMessage({
+      phone: dto.phone,
+      channel: 'SMS',
+      type: dto.type,
+      status: result.success ? 'SENT' : 'FAILED',
+      provider: result.provider,
+      providerMsgId: result.providerMessageId,
+      error: result.error,
+    });
+
+    return result;
+  }
+
+  private async sendViaMockSms(dto: SendSmsDto): Promise<ChannelSendResult> {
+    this.logger.log(`[MOCK SMS] To: ${dto.phone} | Type: ${dto.type} | Message: ${dto.message}`);
+    return { success: true, channel: 'SMS', provider: 'mock' };
+  }
+
+  private async sendViaMsg91(dto: SendSmsDto): Promise<ChannelSendResult> {
+    const authKey = this.config.get('MSG91_AUTH_KEY');
+    const senderId = this.config.get('MSG91_SENDER_ID', 'MISTRI');
+
+    if (!authKey) {
+      this.logger.warn('MSG91_AUTH_KEY not configured, falling back to mock');
+      return this.sendViaMockSms(dto);
+    }
+
+    try {
+      const response = await fetch('https://api.msg91.com/api/v5/sms/send?country=91', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          authkey: authKey,
+        },
+        body: JSON.stringify({
+          sender: senderId,
+          route: '4',
+          messages: [{ to: [dto.phone], text: dto.message }],
+        }),
+      });
+
+      const data = await response.json();
+
+      if (data.type === 'success') {
+        return { success: true, channel: 'SMS', provider: 'msg91', providerMessageId: data.requestId };
+      }
+
+      return { success: false, channel: 'SMS', provider: 'msg91', error: data.message || 'MSG91 API error' };
+    } catch (error) {
+      this.logger.error('MSG91 SMS failed:', error);
+      return { success: false, channel: 'SMS', provider: 'msg91', error: error instanceof Error ? error.message : String(error) };
+    }
+  }
+
+  private async sendViaTwilio(dto: SendSmsDto): Promise<ChannelSendResult> {
+    const accountSid = this.config.get('TWILIO_ACCOUNT_SID');
+    const authToken = this.config.get('TWILIO_AUTH_TOKEN');
+    const fromNumber = this.config.get('TWILIO_PHONE_NUMBER');
+
+    if (!accountSid || !authToken || !fromNumber) {
+      this.logger.warn('Twilio credentials not configured, falling back to mock');
+      return this.sendViaMockSms(dto);
+    }
+
+    try {
+      const response = await fetch(
+        `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Messages.json`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            Authorization: `Basic ${Buffer.from(`${accountSid}:${authToken}`).toString('base64')}`,
+          },
+          body: new URLSearchParams({ From: fromNumber, To: dto.phone, Body: dto.message }),
+        },
+      );
+
+      const data = await response.json();
+
+      if (response.ok) {
+        return { success: true, channel: 'SMS', provider: 'twilio', providerMessageId: data.sid };
+      }
+
+      return { success: false, channel: 'SMS', provider: 'twilio', error: data.message || 'Twilio API error' };
+    } catch (error) {
+      this.logger.error('Twilio SMS failed:', error);
+      return { success: false, channel: 'SMS', provider: 'twilio', error: error instanceof Error ? error.message : String(error) };
+    }
+  }
+
+  // ============================================
+  // WhatsApp (Meta Cloud API)
+  // ============================================
+
+  async sendWhatsApp(dto: SendWhatsAppDto): Promise<ChannelSendResult> {
+    const rateLimitKey = `whatsapp:ratelimit:${dto.phone}`;
+    const { allowed, resetIn } = await this.redis.checkRateLimit(rateLimitKey, 5, 60);
+
+    if (!allowed) {
+      throw new BadRequestException({
+        code: 'WHATSAPP_RATE_LIMITED',
+        message: `Too many WhatsApp requests. Try again in ${resetIn} seconds`,
+      });
+    }
+
+    const accessToken = this.config.get('WHATSAPP_ACCESS_TOKEN');
+    const phoneNumberId = this.config.get('WHATSAPP_PHONE_NUMBER_ID');
+
+    if (!accessToken || !phoneNumberId) {
+      this.logger.log(`[MOCK WHATSAPP] To: ${dto.phone} | Template: ${dto.templateName} | Params: ${dto.params.join(', ')}`);
+      await this.logOutboundMessage({
+        phone: dto.phone,
+        channel: 'WHATSAPP',
+        type: dto.type,
+        status: 'SENT',
+        provider: 'mock',
+      });
+      return { success: true, channel: 'WHATSAPP', provider: 'mock' };
+    }
+
+    try {
+      const response = await fetch(
+        `https://graph.facebook.com/v18.0/${phoneNumberId}/messages`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${accessToken}`,
+          },
+          body: JSON.stringify({
+            messaging_product: 'whatsapp',
+            to: dto.phone,
+            type: 'template',
+            template: {
+              name: dto.templateName,
+              language: { code: 'en' },
+              components: [{ type: 'body', parameters: dto.params.map((p) => ({ type: 'text', text: p })) }],
+            },
+          }),
+        },
+      );
+
+      const data = await response.json();
+
+      if (response.ok) {
+        await this.logOutboundMessage({
+          phone: dto.phone,
+          channel: 'WHATSAPP',
+          type: dto.type,
+          status: 'SENT',
+          provider: 'meta',
+          providerMsgId: data.messages?.[0]?.id,
+        });
+        return { success: true, channel: 'WHATSAPP', provider: 'meta', providerMessageId: data.messages?.[0]?.id };
+      }
+
+      await this.logOutboundMessage({
+        phone: dto.phone,
+        channel: 'WHATSAPP',
+        type: dto.type,
+        status: 'FAILED',
+        provider: 'meta',
+        error: data.error?.message || 'WhatsApp API error',
+      });
+      return { success: false, channel: 'WHATSAPP', provider: 'meta', error: data.error?.message || 'WhatsApp API error' };
+    } catch (error) {
+      this.logger.error('WhatsApp failed:', error);
+      await this.logOutboundMessage({
+        phone: dto.phone,
+        channel: 'WHATSAPP',
+        type: dto.type,
+        status: 'FAILED',
+        provider: 'meta',
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return { success: false, channel: 'WHATSAPP', provider: 'meta', error: error instanceof Error ? error.message : String(error) };
+    }
+  }
+
+  // ============================================
+  // Push Notifications (Expo / FCM)
+  // ============================================
+
+  async sendPush(dto: SendPushDto): Promise<ChannelSendResult> {
+    const tokens = await this.prisma.pushToken.findMany({
+      where: { userId: dto.userId, isActive: true },
+    });
+
+    if (tokens.length === 0) {
+      this.logger.warn(`No active push tokens for user ${dto.userId}`);
+      return { success: false, channel: 'PUSH', error: 'No active push tokens found' };
+    }
+
+    const expoAccessToken = this.config.get('EXPO_ACCESS_TOKEN');
+
+    if (!expoAccessToken) {
+      this.logger.log(`[MOCK PUSH] User: ${dto.userId} | Title: ${dto.title} | Body: ${dto.body}`);
+      await this.logOutboundMessage({
+        userId: dto.userId,
+        channel: 'PUSH',
+        type: 'BOOKING',
+        status: 'SENT',
+        provider: 'mock',
+      });
+      return { success: true, channel: 'PUSH', provider: 'mock' };
+    }
+
+    const messages = tokens.map((t) => ({
+      to: t.token,
+      title: dto.title,
+      body: dto.body,
+      data: dto.data || {},
+    }));
+
+    try {
+      const response = await fetch('https://exp.host/--/api/v2/push/send', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${expoAccessToken}`,
+        },
+        body: JSON.stringify(messages),
+      });
+
+      const data = await response.json();
+
+      const hasErrors = data.some((m: any) => m.status === 'error');
+
+      if (hasErrors) {
+        const errors = data.filter((m: any) => m.status === 'error').map((m: any) => m.message).join(', ');
+        return { success: false, channel: 'PUSH', provider: 'expo', error: errors };
+      }
+
+      await this.logOutboundMessage({
+        userId: dto.userId,
+        channel: 'PUSH',
+        type: 'BOOKING',
+        status: 'SENT',
+        provider: 'expo',
+      });
+      return { success: true, channel: 'PUSH', provider: 'expo' };
+    } catch (error) {
+      this.logger.error('Expo push failed:', error);
+      return { success: false, channel: 'PUSH', provider: 'expo', error: error instanceof Error ? error.message : String(error) };
+    }
+  }
+
+  // ============================================
+  // Helper: Log outbound message
+  // ============================================
+
+  private async logOutboundMessage(data: {
+    userId?: string;
+    phone?: string;
+    channel: string;
+    type: string;
+    status: string;
+    provider?: string;
+    providerMsgId?: string;
+    error?: string;
+  }) {
+    try {
+      await this.prisma.outboundMessage.create({
+        data: {
+          userId: data.userId,
+          phone: data.phone,
+          channel: data.channel,
+          type: data.type,
+          status: data.status,
+          provider: data.provider,
+          providerMsgId: data.providerMsgId,
+          error: data.error,
+        },
+      });
+    } catch (error) {
+      this.logger.error('Failed to log outbound message:', error);
+      // Never throw - logging failure must not break notification flow
+    }
+  }
+}

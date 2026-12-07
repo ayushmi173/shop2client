@@ -15,7 +15,6 @@ import {
   Loader2,
   Phone,
   MapPin,
-  DollarSign,
   X,
   MessageCircle,
 } from 'lucide-react';
@@ -262,11 +261,13 @@ export default function WorkerDashboardPage() {
       )}
 
       {/* Header */}
-      <div className="flex items-center justify-between mb-8">
+      <div className="mb-6 flex flex-col gap-3 sm:mb-8 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">
-          <LayoutDashboard className="w-8 h-8 text-primary" />
+          <LayoutDashboard className="h-7 w-7 shrink-0 text-primary sm:h-8 sm:w-8" />
           <div>
-            <h1 className="text-2xl font-bold">Worker Dashboard</h1>
+            <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
+              Worker Dashboard
+            </h1>
             <p className="text-muted-foreground">
               Welcome back, {user?.firstName}
             </p>
@@ -286,76 +287,55 @@ export default function WorkerDashboardPage() {
       </div>
 
       {/* Stats Grid */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4 mb-8">
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground">Pending Requests</p>
-                <p className="text-2xl font-bold">{stats?.pendingRequests || 0}</p>
+      <div className="mb-6 grid grid-cols-2 gap-3 sm:mb-8 sm:gap-4 lg:grid-cols-4">
+        {[
+          { label: 'Pending requests', value: stats?.pendingRequests ?? 0, icon: Clock },
+          { label: 'Active jobs', value: stats?.activeRequests ?? 0, icon: ClipboardList },
+          { label: 'Completed', value: stats?.completedJobs ?? 0, icon: CheckCircle },
+          {
+            label: 'Rating',
+            value: (stats?.averageRating ?? 0).toFixed(1),
+            icon: TrendingUp,
+            suffix: <Star className="size-4 fill-chart-3 text-chart-3" />,
+          },
+        ].map((item) => (
+          <Card key={item.label}>
+            <CardContent className="flex flex-col gap-1 p-4 sm:p-5">
+              <p className="text-xs font-medium text-muted-foreground sm:text-sm">
+                {item.label}
+              </p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="flex items-center gap-1.5 text-2xl font-semibold tracking-tight">
+                  {item.value}
+                  {item.suffix}
+                </p>
+                <item.icon className="size-5 shrink-0 text-muted-foreground" />
               </div>
-              <Clock className="w-8 h-8 text-yellow-500" />
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground">Active Jobs</p>
-                <p className="text-2xl font-bold">{stats?.activeRequests || 0}</p>
-              </div>
-              <ClipboardList className="w-8 h-8 text-blue-500" />
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground">Completed</p>
-                <p className="text-2xl font-bold">{stats?.completedJobs || 0}</p>
-              </div>
-              <CheckCircle className="w-8 h-8 text-green-500" />
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground">Rating</p>
-                <div className="flex items-center gap-1">
-                  <p className="text-2xl font-bold">{stats?.averageRating.toFixed(1) || '0.0'}</p>
-                  <Star className="w-5 h-5 fill-yellow-400 text-yellow-400" />
-                </div>
-              </div>
-              <TrendingUp className="w-8 h-8 text-purple-500" />
-            </div>
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
+        ))}
       </div>
 
-      <div className="grid gap-8 lg:grid-cols-2">
+      <div className="grid gap-6 lg:grid-cols-2">
         {/* Pending Requests */}
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Clock className="w-5 h-5" />
-              Pending Requests ({pendingRequests.length})
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Clock className="size-4 text-muted-foreground" />
+              Pending requests ({pendingRequests.length})
             </CardTitle>
           </CardHeader>
           <CardContent>
             {pendingRequests.length === 0 ? (
-              <p className="text-muted-foreground text-center py-8">
-                No pending requests
+              <p className="py-8 text-center text-sm text-muted-foreground">
+                No pending requests yet.
               </p>
             ) : (
               <div className="space-y-4">
                 {pendingRequests.slice(0, 5).map((request) => (
                   <div
                     key={request.id}
-                    className="border rounded-lg p-4 space-y-3"
+                    className="space-y-3 rounded-lg border border-border p-3 sm:p-4"
                   >
                     <div className="flex items-start justify-between">
                       <div>
@@ -412,7 +392,7 @@ export default function WorkerDashboardPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <ClipboardList className="w-5 h-5" />
-              Active Jobs ({activeRequests.length})
+              Active jobs ({activeRequests.length})
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -425,7 +405,7 @@ export default function WorkerDashboardPage() {
                 {activeRequests.map((request) => (
                   <div
                     key={request.id}
-                    className="border rounded-lg p-4 space-y-3"
+                    className="space-y-3 rounded-lg border border-border p-3 sm:p-4"
                   >
                     <div className="flex items-start justify-between">
                       <div>
@@ -501,10 +481,7 @@ export default function WorkerDashboardPage() {
             </div>
             <div>
               <p className="text-sm text-muted-foreground">Hourly Rate</p>
-              <p className="text-lg font-semibold flex items-center gap-1">
-                <DollarSign className="w-4 h-4" />
-                {profile.hourlyRate}/hr
-              </p>
+              <p className="text-lg font-semibold">₹{profile.hourlyRate}/hr</p>
             </div>
             <div>
               <p className="text-sm text-muted-foreground">Service Radius</p>

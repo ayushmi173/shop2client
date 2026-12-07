@@ -9,6 +9,7 @@ import {
   Globe,
   Heart,
   LayoutDashboard,
+  MessageSquare,
   LogOut,
   Menu,
   Shield,
@@ -127,6 +128,13 @@ export function Header() {
                   </Link>
                 )}
                 <Link
+                  href="/messages"
+                  aria-label="Messages"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+                >
+                  <MessageSquare className="h-4 w-4" />
+                </Link>
+                <Link
                   href="/notifications"
                   aria-label="Notifications"
                   className="relative inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -222,6 +230,14 @@ export function Header() {
                     Admin dashboard
                   </Link>
                 )}
+                <Link
+                  href="/messages"
+                  onClick={closeMobileMenu}
+                  className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-base font-medium hover:bg-muted"
+                >
+                  <MessageSquare className="h-5 w-5" />
+                  Messages
+                </Link>
                 {accountItems.map((item) => (
                   <Link
                     key={item.href}

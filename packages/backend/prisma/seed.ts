@@ -1,4 +1,4 @@
-import { PrismaClient, UserRole, VerificationStatus, DayOfWeek } from '@prisma/client';
+import { PrismaClient, UserRole, VerificationStatus, DayOfWeek, SubscriptionTier } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import Redis from 'ioredis';
 
@@ -563,6 +563,71 @@ async function main() {
   });
 
   console.log(`✅ Created feature flags`);
+
+  // ============================================
+  // SUBSCRIPTION PLANS
+  // ============================================
+  const subscriptionPlans = await Promise.all([
+    prisma.subscriptionPlan.upsert({
+      where: { tier: SubscriptionTier.BASIC },
+      update: {},
+      create: {
+        tier: SubscriptionTier.BASIC,
+        name: 'Basic',
+        price: 1000, // ₹10/month in paise
+        currency: 'INR',
+        interval: 'month',
+        description: 'Verified badge emphasis and slight search priority',
+        features: [
+          'Verified badge emphasis',
+          'Slight search priority boost',
+          'Profile view analytics',
+        ],
+        isActive: true,
+      },
+    }),
+    prisma.subscriptionPlan.upsert({
+      where: { tier: SubscriptionTier.STANDARD },
+      update: {},
+      create: {
+        tier: SubscriptionTier.STANDARD,
+        name: 'Standard',
+        price: 2000, // ₹20/month in paise
+        currency: 'INR',
+        interval: 'month',
+        description: 'Highlighted card border and featured category placement',
+        features: [
+          'All Basic benefits',
+          'Highlighted card border in listings',
+          'Featured category placement',
+          'Recently active emphasis label',
+        ],
+        isActive: true,
+      },
+    }),
+    prisma.subscriptionPlan.upsert({
+      where: { tier: SubscriptionTier.PREMIUM },
+      update: {},
+      create: {
+        tier: SubscriptionTier.PREMIUM,
+        name: 'Premium',
+        price: 5000, // ₹50/month in paise
+        currency: 'INR',
+        interval: 'month',
+        description: 'Top search slots and home screen banner',
+        features: [
+          'All Standard benefits',
+          'Top 3 search result slots',
+          'Home screen featured banner',
+          'Emphasized WhatsApp call button',
+          'Instant job-request notifications',
+        ],
+        isActive: true,
+      },
+    }),
+  ]);
+
+  console.log(`✅ Created ${subscriptionPlans.length} subscription plans`);
 
   if (redis) {
     await redis.quit();

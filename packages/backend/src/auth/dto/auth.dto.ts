@@ -16,6 +16,7 @@ export const PhoneSchema = z.string().regex(phoneRegex, {
 
 export const SendOtpSchema = z.object({
   phone: PhoneSchema,
+  channel: z.enum(['sms', 'whatsapp']).default('sms'),
 });
 
 export const VerifyOtpSchema = z.object({

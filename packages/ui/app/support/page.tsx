@@ -1,6 +1,8 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
+import { ChevronLeft } from 'lucide-react';
 import {
   Accordion,
   AccordionContent,
@@ -52,11 +54,24 @@ export default function SupportPage() {
   );
 
   return (
-    <main className="mx-auto grid w-full max-w-7xl grid-cols-1 items-start gap-10 px-4 py-10 sm:px-8 lg:grid-cols-2">
+    <main className="mx-auto grid w-full max-w-7xl grid-cols-1 items-start gap-6 px-4 pb-10 pt-3 sm:gap-10 sm:px-8 sm:py-10 lg:grid-cols-2">
       <section className="flex flex-col gap-6">
-        <div className="flex flex-col gap-3">
-          <h1 className="text-3xl font-semibold tracking-tight">How can we help?</h1>
-          <p className="text-muted-foreground">
+        <header className="relative flex h-12 items-center justify-between border-b border-border lg:hidden">
+          <Link href="/" className="flex h-11 items-center gap-1 text-primary">
+            <ChevronLeft className="size-5" />
+            <span className="text-sm">Home</span>
+          </Link>
+          <h1 className="absolute left-1/2 -translate-x-1/2 text-base font-semibold">
+            Support
+          </h1>
+          <span aria-hidden="true" className="w-16" />
+        </header>
+
+        <div className="flex flex-col gap-2 sm:gap-3">
+          <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+            How can we help?
+          </h2>
+          <p className="text-sm text-muted-foreground sm:text-base">
             Find quick answers or send us a request. We’re here to help you connect with
             confidence.
           </p>
@@ -67,6 +82,7 @@ export default function SupportPage() {
           <Input
             id="help-search"
             placeholder="Search help topics"
+            className="min-h-12"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />

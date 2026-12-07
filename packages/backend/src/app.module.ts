@@ -17,6 +17,10 @@ import { ReviewsModule } from './reviews';
 import { FavoritesModule } from './favorites';
 import { AdminModule } from './admin';
 import { NotificationsModule } from './notifications';
+import { MessagesModule } from './messages';
+import { SubscriptionModule } from './subscription';
+import { NotificationPreferencesModule } from './notification-preferences/notification-preferences.module';
+import { PushTokensModule } from './push-tokens/push-tokens.module';
 
 // Common
 import { JwtAuthGuard, RolesGuard } from './common/guards';
@@ -49,6 +53,10 @@ import { GlobalExceptionFilter } from './common/filters';
     ReviewsModule,
     FavoritesModule,
     NotificationsModule,
+    MessagesModule,
+    SubscriptionModule,
+    PushTokensModule,
+    NotificationPreferencesModule,
     AdminModule,
   ],
   providers: [

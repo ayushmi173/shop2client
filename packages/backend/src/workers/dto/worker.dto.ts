@@ -131,6 +131,7 @@ export interface WorkerListItem {
   emergencyAvailable: boolean;
   distance?: number;
   tags: string[];
+  subscriptionTier?: 'BASIC' | 'STANDARD' | 'PREMIUM' | null;
   location?: {
     city: string;
     state: string;

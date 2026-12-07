@@ -1,7 +1,7 @@
 import { Injectable, Logger, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma';
 import { RedisService } from '../redis';
-import { Prisma, VerificationStatus, DayOfWeek, ReviewStatus } from '@prisma/client';
+import { Prisma, VerificationStatus, DayOfWeek, ReviewStatus, SubscriptionStatus, SubscriptionTier } from '@prisma/client';
 import {
   WorkerSearchDto,
   UpdateWorkerProfileDto,
@@ -13,6 +13,7 @@ import {
 } from './dto';
 import { createPaginatedResponse, PaginatedResponse } from '../common';
 import { optimizeDataUrlImages } from '../common/images/image-optimizer';
+import { SubscriptionService } from '../subscription/subscription.service';
 
 @Injectable()
 export class WorkersService {
@@ -27,6 +28,7 @@ export class WorkersService {
   constructor(
     private prisma: PrismaService,
     private redis: RedisService,
+    private subscription: SubscriptionService,
   ) {}
 
   // ============================================
@@ -174,7 +176,6 @@ export class WorkersService {
         orderBy = { experience: sortOrder };
         break;
       case 'distance':
-        // Distance sorting handled in-memory for geo queries
         orderBy = { trustScore: 'desc' };
         break;
       default:
@@ -184,7 +185,7 @@ export class WorkersService {
     // Get total count
     let totalItems = await this.prisma.workerProfile.count({ where });
 
-    // Get workers
+    // Get workers with subscription info for tier-based highlighting
     const workers = await this.prisma.workerProfile.findMany({
       where,
       orderBy,
@@ -198,6 +199,15 @@ export class WorkersService {
             lastName: true,
             avatarUrl: true,
             phone: true,
+            subscriptions: {
+              where: { status: SubscriptionStatus.ACTIVE },
+              select: {
+                id: true,
+                tier: true,
+                status: true,
+                endsAt: true,
+              },
+            },
             location: {
               select: {
                 latitude: true,
@@ -222,14 +232,14 @@ export class WorkersService {
         workerTags: {
           select: { tag: true },
         },
-      },
+      } as any,
     });
 
     // Calculate distances if geo-coordinates provided
-    let workersWithDistance = workers.map((worker) => {
+    let workersWithDistance = workers.map((worker: any) => {
       let distance: number | undefined;
-      
-      if (dto.latitude && dto.longitude && worker.user.location) {
+
+      if (dto.latitude && dto.longitude && worker.user?.location) {
         distance = this.calculateDistance(
           dto.latitude,
           dto.longitude,
@@ -258,6 +268,19 @@ export class WorkersService {
         return sortOrder === 'asc' ? distA - distB : distB - distA;
       });
     }
+
+    // Sort by subscription tier priority (PREMIUM > STANDARD > BASIC > none)
+    // as the primary sort, preserving existing order within each tier.
+    workersWithDistance.sort((a, b) => {
+      const tierA = (a.subscriptionTier ?? null) as SubscriptionTier | null;
+      const tierB = (b.subscriptionTier ?? null) as SubscriptionTier | null;
+      const priorityA = this.subscription.getTierPriority(tierA);
+      const priorityB = this.subscription.getTierPriority(tierB);
+      if (priorityA !== priorityB) {
+        return priorityB - priorityA; // Higher tier first
+      }
+      return 0;
+    });
 
     // In-memory filtering invalidates DB pagination, so paginate manually.
     const pagedWorkers = useInMemoryDistanceFilter
@@ -295,6 +318,15 @@ export class WorkersService {
             lastName: true,
             avatarUrl: true,
             phone: true,
+            subscriptions: {
+              where: { status: SubscriptionStatus.ACTIVE },
+              select: {
+                id: true,
+                tier: true,
+                status: true,
+                endsAt: true,
+              },
+            },
             location: {
               select: {
                 city: true,
@@ -323,7 +355,7 @@ export class WorkersService {
         workerTags: {
           select: { tag: true },
         },
-      },
+      } as any,
     });
 
     if (!worker) {
@@ -896,6 +928,7 @@ export class WorkersService {
       emergencyAvailable: worker.emergencyAvailable,
       distance,
       tags: worker.workerTags?.map((t: any) => t.tag) || [],
+      subscriptionTier: this.getEffectiveTier(worker.user?.subscriptions?.[0]),
       location: worker.user.location ? {
         city: worker.user.location.city,
         state: worker.user.location.state,
@@ -903,6 +936,23 @@ export class WorkersService {
         longitude: worker.user.location.longitude,
       } : undefined,
     };
+  }
+
+  private getEffectiveTier(subscription: any): 'BASIC' | 'STANDARD' | 'PREMIUM' | null {
+    if (!subscription) {
+      return null;
+    }
+    const now = new Date();
+    if (subscription.status !== SubscriptionStatus.ACTIVE) {
+      return null;
+    }
+    const graceEndsAt = new Date(
+      subscription.endsAt.getTime() + 3 * 24 * 60 * 60 * 1000,
+    );
+    if (now > graceEndsAt) {
+      return null;
+    }
+    return subscription.tier as 'BASIC' | 'STANDARD' | 'PREMIUM';
   }
 
   private mapToWorkerDetail(worker: any, recentReviews: any[]): WorkerDetail {

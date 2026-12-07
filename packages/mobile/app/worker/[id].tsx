@@ -132,6 +132,18 @@ export default function WorkerDetailScreen() {
 
         {/* Badges */}
         <View style={styles.badgesRow}>
+          {worker.subscriptionTier && (
+            <Badge
+              label={worker.subscriptionTier.charAt(0) + worker.subscriptionTier.slice(1).toLowerCase() + ' Pro'}
+              variant={
+                worker.subscriptionTier === 'PREMIUM'
+                  ? 'warning'
+                  : worker.subscriptionTier === 'STANDARD'
+                    ? 'success'
+                    : 'info'
+              }
+            />
+          )}
           {worker.isAvailable && (
             <Badge label="Available Now" variant="success" />
           )}

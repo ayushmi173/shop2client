@@ -143,7 +143,7 @@ export default function WorkerDocumentsPage() {
   const canSubmit = Boolean(documents.selfieImage && documents.frontImage && confirmed);
 
   return (
-    <main className="mx-auto grid w-full max-w-6xl grid-cols-1 gap-8 p-4 sm:p-8 lg:grid-cols-[minmax(0,1.8fr)_minmax(16rem,0.8fr)]">
+    <main className="mx-auto grid w-full max-w-6xl grid-cols-1 gap-6 p-4 pb-8 sm:gap-8 sm:p-8 lg:grid-cols-[minmax(0,1.8fr)_minmax(16rem,0.8fr)]">
       <div className="flex min-w-0 flex-col gap-6">
         <section aria-label="Verification progress" className="flex flex-col gap-3">
           <div className="flex items-center justify-between gap-4 text-sm">
@@ -160,8 +160,13 @@ export default function WorkerDocumentsPage() {
               We verify every worker to help keep bookings safe.
             </p>
           </section>
-          <Button variant="outline" size="sm" onClick={() => router.back()}>
-            <ArrowLeft className="mr-2 h-4 w-4" /> Back
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-10 shrink-0 px-3"
+            onClick={() => router.back()}
+          >
+            <ArrowLeft className="mr-1.5 h-4 w-4" /> Back
           </Button>
         </div>
 
@@ -233,7 +238,7 @@ export default function WorkerDocumentsPage() {
             type="checkbox"
             checked={confirmed}
             onChange={(event) => setConfirmed(event.target.checked)}
-            className="mt-0.5 h-4 w-4 rounded border-border accent-primary"
+            className="mt-0.5 size-5 shrink-0 rounded border-border accent-primary"
           />
           <span>I confirm these documents are mine and the information is accurate.</span>
         </label>

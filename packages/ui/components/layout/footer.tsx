@@ -1,5 +1,21 @@
+'use client';
+
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { Sparkles } from 'lucide-react';
+
+/** Screens that behave like an app on phones: the marketing footer is hidden there. */
+const APP_ROUTES = [
+  /^\/workers(\/|$)/,
+  /^\/worker(\/|$)/,
+  /^\/requests(\/|$)/,
+  /^\/favorites(\/|$)/,
+  /^\/profile(\/|$)/,
+  /^\/notifications(\/|$)/,
+  /^\/messages(\/|$)/,
+  /^\/admin(\/|$)/,
+  /^\/auth(\/|$)/,
+];
 
 const groups = [
   {
@@ -29,8 +45,15 @@ const groups = [
 ];
 
 export function Footer() {
+  const pathname = usePathname() ?? '';
+  const isAppRoute = APP_ROUTES.some((route) => route.test(pathname));
+
   return (
-    <footer className="mt-auto border-t border-border bg-background">
+    <footer
+      className={`mt-auto border-t border-border bg-background ${
+        isAppRoute ? 'hidden sm:block' : ''
+      }`}
+    >
       <div className="mx-auto grid w-full max-w-7xl gap-8 px-4 py-10 sm:px-8 md:grid-cols-[1.4fr_repeat(3,1fr)]">
         <div className="flex flex-col gap-3">
           <Link href="/" className="flex items-center gap-2 text-foreground">

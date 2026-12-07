@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { ChevronLeft } from 'lucide-react';
 import { Button, Card, CardContent } from '@/components/design/ui';
 import { cn } from '@/lib/utils';
 
@@ -22,13 +23,26 @@ export default function HowItWorksPage() {
   const steps = tab === 'customer' ? customerSteps : proSteps;
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-12 sm:px-8">
-      <section className="mx-auto flex max-w-5xl flex-col items-center text-center">
+    <main className="mx-auto max-w-6xl px-4 pb-10 pt-3 sm:px-8 sm:py-12">
+      <header className="relative mb-5 flex h-12 items-center justify-between border-b border-border lg:hidden">
+        <Link href="/" className="flex h-11 items-center gap-1 text-primary">
+          <ChevronLeft className="size-5" />
+          <span className="text-sm">Home</span>
+        </Link>
+        <h1 className="absolute left-1/2 -translate-x-1/2 text-base font-semibold">
+          How it works
+        </h1>
+        <span aria-hidden="true" className="w-16" />
+      </header>
+
+      <section className="mx-auto flex max-w-5xl flex-col items-start text-left sm:items-center sm:text-center">
         <p className="text-sm font-semibold tracking-wider text-primary">
           A CLEARER WAY TO GET THINGS DONE
         </p>
-        <h1 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">Good help, made simple.</h1>
-        <p className="mt-4 max-w-2xl text-lg text-muted-foreground">
+        <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:mt-4 sm:text-4xl">
+          Good help, made simple.
+        </h1>
+        <p className="mt-2 max-w-2xl text-base text-muted-foreground sm:mt-4 sm:text-lg">
           A simple, transparent way to connect with trusted local help—from the first search to
           agreeing on the work.
         </p>
@@ -49,15 +63,17 @@ export default function HowItWorksPage() {
           ))}
         </div>
 
-        <div className="mt-8 grid w-full gap-6 text-left md:grid-cols-3">
+        <div className="mt-7 grid w-full gap-3 text-left sm:gap-6 md:grid-cols-3">
           {steps.map((step, index) => (
             <Card key={step.title} className="h-full border-border bg-card shadow-sm">
-              <CardContent className="pt-6">
-                <p className="inline-block rounded-md bg-primary/10 px-2 py-1 text-sm font-semibold text-primary">
-                  {String(index + 1).padStart(2, '0')}
-                </p>
-                <h2 className="mt-4 text-xl font-semibold">{step.title}</h2>
-                <p className="mt-3 text-muted-foreground">{step.body}</p>
+              <CardContent className="flex gap-4 pt-6">
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent text-sm font-semibold text-accent-foreground">
+                  {index + 1}
+                </span>
+                <div className="flex min-w-0 flex-col gap-1">
+                  <h2 className="text-base font-semibold sm:text-lg">{step.title}</h2>
+                  <p className="text-sm text-muted-foreground sm:text-base">{step.body}</p>
+                </div>
               </CardContent>
             </Card>
           ))}
@@ -67,8 +83,8 @@ export default function HowItWorksPage() {
           Direct calls don&apos;t require booking payment.
         </div>
 
-        <Link href="/workers">
-          <Button className="mt-6">Find a professional</Button>
+        <Link href="/workers" className="w-full sm:w-auto">
+          <Button className="mt-6 h-11 w-full sm:w-auto">Find a professional</Button>
         </Link>
       </section>
     </main>

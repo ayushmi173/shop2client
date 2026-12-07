@@ -14,6 +14,7 @@ import {
 import { createPaginatedResponse } from '../common';
 import { NotificationsService } from '../notifications';
 import { optimizeDataUrlImages } from '../common/images/image-optimizer';
+import { NotificationQueue } from '../jobs';
 
 /** Share of the quoted price charged when a customer cancels mid-job. */
 const LATE_CANCELLATION_FEE_RATE = 0.1;
@@ -34,6 +35,7 @@ export class ServiceRequestsService {
     private prisma: PrismaService,
     private workersService: WorkersService,
     private notifications: NotificationsService,
+    private notificationQueue: NotificationQueue,
   ) {}
 
   // ============================================
@@ -101,12 +103,14 @@ export class ServiceRequestsService {
           select: {
             firstName: true,
             lastName: true,
+            phone: true,
           },
         },
         worker: {
           select: {
             firstName: true,
             lastName: true,
+            phone: true,
           },
         },
       },
@@ -120,6 +124,19 @@ export class ServiceRequestsService {
         title: 'New service request',
         message: `${request.user.firstName} sent you a request: ${request.title}`,
         data: { requestId: request.id, requestNumber: request.requestNumber },
+      });
+
+      // Enqueue background job for WhatsApp + SMS + Push notifications
+      await this.notificationQueue.addBookingNotification({
+        requestId: request.id,
+        userId,
+        workerId: dto.workerId,
+        userPhone: request.user.phone,
+        workerPhone: request.worker?.phone || '',
+        userName: `${request.user.firstName} ${request.user.lastName || ''}`.trim(),
+        workerName: `${request.worker?.firstName} ${request.worker?.lastName || ''}`.trim(),
+        requestTitle: request.title,
+        requestNumber: request.requestNumber,
       });
     }
 

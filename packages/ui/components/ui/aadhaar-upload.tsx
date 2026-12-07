@@ -276,9 +276,9 @@ export function AadhaarUpload({
             />
             <div className="absolute top-2 right-2 flex gap-2">
               <Button
-                size="icon-sm"
+                size="icon"
                 variant="ghost"
-                className="p-1 bg-card/90 rounded-lg hover:bg-card transition-colors"
+                className="bg-card/90 rounded-lg hover:bg-card transition-colors"
                 onClick={() => removeImage('front')}
               >
                 <X className="w-4 h-4" />
@@ -337,9 +337,9 @@ export function AadhaarUpload({
             />
             <div className="absolute top-2 right-2">
               <Button
-                size="icon-sm"
+                size="icon"
                 variant="ghost"
-                className="p-1 bg-card/90 rounded-lg hover:bg-card transition-colors"
+                className="bg-card/90 rounded-lg hover:bg-card transition-colors"
                 onClick={() => removeImage('back')}
               >
                 <X className="w-4 h-4" />
@@ -386,7 +386,7 @@ export function AadhaarUpload({
           type="button"
           onClick={handleSave}
           disabled={!frontImage}
-          className="w-full"
+          className="min-h-11 w-full"
         >
           <CheckCircle className="w-4 h-4 mr-2" />
           Save Aadhaar Details

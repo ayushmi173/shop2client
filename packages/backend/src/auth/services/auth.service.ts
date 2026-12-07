@@ -36,8 +36,8 @@ export class AuthService {
   /**
    * Request OTP for login/registration
    */
-  async requestOtp(phone: string) {
-    return this.otpService.sendOtp(phone);
+  async requestOtp(phone: string, channel: 'sms' | 'whatsapp' = 'sms') {
+    return this.otpService.sendOtp(phone, channel);
   }
 
   /**

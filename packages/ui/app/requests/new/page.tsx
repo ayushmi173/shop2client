@@ -3,8 +3,10 @@
 import { useEffect, useMemo, useState, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useQuery } from '@tanstack/react-query';import {
+import { useQuery } from '@tanstack/react-query';
+import {
   BadgeCheck,
+  ChevronLeft,
   ChevronRight,
   Loader2,
   LockKeyhole,
@@ -169,8 +171,24 @@ function NewRequestPage() {
   const name = `${worker.user.firstName} ${worker.user.lastName ?? ''}`.trim();
 
   return (
-    <main className="mx-auto w-full max-w-7xl p-4 sm:p-8">
-      <nav aria-label="Breadcrumb" className="mb-6 flex flex-wrap items-center gap-1 text-sm">
+    <main className="mx-auto w-full max-w-7xl px-4 pb-32 pt-3 sm:p-8 lg:pb-8">
+      {/* Phone header, as in the mobile booking screen */}
+      <header className="relative mb-4 flex h-12 items-center justify-between border-b border-border lg:hidden">
+        <Link
+          href={`/worker/${worker.id}`}
+          className="flex h-11 items-center gap-1 text-primary"
+        >
+          <ChevronLeft className="size-5" />
+          <span className="w-[calc(100vw-9rem)] truncate text-sm">
+            {worker.user.firstName}&apos;s profile
+          </span>
+        </Link>
+        <h1 className="absolute left-1/2 -translate-x-1/2 text-base font-semibold">
+          Book service
+        </h1>
+      </header>
+
+      <nav aria-label="Breadcrumb" className="mb-6 hidden flex-wrap items-center gap-1 text-sm sm:flex">
         <Link href="/workers" className="text-muted-foreground hover:text-foreground">
           Discover
         </Link>
@@ -182,9 +200,11 @@ function NewRequestPage() {
         <span className="font-medium">Book service</span>
       </nav>
 
-      <div className="mb-8">
-        <h1 className="text-3xl font-semibold tracking-tight">Book your service</h1>
-        <p className="mt-2 text-muted-foreground">Choose a time that works for you.</p>
+      <div className="mb-6 sm:mb-8">
+        <h1 className="hidden text-3xl font-semibold tracking-tight sm:block">Book your service</h1>
+        <p className="text-sm text-muted-foreground sm:mt-2 sm:text-base">
+          Choose a time that works for you.
+        </p>
       </div>
 
       <div className="grid items-start gap-8 lg:grid-cols-12">
@@ -236,18 +256,26 @@ function NewRequestPage() {
             <h2 id="pick-time" className="text-lg font-semibold">
               Pick a start time
             </h2>
-            <div className="flex flex-wrap gap-3">
-              {timeOptions.map((time) => (
-                <Button
-                  key={time}
-                  variant={selectedTime === time ? 'default' : 'outline'}
-                  className="h-11 flex-1"
-                  onClick={() => setSelectedTime(time)}
-                >
-                  {time}
-                </Button>
-              ))}
-            </div>
+            {timeOptions.length === 0 ? (
+              <p className="rounded-lg bg-muted px-3 py-3 text-sm text-muted-foreground">
+                {slots.length === 0
+                  ? `${worker.user.firstName} hasn't published availability yet. Pick another date or message them.`
+                  : `No times on this date. Choose another day to see ${worker.user.firstName}'s availability.`}
+              </p>
+            ) : (
+              <div className="flex flex-wrap gap-3">
+                {timeOptions.map((time) => (
+                  <Button
+                    key={time}
+                    variant={selectedTime === time ? 'default' : 'outline'}
+                    className="h-11 flex-1"
+                    onClick={() => setSelectedTime(time)}
+                  >
+                    {time}
+                  </Button>
+                ))}
+              </div>
+            )}
             {slots.length > 0 && (
               <p className="text-xs text-muted-foreground">
                 Based on {worker.user.firstName}&apos;s availability.
@@ -341,7 +369,7 @@ function NewRequestPage() {
               )}
 
               <Button
-                className="h-12 w-full text-base font-semibold"
+                className="hidden h-12 w-full text-base font-semibold lg:flex"
                 onClick={handleSubmit}
                 disabled={submitting || !isAuthenticated}
               >
@@ -384,6 +412,32 @@ function NewRequestPage() {
             </p>
           )}
         </aside>
+      </div>
+
+      {/* Phone: sticky confirm bar with the running total */}
+      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur lg:hidden">
+        {error && (
+          <p className="mb-2 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
+            {error}
+          </p>
+        )}
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <p className="text-xs text-muted-foreground">Amount held securely</p>
+            <p className="text-lg font-semibold">₹{Math.round(total)}</p>
+          </div>
+          <Button
+            className="h-11 flex-1 font-semibold"
+            onClick={handleSubmit}
+            disabled={submitting || !isAuthenticated}
+          >
+            {submitting ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <>Confirm booking</>
+            )}
+          </Button>
+        </div>
       </div>
     </main>
   );

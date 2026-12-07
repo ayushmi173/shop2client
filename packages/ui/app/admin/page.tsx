@@ -335,59 +335,37 @@ export default function AdminPage() {
       )}
 
       {/* Stats Overview */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-        <Card>
-          <CardContent className="flex flex-row items-center justify-between p-6">
-            <div className="flex flex-col">
-              <span className="text-xs font-medium text-muted-foreground">Pending Verification</span>
-              <span className="text-2xl font-bold">{pendingCount}</span>
-            </div>
-            <div className="w-10 h-10 rounded-full bg-amber-100 flex items-center justify-center text-amber-600">
-              <Clock className="w-5 h-5" />
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="flex flex-row items-center justify-between p-6">
-            <div className="flex flex-col">
-              <span className="text-xs font-medium text-muted-foreground">Verified Workers</span>
-              <span className="text-2xl font-bold">{verifiedCount}</span>
-            </div>
-            <div className="w-10 h-10 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-600">
-              <CheckCircle className="w-5 h-5" />
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="flex flex-row items-center justify-between p-6">
-            <div className="flex flex-col">
-              <span className="text-xs font-medium text-muted-foreground">Rejected Workers</span>
-              <span className="text-2xl font-bold">{rejectedCount}</span>
-            </div>
-            <div className="w-10 h-10 rounded-full bg-red-100 flex items-center justify-center text-red-600">
-              <X className="w-5 h-5" />
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="flex flex-row items-center justify-between p-6">
-            <div className="flex flex-col">
-              <span className="text-xs font-medium text-muted-foreground">Total Workers</span>
-              <span className="text-2xl font-bold">{allWorkers.length}</span>
-            </div>
-            <div className="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center text-blue-600">
-              <Users className="w-5 h-5" />
-            </div>
-          </CardContent>
-        </Card>
+      <div className="mb-6 grid grid-cols-2 gap-3 sm:mb-8 sm:gap-4 md:grid-cols-4">
+        {[
+          { label: 'Pending verification', value: pendingCount, icon: Clock, highlight: true },
+          { label: 'Verified workers', value: verifiedCount, icon: CheckCircle },
+          { label: 'Rejected workers', value: rejectedCount, icon: X },
+          { label: 'Total workers', value: allWorkers.length, icon: Users },
+        ].map((item) => (
+          <Card key={item.label}>
+            <CardContent className="flex flex-col gap-1 p-4 sm:p-5">
+              <p className="text-xs font-medium text-muted-foreground sm:text-sm">{item.label}</p>
+              <div className="flex items-center justify-between gap-2">
+                <p
+                  className={`text-2xl font-semibold tracking-tight ${
+                    item.highlight ? 'text-primary' : ''
+                  }`}
+                >
+                  {item.value}
+                </p>
+                <item.icon className="size-5 shrink-0 text-muted-foreground" />
+              </div>
+            </CardContent>
+          </Card>
+        ))}
       </div>
 
       {/* Tab navigation */}
-      <div className="flex gap-4 mb-6 border-b border-border">
+      <div className="mb-6 flex gap-2 overflow-x-auto border-b border-border pb-2 sm:gap-4 sm:overflow-visible sm:pb-0">
         <Button
           onClick={() => setActiveTab('pending')}
           variant={activeTab === 'pending' ? 'default' : 'outline'}
-          className="px-6"
+          className="shrink-0 px-3 sm:px-6"
         >
           <Clock className="w-4 h-4 mr-2" />
           Pending Verification ({pendingCount})
@@ -395,7 +373,7 @@ export default function AdminPage() {
         <Button
           onClick={() => setActiveTab('all')}
           variant={activeTab === 'all' ? 'default' : 'outline'}
-          className="px-6"
+          className="shrink-0 px-3 sm:px-6"
         >
           <Users className="w-4 h-4 mr-2" />
           All Workers ({allWorkers.length})
@@ -403,7 +381,7 @@ export default function AdminPage() {
         <Button
           onClick={() => setActiveTab('reviews')}
           variant={activeTab === 'reviews' ? 'default' : 'outline'}
-          className="px-6"
+          className="shrink-0 px-3 sm:px-6"
         >
           <Star className="w-4 h-4 mr-2" />
           Reviews ({reviews.length})
@@ -415,15 +393,15 @@ export default function AdminPage() {
         <Card>
           <CardContent className="p-0">
             <div className="overflow-x-auto">
-              <table className="w-full text-sm text-left">
-                <thead className="bg-muted">
+              <table className="w-full min-w-[760px] text-sm text-left">
+                <thead className="bg-muted/60">
                   <tr>
-                    <th className="p-4 font-semibold text-muted-foreground">Worker</th>
-                    <th className="p-4 font-semibold text-muted-foreground">Profession</th>
-                    <th className="p-4 font-semibold text-muted-foreground">Location</th>
-                    <th className="p-4 font-semibold text-muted-foreground">Experience</th>
-                    <th className="p-4 font-semibold text-muted-foreground">Rate</th>
-                    <th className="p-4 font-semibold text-muted-foreground">Submitted</th>
+                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Worker</th>
+                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Profession</th>
+                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Location</th>
+                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Experience</th>
+                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Rate</th>
+                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Submitted</th>
                     <th className="p-4 font-semibold text-muted-foreground text-right">Actions</th>
                   </tr>
                 </thead>
@@ -498,13 +476,13 @@ export default function AdminPage() {
         <Card>
           <CardContent className="p-0">
             <div className="overflow-x-auto">
-              <table className="w-full text-sm text-left">
-                <thead className="bg-muted">
+              <table className="w-full min-w-[760px] text-sm text-left">
+                <thead className="bg-muted/60">
                   <tr>
-                    <th className="p-4 font-semibold text-muted-foreground">Worker</th>
-                    <th className="p-4 font-semibold text-muted-foreground">Profession</th>
-                    <th className="p-4 font-semibold text-muted-foreground">Status</th>
-                    <th className="p-4 font-semibold text-muted-foreground">Location</th>
+                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Worker</th>
+                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Profession</th>
+                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Status</th>
+                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Location</th>
                     <th className="p-4 font-semibold text-muted-foreground text-right">Actions</th>
                   </tr>
                 </thead>

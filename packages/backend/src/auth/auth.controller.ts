@@ -43,7 +43,7 @@ export class AuthController {
   async sendOtp(
     @Body(ZodValidate(SendOtpSchema)) dto: SendOtpDto,
   ) {
-    const result = await this.authService.requestOtp(dto.phone);
+    const result = await this.authService.requestOtp(dto.phone, dto.channel);
     return {
       success: true,
       message: 'OTP sent successfully',

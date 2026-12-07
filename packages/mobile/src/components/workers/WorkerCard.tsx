@@ -17,12 +17,28 @@ export function WorkerCard({ worker, showCallButton = true }: WorkerCardProps) {
   const fullName = getFullName(worker.user.firstName, worker.user.lastName);
   const primaryProfession = worker.professions.find((p) => p.isPrimary) || worker.professions[0];
 
+  const tierColors: Record<string, string> = {
+    BASIC: colors.primary[600],
+    STANDARD: colors.secondary[600],
+    PREMIUM: colors.warning[600],
+  };
+
+  const tierLabels: Record<string, string> = {
+    BASIC: 'Basic',
+    STANDARD: 'Standard',
+    PREMIUM: 'Premium',
+  };
+
   const handlePress = () => {
     router.push(`/worker/${worker.id}`);
   };
 
+  const cardStyle = worker.subscriptionTier
+    ? [styles.card, { borderColor: tierColors[worker.subscriptionTier], borderWidth: 2 } as any]
+    : styles.card;
+
   return (
-    <Card onPress={handlePress} style={styles.card}>
+    <Card onPress={handlePress} style={cardStyle as any}>
       <View style={styles.header}>
         <Avatar
           imageUrl={worker.user.avatarUrl}
@@ -38,6 +54,19 @@ export function WorkerCard({ worker, showCallButton = true }: WorkerCardProps) {
             <Text style={styles.name} numberOfLines={1}>
               {fullName}
             </Text>
+            {worker.subscriptionTier && (
+              <Badge
+                label={tierLabels[worker.subscriptionTier] ?? 'Pro'}
+                variant={
+                  worker.subscriptionTier === 'PREMIUM'
+                    ? 'warning'
+                    : worker.subscriptionTier === 'STANDARD'
+                      ? 'success'
+                      : 'info'
+                }
+                size="sm"
+              />
+            )}
             {worker.verificationStatus === 'VERIFIED' && (
               <Ionicons
                 name="shield-checkmark"

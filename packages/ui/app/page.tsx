@@ -26,7 +26,7 @@ export default function HomePage() {
   return (
     <div className="bg-background text-foreground">
       <main className="mx-auto w-full max-w-7xl px-4 pb-12 sm:px-8">
-        <section className="grid items-center gap-12 py-14 lg:grid-cols-2 lg:gap-16 lg:py-16">
+        <section className="grid items-center gap-8 py-8 sm:gap-12 sm:py-12 lg:grid-cols-2 lg:gap-16 lg:py-16">
           <div className="flex flex-col items-start gap-6">
             <p className="text-sm font-semibold tracking-wide text-primary">
               INDIRANAGAR · BENGALURU
@@ -38,14 +38,18 @@ export default function HomePage() {
               Book verified local professionals, message or call directly, and know what to
               expect.
             </p>
-            <div className="flex flex-wrap items-center gap-3">
-              <Link href="/workers">
-                <Button size="lg" className="shadow-xs hover:shadow-sm">
+            <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
+              <Link href="/workers" className="w-full sm:w-auto">
+                <Button size="lg" className="w-full shadow-xs hover:shadow-sm sm:w-auto">
                   Find a professional
                 </Button>
               </Link>
-              <Link href="/auth?mode=signup">
-                <Button size="lg" variant="outline" className="hover:bg-accent">
+              <Link href="/auth?mode=signup" className="w-full sm:w-auto">
+                <Button
+                  size="lg"
+                  variant="outline"
+                  className="w-full hover:bg-accent sm:w-auto"
+                >
                   Create an account
                 </Button>
               </Link>
@@ -58,7 +62,7 @@ export default function HomePage() {
             </Link>
           </div>
 
-          <div className="relative h-96 overflow-hidden rounded-xl border border-border bg-muted">
+          <div className="relative order-first h-56 overflow-hidden rounded-xl border border-border bg-muted sm:h-96 lg:order-none">
             <img
               src="/assets/generated/344d55cd-4d24-4a7e-a1bb-39e37681af07.jpg"
               alt="A friendly Indian homeowner meeting verified local professionals outside an apartment"

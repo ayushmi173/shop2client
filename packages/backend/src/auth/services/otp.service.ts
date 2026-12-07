@@ -3,22 +3,22 @@ import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../prisma';
 import { RedisService } from '../../redis';
 import { ErrorCodes } from '../../common';
+import { NotificationChannelService } from '../../notifications';
 
 @Injectable()
 export class OtpService {
   private readonly logger = new Logger(OtpService.name);
   private readonly otpExpiry: number;
   private readonly maxAttempts: number;
-  private readonly provider: string;
 
   constructor(
     private prisma: PrismaService,
     private redis: RedisService,
     private config: ConfigService,
+    private notificationChannel: NotificationChannelService,
   ) {
     this.otpExpiry = this.config.get('OTP_EXPIRY_MINUTES', 5);
     this.maxAttempts = this.config.get('OTP_MAX_ATTEMPTS', 3);
-    this.provider = this.config.get('OTP_PROVIDER', 'mock');
   }
 
   /**
@@ -31,7 +31,7 @@ export class OtpService {
   /**
    * Send OTP to phone number
    */
-  async sendOtp(phone: string): Promise<{ expiresIn: number; otp?: string }> {
+  async sendOtp(phone: string, channel: 'sms' | 'whatsapp' = 'sms'): Promise<{ expiresIn: number; otp?: string }> {
     // Check rate limit
     const rateLimitKey = `otp:ratelimit:${phone}`;
     const { allowed, resetIn } = await this.redis.checkRateLimit(
@@ -69,17 +69,30 @@ export class OtpService {
       }),
     ]);
 
-    // Send OTP via provider
-    await this.sendViaProvider(phone, otp);
+    // Send OTP via specified channel
+    if (channel === 'whatsapp') {
+      await this.notificationChannel.sendWhatsApp({
+        phone,
+        templateName: this.config.get('WHATSAPP_TEMPLATE_OTP', 'otp_code'),
+        params: [otp, String(this.otpExpiry)],
+        type: 'OTP',
+      });
+    } else {
+      await this.notificationChannel.sendSms({
+        phone,
+        message: `Your MistriPe OTP is: ${otp}. Valid for ${this.otpExpiry} minutes.`,
+        type: 'OTP',
+      });
+    }
 
     const response: { expiresIn: number; otp?: string } = {
       expiresIn: this.otpExpiry * 60,
     };
 
-    // Return OTP in development mode for testing
-    if (this.config.get('NODE_ENV') === 'development' || this.provider === 'mock') {
+    // Return OTP in development mode or mock provider for testing
+    if (this.config.get('NODE_ENV') === 'development' || this.config.get('SMS_PROVIDER') === 'mock') {
       response.otp = otp;
-      this.logger.debug(`OTP for ${phone}: ${otp}`);
+      this.logger.debug(`OTP for ${phone} (${channel}): ${otp}`);
     }
 
     return response;
@@ -144,40 +157,5 @@ export class OtpService {
     });
 
     return true;
-  }
-
-  /**
-   * Send OTP via configured provider
-   */
-  private async sendViaProvider(phone: string, otp: string): Promise<void> {
-    switch (this.provider) {
-      case 'twilio':
-        await this.sendViaTwilio(phone, otp);
-        break;
-      case 'msg91':
-        await this.sendViaMsg91(phone, otp);
-        break;
-      case 'mock':
-      default:
-        this.logger.log(`[MOCK] OTP ${otp} sent to ${phone}`);
-        break;
-    }
-  }
-
-  private async sendViaTwilio(phone: string, otp: string): Promise<void> {
-    // Twilio integration placeholder
-    // const twilio = require('twilio');
-    // const client = twilio(accountSid, authToken);
-    // await client.messages.create({
-    //   body: `Your MistriPe OTP is: ${otp}`,
-    //   from: this.config.get('TWILIO_PHONE_NUMBER'),
-    //   to: phone,
-    // });
-    this.logger.log(`[TWILIO] Would send OTP ${otp} to ${phone}`);
-  }
-
-  private async sendViaMsg91(phone: string, otp: string): Promise<void> {
-    // MSG91 integration placeholder
-    this.logger.log(`[MSG91] Would send OTP ${otp} to ${phone}`);
   }
 }
