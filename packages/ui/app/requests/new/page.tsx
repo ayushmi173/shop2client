@@ -1,413 +1,400 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState, Suspense } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { z } from 'zod';
-import { Loader2, AlertTriangle } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
+import { useQuery } from '@tanstack/react-query';import {
+  BadgeCheck,
+  ChevronRight,
+  Loader2,
+  LockKeyhole,
+  MapPin,
+  Minus,
+  Phone,
+  Plus,
+  Star,
+} from 'lucide-react';
+import {
+  Badge,
+  Button,
+  Calendar,
+  Card,
+  CardContent,
+  Field,
+  FieldLabel,
+  Separator,
+  Textarea,
+} from '@/components/design/ui';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/stores/auth';
+import type { WorkerDetail } from '@/types';
 
-const createRequestSchema = z.object({
-  title: z.string().min(5, 'Title must be at least 5 characters').max(200),
-  description: z.string().min(10, 'Description must be at least 10 characters').max(2000),
-  preferredDate: z.string().min(1, 'Preferred date is required'),
-  preferredTimeSlot: z.string().optional(),
-  urgency: z.enum(['NORMAL', 'URGENT', 'EMERGENCY']).default('NORMAL'),
-  serviceAddress: z.string().min(5, 'Service address is required').max(500),
-  serviceLatitude: z.number().optional(),
-  serviceLongitude: z.number().optional(),
-});
-
-type CreateRequestFormData = z.infer<typeof createRequestSchema>;
-
-interface WorkerData {
-  id: string;
-  userId: string;
-  user: {
-    firstName: string;
-    lastName?: string;
-    phone: string;
-    avatarUrl?: string;
-  };
-  professions: Array<{ id: string; name: string; isPrimary: boolean }>;
-  hourlyRate?: number;
-  serviceRadius: number;
-  availabilitySlots: Array<{
-    dayOfWeek: string;
-    startTime: string;
-    endTime: string;
-    isActive: boolean;
-  }>;
+function toIsoDate(date: Date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
 }
 
-const dayOrder = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'];
-
-const dayLabels: Record<string, string> = {
-  MONDAY: 'Mon',
-  TUESDAY: 'Tue',
-  WEDNESDAY: 'Wed',
-  THURSDAY: 'Thu',
-  FRIDAY: 'Fri',
-  SATURDAY: 'Sat',
-  SUNDAY: 'Sun',
-};
-
-export default function NewRequestPage() {
+function NewRequestPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { isAuthenticated, isLoading: authLoading, user, hydrated } = useAuthStore();
+  const { isAuthenticated, isLoading: authLoading, hydrated, user } = useAuthStore();
   const workerParam = searchParams.get('worker');
+  const slotParam = searchParams.get('slot');
 
-  const [worker, setWorker] = useState<WorkerData | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [selectedDate, setSelectedDate] = useState<Date | undefined>(new Date());
+  const [selectedTime, setSelectedTime] = useState('');
+  const [duration, setDuration] = useState(2);
+  const [address, setAddress] = useState('');
+  const [description, setDescription] = useState('');
   const [error, setError] = useState('');
-  const [submitLoading, setSubmitLoading] = useState(false);
-  const [selectedDay, setSelectedDay] = useState<string | null>(null);
-  const [slotsFound, setSlotsFound] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
-  const form = useForm<CreateRequestFormData>({
-    resolver: zodResolver(createRequestSchema),
-    defaultValues: {
-      title: '',
-      description: '',
-      preferredDate: '',
-      preferredTimeSlot: '',
-      urgency: 'NORMAL',
-      serviceAddress: '',
+  const { data: worker, isLoading } = useQuery({
+    queryKey: ['worker-booking', workerParam],
+    queryFn: async () => {
+      const response = await api.get<WorkerDetail>(`/api/v1/workers/${workerParam}`);
+      return response.data;
     },
+    enabled: Boolean(workerParam),
   });
 
+  const slots = useMemo(
+    () => (worker?.availabilitySlots ?? []).filter((slot) => slot.isActive),
+    [worker],
+  );
+
+  const timeOptions = useMemo(() => {
+    if (slots.length === 0) return ['9:00 AM', '11:30 AM', '2:00 PM'];
+    const unique = new Map<string, string>();
+    for (const slot of slots) {
+      const [hour, minute] = slot.startTime.split(':').map(Number);
+      const date = new Date();
+      date.setHours(hour, minute ?? 0, 0, 0);
+      const label = date.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+      unique.set(label, `${slot.startTime}-${slot.endTime}`);
+    }
+    return Array.from(unique.keys());
+  }, [slots]);
+
   useEffect(() => {
-    if (!hydrated) return;
-
-    if (!authLoading && !isAuthenticated) {
-      router.push(`/auth?return=/requests/new?worker=${workerParam}`);
-      return;
+    if (timeOptions.length > 0 && !selectedTime) {
+      setSelectedTime(timeOptions[0]);
     }
+  }, [timeOptions, selectedTime]);
 
-    if (workerParam) {
-      fetchWorker(workerParam);
-    } else {
-      setError('No worker specified');
-      setIsLoading(false);
-    }
-  }, [isAuthenticated, authLoading, hydrated, workerParam, router]);
-
-  const fetchWorker = async (workerId: string) => {
-    try {
-      const response = await api.get<WorkerData>(`/api/v1/workers/${workerId}`);
-      if (response.success && response.data) {
-        setWorker(response.data);
-        const primaryProfession = response.data.professions.find((p) => p.isPrimary) || response.data.professions[0];
-        form.setValue('title', `Service request for ${primaryProfession?.name || 'service'}`);
-        setSlotsFound(response.data.availabilitySlots.length > 0);
-        setError(''); // Clear any previous error
-      } else {
-        setError(response.error?.message || 'Worker not found or API error');
+  useEffect(() => {
+    if (slotParam && !selectedTime) {
+      const raw = decodeURIComponent(slotParam);
+      const time = raw.split('-').slice(1).join('-');
+      if (time) {
+        const [hour, minute] = time.split(':').map(Number);
+        const date = new Date();
+        date.setHours(hour, minute ?? 0, 0, 0);
+        setSelectedTime(date.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }));
       }
-    } catch (err: any) {
-      setError(err.error?.message || 'Failed to load worker details. Please try again.');
-      console.error('Fetch worker error:', err);
-    } finally {
-      setIsLoading(false);
     }
-  };
+  }, [slotParam, selectedTime]);
 
-  const handleSubmit = async (data: CreateRequestFormData) => {
-    if (!worker) {
-      setError('Worker details not loaded');
+  useEffect(() => {
+    if (!hydrated || authLoading) return;
+    if (!isAuthenticated) {
+      const returnUrl = `/requests/new?worker=${workerParam ?? ''}`;
+      router.push(`/auth?return=${encodeURIComponent(returnUrl)}`);
+    }
+  }, [hydrated, authLoading, isAuthenticated, router, workerParam]);
+
+  const primary = worker?.professions.find((p) => p.isPrimary) ?? worker?.professions[0];
+  const hourlyRate = worker?.hourlyRate ?? 0;
+  const total = hourlyRate * duration;
+
+  const handleSubmit = async () => {
+    if (!worker) return;
+    if (!selectedDate) {
+      setError('Please choose a date.');
+      return;
+    }
+    if (!address.trim()) {
+      setError('Please add the service address.');
+      return;
+    }
+    if (!description.trim()) {
+      setError('Please describe what you need help with.');
       return;
     }
 
-    if (!selectedDay) {
-      setError('Please select a time slot');
-      return;
-    }
-
-    setSubmitLoading(true);
+    setSubmitting(true);
     setError('');
-
     try {
-      const primaryProfession = worker.professions.find((p) => p.isPrimary) || worker.professions[0];
-      const selectedSlot = selectedDay
-        ? worker.availabilitySlots.find((s) => s.dayOfWeek === selectedDay && s.isActive)
-        : null;
-
-      const preferredTimeSlot = selectedSlot
-        ? `${dayLabels[selectedSlot.dayOfWeek]} ${selectedSlot.startTime}-${selectedSlot.endTime}`
-        : undefined;
-
-      const payload = {
+      const response = await api.post('/api/v1/service-requests', {
         workerId: worker.userId,
-        professionId: primaryProfession.id,
-        title: data.title,
-        description: data.description,
-        preferredDate: data.preferredDate,
-        preferredTimeSlot,
-        urgency: data.urgency,
-        serviceAddress: data.serviceAddress,
-        serviceLatitude: data.serviceLatitude,
-        serviceLongitude: data.serviceLongitude,
-      };
-
-      const response = await api.post('/api/v1/service-requests', payload);
+        professionId: primary?.id,
+        title: `Service request for ${primary?.name ?? 'service'}`,
+        description: description.trim(),
+        preferredDate: toIsoDate(selectedDate),
+        preferredTimeSlot: selectedTime || undefined,
+        urgency: 'NORMAL',
+        serviceAddress: address.trim(),
+      });
       if (response.success) {
         router.push('/requests');
       }
     } catch (err: any) {
-      setError(err.error?.message || 'Failed to create service request');
+      setError(err?.error?.message || 'Could not create the booking. Please try again.');
     } finally {
-      setSubmitLoading(false);
+      setSubmitting(false);
     }
   };
 
-  if (authLoading || isLoading) {
+  if (isLoading || !hydrated) {
     return (
-      <div className="container py-8">
-        <div className="flex items-center justify-center min-h-[400px]">
-          <Loader2 className="w-8 h-8 animate-spin text-primary" />
-        </div>
+      <div className="mx-auto flex min-h-[50vh] w-full max-w-7xl items-center justify-center px-4 sm:px-8">
+        <Loader2 className="h-7 w-7 animate-spin text-primary" />
       </div>
     );
   }
 
-  if (error || !worker) {
+  if (!worker) {
     return (
-      <div className="container py-8">
-        <Card>
-          <CardContent className="p-8 text-center">
-            <AlertTriangle className="w-8 h-8 mx-auto text-destructive mb-4" />
-            <h3 className="text-lg font-semibold mb-2">{error || 'Worker not found'}</h3>
-            <Button onClick={() => router.push('/workers')}>Back to Workers</Button>
-          </CardContent>
-        </Card>
+      <div className="mx-auto w-full max-w-3xl px-4 py-16 text-center sm:px-8">
+        <h1 className="text-2xl font-semibold">Professional not found</h1>
+        <Link href="/workers">
+          <Button className="mt-5">Browse professionals</Button>
+        </Link>
       </div>
     );
   }
 
-  const workerName = `${worker.user.firstName} ${worker.user.lastName || ''}`.trim();
-  const primaryProfession = worker.professions.find((p) => p.isPrimary) || worker.professions[0];
+  const name = `${worker.user.firstName} ${worker.user.lastName ?? ''}`.trim();
 
   return (
-    <div className="container py-8 max-w-2xl">
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold">Book Service</h1>
-        <Button variant="outline" size="sm" onClick={() => router.back()}>
-          Back
-        </Button>
+    <main className="mx-auto w-full max-w-7xl p-4 sm:p-8">
+      <nav aria-label="Breadcrumb" className="mb-6 flex flex-wrap items-center gap-1 text-sm">
+        <Link href="/workers" className="text-muted-foreground hover:text-foreground">
+          Discover
+        </Link>
+        <ChevronRight className="h-4 w-4 text-muted-foreground" />
+        <Link href={`/worker/${worker.id}`} className="text-muted-foreground hover:text-foreground">
+          {name}
+        </Link>
+        <ChevronRight className="h-4 w-4 text-muted-foreground" />
+        <span className="font-medium">Book service</span>
+      </nav>
+
+      <div className="mb-8">
+        <h1 className="text-3xl font-semibold tracking-tight">Book your service</h1>
+        <p className="mt-2 text-muted-foreground">Choose a time that works for you.</p>
       </div>
 
-      <Card className="mb-6">
-        <CardContent className="p-5">
-          <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center">
-            <div className="relative flex-shrink-0">
+      <div className="grid items-start gap-8 lg:grid-cols-12">
+        <div className="flex flex-col gap-6 lg:col-span-7">
+          <Card className="rounded-xl border-border shadow-none">
+            <CardContent className="flex items-center gap-4 p-5">
               {worker.user.avatarUrl ? (
-                <img
-                  src={worker.user.avatarUrl}
-                  alt={workerName}
-                  className="w-12 h-12 rounded-full object-cover"
-                />
+                <img src={worker.user.avatarUrl} alt={name} className="h-16 w-16 rounded-lg object-cover" />
               ) : (
-                <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center text-primary font-bold text-lg">
-                  {workerName.charAt(0)}
+                <div className="flex h-16 w-16 items-center justify-center rounded-lg bg-primary/10 text-xl font-semibold text-primary">
+                  {name.charAt(0)}
                 </div>
               )}
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-base font-semibold">{name}</h2>
+                  {worker.verificationStatus === 'VERIFIED' && (
+                    <Badge variant="secondary" className="gap-1">
+                      <BadgeCheck className="h-3.5 w-3.5" />
+                      Verified
+                    </Badge>
+                  )}
+                </div>
+                <div className="mt-1 flex flex-wrap items-center gap-1 text-sm text-muted-foreground">
+                  <Star className="h-4 w-4 fill-chart-3 text-chart-3" />
+                  <span className="font-medium text-foreground">
+                    {worker.averageRating ? worker.averageRating.toFixed(1) : 'New'}
+                  </span>
+                  <span>({worker.totalReviews})</span>
+                  <span className="px-1">·</span>
+                  <span>{worker.hourlyRate != null ? `₹${Math.round(worker.hourlyRate)}/hr` : 'Rate on request'}</span>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <section aria-labelledby="choose-date" className="flex flex-col gap-3">
+            <h2 id="choose-date" className="text-lg font-semibold">
+              Choose a date
+            </h2>
+            <Card className="rounded-xl border-border shadow-none">
+              <CardContent className="flex justify-center p-5">
+                <Calendar selected={selectedDate} onSelect={setSelectedDate} className="max-w-sm" />
+              </CardContent>
+            </Card>
+          </section>
+
+          <section aria-labelledby="pick-time" className="flex flex-col gap-3">
+            <h2 id="pick-time" className="text-lg font-semibold">
+              Pick a start time
+            </h2>
+            <div className="flex flex-wrap gap-3">
+              {timeOptions.map((time) => (
+                <Button
+                  key={time}
+                  variant={selectedTime === time ? 'default' : 'outline'}
+                  className="h-11 flex-1"
+                  onClick={() => setSelectedTime(time)}
+                >
+                  {time}
+                </Button>
+              ))}
             </div>
-            <div className="flex-1">
-              <h2 className="font-semibold">{workerName}</h2>
-              <p className="text-sm text-muted-foreground">{primaryProfession.name}</p>
-              <p className="text-xs text-muted-foreground mt-1">
-                ₹{worker.hourlyRate?.toFixed(0) || '0'} / hour
+            {slots.length > 0 && (
+              <p className="text-xs text-muted-foreground">
+                Based on {worker.user.firstName}&apos;s availability.
               </p>
-            </div>
-            <div className="flex items-center gap-2 text-sm">
-              <a href={`tel:${worker.user.phone}`} className="text-primary hover:underline font-medium">
-                {worker.user.phone}
-              </a>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+            )}
+          </section>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Service Details</CardTitle>
-          <CardDescription>Tell us what you need and when</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-5">
-          <form onSubmit={form.handleSubmit(handleSubmit)} className="space-y-6">
-            <div>
-              <label className="text-sm font-medium text-gray-700 mb-1.5 block">
-                Service Title
-              </label>
-              <Input
-                {...form.register('title')}
-                placeholder="e.g., Plumbing repair for leaking tap"
-                className="h-11"
-              />
-              {form.formState.errors.title && (
-                <p className="text-sm text-destructive mt-1">{form.formState.errors.title.message}</p>
-              )}
-            </div>
-
-            <div>
-              <label className="text-sm font-medium text-gray-700 mb-1.5 block">
-                Description
-              </label>
-              <Input
-                {...form.register('description')}
-                placeholder="Describe the service you need..."
-                className="h-32"
-              />
-              {form.formState.errors.description && (
-                <p className="text-sm text-destructive mt-1">{form.formState.errors.description.message}</p>
-              )}
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="text-sm font-medium text-gray-700 mb-1.5 block">
-                  Preferred Date
-                </label>
-                <Input
-                  type="date"
-                  {...form.register('preferredDate')}
-                  className="h-11"
-                />
-                {form.formState.errors.preferredDate && (
-                  <p className="text-sm text-destructive mt-1">{form.formState.errors.preferredDate.message}</p>
-                )}
-              </div>
-
-              <div>
-                <label className="text-sm font-medium text-gray-700 mb-1.5 block">
-                  Time Slot
-                </label>
-                {worker?.availabilitySlots.length > 0 ? (
-                  <div className="flex flex-wrap gap-2">
-                    {dayOrder.map((day) => {
-                      const slot = worker.availabilitySlots.find(
-                        (s) => s.dayOfWeek === day && s.isActive
-                      );
-                      if (!slot) return null;
-                      return (
-                        <Button
-                          key={day}
-                          type="button"
-                          variant={
-                            selectedDay === day ? 'default' : 'outline'
-                          }
-                          size="sm"
-                          onClick={() => setSelectedDay(day)}
-                          className="flex-1 text-left min-w-[120px] group"
-                        >
-                          <div className="font-medium">{dayLabels[day]}</div>
-                          <div className="text-xs text-muted-foreground">
-                            {slot.startTime} - {slot.endTime}
-                          </div>
-                        </Button>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <div className="p-4 text-sm text-gray-500">
-                    <p>No availability slots set for this worker</p>
-                    <p className="mt-2">
-                      <a href="https://localhost:3000/workers" className="text-primary hover:underline">
-                        Add availability slots in your worker profile
-                      </a>
-                    </p>
-                  </div>
-                )}
-                {selectedDay && slotsFound && (
-                  <p className="text-xs text-muted-foreground mt-1">
-                    Selected: {dayLabels[selectedDay]}
-                  </p>
-                )}
-                {!selectedDay && slotsFound && (
-                  <p className="text-xs text-destructive mt-1">
-                    Please select a day
-                  </p>
-                )}
-              </div>
-            </div>
-
-            <div>
-              <label className="text-sm font-medium text-gray-700 mb-1.5 block">
-                Urgency
-              </label>
-              <div className="flex gap-2">
-                <Button
-                  type="button"
-                  variant={form.getValues('urgency') === 'NORMAL' ? 'default' : 'outline'}
-                  size="sm"
-                  onClick={() => form.setValue('urgency', 'NORMAL')}
-                  className="flex-1 text-left bg-blue-50 text-blue-800"
-                >
-                  Normal
-                </Button>
-                <Button
-                  type="button"
-                  variant={form.getValues('urgency') === 'URGENT' ? 'default' : 'outline'}
-                  size="sm"
-                  onClick={() => form.setValue('urgency', 'URGENT')}
-                  className="flex-1 text-left bg-orange-50 text-orange-800"
-                >
-                  Urgent
-                </Button>
-                <Button
-                  type="button"
-                  variant={form.getValues('urgency') === 'EMERGENCY' ? 'default' : 'outline'}
-                  size="sm"
-                  onClick={() => form.setValue('urgency', 'EMERGENCY')}
-                  className="flex-1 text-left bg-red-50 text-red-800"
-                >
-                  Emergency
-                </Button>
-              </div>
-              <p className="text-xs text-muted-foreground mt-1">
-                Emergency requests may have higher rates
-              </p>
-            </div>
-
-            <div>
-              <label className="text-sm font-medium text-gray-700 mb-1.5 block">
-                Service Address
-              </label>
-              <Input
-                {...form.register('serviceAddress')}
-                placeholder="Where should the worker come?"
-                className="h-11"
-              />
-              {form.formState.errors.serviceAddress && (
-                <p className="text-sm text-destructive mt-1">{form.formState.errors.serviceAddress.message}</p>
-              )}
-            </div>
-
-            <div className="pt-4">
+          <section aria-label="Service duration" className="flex items-center justify-between gap-4">
+            <h2 className="text-lg font-semibold">Service duration</h2>
+            <div className="flex items-center gap-4">
               <Button
-                type="submit"
-                className="w-full h-12"
-                disabled={submitLoading}
+                variant="outline"
+                size="icon"
+                aria-label="Decrease duration"
+                className="h-11 w-11"
+                onClick={() => setDuration((value) => Math.max(1, value - 1))}
               >
-                {submitLoading ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <>
-                    Book {workerName}
-                  </>
-                )}
+                <Minus className="h-4 w-4" />
+              </Button>
+              <span className="min-w-16 text-center text-sm font-medium">
+                {duration} {duration === 1 ? 'hour' : 'hours'}
+              </span>
+              <Button
+                variant="outline"
+                size="icon"
+                aria-label="Increase duration"
+                className="h-11 w-11"
+                onClick={() => setDuration((value) => Math.min(8, value + 1))}
+              >
+                <Plus className="h-4 w-4" />
               </Button>
             </div>
-          </form>
-        </CardContent>
-      </Card>
+          </section>
+
+          <Card className="rounded-xl border-border shadow-none">
+            <CardContent className="flex flex-col gap-3 p-5">
+              <div className="flex items-start gap-3">
+                <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+                <Field className="flex-1">
+                  <FieldLabel htmlFor="service-address">Service address</FieldLabel>
+                  <input
+                    id="service-address"
+                    value={address}
+                    onChange={(event) => setAddress(event.target.value)}
+                    placeholder="Flat, street, area, city"
+                    className="mt-1.5 h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+                  />
+                </Field>
+              </div>
+              <Separator />
+              <Field>
+                <FieldLabel htmlFor="service-description">What do you need help with?</FieldLabel>
+                <Textarea
+                  id="service-description"
+                  value={description}
+                  onChange={(event) => setDescription(event.target.value)}
+                  placeholder={`e.g. ${primary?.name ?? 'Service'} visit for a repair`}
+                  className="mt-1.5"
+                />
+              </Field>
+            </CardContent>
+          </Card>
+        </div>
+
+        <aside className="flex flex-col gap-4 lg:col-span-5">
+          <Card className="sticky top-6 rounded-xl border-border shadow-sm">
+            <CardContent className="flex flex-col gap-5 p-6">
+              <h2 className="text-xl font-semibold">Price estimate</h2>
+              <div className="flex items-center justify-between gap-4 text-sm text-muted-foreground">
+                <span>Labour</span>
+                <span>
+                  ₹{Math.round(hourlyRate)} × {duration} {duration === 1 ? 'hour' : 'hours'} = ₹
+                  {Math.round(total)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-4 text-sm text-muted-foreground">
+                <span>Platform fee</span>
+                <span>₹0</span>
+              </div>
+              <Separator />
+              <div className="flex items-center justify-between gap-4">
+                <span className="text-sm font-medium">Amount held securely</span>
+                <span className="text-xl font-semibold">₹{Math.round(total)}</span>
+              </div>
+              <p className="text-sm text-muted-foreground">
+                No payment is released until the job is complete.
+              </p>
+
+              {error && (
+                <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>
+              )}
+
+              <Button
+                className="h-12 w-full text-base font-semibold"
+                onClick={handleSubmit}
+                disabled={submitting || !isAuthenticated}
+              >
+                {submitting ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <>Confirm booking · ₹{Math.round(total)}</>
+                )}
+              </Button>
+              {!isAuthenticated && (
+                <p className="text-center text-xs text-muted-foreground">
+                  Sign in to confirm this booking.
+                </p>
+              )}
+              <a
+                href={`tel:${worker.user.phone}`}
+                className="flex h-12 w-full items-center justify-center gap-2 rounded-lg border border-border text-base font-semibold text-foreground"
+              >
+                <Phone className="h-4 w-4 text-muted-foreground" />
+                Call {worker.user.firstName} · {worker.user.phone}
+              </a>
+              <p className="text-center text-xs text-muted-foreground">
+                Speak directly — no booking payment needed
+              </p>
+            </CardContent>
+          </Card>
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <LockKeyhole className="h-4 w-4 shrink-0" />
+            <span>Secure payment</span>
+          </div>
+          <p className="text-sm text-muted-foreground">
+            Need help?{' '}
+            <Link href="/support" className="font-medium text-primary">
+              Contact support
+            </Link>
+          </p>
+          {user && (
+            <p className="text-xs text-muted-foreground">
+              Booking as {user.firstName} · {user.phone}
+            </p>
+          )}
+        </aside>
+      </div>
+    </main>
+  );
+}
+
+export default function Page() {
+  return (
+    <div className="bg-background text-foreground">
+      <Suspense fallback={<div className="mx-auto flex min-h-[50vh] w-full max-w-7xl items-center justify-center px-4 sm:px-8"><Loader2 className="h-7 w-7 animate-spin text-primary" /></div>}>
+        <NewRequestPage />
+      </Suspense>
     </div>
   );
 }

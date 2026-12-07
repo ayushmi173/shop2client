@@ -208,7 +208,7 @@ async function main() {
     create: {
       phone: '+911234567890',
       phoneVerified: true,
-      email: 'admin@localconnect.com',
+      email: 'admin@mistripe.com',
       emailVerified: true,
       passwordHash,
       firstName: 'Admin',

@@ -2,12 +2,33 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ClipboardList, Clock, CheckCircle, XCircle, Loader2, Phone, MapPin, Star, X } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
+import {
+  CalendarDays,
+  CheckCircle,
+  ClipboardList,
+  Clock,
+  Loader2,
+  MapPin,
+  Phone,
+  Star,
+  X,
+  XCircle,
+} from 'lucide-react';
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  Field,
+  FieldLabel,
+  Input,
+  Textarea,
+  buttonVariants,
+} from '@/components/design/ui';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/stores/auth';
+import { cn } from '@/lib/utils';
 
 interface ServiceRequest {
   id: string;
@@ -29,13 +50,18 @@ interface ServiceRequest {
   };
 }
 
-const statusConfig: Record<string, { label: string; color: string; icon: any }> = {
-  PENDING: { label: 'Pending', color: 'bg-yellow-100 text-yellow-800', icon: Clock },
-  ACCEPTED: { label: 'Accepted', color: 'bg-blue-100 text-blue-800', icon: CheckCircle },
-  IN_PROGRESS: { label: 'In Progress', color: 'bg-purple-100 text-purple-800', icon: Loader2 },
-  COMPLETED: { label: 'Completed', color: 'bg-green-100 text-green-800', icon: CheckCircle },
-  CANCELLED: { label: 'Cancelled', color: 'bg-gray-100 text-gray-800', icon: XCircle },
-  REJECTED: { label: 'Rejected', color: 'bg-red-100 text-red-800', icon: XCircle },
+type BadgeVariant = 'default' | 'secondary' | 'outline' | 'destructive' | 'success' | 'warning';
+
+const statusConfig: Record<
+  string,
+  { label: string; variant: BadgeVariant; icon: typeof Clock }
+> = {
+  PENDING: { label: 'Pending', variant: 'warning', icon: Clock },
+  ACCEPTED: { label: 'Accepted', variant: 'secondary', icon: CheckCircle },
+  IN_PROGRESS: { label: 'In progress', variant: 'secondary', icon: Loader2 },
+  COMPLETED: { label: 'Completed', variant: 'success', icon: CheckCircle },
+  CANCELLED: { label: 'Cancelled', variant: 'outline', icon: XCircle },
+  REJECTED: { label: 'Rejected', variant: 'destructive', icon: XCircle },
 };
 
 export default function RequestsPage() {
@@ -244,45 +270,46 @@ export default function RequestsPage() {
     return true;
   });
 
-  if (authLoading || isLoading) {
+  if (authLoading || isLoading || !hydrated) {
     return (
-      <div className="container py-8">
-        <div className="flex items-center justify-center min-h-[400px]">
-          <Loader2 className="w-8 h-8 animate-spin text-primary" />
-        </div>
+      <div className="flex min-h-[60vh] items-center justify-center">
+        <Loader2 className="size-6 animate-spin text-primary" />
       </div>
     );
   }
 
   return (
-    <div className="container py-8">
-      <div className="flex items-center justify-between mb-8">
-        <div className="flex items-center gap-3">
-          <ClipboardList className="w-8 h-8 text-primary" />
-          <div>
-            <h1 className="text-2xl font-bold">My Requests</h1>
-            <p className="text-muted-foreground">
-              {requests.length} service request{requests.length !== 1 ? 's' : ''}
-            </p>
-          </div>
+    <main className="mx-auto w-full max-w-4xl px-4 py-10 sm:px-8">
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">My bookings</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {requests.length} service request{requests.length !== 1 ? 's' : ''} · confirm prices,
+            confirm completion and leave a review.
+          </p>
         </div>
-      </div>
+        <a href="/workers" className={cn(buttonVariants({ variant: 'outline' }))}>
+          Book a service
+        </a>
+      </header>
 
       {reviewSuccess && (
-        <div className="mb-6 bg-green-50 border border-green-100 text-green-800 text-sm rounded-xl p-4 flex items-start gap-2">
-          <CheckCircle className="w-4 h-4 mt-0.5 flex-shrink-0" />
-          {reviewSuccess}
-        </div>
+        <Alert className="mt-6 border-chart-5/30 bg-chart-5/10 text-foreground">
+          <span className="flex items-start gap-2">
+            <CheckCircle className="mt-0.5 size-4 shrink-0" />
+            {reviewSuccess}
+          </span>
+        </Alert>
       )}
 
       {actionError && (
-        <div className="mb-6 bg-red-50 border border-red-100 text-red-700 text-sm rounded-xl p-4">
+        <Alert variant="destructive" className="mt-6">
           {actionError}
-        </div>
+        </Alert>
       )}
 
       {/* Filters */}
-      <div className="flex gap-2 mb-6">
+      <div className="mt-6 flex gap-2">
         {['all', 'active', 'completed'].map((f) => (
           <Button
             key={f}
@@ -296,134 +323,147 @@ export default function RequestsPage() {
       </div>
 
       {filteredRequests.length === 0 ? (
-        <Card>
-          <CardContent className="py-12 text-center">
-            <ClipboardList className="w-12 h-12 mx-auto text-muted-foreground mb-4" />
-            <h3 className="text-lg font-semibold mb-2">No requests yet</h3>
-            <p className="text-muted-foreground mb-4">
-              Find workers and request their services
+        <Card className="mt-6">
+          <CardContent className="flex flex-col items-center py-14 text-center">
+            <span className="flex size-12 items-center justify-center rounded-full bg-muted">
+              <ClipboardList className="size-5 text-muted-foreground" />
+            </span>
+            <h2 className="mt-4 text-lg font-semibold">No bookings yet</h2>
+            <p className="mt-1 max-w-sm text-sm text-muted-foreground">
+              Find a verified pro near you and send your first request.
             </p>
-            <Button onClick={() => router.push('/workers')}>Find Workers</Button>
+            <Button className="mt-5" onClick={() => router.push('/workers')}>
+              Find a professional
+            </Button>
           </CardContent>
         </Card>
       ) : (
-        <div className="space-y-4">
+        <div className="mt-6 flex flex-col gap-4">
           {filteredRequests.map((request) => {
             const status = statusConfig[request.status] || statusConfig.PENDING;
             const StatusIcon = status.icon;
-            const workerName = `${request.worker?.firstName} ${request.worker?.lastName || ''}`.trim();
+            const workerName = `${request.worker?.firstName ?? ''} ${
+              request.worker?.lastName || ''
+            }`.trim();
             const profession = request.worker?.professions?.find((p) => p.isPrimary)?.name;
+            const busy = busyActionId === request.id;
 
             return (
               <Card key={request.id}>
-                <CardContent className="p-4">
-                  <div className="flex items-start justify-between">
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2 mb-2">
-                        <Badge className={status.color}>
-                          <StatusIcon className="w-3 h-3 mr-1" />
-                          {status.label}
-                        </Badge>
-                        <span className="text-sm text-muted-foreground">
-                          {new Date(request.createdAt).toLocaleDateString()}
-                        </span>
-                      </div>
+                <CardContent className="flex flex-col gap-4">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant={status.variant}>
+                      <StatusIcon className="size-3.5" />
+                      {status.label}
+                    </Badge>
+                    <span className="text-sm text-muted-foreground">
+                      {new Date(request.createdAt).toLocaleDateString()}
+                    </span>
+                    {request.estimatedPrice != null && (
+                      <span className="ml-auto text-sm font-medium">
+                        ₹{request.estimatedPrice}
+                      </span>
+                    )}
+                  </div>
 
-                      <h3 className="font-semibold">{workerName}</h3>
-                      {profession && (
-                        <p className="text-sm text-muted-foreground">{profession}</p>
-                      )}
+                  <div>
+                    <h2 className="text-base font-semibold">{workerName || 'Worker'}</h2>
+                    {profession && (
+                      <p className="text-sm text-muted-foreground">{profession}</p>
+                    )}
+                  </div>
 
-                      <p className="text-sm mt-2">{request.description}</p>
+                  <p className="text-sm">{request.description}</p>
 
-                      <div className="flex items-center gap-1 mt-2 text-sm text-muted-foreground">
-                        <MapPin className="w-3 h-3" />
-                        {request.address}
-                      </div>
+                  <div className="flex flex-col gap-1 text-sm text-muted-foreground">
+                    <span className="inline-flex items-center gap-1.5">
+                      <MapPin className="size-3.5" />
+                      {request.address}
+                    </span>
+                    {request.scheduledDate && (
+                      <span className="inline-flex items-center gap-1.5">
+                        <CalendarDays className="size-3.5" />
+                        {new Date(request.scheduledDate).toLocaleDateString()}
+                        {request.scheduledTime && ` at ${request.scheduledTime}`}
+                      </span>
+                    )}
+                  </div>
 
-                      {request.scheduledDate && (
-                        <p className="text-sm text-muted-foreground mt-1">
-                          Scheduled: {new Date(request.scheduledDate).toLocaleDateString()}
-                          {request.scheduledTime && ` at ${request.scheduledTime}`}
-                        </p>
-                      )}
-                    </div>
-
-                    <div className="flex flex-col gap-2 ml-4">
-                      {request.status === 'ACCEPTED' && (
-                        <Button size="sm" variant="outline" asChild>
-                          <a href={`tel:${request.worker?.phone}`}>
-                            <Phone className="w-4 h-4 mr-1" />
-                            Call
-                          </a>
+                  <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
+                    {request.status === 'ACCEPTED' && request.worker?.phone && (
+                      <a
+                        href={`tel:${request.worker.phone}`}
+                        className={cn(buttonVariants({ variant: 'outline', size: 'sm' }))}
+                      >
+                        <Phone className="size-4" />
+                        Call
+                      </a>
+                    )}
+                    {request.status === 'ACCEPTED' &&
+                      request.estimatedPrice != null &&
+                      !request.priceConfirmedAt && (
+                        <Button size="sm" onClick={() => confirmPrice(request)} disabled={busy}>
+                          Confirm ₹{request.estimatedPrice}
                         </Button>
                       )}
-                      {request.status === 'ACCEPTED' &&
-                        request.estimatedPrice != null &&
-                        !request.priceConfirmedAt && (
-                          <Button
-                            size="sm"
-                            onClick={() => confirmPrice(request)}
-                            disabled={busyActionId === request.id}
-                          >
-                            Confirm ₹{request.estimatedPrice}
-                          </Button>
-                        )}
-                      {request.status === 'COMPLETED' && !request.customerConfirmedAt && (
+                    {request.status === 'COMPLETED' && !request.customerConfirmedAt && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => confirmCompletion(request)}
+                        disabled={busy}
+                      >
+                        Confirm job done
+                      </Button>
+                    )}
+                    {request.status === 'COMPLETED' && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => rebook(request)}
+                        disabled={busy}
+                      >
+                        Book again
+                      </Button>
+                    )}
+                    {['PENDING', 'ACCEPTED'].includes(request.status) && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => handleCancel(request.id)}
+                        disabled={busy}
+                      >
+                        Cancel
+                      </Button>
+                    )}
+                    {request.status === 'COMPLETED' &&
+                      (reviewStateFor(request.id)?.canReview === false ? (
                         <Button
                           size="sm"
                           variant="outline"
-                          onClick={() => confirmCompletion(request)}
-                          disabled={busyActionId === request.id}
+                          disabled
+                          title={reviewStateFor(request.id)?.reason || undefined}
+                          className="ml-auto"
                         >
-                          Confirm job done
+                          {reviewButtonLabel(reviewStateFor(request.id)?.reason)}
                         </Button>
-                      )}
-                      {request.status === 'COMPLETED' && (
+                      ) : (
                         <Button
                           size="sm"
-                          variant="outline"
-                          onClick={() => rebook(request)}
-                          disabled={busyActionId === request.id}
+                          className="ml-auto"
+                          onClick={() => {
+                            setReviewSuccess('');
+                            setReviewError('');
+                            setRating(0);
+                            setReviewTitle('');
+                            setComment('');
+                            setReviewTarget(request);
+                          }}
                         >
-                          Book again
+                          <Star className="size-4" />
+                          Review
                         </Button>
-                      )}
-                      {['PENDING', 'ACCEPTED'].includes(request.status) && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => handleCancel(request.id)}
-                        >
-                          Cancel
-                        </Button>
-                      )}
-                      {request.status === 'COMPLETED' &&
-                        (reviewStateFor(request.id)?.canReview === false ? (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled
-                            title={reviewStateFor(request.id)?.reason || undefined}
-                          >
-                            {reviewButtonLabel(reviewStateFor(request.id)?.reason)}
-                          </Button>
-                        ) : (
-                          <Button
-                            size="sm"
-                            onClick={() => {
-                              setReviewSuccess('');
-                              setReviewError('');
-                              setRating(0);
-                              setReviewTitle('');
-                              setComment('');
-                              setReviewTarget(request);
-                            }}
-                          >
-                            Review
-                          </Button>
-                        ))}
-                    </div>
+                      ))}
                   </div>
                 </CardContent>
               </Card>
@@ -434,79 +474,94 @@ export default function RequestsPage() {
 
       {/* Review dialog */}
       {reviewTarget && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-md p-6">
-            <div className="flex items-start justify-between mb-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/40 p-4">
+          <div className="w-full max-w-md rounded-xl bg-card p-6 ring-1 ring-foreground/10">
+            <div className="mb-4 flex items-start justify-between gap-4">
               <div>
-                <h2 className="text-lg font-bold">Rate your worker</h2>
+                <h2 className="text-lg font-semibold">Rate your worker</h2>
                 <p className="text-sm text-muted-foreground">
-                  {`${reviewTarget.worker?.firstName || ''} ${reviewTarget.worker?.lastName || ''}`.trim()}
+                  {`${reviewTarget.worker?.firstName || ''} ${
+                    reviewTarget.worker?.lastName || ''
+                  }`.trim()}
                 </p>
               </div>
-              <button
-                type="button"
-                aria-label="Close"
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Close review dialog"
                 onClick={resetReviewDialog}
-                className="text-muted-foreground hover:text-foreground"
               >
-                <X className="w-4 h-4" />
-              </button>
+                <X className="size-4" />
+              </Button>
             </div>
 
-            <div className="flex justify-center gap-2 mb-4">
+            <div className="mb-4 flex justify-center gap-2">
               {[1, 2, 3, 4, 5].map((value) => (
                 <button
                   key={value}
                   type="button"
-                  aria-label={`${value} star`}
+                  aria-label={`${value} star${value === 1 ? '' : 's'}`}
+                  aria-pressed={value <= rating}
                   onClick={() => setRating(value)}
                   className="p-1"
                 >
                   <Star
-                    className={
+                    className={cn(
+                      'size-8',
                       value <= rating
-                        ? 'w-8 h-8 fill-yellow-400 text-yellow-400'
-                        : 'w-8 h-8 text-muted-foreground'
-                    }
+                        ? 'fill-chart-3 text-chart-3'
+                        : 'text-muted-foreground',
+                    )}
                   />
                 </button>
               ))}
             </div>
 
-            <input
-              value={reviewTitle}
-              onChange={(e) => setReviewTitle(e.target.value)}
-              maxLength={100}
-              placeholder="Title (optional)"
-              className="w-full mb-3 p-3 border rounded-xl text-sm"
-            />
-
-            <textarea
-              value={comment}
-              onChange={(e) => setComment(e.target.value)}
-              maxLength={1000}
-              placeholder="How was the service? (optional)"
-              className="w-full p-3 border rounded-xl min-h-[110px] text-sm"
-            />
-            <p className="text-xs text-muted-foreground mt-1">{comment.length}/1000</p>
+            <div className="flex flex-col gap-3">
+              <Field>
+                <FieldLabel htmlFor="review-title">Title (optional)</FieldLabel>
+                <Input
+                  id="review-title"
+                  value={reviewTitle}
+                  onChange={(e) => setReviewTitle(e.target.value)}
+                  maxLength={100}
+                />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="review-comment">Comment (optional)</FieldLabel>
+                <Textarea
+                  id="review-comment"
+                  value={comment}
+                  onChange={(e) => setComment(e.target.value)}
+                  maxLength={1000}
+                  placeholder="How was the service?"
+                  className="min-h-[110px]"
+                />
+                <p className="text-xs text-muted-foreground">{comment.length}/1000</p>
+              </Field>
+            </div>
 
             {reviewError && (
-              <div className="mt-3 bg-red-50 text-red-600 text-sm p-3 rounded-lg">
+              <Alert variant="destructive" className="mt-3">
                 {reviewError}
-              </div>
+              </Alert>
             )}
 
-            <div className="flex gap-2 mt-4">
+            <div className="mt-4 flex gap-2">
               <Button variant="outline" onClick={resetReviewDialog} disabled={isSubmittingReview}>
                 Cancel
               </Button>
               <Button className="flex-1" onClick={submitReview} disabled={isSubmittingReview}>
-                {isSubmittingReview ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Submit review'}
+                {isSubmittingReview ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  'Submit review'
+                )}
               </Button>
             </div>
           </div>
         </div>
       )}
-    </div>
+    </main>
   );
 }

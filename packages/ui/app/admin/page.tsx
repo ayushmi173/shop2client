@@ -18,10 +18,7 @@ import {
   Mail,
   ExternalLink,
 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Card, CardContent } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
+import { Button, Input, Card, CardContent, Badge } from '@/components/design/ui';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/stores/auth';
 
@@ -386,7 +383,7 @@ export default function AdminPage() {
       </div>
 
       {/* Tab navigation */}
-      <div className="flex gap-4 mb-6 border-b border-slate-200">
+      <div className="flex gap-4 mb-6 border-b border-border">
         <Button
           onClick={() => setActiveTab('pending')}
           variant={activeTab === 'pending' ? 'default' : 'outline'}
@@ -419,15 +416,15 @@ export default function AdminPage() {
           <CardContent className="p-0">
             <div className="overflow-x-auto">
               <table className="w-full text-sm text-left">
-                <thead className="bg-slate-50">
+                <thead className="bg-muted">
                   <tr>
-                    <th className="p-4 font-semibold text-slate-600">Worker</th>
-                    <th className="p-4 font-semibold text-slate-600">Profession</th>
-                    <th className="p-4 font-semibold text-slate-600">Location</th>
-                    <th className="p-4 font-semibold text-slate-600">Experience</th>
-                    <th className="p-4 font-semibold text-slate-600">Rate</th>
-                    <th className="p-4 font-semibold text-slate-600">Submitted</th>
-                    <th className="p-4 font-semibold text-slate-600 text-right">Actions</th>
+                    <th className="p-4 font-semibold text-muted-foreground">Worker</th>
+                    <th className="p-4 font-semibold text-muted-foreground">Profession</th>
+                    <th className="p-4 font-semibold text-muted-foreground">Location</th>
+                    <th className="p-4 font-semibold text-muted-foreground">Experience</th>
+                    <th className="p-4 font-semibold text-muted-foreground">Rate</th>
+                    <th className="p-4 font-semibold text-muted-foreground">Submitted</th>
+                    <th className="p-4 font-semibold text-muted-foreground text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -502,13 +499,13 @@ export default function AdminPage() {
           <CardContent className="p-0">
             <div className="overflow-x-auto">
               <table className="w-full text-sm text-left">
-                <thead className="bg-slate-50">
+                <thead className="bg-muted">
                   <tr>
-                    <th className="p-4 font-semibold text-slate-600">Worker</th>
-                    <th className="p-4 font-semibold text-slate-600">Profession</th>
-                    <th className="p-4 font-semibold text-slate-600">Status</th>
-                    <th className="p-4 font-semibold text-slate-600">Location</th>
-                    <th className="p-4 font-semibold text-slate-600 text-right">Actions</th>
+                    <th className="p-4 font-semibold text-muted-foreground">Worker</th>
+                    <th className="p-4 font-semibold text-muted-foreground">Profession</th>
+                    <th className="p-4 font-semibold text-muted-foreground">Status</th>
+                    <th className="p-4 font-semibold text-muted-foreground">Location</th>
+                    <th className="p-4 font-semibold text-muted-foreground text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -577,11 +574,11 @@ export default function AdminPage() {
 
       {/* Worker review panel (full profile + uploaded images) */}
       {detail && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-start justify-center overflow-y-auto p-4">
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-3xl my-8">
+        <div className="fixed inset-0 z-50 bg-foreground/40 flex items-start justify-center overflow-y-auto p-4">
+          <div className="bg-card rounded-xl shadow-xl w-full max-w-3xl my-8">
             <div className="flex items-start justify-between gap-4 p-6 border-b">
               <div className="flex items-center gap-4">
-                <div className="w-16 h-16 rounded-full bg-slate-100 overflow-hidden flex items-center justify-center text-xl font-semibold text-slate-500">
+                <div className="w-16 h-16 rounded-full bg-muted overflow-hidden flex items-center justify-center text-xl font-semibold text-muted-foreground">
                   {detail.user.avatarUrl ? (
                     <img
                       src={detail.user.avatarUrl}
@@ -633,7 +630,7 @@ export default function AdminPage() {
                           href={doc.documentUrl}
                           target="_blank"
                           rel="noreferrer"
-                          className="block relative h-40 bg-slate-50 group"
+                          className="block relative h-40 bg-muted group"
                         >
                           <img
                             src={doc.documentUrl}
@@ -655,9 +652,9 @@ export default function AdminPage() {
                         <div className="p-3">
                           <p className="text-sm font-medium flex items-center gap-1.5">
                             {doc.documentType === 'SELFIE' ? (
-                              <Camera className="w-3.5 h-3.5 text-gray-400" />
+                              <Camera className="w-3.5 h-3.5 text-muted-foreground" />
                             ) : (
-                              <FileText className="w-3.5 h-3.5 text-gray-400" />
+                              <FileText className="w-3.5 h-3.5 text-muted-foreground" />
                             )}
                             {documentLabels[doc.documentType] || doc.documentType}
                           </p>
@@ -711,7 +708,7 @@ export default function AdminPage() {
                   <div>
                     <p className="text-xs text-muted-foreground">Location</p>
                     <p className="font-medium flex items-center gap-1">
-                      <MapPin className="w-3.5 h-3.5 text-gray-400" />
+                      <MapPin className="w-3.5 h-3.5 text-muted-foreground" />
                       {[detail.user.location?.city, detail.user.location?.state]
                         .filter(Boolean)
                         .join(', ') || 'Not set'}
@@ -753,7 +750,7 @@ export default function AdminPage() {
               </div>
             </div>
 
-            <div className="flex flex-wrap justify-end gap-2 p-6 border-t bg-slate-50 rounded-b-xl">
+            <div className="flex flex-wrap justify-end gap-2 p-6 border-t bg-muted rounded-b-xl">
               <Button variant="outline" onClick={() => setDetail(null)}>
                 Close
               </Button>

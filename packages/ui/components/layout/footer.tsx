@@ -1,181 +1,67 @@
-'use client';
-
 import Link from 'next/link';
-import { Facebook, Twitter, Instagram, Linkedin, Mail, Phone, MapPin } from 'lucide-react';
-import { Logo } from '@/components/ui/logo';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { Sparkles } from 'lucide-react';
 
-const footerLinks = {
-  services: [
-    { label: 'Find Workers', href: '/workers' },
-    { label: 'Browse by Profession', href: '/workers' },
-    { label: 'Emergency Services', href: '/workers?emergency=true' },
-    { label: 'Verified Professionals', href: '/workers?verified=true' },
-  ],
-  forWorkers: [
-    { label: 'Become a Worker', href: '/worker/register' },
-    { label: 'Worker Dashboard', href: '/worker/dashboard' },
-    { label: 'How It Works', href: '/#how-it-works' },
-    { label: 'My Requests', href: '/requests' },
-  ],
-  account: [
-    { label: 'Log in', href: '/auth' },
-    { label: 'Create Account', href: '/auth' },
-    { label: 'Favorites', href: '/favorites' },
-    { label: 'Profile', href: '/profile' },
-  ],
-};
-
-const socialLinks = [
-  { icon: Facebook, href: 'https://facebook.com', label: 'Facebook' },
-  { icon: Twitter, href: 'https://twitter.com', label: 'Twitter' },
-  { icon: Instagram, href: 'https://instagram.com', label: 'Instagram' },
-  { icon: Linkedin, href: 'https://linkedin.com', label: 'LinkedIn' },
+const groups = [
+  {
+    title: 'Discover',
+    links: [
+      { label: 'Find a professional', href: '/workers' },
+      { label: 'How it works', href: '/how-it-works' },
+      { label: 'Become a pro', href: '/become-a-pro' },
+    ],
+  },
+  {
+    title: 'Account',
+    links: [
+      { label: 'Sign in', href: '/auth' },
+      { label: 'Create account', href: '/auth?mode=signup' },
+      { label: 'My requests', href: '/requests' },
+    ],
+  },
+  {
+    title: 'Company',
+    links: [
+      { label: 'Support', href: '/support' },
+      { label: 'Terms', href: '/terms' },
+      { label: 'Privacy', href: '/privacy' },
+    ],
+  },
 ];
 
 export function Footer() {
   return (
-    <footer className="bg-gray-900 text-gray-300">
-      {/* Main Footer */}
-      <div className="container py-12 lg:py-16">
-        <div className="grid gap-8 lg:grid-cols-4">
-          {/* Brand Column */}
-          <div className="lg:col-span-2">
-            <Logo variant="white" size="lg" className="mb-4" />
-            <p className="text-gray-400 mb-6 max-w-sm">
-              Connecting you with trusted local service professionals. Find verified workers for all your needs.
-            </p>
-            
-            {/* Contact Info */}
-            <div className="space-y-3">
-              <a
-                href="mailto:support@localconnect.com"
-                className="flex items-center gap-2 text-sm hover:text-white transition-colors"
-              >
-                <Mail className="w-4 h-4" />
-                support@localconnect.com
-              </a>
-              <a
-                href="tel:+911234567890"
-                className="flex items-center gap-2 text-sm hover:text-white transition-colors"
-              >
-                <Phone className="w-4 h-4" />
-                +91 123-456-7890
-              </a>
-              <div className="flex items-start gap-2 text-sm">
-                <MapPin className="w-4 h-4 mt-0.5 flex-shrink-0" />
-                <span>Mumbai, Maharashtra, India</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Links Columns */}
-          <div>
-            <h4 className="font-semibold text-white mb-4">Services</h4>
-            <ul className="space-y-3">
-              {footerLinks.services.map((link) => (
-                <li key={link.label}>
-                  <Link
-                    href={link.href}
-                    className="text-sm hover:text-white transition-colors"
-                  >
-                    {link.label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          <div>
-            <h4 className="font-semibold text-white mb-4">For Workers</h4>
-            <ul className="space-y-3">
-              {footerLinks.forWorkers.map((link) => (
-                <li key={link.label}>
-                  <Link
-                    href={link.href}
-                    className="text-sm hover:text-white transition-colors"
-                  >
-                    {link.label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          <div>
-            <h4 className="font-semibold text-white mb-4">Account</h4>
-            <ul className="space-y-3">
-              {footerLinks.account.map((link) => (
-                <li key={link.label}>
-                  <Link
-                    href={link.href}
-                    className="text-sm hover:text-white transition-colors"
-                  >
-                    {link.label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
+    <footer className="mt-auto border-t border-border bg-background">
+      <div className="mx-auto grid w-full max-w-7xl gap-8 px-4 py-10 sm:px-8 md:grid-cols-[1.4fr_repeat(3,1fr)]">
+        <div className="flex flex-col gap-3">
+          <Link href="/" className="flex items-center gap-2 text-foreground">
+            <Sparkles className="h-4 w-4 text-primary" />
+            <span className="text-lg font-semibold tracking-tight">MistriPe</span>
+          </Link>
+          <p className="max-w-xs text-sm text-muted-foreground">
+            Trusted help, right at home. Book verified local professionals with confidence.
+          </p>
         </div>
 
-        {/* Newsletter */}
-        <div className="border-t border-gray-800 mt-12 pt-8">
-          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
-            <div>
-              <h4 className="font-semibold text-white mb-2">
-                Subscribe to our newsletter
-              </h4>
-              <p className="text-sm text-gray-400">
-                Get the latest updates and tips delivered to your inbox
-              </p>
-            </div>
-            <div className="flex gap-2 max-w-md w-full lg:w-auto">
-              <Input
-                type="email"
-                placeholder="Enter your email"
-                className="bg-gray-800 border-gray-700 text-white placeholder:text-gray-500 h-11"
-              />
-              <Button className="h-11 px-6">Subscribe</Button>
-            </div>
+        {groups.map((group) => (
+          <div key={group.title} className="flex flex-col gap-2.5">
+            <h3 className="text-sm font-semibold">{group.title}</h3>
+            {group.links.map((link) => (
+              <Link
+                key={link.label}
+                href={link.href}
+                className="text-sm text-muted-foreground transition-colors hover:text-primary"
+              >
+                {link.label}
+              </Link>
+            ))}
           </div>
-        </div>
+        ))}
       </div>
 
-      {/* Bottom Bar */}
-      <div className="border-t border-gray-800">
-        <div className="container py-6">
-          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-            <p className="text-sm text-gray-400">
-              &copy; {new Date().getFullYear()} LocalConnect. All rights reserved.
-            </p>
-
-            {/* Social Links */}
-            <div className="flex items-center gap-4">
-              {socialLinks.map((social) => (
-                <a
-                  key={social.label}
-                  href={social.href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-9 h-9 rounded-full bg-gray-800 flex items-center justify-center text-gray-400 hover:bg-primary hover:text-white transition-all"
-                  title={social.label}
-                >
-                  <social.icon className="w-4 h-4" />
-                </a>
-              ))}
-            </div>
-
-            {/* Payment/Trust Badges */}
-            <div className="flex items-center gap-3 text-xs text-gray-500">
-              <span className="flex items-center gap-1">
-                🔒 SSL Secured
-              </span>
-              <span>•</span>
-              <span>ISO 27001 Certified</span>
-            </div>
-          </div>
+      <div className="border-t border-border">
+        <div className="mx-auto flex w-full max-w-7xl flex-col items-center justify-between gap-2 px-4 py-5 text-xs text-muted-foreground sm:flex-row sm:px-8">
+          <p>© {new Date().getFullYear()} MistriPe. All rights reserved.</p>
+          <p>Made for local communities across India.</p>
         </div>
       </div>
     </footer>

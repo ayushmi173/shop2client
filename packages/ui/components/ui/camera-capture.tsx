@@ -97,6 +97,14 @@ export function CameraCapture({
     startCamera();
   }, [startCamera]);
 
+  // The parent may load an already-saved selfie after this component mounts.
+  // Keep the preview in sync so existing verification photos are shown.
+  useEffect(() => {
+    if (initialImage && initialImage !== capturedImage) {
+      setCapturedImage(initialImage);
+    }
+  }, [initialImage]);
+
   // Cleanup on unmount
   useEffect(() => {
     return () => {

@@ -1,419 +1,305 @@
 'use client';
 
-import { useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { z } from 'zod';
-import { Phone, ArrowRight, Loader2, ArrowLeft, Shield, CheckCircle, User, AlertCircle } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { Logo } from '@/components/ui/logo';
+import {
+  BadgeIndianRupee,
+  Loader2,
+  LockKeyhole,
+  ShieldCheck,
+} from 'lucide-react';
+import {
+  Alert,
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardTitle,
+  Field,
+  FieldDescription,
+  FieldLabel,
+  Input,
+} from '@/components/design/ui';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/stores/auth';
 
-const phoneSchema = z.object({
-  phone: z.string().regex(/^\+[1-9]\d{6,14}$/, 'Enter valid phone with country code (e.g., +919876543210)'),
-});
+type Step = 'phone' | 'otp';
 
-const otpSchema = z.object({
-  otp: z.string().length(6, 'OTP must be 6 digits'),
-});
-
-type PhoneFormData = z.infer<typeof phoneSchema>;
-type OtpFormData = z.infer<typeof otpSchema>;
-
-type AuthMode = 'login' | 'signup';
-
-const features = [
-  { icon: Shield, text: 'Secure OTP verification' },
-  { icon: CheckCircle, text: 'No password required' },
-  { icon: Phone, text: 'Login with phone number' },
-];
-
-export default function AuthPage() {
+function AuthPageInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { setAuth } = useAuthStore();
+  const { setAuth, isAuthenticated } = useAuthStore();
 
-  const [mode, setMode] = useState<AuthMode>('login');
-  const [step, setStep] = useState<'phone' | 'otp'>('phone');
-  const [phone, setPhone] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [mode, setMode] = useState<'login' | 'signup'>(
+    searchParams.get('mode') === 'signup' ? 'signup' : 'login',
+  );
+  const [step, setStep] = useState<Step>('phone');
+  const [phone, setPhone] = useState('+91');
+  const [otp, setOtp] = useState('');
   const [devOtp, setDevOtp] = useState('');
-  const [otp, setOtp] = useState<string[]>(new Array(6).fill(''));
-  const [focusedIndex, setFocusedIndex] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  // Set when this page itself signs the user in. The redirect effect below
+  // must then stand down, otherwise it races the post-verification redirect
+  // (e.g. a brand-new user would land on "/" instead of "/profile/complete",
+  // leaving their profile uncreated).
+  const justAuthenticated = useRef(false);
 
   const isLogin = mode === 'login';
+  const returnUrl = searchParams.get('return') || '/';
 
-  const phoneForm = useForm<PhoneFormData>({
-    resolver: zodResolver(phoneSchema),
-    defaultValues: { phone: '+91' },
-  });
+  useEffect(() => {
+    if (isAuthenticated && !justAuthenticated.current) {
+      router.replace(returnUrl);
+    }
+  }, [isAuthenticated, returnUrl, router]);
 
-  const otpForm = useForm<OtpFormData>({
-    resolver: zodResolver(otpSchema),
-    defaultValues: { otp: '' },
-  });
+  const normalizePhone = (value: string) => {
+    const digits = value.replace(/[^\d]/g, '');
+    if (digits.startsWith('91') && digits.length > 10) return `+${digits}`;
+    if (digits.length === 10) return `+91${digits}`;
+    return value.startsWith('+') ? value : `+${digits}`;
+  };
 
-  const handleSendOtp = async (data: PhoneFormData) => {
-    setIsLoading(true);
+  const sendOtp = async () => {
+    // Guard against double submits (Enter key + button click) racing each
+    // other: two sends would create two codes and the one shown to the user
+    // may not be the one the backend treats as latest.
+    if (loading) return;
     setError('');
+    const normalized = normalizePhone(phone);
+    if (!/^\+[1-9]\d{6,14}$/.test(normalized)) {
+      setError('Enter a valid mobile number, e.g. +91 98765 43210.');
+      return;
+    }
 
+    setLoading(true);
     try {
-      const response = await api.post<{ expiresIn: number; otp?: string }>(
-        '/api/v1/auth/otp/send',
-        { phone: data.phone },
-      );
-
+      const response = await api.post<{ expiresIn: number; otp?: string }>('/api/v1/auth/otp/send', {
+        phone: normalized,
+      });
       if (response.success) {
-        setPhone(data.phone);
+        setPhone(normalized);
         setStep('otp');
-        // In dev mode, OTP is returned
-        if (response.data?.otp) {
-          setDevOtp(response.data.otp);
-        }
+        if (response.data?.otp) setDevOtp(response.data.otp);
       }
     } catch (err: any) {
-      setError(err.error?.message || 'Failed to send OTP');
+      setError(err?.error?.message || 'Could not send the code. Please try again.');
     } finally {
-      setIsLoading(false);
+      setLoading(false);
     }
   };
 
-  const handleVerifyOtp = async (data: OtpFormData) => {
-    setIsLoading(true);
+  const verifyOtp = async () => {
+    if (loading) return;
     setError('');
+    if (otp.replace(/\D/g, '').length !== 6) {
+      setError('Enter the 6-digit code.');
+      return;
+    }
 
+    setLoading(true);
     try {
       const response = await api.post<any>('/api/v1/auth/otp/verify', {
         phone,
-        otp: data.otp,
+        otp: otp.replace(/\D/g, ''),
       });
 
       if (response.success && response.data) {
-        const { isNewUser } = response.data;
-
-        // Login mode: user must already exist
+        const { isNewUser, user, tokens } = response.data;
         if (isLogin && isNewUser) {
-          setError('No account found with this phone number. Please sign up instead.');
-          setIsLoading(false);
+          setError('No account found with this number. Create an account instead.');
           return;
         }
-
-        // Signup mode: user must not already exist
         if (!isLogin && !isNewUser) {
-          setError('An account already exists with this phone number. Please log in instead.');
-          setIsLoading(false);
+          setError('An account already exists with this number. Sign in instead.');
           return;
         }
 
-        setAuth(response.data.user, response.data.tokens);
-
-        // Redirect based on flow
+        justAuthenticated.current = true;
+        setAuth(user, tokens);
         if (!isLogin && isNewUser) {
-          // New user signed up — complete profile
           router.push('/profile/complete');
         } else {
-          const returnUrl = searchParams.get('return') || '/';
           router.push(returnUrl);
         }
       }
     } catch (err: any) {
-      setError(err.error?.message || 'Invalid OTP');
+      setError(err?.error?.message || 'Invalid or expired code.');
     } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleSwitchMode = () => {
-    setMode((prev) => (prev === 'login' ? 'signup' : 'login'));
-    setStep('phone');
-    setError('');
-    setDevOtp('');
-    setPhone('');
-  };
-
-  const handleOtpChange = (value: string, index: number) => {
-    const newOtp = [...otp];
-    newOtp[index] = value;
-    setOtp(newOtp);
-    if (value && index < 5) {
-      setFocusedIndex(index + 1);
-    }
-  };
-
-  const handleKeyDown = (e: React.KeyboardEvent, index: number) => {
-    if (e.key === 'Backspace' && !otp[index] && index > 0) {
-      setFocusedIndex(index - 1);
+      setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] flex">
-      {/* Left Side - Branding */}
-      <div className="hidden lg:flex lg:w-1/2 gradient-hero relative overflow-hidden">
-        <div className="absolute inset-0 bg-[url('/grid.svg')] opacity-10" />
-        <div className="absolute top-0 right-0 w-96 h-96 bg-white/10 rounded-full -translate-y-1/2 translate-x-1/2" />
-        <div className="absolute bottom-0 left-0 w-64 h-64 bg-white/10 rounded-full translate-y-1/2 -translate-x-1/2" />
-        
-        <div className="relative z-10 flex flex-col justify-center p-12 text-white">
-          <Logo variant="white" size="lg" className="mb-8" />
-          
-          <h1 className="text-4xl font-bold mb-4">
-            Welcome to LocalConnect
+    <main className="mx-auto grid w-full max-w-6xl grid-cols-1 items-center gap-10 px-4 py-10 sm:px-8 lg:grid-cols-2 lg:gap-16 lg:py-12">
+      <section className="flex flex-col gap-8">
+        <img
+          alt="Friendly Indian homeowner meeting verified local service professionals outside a Bengaluru apartment."
+          src="/assets/generated/344d55cd-4d24-4a7e-a1bb-39e37681af07.jpg"
+          className="mb-2 h-56 w-full max-w-lg rounded-xl object-cover sm:h-64"
+        />
+        <div className="flex flex-col gap-4">
+          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
+            {isLogin ? 'Trusted help, right at home.' : 'A better way to get things done.'}
           </h1>
-          <p className="text-xl text-white/80 mb-8 max-w-md">
-            Connect with trusted local service professionals in your neighborhood.
-          </p>
-
-          <div className="space-y-4">
-            {features.map((feature, index) => (
-              <div key={index} className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center">
-                  <feature.icon className="w-5 h-5" />
-                </div>
-                <span className="text-lg">{feature.text}</span>
-              </div>
-            ))}
-          </div>
-
-          <div className="mt-12 flex items-center gap-4">
-            <div className="flex -space-x-3">
-              {['A', 'B', 'C', 'D'].map((letter, i) => (
-                <div
-                  key={letter}
-                  className="w-10 h-10 rounded-full bg-white/20 ring-2 ring-white/40 flex items-center justify-center font-semibold"
-                  style={{ zIndex: 4 - i }}
-                >
-                  {letter}
-                </div>
-              ))}
-            </div>
-            <div>
-              <p className="font-semibold">10,000+ Users</p>
-              <p className="text-sm text-white/70">Trust LocalConnect</p>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Right Side - Auth Form */}
-      <div className="flex-1 flex items-center justify-center p-6 bg-gradient-to-br from-gray-50 via-indigo-50 to-white">
-        <div className="w-full max-w-md">
-          {/* Mobile Logo */}
-          <div className="lg:hidden text-center mb-8">
-            <div className="w-12 h-12 bg-gradient-to-br from-primary to-purple-600 rounded-2xl flex items-center justify-center mx-auto shadow-lg shadow-primary/30">
-              <Phone className="w-6 h-6 text-white" />
-            </div>
-          </div>
-
-          <Card className="border shadow-xl overflow-hidden">
-            {/* Accent header strip */}
-            <div className={`h-3 bg-gradient-to-r ${isLogin ? 'from-primary to-indigo-600' : 'from-pink-500 to-rose-600'}`} />
-            <CardHeader className="text-center pb-6">
-              {/* Icon */}
-              <div className={`w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-4 ${
-                isLogin
-                  ? 'bg-gradient-to-br from-primary to-indigo-600 shadow-lg shadow-primary/30'
-                  : 'bg-gradient-to-br from-pink-500 to-rose-600 shadow-lg shadow-pink-500/30'
-              }`}>
-                {isLogin ? (
-                  <Phone className="w-8 h-8 text-white" />
-                ) : (
-                  <User className="w-8 h-8 text-white" />
-                )}
-              </div>
-
-              {/* Mode Toggle - Segmented Control */}
-              <div className="inline-flex items-center justify-center p-1 bg-gray-100 rounded-xl mb-4">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className={`rounded-lg px-6 py-2 transition-all ${
-                    isLogin
-                      ? 'bg-white text-primary shadow-sm'
-                      : 'text-gray-600 hover:text-primary'
-                  }`}
-                  onClick={() => setMode('login')}
-                >
-                  Log In
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className={`rounded-lg px-6 py-2 transition-all ${
-                    !isLogin
-                      ? 'bg-white text-pink-600 shadow-sm'
-                      : 'text-gray-600 hover:text-pink-600'
-                  }`}
-                  onClick={() => setMode('signup')}
-                >
-                  Sign Up
-                </Button>
-              </div>
-
-              <CardTitle className="text-3xl font-bold tracking-tight">
-                {step === 'phone'
-                  ? isLogin
-                    ? 'Welcome Back'
-                    : 'Create Account'
-                  : 'Verify Phone'}
-              </CardTitle>
-              <CardDescription className="text-lg text-gray-600">
-                {step === 'phone'
-                  ? isLogin
-                    ? 'Enter your phone number to log in'
-                    : 'Join LocalConnect with your phone number'
-                  : `Enter the 6-digit code sent to ${phone}`}
-              </CardDescription>
-            </CardHeader>
-
-            <CardContent className="pt-6">
-              {step === 'phone' ? (
-                <form onSubmit={phoneForm.handleSubmit(handleSendOtp)} className="space-y-5">
-                  <div>
-                    <label className="text-sm font-semibold text-gray-700 mb-2 block">
-                      Phone Number
-                    </label>
-                    <div className="relative">
-                      <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-                      <Input
-                        {...phoneForm.register('phone')}
-                        placeholder="+91 98765 43210"
-                        className="h-14 pl-11 text-lg border-2 border-gray-200 focus:border-primary focus:ring-1 focus:ring-primary"
-                        disabled={isLoading}
-                      />
-                    </div>
-                    {phoneForm.formState.errors.phone && (
-                      <p className="text-sm text-destructive mt-1.5">
-                        {phoneForm.formState.errors.phone.message}
-                      </p>
-                    )}
-                  </div>
-
-                  {error && (
-                    <div className="bg-red-50 border border-red-100 rounded-xl p-4">
-                      <div className="flex items-start gap-2">
-                        <AlertCircle className="w-5 h-5 text-red-500 mt-0.5 shrink-0" />
-                        <span className="text-sm text-red-700">{error}</span>
-                      </div>
-                    </div>
-                  )}
-
-                  <Button type="submit" size="lg" className="w-full h-14 font-semibold" disabled={isLoading}>
-                    {isLoading ? (
-                      <Loader2 className="w-5 h-5 animate-spin" />
-                    ) : (
-                      <>
-                        {isLogin ? 'Get OTP' : 'Send OTP'}
-                        <ArrowRight className="w-5 h-5 ml-2" />
-                      </>
-                    )}
-                  </Button>
-
-                  <p className="text-xs text-center text-muted-foreground">
-                    By continuing, you agree to our{' '}
-                    <a href="/terms" className="text-primary hover:underline">
-                      Terms of Service
-                    </a>{' '}
-                    and{' '}
-                    <a href="/privacy" className="text-primary hover:underline">
-                      Privacy Policy
-                    </a>
-                  </p>
-                </form>
-              ) : (
-                <form onSubmit={otpForm.handleSubmit(handleVerifyOtp)} className="space-y-5">
-                  <div>
-                    <label className="text-sm font-medium text-gray-700 mb-1.5 block">
-                      Verification Code
-                    </label>
-                    <Input
-                      {...otpForm.register('otp')}
-                      placeholder="000000"
-                      className="h-14 text-2xl text-center tracking-[0.5em] font-mono"
-                      maxLength={6}
-                      disabled={isLoading}
-                    />
-                    {otpForm.formState.errors.otp && (
-                      <p className="text-sm text-destructive mt-1.5 text-center">
-                        {otpForm.formState.errors.otp.message}
-                      </p>
-                    )}
-                  </div>
-
-                  {devOtp && (
-                    <div className="bg-primary/5 p-4 rounded-xl text-center">
-                      <Badge variant="info" className="mb-2">Dev Mode</Badge>
-                      <p className="text-sm text-muted-foreground">
-                        Your OTP is: <span className="font-mono font-bold text-primary text-lg">{devOtp}</span>
-                      </p>
-                    </div>
-                  )}
-
-                  {error && (
-                    <div className="bg-destructive/10 text-destructive text-sm p-3 rounded-xl text-center">
-                      {error}
-                    </div>
-                  )}
-
-                  <Button type="submit" size="lg" className="w-full" disabled={isLoading}>
-                    {isLoading ? (
-                      <Loader2 className="w-5 h-5 animate-spin" />
-                    ) : (
-                      isLogin ? 'Log In' : 'Verify & Create Account'
-                    )}
-                  </Button>
-
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    className="w-full"
-                    onClick={() => {
-                      setStep('phone');
-                      setError('');
-                      setDevOtp('');
-                    }}
-                    disabled={isLoading}
-                  >
-                    <ArrowLeft className="w-4 h-4 mr-2" />
-                    Change Phone Number
-                  </Button>
-
-                  <p className="text-xs text-center text-muted-foreground">
-                    Didn't receive the code?{' '}
-                    <button
-                      type="button"
-                      className="text-primary hover:underline font-medium"
-                      onClick={() => phoneForm.handleSubmit(handleSendOtp)()}
-                      disabled={isLoading}
-                    >
-                      Resend OTP
-                    </button>
-                  </p>
-                </form>
-              )}
-            </CardContent>
-          </Card>
-
-          {/* Bottom Text - Switch between login and signup */}
-          <p className="text-center text-sm text-muted-foreground mt-6">
+          <p className="text-lg text-muted-foreground">
             {isLogin
-              ? "Don't have an account? "
-              : 'Already have an account? '}
-            <span
-              className="text-foreground font-medium cursor-pointer hover:underline"
-              onClick={handleSwitchMode}
-            >
-              {isLogin ? 'Sign Up' : 'Log In'}
-            </span>
+              ? 'Book verified local professionals with confidence, from first message to finished job.'
+              : 'Join MistriPe to find dependable help nearby, or grow your service business with verified customers.'}
           </p>
         </div>
-      </div>
-    </div>
+        <div className="flex flex-col gap-5">
+          {[
+            { icon: ShieldCheck, text: 'Identity-verified professionals' },
+            { icon: BadgeIndianRupee, text: 'Clear pricing before work begins' },
+            { icon: LockKeyhole, text: 'Your phone number stays private' },
+          ].map((item) => (
+            <div key={item.text} className="flex items-center gap-4">
+              <div className="rounded-lg bg-muted p-3">
+                <item.icon className="h-5 w-5 text-primary" />
+              </div>
+              <p className="font-medium">{item.text}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="flex flex-col items-center gap-6">
+        <Card className="w-full max-w-lg rounded-xl border shadow-sm">
+          <CardContent className="flex flex-col gap-6 p-6 sm:p-8">
+            <div className="flex flex-col gap-2">
+              <CardTitle className="text-2xl">
+                {step === 'phone'
+                  ? isLogin
+                    ? 'Welcome back'
+                    : 'Create your account'
+                  : 'Verify your number'}
+              </CardTitle>
+              <CardDescription>
+                {step === 'phone'
+                  ? isLogin
+                    ? 'Sign in to your MistriPe account.'
+                    : 'Start with your mobile number. We’ll verify it with a one-time code.'
+                  : `Enter the 6-digit code sent to ${phone}.`}
+              </CardDescription>
+            </div>
+
+            {step === 'phone' ? (
+              <div className="flex flex-col gap-5">
+                <Field>
+                  <FieldLabel htmlFor="phone">Mobile number</FieldLabel>
+                  <Input
+                    id="phone"
+                    type="tel"
+                    value={phone}
+                    onChange={(event) => setPhone(event.target.value)}
+                    onKeyDown={(event) => event.key === 'Enter' && sendOtp()}
+                    placeholder="+91 98765 43210"
+                    className="h-11"
+                    autoComplete="tel"
+                  />
+                  <FieldDescription>
+                    We’ll send a one-time code to verify it’s you.
+                  </FieldDescription>
+                </Field>
+
+                {error && <Alert variant="destructive">{error}</Alert>}
+
+                <Button className="h-11 w-full font-semibold" onClick={sendOtp} disabled={loading}>
+                  {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Continue with OTP'}
+                </Button>
+
+                <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
+                  <LockKeyhole className="h-4 w-4" />
+                  Password-free and secure.
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-5">
+                <Field>
+                  <FieldLabel htmlFor="otp">One-time password</FieldLabel>
+                  <Input
+                    id="otp"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={6}
+                    value={otp}
+                    onChange={(event) => setOtp(event.target.value)}
+                    onKeyDown={(event) => event.key === 'Enter' && verifyOtp()}
+                    placeholder="246810"
+                    className="h-11 text-center text-lg tracking-[0.4em]"
+                  />
+                  <FieldDescription>
+                    {devOtp ? (
+                      <span>
+                        Development code:{' '}
+                        <span className="font-mono font-semibold text-primary">{devOtp}</span>
+                      </span>
+                    ) : (
+                      'Enter the code from your SMS.'
+                    )}
+                  </FieldDescription>
+                </Field>
+
+                {error && <Alert variant="destructive">{error}</Alert>}
+
+                <Button className="h-11 w-full font-semibold" onClick={verifyOtp} disabled={loading}>
+                  {loading ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : isLogin ? (
+                    'Verify and sign in'
+                  ) : (
+                    'Verify and create account'
+                  )}
+                </Button>
+                <Button variant="link" className="self-start px-0" onClick={sendOtp} disabled={loading}>
+                  Resend code
+                </Button>
+                <Button
+                  variant="ghost"
+                  className="w-full"
+                  onClick={() => {
+                    setStep('phone');
+                    setOtp('');
+                    setError('');
+                  }}
+                >
+                  Change number
+                </Button>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        <button
+          type="button"
+          className="text-sm font-medium text-primary hover:underline"
+          onClick={() => {
+            setMode((current) => (current === 'login' ? 'signup' : 'login'));
+            setStep('phone');
+            setOtp('');
+            setError('');
+          }}
+        >
+          {isLogin ? 'New here? Create an account' : 'Already have an account? Sign in'}
+        </button>
+      </section>
+    </main>
+  );
+}
+
+export default function AuthPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-[50vh] items-center justify-center">
+          <Loader2 className="h-7 w-7 animate-spin text-primary" />
+        </div>
+      }
+    >
+      <AuthPageInner />
+    </Suspense>
   );
 }

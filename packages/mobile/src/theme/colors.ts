@@ -1,4 +1,4 @@
-// LocalConnect Color Palette - matching the UI design
+// MistriPe Color Palette - matching the UI design
 export const colors = {
   // Primary - Indigo/Blue
   primary: {

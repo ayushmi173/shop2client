@@ -1,8 +1,8 @@
-# LocalConnect
+# MistriPe
 
 > Smart Contact Dictionary & Service Marketplace for Local Workers
 
-LocalConnect is a production-ready full-stack web application that connects users with local service providers like plumbers, electricians, mechanics, maids, and more.
+MistriPe is a production-ready full-stack web application that connects users with local service providers like plumbers, electricians, mechanics, maids, and more.
 
 ## 🚀 Features
 
@@ -177,7 +177,7 @@ The API documentation is available via Swagger UI at `/api/docs` when the backen
 
 ## 🔐 Authentication
 
-LocalConnect uses phone OTP-based authentication:
+MistriPe uses phone OTP-based authentication:
 
 1. User enters phone number
 2. OTP is sent (mock in development)

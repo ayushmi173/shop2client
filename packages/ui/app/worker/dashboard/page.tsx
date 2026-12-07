@@ -19,9 +19,9 @@ import {
   X,
   MessageCircle,
 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/design/ui';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/design/ui';
+import { Badge } from '@/components/design/ui';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/stores/auth';
 

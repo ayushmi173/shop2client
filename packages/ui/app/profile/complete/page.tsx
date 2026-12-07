@@ -6,11 +6,12 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { User, MapPin, Loader2, CheckCircle } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/design/ui';
+import { Input } from '@/components/design/ui';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/design/ui';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/stores/auth';
+import type { AuthResponse } from '@/types';
 
 const profileSchema = z.object({
   firstName: z.string().min(2, 'First name is required'),
@@ -44,7 +45,7 @@ export default function CompleteProfilePage() {
     setError('');
 
     try {
-      const response = await api.post('/api/v1/auth/register/complete', data);
+      const response = await api.post<AuthResponse>('/api/v1/auth/register/complete', data);
       if (response.success && response.data) {
         setAuth(response.data.user, response.data.tokens);
         router.push('/');

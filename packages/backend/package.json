@@ -1,7 +1,7 @@
 {
-  "name": "@localconnect/backend",
+  "name": "@mistripe/backend",
   "version": "1.0.0",
-  "description": "LocalConnect - Smart Contact Dictionary & Service Marketplace API",
+  "description": "MistriPe - Smart Contact Dictionary & Service Marketplace API",
   "author": "",
   "private": true,
   "license": "MIT",

@@ -309,7 +309,7 @@ export function MobileAppIllustration({ className }: IllustrationProps) {
       {/* App Header */}
       <rect x="83" y="55" width="134" height="50" fill="url(#appGrad)" />
       <circle cx="103" cy="80" r="12" fill="white" opacity="0.2" />
-      <text x="150" y="78" textAnchor="middle" fill="white" fontSize="11" fontWeight="600">LocalConnect</text>
+      <text x="150" y="78" textAnchor="middle" fill="white" fontSize="11" fontWeight="600">MistriPe</text>
       <text x="150" y="92" textAnchor="middle" fill="white" fontSize="8" opacity="0.8">Find Services</text>
 
       {/* Search Bar */}

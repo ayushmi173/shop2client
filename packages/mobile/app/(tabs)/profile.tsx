@@ -69,7 +69,7 @@ export default function ProfileScreen() {
       <SafeAreaView style={styles.container} edges={['top']}>
         <View style={styles.authPrompt}>
           <Ionicons name="person-circle-outline" size={80} color={colors.secondary[300]} />
-          <Text style={styles.authTitle}>Welcome to LocalConnect</Text>
+          <Text style={styles.authTitle}>Welcome to MistriPe</Text>
           <Text style={styles.authSubtitle}>
             Login to access your profile, favorites, and service requests
           </Text>

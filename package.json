@@ -1,5 +1,5 @@
 {
-  "name": "localconnect",
+  "name": "mistripe",
   "version": "1.0.0",
   "main": "index.js",
   "description": "Smart Contact Dictionary & Service Marketplace for Local Workers",
@@ -10,20 +10,20 @@
     "packages/*"
   ],
   "scripts": {
-    "backend": "yarn workspace @localconnect/backend start:dev",
-    "ui": "yarn workspace @localconnect/ui dev",
-    "mobile": "yarn workspace @localconnect/mobile start",
-    "mobile:ios": "yarn workspace @localconnect/mobile ios",
-    "mobile:android": "yarn workspace @localconnect/mobile android",
+    "backend": "yarn workspace @mistripe/backend start:dev",
+    "ui": "yarn workspace @mistripe/ui dev",
+    "mobile": "yarn workspace @mistripe/mobile start",
+    "mobile:ios": "yarn workspace @mistripe/mobile ios",
+    "mobile:android": "yarn workspace @mistripe/mobile android",
     "sync": "yarn install --production=false && yarn build",
     "build": "yarn workspaces run build",
     "start:dev": "concurrently \"yarn backend\" \"yarn ui\"",
     "docker:start": "docker compose up -d",
     "docker:stop": "docker compose down",
-    "prisma:generate": "yarn workspace @localconnect/backend prisma:generate",
-    "prisma:migrate": "yarn workspace @localconnect/backend prisma:migrate:dev",
-    "prisma:seed": "yarn workspace @localconnect/backend prisma:db:seed",
-    "prisma:studio": "yarn workspace @localconnect/backend prisma:studio"
+    "prisma:generate": "yarn workspace @mistripe/backend prisma:generate",
+    "prisma:migrate": "yarn workspace @mistripe/backend prisma:migrate:dev",
+    "prisma:seed": "yarn workspace @mistripe/backend prisma:db:seed",
+    "prisma:studio": "yarn workspace @mistripe/backend prisma:studio"
   },
   "devDependencies": {
     "@babel/core": "^7.29.0",

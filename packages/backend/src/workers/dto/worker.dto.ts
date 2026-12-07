@@ -88,9 +88,12 @@ export type AddProfessionDto = z.infer<typeof AddProfessionSchema>;
 // ============================================
 
 export const UpdateWorkerDocumentsSchema = z.object({
-  selfieImage: z.string().url().max(2048).optional(),
-  aadhaarFrontImage: z.string().url().max(2048).optional(),
-  aadhaarBackImage: z.string().url().max(2048).optional(),
+  // Base64 data URLs from the camera/upload flow (or hosted URLs). Images are
+  // re-encoded server-side before they reach Postgres, so the cap matches the
+  // registration schema rather than a short URL length.
+  selfieImage: z.string().max(200_000_000).optional(),
+  aadhaarFrontImage: z.string().max(200_000_000).optional(),
+  aadhaarBackImage: z.string().max(200_000_000).optional(),
   aadhaarNumber: z.string().optional(),
 });
 

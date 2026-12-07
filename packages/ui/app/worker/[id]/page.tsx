@@ -1,30 +1,30 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-import Link from 'next/link';
 import {
-  Star,
-  MapPin,
   BadgeCheck,
-  Clock,
+  Calendar as CalendarIcon,
+  ChevronRight,
+  MapPin,
   Phone,
-  Heart,
-  Share2,
-  Calendar,
-  Briefcase,
-  DollarSign,
-  ChevronLeft,
+  Star,
 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
+import {
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  Calendar,
+  Separator,
+} from '@/components/design/ui';
 import { api } from '@/lib/api';
-import { cn, formatRating, formatPrice, getInitials } from '@/lib/utils';
 import type { WorkerDetail } from '@/types';
 
-const dayOrder = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'];
 const dayLabels: Record<string, string> = {
   MONDAY: 'Mon',
   TUESDAY: 'Tue',
@@ -35,435 +35,269 @@ const dayLabels: Record<string, string> = {
   SUNDAY: 'Sun',
 };
 
-export default function WorkerDetailPage() {
-  const { id } = useParams();
+function formatTime(value: string) {
+  const [hour, minute] = value.split(':').map(Number);
+  if (Number.isNaN(hour)) return value;
+  const date = new Date();
+  date.setHours(hour, minute ?? 0, 0, 0);
+  return date.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+}
 
-  const { data, isLoading, error } = useQuery({
+export default function WorkerDetailPage() {
+  const { id } = useParams<{ id: string }>();
+  const [selectedDate, setSelectedDate] = useState<Date | undefined>(new Date());
+  const [selectedSlot, setSelectedSlot] = useState<string | null>(null);
+
+  const { data: worker, isLoading, error } = useQuery({
     queryKey: ['worker', id],
     queryFn: async () => {
       const response = await api.get<WorkerDetail>(`/api/v1/workers/${id}`);
       return response.data;
     },
-    enabled: !!id,
-  });
-
-  const [reviewSort, setReviewSort] = useState<'recent' | 'highest' | 'lowest'>('recent');
-  const [reviewLimit, setReviewLimit] = useState(5);
-
-  const { data: reviewsResponse } = useQuery({
-    queryKey: ['worker-reviews', id, reviewSort, reviewLimit],
-    queryFn: async () =>
-      api.get<any>(`/api/v1/reviews/worker/${id}?page=1&limit=${reviewLimit}&sort=${reviewSort}`),
-    enabled: !!id,
+    enabled: Boolean(id),
   });
 
   if (isLoading) {
     return (
-      <div className="container py-8">
-        <div className="animate-pulse space-y-6">
-          <div className="h-8 bg-muted rounded w-1/4" />
-          <div className="grid lg:grid-cols-3 gap-6">
-            <div className="lg:col-span-2 space-y-4">
-              <div className="h-64 bg-muted rounded" />
-              <div className="h-32 bg-muted rounded" />
-            </div>
-            <div className="h-96 bg-muted rounded" />
-          </div>
+      <div className="mx-auto w-full max-w-7xl px-4 py-10 sm:px-8">
+        <div className="h-4 w-48 animate-pulse rounded bg-muted" />
+        <div className="mt-6 grid gap-8 lg:grid-cols-5">
+          <div className="h-96 animate-pulse rounded-xl bg-muted lg:col-span-3" />
+          <div className="h-96 animate-pulse rounded-xl bg-muted lg:col-span-2" />
         </div>
       </div>
     );
   }
 
-  if (error || !data) {
+  if (error || !worker) {
     return (
-      <div className="container py-8">
-        <Card>
-          <CardContent className="p-8 text-center">
-            <p className="text-muted-foreground mb-4">Failed to load worker profile.</p>
-            <Link href="/workers">
-              <Button>Back to Workers</Button>
-            </Link>
-          </CardContent>
-        </Card>
+      <div className="mx-auto w-full max-w-3xl px-4 py-16 text-center sm:px-8">
+        <h1 className="text-2xl font-semibold">Worker profile not found</h1>
+        <p className="mt-2 text-muted-foreground">
+          This profile may have been removed or is no longer available.
+        </p>
+        <Link href="/workers">
+          <Button className="mt-5">Browse professionals</Button>
+        </Link>
       </div>
     );
   }
 
-  const worker = data;
-  const primaryProfession = worker.professions.find((p) => p.isPrimary) || worker.professions[0];
-
-  const reviews: any[] = (reviewsResponse as any)?.data || [];
-  const reviewSummary = (reviewsResponse as any)?.summary || {
-    averageRating: worker.averageRating,
-    totalReviews: worker.totalReviews,
-    distribution: {} as Record<string, number>,
-  };
-  const reviewMeta = (reviewsResponse as any)?.meta;
+  const name = `${worker.user.firstName} ${worker.user.lastName ?? ''}`.trim();
+  const primary = worker.professions.find((p) => p.isPrimary) ?? worker.professions[0];
+  const slots = worker.availabilitySlots.filter((slot) => slot.isActive);
+  const location = worker.location;
 
   return (
-    <div className="container py-8">
-      {/* Back Link */}
-      <Link
-        href="/workers"
-        className="inline-flex items-center text-sm text-muted-foreground hover:text-primary mb-6"
-      >
-        <ChevronLeft className="w-4 h-4 mr-1" />
-        Back to Workers
-      </Link>
+    <main className="mx-auto w-full max-w-7xl px-4 py-10 sm:px-8">
+      <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1 text-sm text-muted-foreground">
+        <Link href="/workers" className="hover:text-foreground">
+          Discover
+        </Link>
+        <ChevronRight className="h-4 w-4" />
+        <Link href={`/workers?profession=${primary?.slug ?? ''}`} className="hover:text-foreground">
+          {primary?.name ?? 'Professionals'}
+        </Link>
+        <ChevronRight className="h-4 w-4" />
+        <span className="font-medium text-foreground">{name}</span>
+      </nav>
 
-      <div className="grid lg:grid-cols-3 gap-6">
-        {/* Main Content */}
-        <div className="lg:col-span-2 space-y-6">
-          {/* Profile Header */}
-          <Card>
-            <CardContent className="p-6">
-              <div className="flex flex-col sm:flex-row gap-6">
-                {/* Avatar */}
-                <div className="flex-shrink-0">
-                  {worker.user.avatarUrl ? (
-                    <img
-                      src={worker.user.avatarUrl}
-                      alt={worker.user.firstName}
-                      className="w-24 h-24 rounded-full object-cover"
-                    />
-                  ) : (
-                    <div className="w-24 h-24 rounded-full bg-primary/10 flex items-center justify-center text-primary text-2xl font-semibold">
-                      {getInitials(worker.user.firstName, worker.user.lastName)}
-                    </div>
-                  )}
-                </div>
+      <h1 className="mt-6 text-2xl font-semibold">Worker profile</h1>
 
-                {/* Info */}
-                <div className="flex-1">
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <h1 className="text-2xl font-bold flex items-center gap-2">
-                        {worker.user.firstName} {worker.user.lastName}
-                        {worker.verificationStatus === 'VERIFIED' && (
-                          <BadgeCheck className="w-6 h-6 text-blue-500" />
-                        )}
-                      </h1>
-                      <p className="text-lg text-muted-foreground">
-                        {primaryProfession?.name}
-                      </p>
-                    </div>
-
-                    {/* Rating */}
-                    <div className="flex items-center gap-1 bg-yellow-50 px-3 py-2 rounded-lg">
-                      <Star className="w-5 h-5 fill-yellow-400 text-yellow-400" />
-                      <span className="font-bold text-lg">
-                        {formatRating(worker.averageRating)}
-                      </span>
-                      <span className="text-sm text-muted-foreground">
-                        ({worker.totalReviews} reviews)
-                      </span>
-                    </div>
+      <div className="mt-6 grid items-start gap-8 lg:grid-cols-5">
+        <div className="flex flex-col gap-6 lg:col-span-3">
+          <Card className="border-border/70 shadow-sm">
+            <CardContent className="flex flex-col gap-6 p-6">
+              <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
+                {worker.user.avatarUrl ? (
+                  <img
+                    src={worker.user.avatarUrl}
+                    alt={name}
+                    className="h-24 w-24 shrink-0 rounded-full object-cover"
+                  />
+                ) : (
+                  <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-full bg-primary/10 text-3xl font-semibold text-primary">
+                    {name.charAt(0)}
                   </div>
-
-                  {/* Tags */}
-                  <div className="flex flex-wrap gap-2 mt-4">
-                    {worker.tags.map((tag) => (
+                )}
+                <div className="flex flex-col gap-3">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <h2 className="text-2xl font-semibold">{name}</h2>
+                    <Badge variant={worker.verificationStatus === 'VERIFIED' ? 'secondary' : 'outline'}>
+                      {worker.verificationStatus}
+                    </Badge>
+                  </div>
+                  <p className="text-muted-foreground">
+                    {primary?.name ?? 'Local professional'}
+                    {worker.experience ? ` · ${worker.experience} years experience` : ''}
+                    {location?.city ? ` · ${location.city}` : ''}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {worker.tags.slice(0, 3).map((tag) => (
                       <Badge key={tag} variant="secondary">
                         {tag}
                       </Badge>
                     ))}
-                    {worker.emergencyAvailable && (
-                      <Badge variant="destructive">Emergency Ready</Badge>
-                    )}
+                    {worker.emergencyAvailable && <Badge variant="warning">Emergency ready</Badge>}
                   </div>
+                </div>
+              </div>
 
-                  {/* Stats */}
-                  <div className="grid grid-cols-3 gap-4 mt-6">
-                    <div className="text-center p-3 bg-muted rounded-lg">
-                      <div className="text-2xl font-bold">{worker.completedJobs}</div>
-                      <div className="text-xs text-muted-foreground">Jobs Completed</div>
-                    </div>
-                    <div className="text-center p-3 bg-muted rounded-lg">
-                      <div className="text-2xl font-bold">{worker.experience || 0}+</div>
-                      <div className="text-xs text-muted-foreground">Years Experience</div>
-                    </div>
-                    <div className="text-center p-3 bg-muted rounded-lg">
-                      <div className="text-2xl font-bold">{formatRating(worker.trustScore)}</div>
-                      <div className="text-xs text-muted-foreground">Trust Score</div>
-                    </div>
-                  </div>
+              <div className="grid grid-cols-3 gap-4 border-t border-border pt-6">
+                <div className="flex flex-col items-center gap-1 rounded-lg bg-muted/50 py-4">
+                  <span className="text-xl font-semibold">
+                    {worker.averageRating ? worker.averageRating.toFixed(1) : 'New'}
+                  </span>
+                  <span className="text-sm text-muted-foreground">{worker.totalReviews} reviews</span>
+                </div>
+                <div className="flex flex-col items-center gap-1 rounded-lg bg-muted/50 py-4">
+                  <span className="text-xl font-semibold">{worker.completedJobs}</span>
+                  <span className="text-sm text-muted-foreground">Jobs completed</span>
+                </div>
+                <div className="flex flex-col items-center gap-1 rounded-lg bg-muted/50 py-4">
+                  <span className="text-xl font-semibold">
+                    {worker.hourlyRate != null ? `₹${Math.round(worker.hourlyRate)}` : '—'}
+                  </span>
+                  <span className="text-sm text-muted-foreground">per hour</span>
                 </div>
               </div>
             </CardContent>
           </Card>
 
-          {/* About */}
-          {worker.bio && (
-            <Card>
+          <Card className="border-border/70 shadow-sm">
+            <CardHeader>
+              <CardTitle>About {worker.user.firstName}</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <p className="leading-6 text-muted-foreground">
+                {worker.bio || 'This professional has not added a description yet.'}
+              </p>
+            </CardContent>
+          </Card>
+
+          <Card className="border-border/70 shadow-sm">
+            <CardHeader>
+              <CardTitle>Documents verified</CardTitle>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-4 border-t border-border pt-4">
+                <span className="text-sm font-medium">Identity</span>
+                <span className="text-sm text-primary">
+                  {worker.verificationStatus === 'VERIFIED' ? 'Verified' : 'Pending review'}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-4 border-t border-border pt-4">
+                <span className="text-sm font-medium">Skill certificate</span>
+                <span className="text-sm text-primary">
+                  {worker.verificationStatus === 'VERIFIED' ? 'Verified' : 'Pending review'}
+                </span>
+              </div>
+            </CardContent>
+          </Card>
+
+          {worker.recentReviews.length > 0 && (
+            <Card className="border-border/70 shadow-sm">
               <CardHeader>
-                <CardTitle>About</CardTitle>
+                <CardTitle>Recent reviews</CardTitle>
               </CardHeader>
-              <CardContent>
-                <p className="text-muted-foreground">{worker.bio}</p>
+              <CardContent className="flex flex-col gap-5">
+                {worker.recentReviews.map((review) => (
+                  <div key={review.id} className="border-t border-border pt-4 first:border-t-0 first:pt-0">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-sm font-medium">{review.authorName}</span>
+                      <span className="flex items-center gap-1 text-sm">
+                        <Star className="h-3.5 w-3.5 fill-chart-3 text-chart-3" />
+                        {review.rating.toFixed(1)}
+                      </span>
+                    </div>
+                    {review.comment && (
+                      <p className="mt-1.5 text-sm text-muted-foreground">{review.comment}</p>
+                    )}
+                  </div>
+                ))}
               </CardContent>
             </Card>
           )}
+        </div>
 
-          {/* Services */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Services Offered</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="flex flex-wrap gap-2">
-                {worker.professions.map((p) => (
-                  <Badge
-                    key={p.id}
-                    variant={p.isPrimary ? 'default' : 'outline'}
-                    className="text-sm py-1.5 px-3"
-                  >
-                    {p.name}
-                    {p.isPrimary && ' (Primary)'}
-                  </Badge>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Availability */}
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0">
-              <CardTitle>Availability</CardTitle>
-              <div className="flex items-center gap-2">
-                <Badge variant={worker.isAvailable ? 'success' : 'secondary'}>
-                  <Clock className="w-3 h-3 mr-1" />
-                  {worker.isAvailable ? 'Available now' : 'Not accepting requests'}
-                </Badge>
-                {worker.emergencyAvailable && (
-                  <Badge variant="destructive">Emergency Ready</Badge>
-                )}
-              </div>
-            </CardHeader>
-            <CardContent>
-              {worker.availabilitySlots.length > 0 ? (
-                <div className="grid grid-cols-7 gap-2">
-                  {dayOrder.map((day) => {
-                    const slot = worker.availabilitySlots.find(
-                      (s) => s.dayOfWeek === day && s.isActive,
-                    );
-                    return slot ? (
-                      <Link
-                        key={day}
-                        href={`/requests/new?worker=${worker.id}`}
-                        className="block text-center p-3 rounded-lg bg-green-50 border border-green-200 hover:bg-green-100 transition-colors cursor-pointer"
-                      >
-                        <div className="font-medium text-sm">{dayLabels[day]}</div>
-                        <div className="text-xs text-green-700 mt-1">
-                          {slot.startTime}-{slot.endTime}
-                        </div>
-                      </Link>
-                    ) : (
-                      <div
-                        key={day}
-                        className="text-center p-3 rounded-lg bg-muted text-slate-400"
-                      >
-                        <div className="font-medium text-sm">{dayLabels[day]}</div>
-                        <div className="text-xs mt-1">Off</div>
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <p className="text-muted-foreground">No availability information</p>
+        <Card className="border-border/70 shadow-sm lg:col-span-2">
+          <CardContent className="flex flex-col gap-6 p-6">
+            <div className="flex items-baseline gap-2">
+              <span className="text-2xl font-semibold">
+                {worker.hourlyRate != null ? `₹${Math.round(worker.hourlyRate)}` : 'Rate on request'}
+              </span>
+              {worker.hourlyRate != null && <span className="text-muted-foreground">/ hour</span>}
+            </div>
+            <div className="flex flex-col gap-2 text-sm">
+              {worker.minimumCharge != null && (
+                <p className="text-muted-foreground">
+                  Minimum charge ₹{Math.round(worker.minimumCharge)}
+                </p>
               )}
-            </CardContent>
-          </Card>
+              <p>
+                <span className="font-semibold">{worker.completedJobs}</span>{' '}
+                <span className="text-muted-foreground">jobs completed</span>
+              </p>
+              {location?.city && (
+                <p className="flex items-center gap-1.5 text-muted-foreground">
+                  <MapPin className="h-3.5 w-3.5" />
+                  {location.city}
+                  {location.state ? `, ${location.state}` : ''}
+                </p>
+              )}
+            </div>
 
-          {/* Reviews */}
-          <Card>
-            <CardHeader>
-              <CardTitle>
-                Reviews{' '}
-                {reviewSummary.totalReviews > 0 && `(${reviewSummary.totalReviews})`}
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              {/* Summary + distribution */}
-              <div className="flex flex-col sm:flex-row gap-6">
-                <div className="text-center sm:text-left">
-                  <p className="text-4xl font-bold">{formatRating(reviewSummary.averageRating)}</p>
-                  <div className="flex items-center justify-center sm:justify-start gap-0.5 mt-1">
-                    {[...Array(5)].map((_, i) => (
-                      <Star
-                        key={i}
-                        className={cn(
-                          'w-4 h-4',
-                          i < Math.round(reviewSummary.averageRating)
-                            ? 'fill-yellow-400 text-yellow-400'
-                            : 'text-muted',
-                        )}
-                      />
-                    ))}
-                  </div>
-                  <p className="text-xs text-muted-foreground mt-1">
-                    {reviewSummary.totalReviews} review
-                    {reviewSummary.totalReviews !== 1 ? 's' : ''}
-                  </p>
-                </div>
+            <Separator />
 
-                <div className="flex-1 space-y-1">
-                  {[5, 4, 3, 2, 1].map((stars) => {
-                    const count = reviewSummary.distribution?.[String(stars)] || 0;
-                    const percent =
-                      reviewSummary.totalReviews > 0
-                        ? Math.round((count / reviewSummary.totalReviews) * 100)
-                        : 0;
+            <div className="flex flex-col gap-4">
+              <h2 className="font-semibold">Availability</h2>
+              <Calendar selected={selectedDate} onSelect={setSelectedDate} />
+              {slots.length > 0 ? (
+                <div className="flex flex-wrap gap-2">
+                  {slots.map((slot) => {
+                    const value = `${slot.dayOfWeek}-${slot.startTime}`;
                     return (
-                      <div key={stars} className="flex items-center gap-2 text-xs">
-                        <span className="w-3 text-muted-foreground">{stars}</span>
-                        <Star className="w-3 h-3 fill-yellow-400 text-yellow-400" />
-                        <div className="flex-1 h-2 bg-muted rounded overflow-hidden">
-                          <div className="h-full bg-yellow-400" style={{ width: `${percent}%` }} />
-                        </div>
-                        <span className="w-6 text-right text-muted-foreground">{count}</span>
-                      </div>
+                      <Button
+                        key={value}
+                        variant={selectedSlot === value ? 'default' : 'outline'}
+                        size="sm"
+                        onClick={() => setSelectedSlot(value)}
+                        title={`${dayLabels[slot.dayOfWeek] ?? slot.dayOfWeek} ${formatTime(slot.startTime)}–${formatTime(slot.endTime)}`}
+                      >
+                        {dayLabels[slot.dayOfWeek] ?? slot.dayOfWeek} · {formatTime(slot.startTime)}
+                      </Button>
                     );
                   })}
                 </div>
-              </div>
-
-              {/* Sort */}
-              {reviewSummary.totalReviews > 0 && (
-                <div className="flex gap-2">
-                  {(['recent', 'highest', 'lowest'] as const).map((option) => (
-                    <Button
-                      key={option}
-                      type="button"
-                      size="sm"
-                      variant={reviewSort === option ? 'default' : 'outline'}
-                      onClick={() => setReviewSort(option)}
-                    >
-                      {option === 'recent' ? 'Most recent' : option === 'highest' ? 'Highest' : 'Lowest'}
-                    </Button>
-                  ))}
-                </div>
-              )}
-
-              {/* List */}
-              {reviews.length > 0 ? (
-                <div className="space-y-4">
-                  {reviews.map((review) => (
-                    <div key={review.id} className="border-b pb-4 last:border-0 last:pb-0">
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="font-medium">{review.authorName}</span>
-                        <div className="flex items-center gap-1">
-                          {[...Array(5)].map((_, i) => (
-                            <Star
-                              key={i}
-                              className={cn(
-                                'w-4 h-4',
-                                i < review.rating
-                                  ? 'fill-yellow-400 text-yellow-400'
-                                  : 'text-muted',
-                              )}
-                            />
-                          ))}
-                        </div>
-                      </div>
-                      <p className="text-xs text-muted-foreground mb-2">
-                        {review.professionName && `${review.professionName} · `}
-                        {new Date(review.createdAt).toLocaleDateString()}
-                      </p>
-                      {review.title && <p className="font-medium text-sm">{review.title}</p>}
-                      {review.comment && (
-                        <p className="text-muted-foreground text-sm mt-1">{review.comment}</p>
-                      )}
-                      {review.workerResponse && (
-                        <div className="mt-3 pl-3 border-l-2 border-primary/30">
-                          <p className="text-xs font-medium text-muted-foreground">Response from the worker</p>
-                          <p className="text-sm mt-1">{review.workerResponse}</p>
-                        </div>
-                      )}
-                    </div>
-                  ))}
-
-                  {reviewMeta?.hasNextPage && (
-                    <Button
-                      variant="outline"
-                      className="w-full"
-                      onClick={() => setReviewLimit((limit) => limit + 5)}
-                    >
-                      Show more reviews
-                    </Button>
-                  )}
-                </div>
               ) : (
-                <p className="text-muted-foreground">No reviews yet</p>
+                <p className="text-sm text-muted-foreground">Contact the pro to agree on a time.</p>
               )}
-            </CardContent>
-          </Card>
-        </div>
+            </div>
 
-        {/* Sidebar */}
-        <div className="space-y-4">
-          {/* Contact Card */}
-          <Card className="sticky top-24">
-            <CardContent className="p-6">
-              <div className="space-y-4">
-                {/* Price */}
-                {worker.hourlyRate && (
-                  <div className="text-center p-4 bg-muted rounded-lg">
-                    <div className="text-3xl font-bold text-primary">
-                      {formatPrice(worker.hourlyRate)}
-                    </div>
-                    <div className="text-sm text-muted-foreground">per hour</div>
-                    {worker.minimumCharge && (
-                      <div className="text-xs text-muted-foreground mt-1">
-                        Min. charge: {formatPrice(worker.minimumCharge)}
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* Location */}
-                {worker.location && (
-                  <div className="flex items-center gap-2 text-sm">
-                    <MapPin className="w-4 h-4 text-muted-foreground" />
-                    <span>
-                      {worker.location.city}, {worker.location.state}
-                    </span>
-                  </div>
-                )}
-
-                {/* Service Radius */}
-                <div className="flex items-center gap-2 text-sm">
-                  <Briefcase className="w-4 h-4 text-muted-foreground" />
-                  <span>Services within {worker.serviceRadius} km</span>
-                </div>
-
-                {/* Actions */}
-                <div className="space-y-2 pt-4">
-                  <a href={`tel:${worker.user.phone}`} className="block">
-                    <Button className="w-full" size="lg">
-                      <Phone className="w-4 h-4 mr-2" />
-                      Contact Now ({worker.user.phone})
-                    </Button>
-                  </a>
-                  <Link href={`/requests/new?worker=${worker.id}`}>
-                    <Button variant="outline" className="w-full" size="lg">
-                      <Calendar className="w-4 h-4 mr-2" />
-                      Book Service
-                    </Button>
-                  </Link>
-                  <div className="flex gap-2">
-                    <Button variant="ghost" size="icon" className="flex-1">
-                      <Heart className="w-5 h-5" />
-                    </Button>
-                    <Button variant="ghost" size="icon" className="flex-1">
-                      <Share2 className="w-5 h-5" />
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
+            <div className="flex flex-col gap-3">
+              <Link
+                href={`/requests/new?worker=${worker.id}${
+                  selectedSlot ? `&slot=${encodeURIComponent(selectedSlot)}` : ''
+                }`}
+              >
+                <Button size="lg" className="h-11 w-full">
+                  <CalendarIcon className="h-4 w-4" />
+                  Book {worker.user.firstName}
+                </Button>
+              </Link>
+              <a href={`tel:${worker.user.phone}`}>
+                <Button variant="secondary" size="lg" className="h-11 w-full">
+                  <Phone className="h-4 w-4" />
+                  Call {worker.user.phone}
+                </Button>
+              </a>
+            </div>
+            <p className="text-center text-xs text-muted-foreground">
+              Direct calls don&apos;t require booking payment.
+            </p>
+          </CardContent>
+        </Card>
       </div>
-    </div>
+    </main>
   );
 }

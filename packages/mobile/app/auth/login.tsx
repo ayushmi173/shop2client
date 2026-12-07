@@ -164,7 +164,7 @@ export default function LoginScreen() {
         {/* Bottom section */}
         <View style={styles.bottomSection}>
           <View style={styles.registerPrompt}>
-            <Text style={styles.registerText}>New to LocalConnect? </Text>
+            <Text style={styles.registerText}>New to MistriPe? </Text>
             <Pressable onPress={() => router.push('/auth/signup')}>
               <Text style={styles.registerLink}>Register</Text>
             </Pressable>

@@ -103,6 +103,9 @@ class ApiClient {
         ...options,
         headers,
         credentials: 'include',
+        // Authenticated API responses must never be served from the browser
+        // cache. A cached 304 is not a 2xx response and breaks response.json().
+        cache: 'no-store',
       });
 
       const data = await response.json();

@@ -51,14 +51,23 @@ export class OtpService {
     const otp = this.generateOtp();
     const expiresAt = new Date(Date.now() + this.otpExpiry * 60 * 1000);
 
-    // Store OTP in database
-    await this.prisma.otpVerification.create({
-      data: {
-        phone,
-        otp,
-        expiresAt,
-      },
-    });
+    // Store OTP in database. Only the most recently requested code may be
+    // valid, so any earlier unused code for this number is invalidated in the
+    // same transaction. Without this a resend could leave two live codes and
+    // verifyOtp (which reads the latest row) could reject the one shown to the
+    // user if the two requests race.
+    await this.prisma.$transaction([
+      this.prisma.otpVerification.deleteMany({
+        where: { phone, verified: false },
+      }),
+      this.prisma.otpVerification.create({
+        data: {
+          phone,
+          otp,
+          expiresAt,
+        },
+      }),
+    ]);
 
     // Send OTP via provider
     await this.sendViaProvider(phone, otp);
@@ -160,7 +169,7 @@ export class OtpService {
     // const twilio = require('twilio');
     // const client = twilio(accountSid, authToken);
     // await client.messages.create({
-    //   body: `Your LocalConnect OTP is: ${otp}`,
+    //   body: `Your MistriPe OTP is: ${otp}`,
     //   from: this.config.get('TWILIO_PHONE_NUMBER'),
     //   to: phone,
     // });

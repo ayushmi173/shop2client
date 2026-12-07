@@ -85,11 +85,11 @@ export const useWorkerStore = create<WorkerState>((set, get) => ({
         limit: '10',
       });
       
-      if (filters.profession) params.append('profession', filters.profession);
+      if (filters.profession) params.append('professionSlug', filters.profession);
       if (filters.city) params.append('city', filters.city);
       if (filters.minRating) params.append('minRating', filters.minRating.toString());
-      if (filters.verified) params.append('verified', 'true');
-      if (filters.available) params.append('available', 'true');
+      if (filters.verified) params.append('isVerified', 'true');
+      if (filters.available) params.append('isAvailable', 'true');
       if (filters.sortBy) params.append('sortBy', filters.sortBy);
       if (filters.search) params.append('search', filters.search);
       

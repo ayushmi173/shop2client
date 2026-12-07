@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import {
   Upload,
   X,
@@ -91,9 +91,31 @@ export function AadhaarUpload({
   const [showNumber, setShowNumber] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [activeUpload, setActiveUpload] = useState<'front' | 'back' | null>(null);
+  const [saved, setSaved] = useState(Boolean(initialFront));
 
-  // Push the current document state up to the form as soon as it changes.
-  const syncToParent = (
+  // Existing documents load asynchronously after this component mounts, so
+  // adopt them once they arrive. Without this the upload boxes stay empty even
+  // though the worker already has saved Aadhaar images.
+  useEffect(() => {
+    if (initialFront && initialFront !== frontImage) {
+      setFrontImage(initialFront);
+      setSaved(true);
+    }
+  }, [initialFront]);
+
+  useEffect(() => {
+    if (initialBack && initialBack !== backImage) {
+      setBackImage(initialBack);
+    }
+  }, [initialBack]);
+
+  useEffect(() => {
+    if (initialNumber && initialNumber !== aadhaarNumber) {
+      setAadhaarNumber(initialNumber);
+    }
+  }, [initialNumber]);
+
+  const persistToParent = (
     front: string | null,
     back: string | null,
     number: string,
@@ -103,6 +125,24 @@ export function AadhaarUpload({
       backImage: back || undefined,
       aadhaarNumber: number.replace(/\s/g, '') || undefined,
     });
+  };
+
+  // Editing a previously saved draft invalidates what the parent form holds,
+  // so the user must press Save again before submitting.
+  const markDirty = () => {
+    if (!saved) return;
+    setSaved(false);
+    onUpload({ frontImage: '', backImage: undefined, aadhaarNumber: undefined });
+  };
+
+  const handleSave = () => {
+    if (!frontImage) {
+      setError('Upload the front side of your Aadhaar card before saving.');
+      return;
+    }
+    setError(null);
+    persistToParent(frontImage, backImage, aadhaarNumber);
+    setSaved(true);
   };
 
   const frontInputRef = useRef<HTMLInputElement>(null);
@@ -123,7 +163,7 @@ export function AadhaarUpload({
     const formatted = formatAadhaar(e.target.value);
     setAadhaarNumber(formatted);
     setError(null);
-    syncToParent(frontImage, backImage, formatted);
+    markDirty();
   };
 
   const handleFileSelect = async (
@@ -158,7 +198,7 @@ export function AadhaarUpload({
 
       setFrontImage(nextFront);
       setBackImage(nextBack);
-      syncToParent(nextFront, nextBack, aadhaarNumber);
+      markDirty();
     } catch (err) {
       setError('Failed to process image. Please try again.');
     } finally {
@@ -177,7 +217,8 @@ export function AadhaarUpload({
 
     // Removing an image must invalidate the document state so the parent form
     // cannot continue without a valid Aadhaar front image.
-    syncToParent(nextFront, nextBack, aadhaarNumber);
+    setSaved(false);
+    onUpload({ frontImage: nextFront || '', backImage: nextBack || undefined, aadhaarNumber: aadhaarNumber.replace(/\s/g, '') || undefined });
   };
 
   return (
@@ -216,13 +257,13 @@ export function AadhaarUpload({
               onChange={(e) => handleFileSelect(e, 'front')}
               className="hidden"
             />
-            <div className="w-12 h-12 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-3">
-              <Upload className="w-6 h-6 text-gray-400" />
+            <div className="w-12 h-12 bg-muted rounded-full flex items-center justify-center mx-auto mb-3">
+              <Upload className="w-6 h-6 text-muted-foreground" />
             </div>
-            <p className="text-sm font-medium text-gray-700">
+            <p className="text-sm font-medium text-foreground">
               Click to upload front side
             </p>
-            <p className="text-xs text-gray-500 mt-1">
+            <p className="text-xs text-muted-foreground mt-1">
               JPG, PNG up to 5MB
             </p>
           </div>
@@ -237,7 +278,7 @@ export function AadhaarUpload({
               <Button
                 size="icon-sm"
                 variant="ghost"
-                className="p-1 bg-white/90 rounded-lg hover:bg-white transition-colors"
+                className="p-1 bg-card/90 rounded-lg hover:bg-card transition-colors"
                 onClick={() => removeImage('front')}
               >
                 <X className="w-4 h-4" />
@@ -254,7 +295,7 @@ export function AadhaarUpload({
       {/* Back Side Upload (Optional) */}
       <div>
         <label className="text-sm font-medium mb-2 block">
-          Aadhaar Card - Back Side <span className="text-gray-400">(Optional)</span>
+          Aadhaar Card - Back Side <span className="text-muted-foreground">(Optional)</span>
         </label>
         
         {!backImage ? (
@@ -274,14 +315,14 @@ export function AadhaarUpload({
               className="hidden"
             />
             <div className="flex items-center justify-center gap-3">
-              <div className="w-10 h-10 bg-gray-100 rounded-full flex items-center justify-center">
-                <FileText className="w-5 h-5 text-gray-400" />
+              <div className="w-10 h-10 bg-muted rounded-full flex items-center justify-center">
+                <FileText className="w-5 h-5 text-muted-foreground" />
               </div>
               <div className="text-left">
-                <p className="text-sm font-medium text-gray-700">
+                <p className="text-sm font-medium text-foreground">
                   Upload back side
                 </p>
-                <p className="text-xs text-gray-500">
+                <p className="text-xs text-muted-foreground">
                   For complete verification
                 </p>
               </div>
@@ -298,7 +339,7 @@ export function AadhaarUpload({
               <Button
                 size="icon-sm"
                 variant="ghost"
-                className="p-1 bg-white/90 rounded-lg hover:bg-white transition-colors"
+                className="p-1 bg-card/90 rounded-lg hover:bg-card transition-colors"
                 onClick={() => removeImage('back')}
               >
                 <X className="w-4 h-4" />
@@ -315,7 +356,7 @@ export function AadhaarUpload({
       {/* Aadhaar Number Input (Optional) */}
       <div>
         <label className="text-sm font-medium mb-2 block">
-          Aadhaar Number <span className="text-gray-400">(Optional)</span>
+          Aadhaar Number <span className="text-muted-foreground">(Optional)</span>
         </label>
         <div className="relative">
           <Input
@@ -329,13 +370,29 @@ export function AadhaarUpload({
           <button
             type="button"
             onClick={() => setShowNumber(!showNumber)}
-            className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+            className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
           >
             {showNumber ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
           </button>
         </div>
-        <p className="text-xs text-gray-500 mt-1">
+        <p className="text-xs text-muted-foreground mt-1">
           Enter for faster verification (optional)
+        </p>
+      </div>
+
+      {/* Explicit save: uploading a file must not submit the form on its own. */}
+      <div className="flex flex-col gap-2">
+        <Button
+          type="button"
+          onClick={handleSave}
+          disabled={!frontImage}
+          className="w-full"
+        >
+          <CheckCircle className="w-4 h-4 mr-2" />
+          Save Aadhaar Details
+        </Button>
+        <p className={cn('text-xs', saved ? 'text-green-600' : 'text-muted-foreground')}>
+          {saved ? 'Aadhaar details saved' : 'Not saved yet'}
         </p>
       </div>
 

@@ -16,10 +16,10 @@ import {
   Camera,
   Shield,
 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/design/ui';
+import { Input } from '@/components/design/ui';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/design/ui';
+import { Badge } from '@/components/design/ui';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/stores/auth';
 
@@ -228,7 +228,7 @@ export default function WorkerSettingsPage() {
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <label className="text-sm font-medium flex items-center gap-1.5">
-                  <Clock className="w-4 h-4 text-gray-400" />
+                  <Clock className="w-4 h-4 text-muted-foreground" />
                   Experience (years)
                 </label>
                 <Input
@@ -243,7 +243,7 @@ export default function WorkerSettingsPage() {
               </div>
               <div>
                 <label className="text-sm font-medium flex items-center gap-1.5">
-                  <MapPin className="w-4 h-4 text-gray-400" />
+                  <MapPin className="w-4 h-4 text-muted-foreground" />
                   Service Radius (km)
                 </label>
                 <Input
@@ -261,7 +261,7 @@ export default function WorkerSettingsPage() {
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <label className="text-sm font-medium flex items-center gap-1.5">
-                  <DollarSign className="w-4 h-4 text-gray-400" />
+                  <DollarSign className="w-4 h-4 text-muted-foreground" />
                   Hourly Rate (₹)
                 </label>
                 <Input
@@ -275,7 +275,7 @@ export default function WorkerSettingsPage() {
               </div>
               <div>
                 <label className="text-sm font-medium flex items-center gap-1.5">
-                  <Briefcase className="w-4 h-4 text-gray-400" />
+                  <Briefcase className="w-4 h-4 text-muted-foreground" />
                   Minimum Charge (₹)
                 </label>
                 <Input
@@ -290,7 +290,7 @@ export default function WorkerSettingsPage() {
             </div>
 
             <div className="space-y-3">
-              <div className="flex items-center gap-3 p-4 bg-gray-50 rounded-xl border">
+              <div className="flex items-center gap-3 p-4 bg-muted rounded-xl border">
                 <input
                   type="checkbox"
                   id="isAvailable"
@@ -376,7 +376,7 @@ export default function WorkerSettingsPage() {
         <CardContent>
           {documents.length === 0 ? (
             <div className="text-center py-8">
-              <Shield className="w-8 h-8 mx-auto text-gray-400 mb-3" />
+              <Shield className="w-8 h-8 mx-auto text-muted-foreground mb-3" />
               <p className="text-sm text-muted-foreground">
                 No identity documents uploaded yet.
               </p>
@@ -385,7 +385,7 @@ export default function WorkerSettingsPage() {
             <div className="grid gap-4 sm:grid-cols-3">
               {documents.map((doc) => (
                 <div key={doc.id} className="border rounded-xl overflow-hidden">
-                  <div className="relative h-32 bg-gray-50">
+                  <div className="relative h-32 bg-muted">
                     <img
                       src={doc.documentUrl}
                       alt={doc.documentType}
@@ -402,9 +402,9 @@ export default function WorkerSettingsPage() {
                   <div className="p-3">
                     <p className="text-sm font-medium flex items-center gap-1.5">
                       {doc.documentType === 'SELFIE' ? (
-                        <Camera className="w-3.5 h-3.5 text-gray-400" />
+                        <Camera className="w-3.5 h-3.5 text-muted-foreground" />
                       ) : (
-                        <FileText className="w-3.5 h-3.5 text-gray-400" />
+                        <FileText className="w-3.5 h-3.5 text-muted-foreground" />
                       )}
                       {doc.documentType === 'SELFIE'
                         ? 'Live Photo'

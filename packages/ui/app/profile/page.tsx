@@ -1,23 +1,35 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
-  User,
-  Phone,
-  Mail,
-  Edit2,
-  LogOut,
-  Shield,
-  Loader2,
+  BadgeCheck,
+  CalendarDays,
   Camera,
   CheckCircle,
-  AlertCircle,
+  Heart,
+  Loader2,
+  LogOut,
+  Mail,
+  Pencil,
+  Phone,
+  ShieldAlert,
 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Badge } from '@/components/ui/badge';
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  Field,
+  FieldLabel,
+  Input,
+  Separator,
+} from '@/components/design/ui';
 import { CameraCapture } from '@/components/ui/camera-capture';
 import { useAuthStore } from '@/stores/auth';
 import { api } from '@/lib/api';
@@ -58,7 +70,6 @@ export default function ProfilePage() {
     try {
       await api.put('/api/v1/users/me', formData);
       setIsEditing(false);
-      // Refresh user data
       const response = await api.get<any>('/api/v1/auth/me');
       if (response.success && response.data) {
         // Update local state would require updating the auth store
@@ -94,232 +105,267 @@ export default function ProfilePage() {
     router.push('/');
   };
 
-  if (authLoading) {
+  if (authLoading || !hydrated) {
     return (
-      <div className="container py-8">
-        <div className="flex items-center justify-center min-h-[400px]">
-          <Loader2 className="w-8 h-8 animate-spin text-primary" />
-        </div>
+      <div className="flex min-h-[60vh] items-center justify-center">
+        <Loader2 className="size-6 animate-spin text-primary" />
       </div>
     );
   }
 
   if (!user) return null;
 
+  const fullName = `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim() || 'Your profile';
+  const isWorker = user.role === 'WORKER';
+
   return (
-    <div className="container py-8 max-w-2xl">
-      <div className="flex items-center justify-between mb-8">
-        <div className="flex items-center gap-3">
-          <User className="w-8 h-8 text-primary" />
-          <h1 className="text-2xl font-bold">My Profile</h1>
+    <main className="mx-auto w-full max-w-5xl px-4 py-10 sm:px-8">
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Your profile</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Keep your details current so customers and workers can reach you.
+          </p>
         </div>
         <Button variant="outline" onClick={handleLogout}>
-          <LogOut className="w-4 h-4 mr-2" />
-          Logout
+          <LogOut className="size-4" />
+          Sign out
         </Button>
-      </div>
+      </header>
 
-      <div className="space-y-6">
-        {/* Profile Header */}
-        <Card>
-          <CardContent className="py-6">
-            <div className="flex items-center gap-4">
-              <div className="relative w-20 h-20 rounded-full bg-primary/10 flex items-center justify-center overflow-hidden">
+      <div className="mt-8 grid items-start gap-6 lg:grid-cols-3">
+        <div className="flex flex-col gap-6 lg:col-span-2">
+          <Card>
+            <CardContent className="flex flex-wrap items-center gap-5">
+              <div className="relative size-20 shrink-0 overflow-hidden rounded-full bg-muted ring-1 ring-foreground/10">
                 {user.avatarUrl ? (
-                  <img src={user.avatarUrl} alt="Avatar" className="w-full h-full object-cover" />
+                  <img src={user.avatarUrl} alt="" className="size-full object-cover" />
                 ) : (
-                  <div className="w-full h-full flex items-center justify-center text-3xl font-semibold text-primary">
-                    {user.firstName?.[0] || 'U'}
-                  </div>
+                  <span className="flex size-full items-center justify-center text-2xl font-semibold text-muted-foreground">
+                    {user.firstName?.[0] ?? 'U'}
+                  </span>
                 )}
               </div>
-              <div className="flex-1">
-                <h2 className="text-xl font-semibold">
-                  {user.firstName} {user.lastName}
-                </h2>
-                <div className="flex items-center gap-2 text-muted-foreground mt-1">
-                  <Phone className="w-4 h-4" />
-                  {user.phone}
-                </div>
-                <div className="flex items-center gap-2 mt-2">
-                  <Badge variant={user.role === 'WORKER' ? 'default' : 'secondary'}>
-                    {user.role}
-                  </Badge>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-xl font-semibold">{fullName}</h2>
                   {user.isVerified && (
-                    <Badge variant="outline" className="gap-1">
-                      <Shield className="w-3 h-3" />
+                    <Badge variant="secondary">
+                      <BadgeCheck className="size-3.5" />
                       Verified
                     </Badge>
                   )}
+                  <Badge variant="outline">{isWorker ? 'Worker' : 'Customer'}</Badge>
+                </div>
+                <div className="mt-2 flex flex-col gap-1 text-sm text-muted-foreground">
+                  <span className="inline-flex items-center gap-2">
+                    <Phone className="size-3.5" />
+                    {user.phone}
+                  </span>
+                  <span className="inline-flex items-center gap-2">
+                    <Mail className="size-3.5" />
+                    {user.email || 'No email added'}
+                  </span>
                 </div>
               </div>
-            </div>
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
 
-        {/* Live Profile Photo */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Camera className="w-5 h-5 text-primary" />
-              Profile Photo
-            </CardTitle>
-            <CardDescription>
-              Take a live photo to use as your profile picture
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {photoError && (
-              <div className="mb-4 bg-red-50 text-red-600 text-sm p-3 rounded-xl flex items-start gap-2">
-                <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0" />
-                {photoError}
+          <Card>
+            <CardHeader>
+              <CardTitle>Personal information</CardTitle>
+              <CardDescription>Used on bookings and messages.</CardDescription>
+              {!isEditing && (
+                <Button variant="ghost" size="sm" onClick={() => setIsEditing(true)}>
+                  <Pencil className="size-3.5" />
+                  Edit
+                </Button>
+              )}
+            </CardHeader>
+            <CardContent className="flex flex-col gap-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field>
+                  <FieldLabel htmlFor="firstName">First name</FieldLabel>
+                  {isEditing ? (
+                    <Input
+                      id="firstName"
+                      value={formData.firstName}
+                      onChange={(e) =>
+                        setFormData((prev) => ({ ...prev, firstName: e.target.value }))
+                      }
+                    />
+                  ) : (
+                    <p className="text-sm">{user.firstName || '-'}</p>
+                  )}
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="lastName">Last name</FieldLabel>
+                  {isEditing ? (
+                    <Input
+                      id="lastName"
+                      value={formData.lastName}
+                      onChange={(e) =>
+                        setFormData((prev) => ({ ...prev, lastName: e.target.value }))
+                      }
+                    />
+                  ) : (
+                    <p className="text-sm">{user.lastName || '-'}</p>
+                  )}
+                </Field>
               </div>
-            )}
-            {photoSuccess && (
-              <div className="mb-4 bg-green-50 text-green-700 text-sm p-3 rounded-xl flex items-start gap-2">
-                <CheckCircle className="w-4 h-4 mt-0.5 flex-shrink-0" />
-                {photoSuccess}
-              </div>
-            )}
-            {isSavingPhoto && (
-              <p className="mb-4 text-sm text-muted-foreground flex items-center gap-2">
-                <Loader2 className="w-4 h-4 animate-spin" />
-                Saving your photo...
-              </p>
-            )}
-            <CameraCapture
-              onCapture={handleLivePhotoSave}
-              capturedImage={user.avatarUrl || null}
-            />
-          </CardContent>
-        </Card>
 
-        {/* Profile Details */}
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle>Personal Information</CardTitle>
-            {!isEditing && (
-              <Button variant="ghost" size="sm" onClick={() => setIsEditing(true)}>
-                <Edit2 className="w-4 h-4 mr-2" />
-                Edit
-              </Button>
-            )}
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="grid gap-4 md:grid-cols-2">
-              <div>
-                <label className="text-sm font-medium text-muted-foreground">
-                  First Name
-                </label>
+              <Field>
+                <FieldLabel htmlFor="email">Email</FieldLabel>
                 {isEditing ? (
                   <Input
-                    value={formData.firstName}
+                    id="email"
+                    type="email"
+                    value={formData.email}
                     onChange={(e) =>
-                      setFormData((prev) => ({ ...prev, firstName: e.target.value }))
+                      setFormData((prev) => ({ ...prev, email: e.target.value }))
                     }
-                    className="mt-1"
                   />
                 ) : (
-                  <p className="mt-1">{user.firstName || '-'}</p>
+                  <p className="text-sm">{user.email || 'Not set'}</p>
                 )}
-              </div>
-              <div>
-                <label className="text-sm font-medium text-muted-foreground">
-                  Last Name
-                </label>
-                {isEditing ? (
-                  <Input
-                    value={formData.lastName}
-                    onChange={(e) =>
-                      setFormData((prev) => ({ ...prev, lastName: e.target.value }))
-                    }
-                    className="mt-1"
-                  />
-                ) : (
-                  <p className="mt-1">{user.lastName || '-'}</p>
-                )}
-              </div>
-            </div>
+              </Field>
 
-            <div>
-              <label className="text-sm font-medium text-muted-foreground">Email</label>
-              {isEditing ? (
-                <Input
-                  type="email"
-                  value={formData.email}
-                  onChange={(e) =>
-                    setFormData((prev) => ({ ...prev, email: e.target.value }))
-                  }
-                  className="mt-1"
-                />
-              ) : (
-                <div className="flex items-center gap-2 mt-1">
-                  <Mail className="w-4 h-4 text-muted-foreground" />
-                  <p>{user.email || 'Not set'}</p>
+              <Field>
+                <FieldLabel>Phone</FieldLabel>
+                <p className="text-sm">{user.phone}</p>
+                <p className="text-xs text-muted-foreground">
+                  Your number is only shared with the people you book.
+                </p>
+              </Field>
+
+              {isEditing && (
+                <div className="flex gap-2 pt-1">
+                  <Button onClick={handleSave} disabled={isSaving}>
+                    {isSaving && <Loader2 className="size-4 animate-spin" />}
+                    Save changes
+                  </Button>
+                  <Button variant="outline" onClick={() => setIsEditing(false)}>
+                    Cancel
+                  </Button>
                 </div>
               )}
-            </div>
-
-            <div>
-              <label className="text-sm font-medium text-muted-foreground">Phone</label>
-              <div className="flex items-center gap-2 mt-1">
-                <Phone className="w-4 h-4 text-muted-foreground" />
-                <p>{user.phone}</p>
-              </div>
-            </div>
-
-            {isEditing && (
-              <div className="flex gap-2 pt-4">
-                <Button onClick={handleSave} disabled={isSaving}>
-                  {isSaving && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-                  Save Changes
-                </Button>
-                <Button variant="outline" onClick={() => setIsEditing(false)}>
-                  Cancel
-                </Button>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Worker Profile Link */}
-        {user.role === 'WORKER' && (
-          <Card>
-            <CardContent className="py-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="font-semibold">Worker Dashboard</h3>
-                  <p className="text-sm text-muted-foreground">
-                    Manage your services, availability, and requests
-                  </p>
-                </div>
-                <Button onClick={() => router.push('/worker/dashboard')}>
-                  Go to Dashboard
-                </Button>
-              </div>
             </CardContent>
           </Card>
-        )}
 
-        {/* Become a Worker */}
-        {user.role === 'USER' && (
           <Card>
-            <CardContent className="py-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="font-semibold">Become a Service Provider</h3>
-                  <p className="text-sm text-muted-foreground">
-                    Register as a worker and start earning
-                  </p>
-                </div>
-                <Button onClick={() => router.push('/worker/register')}>
-                  Register as Worker
-                </Button>
-              </div>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Camera className="size-4 text-muted-foreground" />
+                Profile photo
+              </CardTitle>
+              <CardDescription>Take a live photo to use as your profile picture.</CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-4">
+              {photoError && <Alert variant="destructive">{photoError}</Alert>}
+              {photoSuccess && (
+                <Alert className="border-chart-5/30 bg-chart-5/10 text-foreground">
+                  <span className="flex items-center gap-2">
+                    <CheckCircle className="size-4" /> {photoSuccess}
+                  </span>
+                </Alert>
+              )}
+              {isSavingPhoto && (
+                <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <Loader2 className="size-4 animate-spin" />
+                  Saving your photo...
+                </p>
+              )}
+              <CameraCapture
+                onCapture={handleLivePhotoSave}
+                capturedImage={user.avatarUrl || null}
+              />
             </CardContent>
           </Card>
-        )}
+        </div>
+
+        <aside className="flex flex-col gap-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>Account status</CardTitle>
+              <CardDescription>What customers can see.</CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-sm text-muted-foreground">Identity</span>
+                <span className="inline-flex items-center gap-1 text-sm font-medium text-primary">
+                  {user.isVerified ? (
+                    <>
+                      <BadgeCheck className="size-4" /> Verified
+                    </>
+                  ) : (
+                    <>
+                      <ShieldAlert className="size-4" /> Not verified
+                    </>
+                  )}
+                </span>
+              </div>
+              <Separator />
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-sm text-muted-foreground">Account type</span>
+                <span className="text-sm font-medium">{isWorker ? 'Worker' : 'Customer'}</span>
+              </div>
+              {isWorker && (
+                <>
+                  <Separator />
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-sm text-muted-foreground">Verification docs</span>
+                    <Link
+                      href="/worker/documents"
+                      className="text-sm font-medium text-primary hover:underline"
+                    >
+                      Manage
+                    </Link>
+                  </div>
+                </>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Shortcuts</CardTitle>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-2">
+              <Link
+                href="/requests"
+                className="flex items-center gap-2 rounded-lg px-2 py-2 text-sm font-medium hover:bg-muted"
+              >
+                <CalendarDays className="size-4 text-muted-foreground" />
+                My bookings
+              </Link>
+              <Link
+                href="/favorites"
+                className="flex items-center gap-2 rounded-lg px-2 py-2 text-sm font-medium hover:bg-muted"
+              >
+                <Heart className="size-4 text-muted-foreground" />
+                Saved workers
+              </Link>
+              {isWorker ? (
+                <Link
+                  href="/worker/dashboard"
+                  className="flex items-center gap-2 rounded-lg px-2 py-2 text-sm font-medium hover:bg-muted"
+                >
+                  <BadgeCheck className="size-4 text-muted-foreground" />
+                  Worker dashboard
+                </Link>
+              ) : (
+                <Link
+                  href="/worker/register"
+                  className="flex items-center gap-2 rounded-lg px-2 py-2 text-sm font-medium hover:bg-muted"
+                >
+                  <BadgeCheck className="size-4 text-muted-foreground" />
+                  Become a pro
+                </Link>
+              )}
+            </CardContent>
+          </Card>
+        </aside>
       </div>
-    </div>
+    </main>
   );
 }

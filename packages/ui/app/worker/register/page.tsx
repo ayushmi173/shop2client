@@ -19,10 +19,10 @@ import {
   FileText,
   User,
 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/design/ui';
+import { Input } from '@/components/design/ui';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/design/ui';
+import { Badge } from '@/components/design/ui';
 import { CameraCapture } from '@/components/ui/camera-capture';
 import { AadhaarUpload } from '@/components/ui/aadhaar-upload';
 import { api } from '@/lib/api';

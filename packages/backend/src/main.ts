@@ -54,7 +54,7 @@ async function bootstrap() {
   // Swagger API documentation
   if (configService.get('NODE_ENV') !== 'production') {
     const swaggerConfig = new DocumentBuilder()
-      .setTitle('LocalConnect API')
+      .setTitle('MistriPe API')
       .setDescription('Smart Contact Dictionary & Service Marketplace API')
       .setVersion('1.0')
       .addBearerAuth()
@@ -80,7 +80,7 @@ async function bootstrap() {
   const port = configService.get('BACKEND_PORT', 3001);
   await app.listen(port);
 
-  logger.log(`🚀 LocalConnect API running on http://localhost:${port}`);
+  logger.log(`🚀 MistriPe API running on http://localhost:${port}`);
   logger.log(`📚 API Documentation: http://localhost:${port}/api/docs`);
   logger.log(`🌍 Environment: ${configService.get('NODE_ENV', 'development')}`);
 }
