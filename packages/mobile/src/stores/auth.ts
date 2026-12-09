@@ -6,6 +6,7 @@ import { User, AuthResponse } from '../types';
 
 interface AuthState {
   user: User | null;
+  appMode: 'USER' | 'WORKER';
   isLoading: boolean;
   isAuthenticated: boolean;
   
@@ -13,12 +14,14 @@ interface AuthState {
   initialize: () => Promise<void>;
   sendOTP: (phone: string) => Promise<{ success: boolean; message?: string }>;
   verifyOTP: (phone: string, otp: string) => Promise<{ success: boolean; isNewUser?: boolean }>;
-  updateProfile: (data: { firstName: string; lastName?: string; email?: string }) => Promise<boolean>;
+  updateProfile: (data: { firstName: string; lastName?: string; email?: string; avatarUrl?: string }) => Promise<boolean>;
   logout: () => Promise<void>;
   setUser: (user: User | null) => void;
+  setAppMode: (mode: 'USER' | 'WORKER') => Promise<void>;
 }
 
 const USER_KEY = 'user';
+const APP_MODE_KEY = 'appMode';
 
 // Safe storage helper for web SSR
 const safeGetItem = async (key: string): Promise<string | null> => {
@@ -56,6 +59,7 @@ const safeRemoveItem = async (key: string): Promise<void> => {
 
 export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
+  appMode: 'USER',
   isLoading: true,
   isAuthenticated: false,
 
@@ -73,7 +77,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       if (token && userJson) {
         try {
           const user = JSON.parse(userJson);
-          set({ user, isAuthenticated: true, isLoading: false });
+          const savedMode = await safeGetItem(APP_MODE_KEY);
+          const appMode =
+            user.role === 'WORKER' && savedMode === 'USER'
+              ? 'USER'
+              : user.role === 'WORKER'
+                ? 'WORKER'
+                : 'USER';
+          set({ user, appMode, isAuthenticated: true, isLoading: false });
         } catch {
           set({ isLoading: false });
         }
@@ -108,7 +119,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         await api.setAccessToken(tokens.accessToken, tokens.refreshToken);
         await safeSetItem(USER_KEY, JSON.stringify(user));
         
-        set({ user, isAuthenticated: true });
+        const appMode = user.role === 'WORKER' ? 'WORKER' : 'USER';
+        await safeSetItem(APP_MODE_KEY, appMode);
+        set({ user, appMode, isAuthenticated: true });
         
         return { success: true, isNewUser };
       }
@@ -121,7 +134,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   updateProfile: async (data) => {
     try {
-      const response = await api.put<User>('/auth/profile', data);
+      const response = await api.put<User>('/auth/me', data);
       
       if (response.success && response.data) {
         const user = response.data;
@@ -138,23 +151,39 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   logout: async () => {
     try {
-      await api.post('/auth/logout');
+      await api.post('/auth/logout', { refreshToken: await api.getRefreshToken() });
     } catch {
       // Ignore logout errors
     } finally {
       await api.setAccessToken(null);
       await safeRemoveItem(USER_KEY);
-      set({ user: null, isAuthenticated: false });
+      await safeRemoveItem(APP_MODE_KEY);
+      set({ user: null, appMode: 'USER', isAuthenticated: false });
     }
   },
 
   setUser: (user) => {
-    set({ user, isAuthenticated: !!user });
+    const appMode = user?.role === 'WORKER' ? 'WORKER' : 'USER';
+    set({ user, appMode, isAuthenticated: !!user });
 
     if (user) {
       safeSetItem(USER_KEY, JSON.stringify(user));
+      safeSetItem(APP_MODE_KEY, appMode);
     } else {
       safeRemoveItem(USER_KEY);
+      safeRemoveItem(APP_MODE_KEY);
     }
   },
+
+  setAppMode: async (appMode) => {
+    const user = get().user;
+    if (appMode === 'WORKER' && user?.role !== 'WORKER') return;
+    await safeSetItem(APP_MODE_KEY, appMode);
+    set({ appMode });
+  },
 }));
+
+api.setAuthExpiredHandler(() => {
+  safeRemoveItem(USER_KEY);
+  useAuthStore.setState({ user: null, isAuthenticated: false, isLoading: false });
+});

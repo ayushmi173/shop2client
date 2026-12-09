@@ -12,6 +12,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { Button } from '../src/components/ui';
+import { PageLoader } from '../src/components/ui/Spinner';
 import { colors } from '../src/theme/colors';
 import { spacing, fontSize, fontWeight, borderRadius } from '../src/theme/spacing';
 import { api } from '../src/lib/api';
@@ -79,7 +80,7 @@ export default function SubscriptionStatusScreen() {
     return (
       <SafeAreaView style={styles.container} edges={['top']}>
         <View style={styles.centered}>
-          <Ionicons name="refresh-outline" size={32} color={colors.primary[600]} />
+          <PageLoader text="Loading subscription status…" />
         </View>
       </SafeAreaView>
     );
@@ -109,7 +110,10 @@ export default function SubscriptionStatusScreen() {
     <SafeAreaView style={styles.container} edges={['top']}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
         <View style={styles.headerBar}>
-          <Pressable style={styles.backButton} onPress={() => router.back()}>
+          <Pressable
+            style={styles.backButton}
+            onPress={() => (router.canGoBack() ? router.back() : router.replace('/profile'))}
+          >
             <Ionicons name="chevron-back-outline" size={20} color={colors.primary[600]} />
             <Text style={styles.backText}>Profile</Text>
           </Pressable>

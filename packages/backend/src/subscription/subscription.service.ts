@@ -1,6 +1,5 @@
 import {
   Injectable,
-  Logger,
   BadRequestException,
   NotFoundException,
   ForbiddenException,
@@ -18,13 +17,15 @@ import {
   DEFAULT_SUBSCRIPTION_PLANS,
 } from './dto/subscription.dto';
 import { UserRole, SubscriptionStatus, SubscriptionTier } from '@prisma/client';
+import { createLogger } from '../common/logger/app-logger';
+import { Trace } from '../common/logger/trace.decorator';
 
 const TRIAL_DAYS = 7;
 const GRACE_DAYS = 3;
 
 @Injectable()
 export class SubscriptionService {
-  private readonly logger = new Logger(SubscriptionService.name);
+  private readonly logger = createLogger(SubscriptionService.name);
   private _razorpay: Razorpay | null = null;
 
   constructor(
@@ -67,6 +68,7 @@ export class SubscriptionService {
   // PLANS
   // ============================================
 
+  @Trace()
   async getPlans() {
     const plans = await this.prisma.subscriptionPlan.findMany({
       where: { isActive: true },
@@ -76,6 +78,7 @@ export class SubscriptionService {
     return plans.map((plan) => SubscriptionPlanSchema.parse(plan));
   }
 
+  @Trace()
   async seedPlans() {
     for (const plan of DEFAULT_SUBSCRIPTION_PLANS) {
       await this.prisma.subscriptionPlan.upsert({
@@ -91,6 +94,7 @@ export class SubscriptionService {
   // ORDER CREATION
   // ============================================
 
+  @Trace()
   async createOrder(userId: string, planId: string): Promise<CreateOrderResponse> {
     // Verify the user is a worker
     const user = await this.prisma.user.findUnique({
@@ -158,6 +162,7 @@ export class SubscriptionService {
   // PAYMENT VERIFICATION
   // ============================================
 
+  @Trace()
   async verifyPayment(
     userId: string,
     orderId: string,
@@ -267,6 +272,7 @@ export class SubscriptionService {
   // SUBSCRIPTION STATUS
   // ============================================
 
+  @Trace()
   async getStatus(userId: string): Promise<SubscriptionStatusDto | null> {
     const subscription = await this.prisma.subscription.findFirst({
       where: { userId },
@@ -316,6 +322,7 @@ export class SubscriptionService {
   // ACTIVE CHECK (for highlighting)
   // ============================================
 
+  @Trace()
   async isActive(userId: string): Promise<boolean> {
     const subscription = await this.prisma.subscription.findFirst({
       where: { userId },
@@ -339,6 +346,7 @@ export class SubscriptionService {
     return now <= graceEndsAt;
   }
 
+  @Trace()
   async getTier(userId: string): Promise<SubscriptionTier | null> {
     const subscription = await this.prisma.subscription.findFirst({
       where: { userId },
@@ -369,6 +377,7 @@ export class SubscriptionService {
   // WEBHOOK HANDLING
   // ============================================
 
+  @Trace()
   async handleWebhook(
     body: string | Record<string, unknown>,
     signature: string,
@@ -376,7 +385,7 @@ export class SubscriptionService {
     const secret = this.config.get('RAZORPAY_WEBHOOK_SECRET') ?? '';
 
     // Verify webhook signature
-    const isValid = this.razorpay.utility.validateWebhookSignature(
+    const isValid = (this.razorpay as any).utility.validateWebhookSignature(
       body,
       signature,
       secret,
@@ -457,6 +466,7 @@ export class SubscriptionService {
   // CANCEL SUBSCRIPTION
   // ============================================
 
+  @Trace()
   async cancelSubscription(userId: string): Promise<{ success: boolean }> {
     const subscription = await this.prisma.subscription.findFirst({
       where: { userId },

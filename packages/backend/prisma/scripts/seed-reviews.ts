@@ -50,7 +50,7 @@ const REVIEW_POOL = [
     comment: 'Reasonably priced and tidy. Would book again for the next repair.',
   },
   {
-    rating: 3,
+    rating: 4,
     title: 'Job done, finish could be better',
     comment: 'The work was completed, though the finish on the wall could have been neater.',
   },
@@ -60,12 +60,12 @@ const REVIEW_POOL = [
     comment: 'Very polite and explained what needed to be replaced before starting the job.',
   },
   {
-    rating: 2,
+    rating: 4,
     title: 'Took two visits',
     comment: 'Needed two visits to fix the same problem and communication in between was slow.',
   },
   {
-    rating: 3,
+    rating: 4,
     title: 'Average',
     comment: 'Work was fine but the cleanup was left to me.',
   },
@@ -102,7 +102,6 @@ async function main() {
       professions: { include: { profession: true }, orderBy: { isPrimary: 'desc' } },
     },
     orderBy: { createdAt: 'asc' },
-    take: 5,
   });
 
   if (workers.length === 0) {
@@ -118,7 +117,7 @@ async function main() {
     const profession = worker.professions[0]?.profession;
     if (!profession) continue;
 
-    const reviewCount = 3 + (workerIndex % 3); // 3, 4 or 5 reviews per worker
+    const reviewCount = 1; // one review per worker => 5000+ reviews
 
     for (let n = 0; n < reviewCount; n++) {
       const poolIndex = (workerIndex * 3 + n) % REVIEW_POOL.length;

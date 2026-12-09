@@ -5,10 +5,11 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import {
-  BadgeCheck,
   Calendar as CalendarIcon,
   ChevronLeft,
   ChevronRight,
+  Clock3,
+  ShieldCheck,
   MapPin,
   MessageSquare,
   Phone,
@@ -24,6 +25,7 @@ import {
   Calendar,
   Separator,
 } from '@/components/design/ui';
+import { VerifiedBadge } from '@/components/design/verified-badge';
 import { api } from '@/lib/api';
 import type { WorkerDetail } from '@/types';
 
@@ -121,28 +123,37 @@ export default function WorkerDetailPage() {
 
       <h1 className="mt-6 hidden text-2xl font-semibold sm:block">Worker profile</h1>
 
-      <div className="mt-4 grid items-start gap-8 sm:mt-6 lg:grid-cols-5">
+      <div className="mt-4 grid items-start gap-6 sm:mt-6 lg:grid-cols-5">
         <div className="flex flex-col gap-6 lg:col-span-3">
-          <Card className="border-border/70 shadow-sm">
+          <Card className="overflow-hidden rounded-2xl border-border/70 p-0 shadow-sm">
+            <div className="relative h-28 overflow-hidden bg-gradient-to-br from-primary/15 via-accent to-muted sm:h-36">
+              <div className="absolute -right-8 -top-20 size-64 rounded-full border border-primary/10 bg-white/20" />
+              <div className="absolute bottom-4 left-5 inline-flex items-center gap-2 rounded-full border border-white/70 bg-white/85 px-3 py-1.5 text-xs font-medium text-foreground shadow-sm backdrop-blur">
+                <ShieldCheck className="size-4 text-emerald-600" />
+                Trusted local professional
+              </div>
+            </div>
             <CardContent className="flex flex-col gap-5 p-5 sm:gap-6 sm:p-6">
               <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-5">
                 {worker.user.avatarUrl ? (
                   <img
                     src={worker.user.avatarUrl}
                     alt={name}
-                    className="size-20 shrink-0 rounded-full object-cover ring-4 ring-accent sm:size-24"
+                    className="-mt-12 size-24 shrink-0 rounded-full border-4 border-card object-cover shadow-md sm:-mt-14 sm:size-28"
                   />
                 ) : (
-                  <div className="flex size-20 shrink-0 items-center justify-center rounded-full bg-primary/10 text-3xl font-semibold text-primary ring-4 ring-accent sm:size-24">
+                  <div className="-mt-12 flex size-24 shrink-0 items-center justify-center rounded-full border-4 border-card bg-primary/10 text-3xl font-semibold text-primary shadow-md sm:-mt-14 sm:size-28">
                     {name.charAt(0)}
                   </div>
                 )}
                 <div className="flex min-w-0 flex-col gap-2 sm:gap-3">
-                  <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+                  <div className="flex flex-wrap items-center gap-1">
                     <h2 className="text-xl font-semibold tracking-tight sm:text-2xl">{name}</h2>
-                    <Badge variant={worker.verificationStatus === 'VERIFIED' ? 'secondary' : 'outline'}>
-                      {worker.verificationStatus}
-                    </Badge>
+                    {worker.verificationStatus === 'VERIFIED' ? (
+                      <VerifiedBadge size={16} className="self-center" />
+                    ) : (
+                      <Badge variant="outline">Verification pending</Badge>
+                    )}
                   </div>
                   <p className="text-muted-foreground">
                     {primary?.name ?? 'Local professional'}
@@ -161,21 +172,22 @@ export default function WorkerDetailPage() {
               </div>
 
               <div className="grid grid-cols-3 gap-2 border-t border-border pt-5 sm:gap-4 sm:pt-6">
-                <div className="flex flex-col items-center gap-1 rounded-lg bg-muted/50 px-1 py-3 text-center sm:py-4">
-                  <span className="text-lg font-semibold sm:text-xl">
+                <div className="flex flex-col items-center gap-1 rounded-xl bg-muted/50 px-1 py-3 text-center sm:py-4">
+                  <span className="flex items-center gap-1 text-lg font-semibold sm:text-xl">
+                    {worker.averageRating ? <Star className="size-4 fill-chart-3 text-chart-3" /> : null}
                     {worker.averageRating ? worker.averageRating.toFixed(1) : 'New'}
                   </span>
                   <span className="text-xs leading-tight text-muted-foreground sm:text-sm">
                     {worker.totalReviews} reviews
                   </span>
                 </div>
-                <div className="flex flex-col items-center gap-1 rounded-lg bg-muted/50 px-1 py-3 text-center sm:py-4">
+                <div className="flex flex-col items-center gap-1 rounded-xl bg-muted/50 px-1 py-3 text-center sm:py-4">
                   <span className="text-lg font-semibold sm:text-xl">{worker.completedJobs}</span>
                   <span className="text-xs leading-tight text-muted-foreground sm:text-sm">
                     Jobs
                   </span>
                 </div>
-                <div className="flex flex-col items-center gap-1 rounded-lg bg-muted/50 px-1 py-3 text-center sm:py-4">
+                <div className="flex flex-col items-center gap-1 rounded-xl bg-muted/50 px-1 py-3 text-center sm:py-4">
                   <span className="text-lg font-semibold sm:text-xl">
                     {worker.hourlyRate != null ? `₹${Math.round(worker.hourlyRate)}` : '—'}
                   </span>
@@ -249,13 +261,16 @@ export default function WorkerDetailPage() {
           )}
         </div>
 
-        <Card className="border-border/70 shadow-sm lg:col-span-2">
+        <Card className="rounded-2xl border-border/70 shadow-sm lg:sticky lg:top-24 lg:col-span-2">
           <CardContent className="flex flex-col gap-6 p-6">
-            <div className="flex items-baseline gap-2">
+            <div className="rounded-xl bg-primary/[0.06] p-4">
+              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Starting rate</p>
+              <div className="mt-1 flex items-baseline gap-2">
               <span className="text-2xl font-semibold">
                 {worker.hourlyRate != null ? `₹${Math.round(worker.hourlyRate)}` : 'Rate on request'}
               </span>
               {worker.hourlyRate != null && <span className="text-muted-foreground">/ hour</span>}
+              </div>
             </div>
             <div className="flex flex-col gap-2 text-sm">
               {worker.minimumCharge != null && (
@@ -279,7 +294,7 @@ export default function WorkerDetailPage() {
             <Separator />
 
             <div className="flex flex-col gap-4">
-              <h2 className="font-semibold">Availability</h2>
+              <h2 className="flex items-center gap-2 font-semibold"><Clock3 className="size-4 text-primary" /> Check availability</h2>
               <Calendar selected={selectedDate} onSelect={setSelectedDate} />
               {slots.length > 0 ? (
                 <div className="flex flex-wrap gap-2">

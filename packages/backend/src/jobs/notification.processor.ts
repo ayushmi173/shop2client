@@ -1,6 +1,6 @@
 import { Processor, OnQueueEvent, WorkerHost } from '@nestjs/bullmq';
 import { Job } from 'bullmq';
-import { Logger } from '@nestjs/common';
+import {} from '@nestjs/common';
 import {
   NotificationJobType,
   SendBookingNotificationData,
@@ -10,10 +10,11 @@ import {
 } from './notification.queue';
 import { NotificationChannelService } from '../notifications';
 import { ConfigService } from '@nestjs/config';
+import { createLogger } from '../common/logger/app-logger';
 
 @Processor('notification-queue')
 export class NotificationProcessor extends WorkerHost {
-  private readonly logger = new Logger(NotificationProcessor.name);
+  private readonly logger = createLogger(NotificationProcessor.name);
 
   constructor(
     private readonly notificationChannel: NotificationChannelService,
@@ -60,7 +61,17 @@ export class NotificationProcessor extends WorkerHost {
   // ============================================
 
   async handleSendBookingNotification(job: Job<SendBookingNotificationData>) {
-    const { workerPhone, userPhone, userName, workerName, requestTitle, requestNumber, requestId } = job.data;
+    const {
+      workerPhone,
+      userPhone,
+      userName,
+      workerName,
+      requestTitle,
+      requestDescription,
+      requestNumber,
+      requestId,
+      userId,
+    } = job.data;
 
     this.logger.log(`Sending booking notification for request ${requestNumber}`);
 
@@ -78,7 +89,7 @@ export class NotificationProcessor extends WorkerHost {
     if (userPhone) {
       await this.notificationChannel.sendSms({
         phone: userPhone,
-        message: `Your booking ${requestNumber} for "${requestTitle}" is confirmed. Worker: ${workerName}.`,
+        message: `Your request ${requestNumber} for "${requestTitle}" was sent to ${workerName}. You’ll hear when they respond.`,
         type: 'BOOKING',
       });
     }
@@ -87,7 +98,14 @@ export class NotificationProcessor extends WorkerHost {
     await this.notificationChannel.sendPush({
       userId: job.data.workerId,
       title: 'New Booking Request',
-      body: `${userName} booked you for "${requestTitle}" (${requestNumber})`,
+      body: `${userName}: ${requestDescription}`.slice(0, 240),
+      data: { requestId, type: 'BOOKING' },
+    });
+
+    await this.notificationChannel.sendPush({
+      userId,
+      title: 'Booking request sent',
+      body: `Your request was sent to ${workerName}. You’ll hear when they respond.`,
       data: { requestId, type: 'BOOKING' },
     });
 

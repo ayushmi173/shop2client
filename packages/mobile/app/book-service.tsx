@@ -2,148 +2,441 @@ import React from 'react';
 import {
   View,
   Text,
+  Alert,
   StyleSheet,
   ScrollView,
   Pressable,
+  TextInput,
+  Modal,
   Platform,
   Linking,
 } from 'react-native';
+import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { router, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { Card, Button, Badge, CallButton, Avatar } from '../src/components/ui';
+import { Card, Button, Badge, Avatar, VerifiedBadge } from '../src/components/ui';
+import { PageLoader } from '../src/components/ui/Spinner';
+import { api } from '../src/lib/api';
+import { useAuthStore } from '../src/stores/auth';
+import { useAiIntakeStore } from '../src/stores/ai-intake';
 import { colors } from '../src/theme/colors';
+import { WorkerDetail } from '../src/types';
 import { spacing, fontSize, fontWeight, borderRadius } from '../src/theme/spacing';
-import { getFullName } from '../src/lib/utils';
 
 export default function BookServiceScreen() {
-  const params = useLocalSearchParams<{ workerId?: string; name?: string }>();
-  const [selectedTime, setSelectedTime] = React.useState<string | null>('9:00 AM');
+  const params = useLocalSearchParams<{ workerId?: string; name?: string; aiDraft?: string }>();
+  const aiDraft = useAiIntakeStore((state) => state.draft);
+  const clearAiDraft = useAiIntakeStore((state) => state.clearDraft);
+  const [selectedTime, setSelectedTime] = React.useState(() => {
+    const time = new Date();
+    time.setHours(9, 0, 0, 0);
+    return time;
+  });
+  const [showTimePicker, setShowTimePicker] = React.useState(false);
+  const [messageForWorker, setMessageForWorker] = React.useState(
+    params.aiDraft === '1' ? aiDraft ?? '' : '',
+  );
+  const [selectedDate] = React.useState(() => {
+    const date = new Date();
+    date.setDate(date.getDate() + 1);
+    return date;
+  });
   const [durationHours, setDurationHours] = React.useState(2);
+  const [payOnline, setPayOnline] = React.useState(false);
+  const [worker, setWorker] = React.useState<WorkerDetail | null>(null);
+  const [isLoadingWorker, setIsLoadingWorker] = React.useState(false);
+  const [booking, setBooking] = React.useState(false);
 
   const workerName = params.name || 'Aarav Singh';
-  const hourlyRate = 650;
+  const hourlyRate = worker?.hourlyRate ?? 0;
+  const hasHourlyRate = worker?.hourlyRate != null;
   const total = hourlyRate * durationHours;
+  const reviewCount = worker?.totalReviews ?? 0;
+  const averageRating = worker?.averageRating ?? 0;
+  const durationLabel = durationHours === 1 ? 'hour' : 'hours';
+  const preferredDate = [
+    selectedDate.getFullYear(),
+    String(selectedDate.getMonth() + 1).padStart(2, '0'),
+    String(selectedDate.getDate()).padStart(2, '0'),
+  ].join('-');
+  const preferredDateLabel = new Intl.DateTimeFormat('en-IN', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  }).format(selectedDate);
+  const selectedTimeLabel = selectedTime.toLocaleTimeString('en-US', {
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+  const { isAuthenticated } = useAuthStore();
+
+  const primaryProfession =
+    worker?.professions?.find((p) => p.isPrimary) ?? worker?.professions?.[0];
+
+  React.useEffect(() => {
+    if (!params.workerId) return;
+    let cancelled = false;
+    setIsLoadingWorker(true);
+    api
+      .get<WorkerDetail>(`/workers/${params.workerId}`)
+      .then((response) => {
+        if (!cancelled) {
+          setWorker(response.data ?? null);
+          setIsLoadingWorker(false);
+        }
+      })
+      .catch((error) => {
+        console.error('Failed to load worker details', error);
+        setIsLoadingWorker(false);
+      });
+    return () => {
+      cancelled = true;
+      setIsLoadingWorker(false);
+    };
+  }, [params.workerId]);
+
+  const handleConfirmBooking = async () => {
+    if (!isAuthenticated) {
+      Alert.alert('Login required', 'Please log in to book this service.');
+      return;
+    }
+    if (!params.workerId) {
+      Alert.alert('Unable to book', 'No worker selected for this booking.');
+      return;
+    }
+    if (!worker || !primaryProfession) {
+      Alert.alert('Unable to book', 'Worker details could not be loaded. Please try again.');
+      return;
+    }
+    const normalizedTime = selectedTimeLabel;
+
+    setBooking(true);
+    try {
+      const bookingDetails = `Preferred date: ${preferredDateLabel}. Preferred time: ${normalizedTime}. Duration: ${durationHours} ${durationLabel}.`;
+      const description = [messageForWorker.trim(), bookingDetails]
+        .filter(Boolean)
+        .join('\n\n');
+      // The mobile API client base URL already includes `/api/v1`.
+      await api.post('/service-requests', {
+        // The route uses the worker profile ID to load the profile; service
+        // requests are assigned using the worker's user ID.
+        workerId: worker.userId,
+        professionId: primaryProfession.id,
+        title: `Service booking for ${primaryProfession.name}`,
+        description,
+        preferredDate,
+        preferredTimeSlot: normalizedTime,
+        urgency: 'NORMAL',
+        paymentMethod: payOnline ? 'ONLINE' : 'LATER',
+      });
+      if (params.aiDraft === '1') clearAiDraft();
+      Alert.alert(
+        'Request sent',
+        `${workerName.split(' ')[0]} has been notified. We’ll let you know when they respond.`,
+        [{ text: 'OK', onPress: () => router.replace('/(tabs)/requests') }],
+      );
+    } catch (error: any) {
+      Alert.alert('Booking failed', error?.error?.message || 'Could not create booking. Please try again.');
+    } finally {
+      setBooking(false);
+    }
+  };
 
   const TIME_SLOTS = ['9:00 AM', '11:30 AM', '2:00 PM'];
+  const setTimeFromLabel = (label: string) => {
+    const [time, period] = label.split(' ');
+    const [rawHour, rawMinute] = time.split(':').map(Number);
+    const hour = (rawHour % 12) + (period === 'PM' ? 12 : 0);
+    const nextTime = new Date(selectedTime);
+    nextTime.setHours(hour, rawMinute, 0, 0);
+    setSelectedTime(nextTime);
+  };
+  const handleTimePickerChange = (event: DateTimePickerEvent, value?: Date) => {
+    if (Platform.OS !== 'ios' || event.type === 'dismissed') {
+      setShowTimePicker(false);
+    }
+    if (event.type !== 'dismissed' && value) setSelectedTime(value);
+  };
 
   return (
-    <SafeAreaView style={styles.container} edges={['top']}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
-        <View style={styles.headerBar}>
-          <Pressable style={styles.backButton} onPress={() => router.back()}>
-            <Ionicons name="chevron-back-outline" size={20} color={colors.primary[600]} />
-            <Text style={styles.backText}>{workerName.split(' ')[0]}&rsquo;s profile</Text>
-          </Pressable>
-          <Text style={styles.headerTitle}>Book service</Text>
-          <View style={styles.spacer} />
-        </View>
-
-        <Card variant="outlined" style={styles.workerCard}>
-          <View style={styles.workerContent}>
-            <Avatar
-              imageUrl={undefined}
-              firstName={workerName}
-              size="lg"
-            />
-            <View style={styles.workerInfo}>
-              <View style={styles.nameRow}>
-                <Text style={styles.workerName}>{workerName}</Text>
-                <Badge label="Verified" variant="success" size="sm" />
-              </View>
-              <View style={styles.ratingRow}>
-                <Ionicons name="star" size={16} color={colors.warning[500]} />
-                <Text style={styles.ratingValue}>4.9</Text>
-                <Text style={styles.ratingCount}> (184)</Text>
-                <Text style={styles.ratingSeparator}>&bull;</Text>
-                <Text style={styles.rateText}>₹{hourlyRate}/hr</Text>
-              </View>
-            </View>
+    <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
+      <View style={styles.screen}>
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
+          <View style={styles.headerBar}>
+            <Pressable
+              style={styles.backButton}
+              onPress={() => (router.canGoBack() ? router.back() : router.replace('/workers'))}
+            >
+              <Ionicons name="chevron-back-outline" size={20} color={colors.primary[600]} />
+              <Text style={styles.backText}>{workerName.split(' ')[0]}’s profile</Text>
+            </Pressable>
+            <Text style={styles.headerTitle}>Book service</Text>
+            <View style={styles.spacer} />
           </View>
-        </Card>
 
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Choose a date</Text>
-          <Card variant="outlined" style={styles.dateCard}>
-            <View style={styles.datePicker}>
-              <Ionicons name="calendar-outline" size={24} color={colors.primary[600]} />
-              <Text style={styles.dateText}>Tuesday, 18 June 2026</Text>
-              <Ionicons name="chevron-forward-outline" size={18} color={colors.text.tertiary} />
+          {isLoadingWorker ? (
+            <PageLoader text="Loading worker details…" />
+          ) : (
+            <Card variant="outlined" padding="none" style={styles.workerCard}>
+              <View style={styles.workerContent}>
+                <Avatar
+                  imageUrl={worker?.user?.avatarUrl}
+                  firstName={worker?.user?.firstName ?? workerName}
+                  lastName={worker?.user?.lastName}
+                  size="lg"
+                />
+                <View style={styles.workerInfo}>
+                  <View style={styles.nameRow}>
+                    <Text style={styles.workerName}>{workerName}</Text>
+                    <VerifiedBadge size={16} />
+                  </View>
+                  <View style={styles.ratingRow}>
+                    <Ionicons name="star" size={16} color={colors.warning[500]} />
+                    <Text style={styles.ratingValue}>
+                      {reviewCount > 0 ? averageRating.toFixed(1) : '—'}
+                    </Text>
+                    <Text style={styles.ratingCount}>
+                      {reviewCount > 0
+                        ? `(${reviewCount} ${reviewCount === 1 ? 'review' : 'reviews'})`
+                        : '(No reviews yet)'}
+                    </Text>
+                    <Text style={styles.ratingSeparator}>•</Text>
+                    <Text style={styles.rateText}>
+                      {hasHourlyRate ? `₹${Math.round(hourlyRate)}/hr` : 'Rate on request'}
+                    </Text>
+                  </View>
+                </View>
+              </View>
+            </Card>
+          )}
+
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Choose a date</Text>
+            <Card variant="outlined" padding="none" style={styles.dateCard}>
+              <View style={styles.datePicker}>
+                <Ionicons name="calendar-outline" size={24} color={colors.primary[600]} />
+                <Text style={styles.dateText}>{preferredDateLabel}</Text>
+                <Ionicons name="chevron-forward-outline" size={18} color={colors.text.tertiary} />
+              </View>
+            </Card>
+          </View>
+
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Pick a start time</Text>
+            <View style={styles.timeGrid}>
+              {TIME_SLOTS.map((time) => (
+                <Pressable
+                  key={time}
+                  style={[
+                    styles.timeButton,
+                    selectedTimeLabel === time && styles.timeButtonActive,
+                  ]}
+                  onPress={() => setTimeFromLabel(time)}
+                >
+                  <Text
+                    style={[
+                      styles.timeText,
+                      selectedTimeLabel === time && styles.timeTextActive,
+                    ]}
+                  >
+                    {time}
+                  </Text>
+                </Pressable>
+              ))}
             </View>
-          </Card>
-        </View>
-
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Pick a start time</Text>
-          <View style={styles.timeGrid}>
-            {TIME_SLOTS.map((time) => (
+            {Platform.OS === 'web' ? (
+              <View style={styles.webTimeContainer}>
+                <Text style={styles.customTimeLabel}>Or choose another time</Text>
+                {React.createElement('input', {
+                  type: 'time',
+                  value: `${String(selectedTime.getHours()).padStart(2, '0')}:${String(selectedTime.getMinutes()).padStart(2, '0')}`,
+                  'aria-label': 'Choose a different start time',
+                  onChange: (event: any) => {
+                    const [hour, minute] = event.currentTarget.value.split(':').map(Number);
+                    if (Number.isFinite(hour) && Number.isFinite(minute)) {
+                      const nextTime = new Date(selectedTime);
+                      nextTime.setHours(hour, minute, 0, 0);
+                      setSelectedTime(nextTime);
+                    }
+                  },
+                  style: styles.webTimeInput,
+                } as any)}
+              </View>
+            ) : (
               <Pressable
-                key={time}
-                style={[
-                  styles.timeButton,
-                  selectedTime === time && styles.timeButtonActive,
-                ]}
-                onPress={() => setSelectedTime(time)}
+                accessibilityRole="button"
+                accessibilityLabel={`Choose another start time. Currently ${selectedTimeLabel}`}
+                style={styles.customTimeInput}
+                onPress={() => setShowTimePicker(true)}
               >
-                <Text style={[styles.timeText, selectedTime === time && styles.timeTextActive]}>
-                  {time}
+                <View>
+                  <Text style={styles.customTimeLabel}>Or choose another time</Text>
+                  <Text style={styles.timePickerValue}>{selectedTimeLabel}</Text>
+                </View>
+                <Ionicons name="time-outline" size={20} color={colors.primary[600]} />
+              </Pressable>
+            )}
+          </View>
+
+          <View style={styles.section}>
+            <View style={styles.sectionRow}>
+              <Text style={styles.sectionTitle}>Service duration</Text>
+              <View style={styles.durationControls}>
+                <Pressable style={styles.durationButton} onPress={() => setDurationHours(Math.max(1, durationHours - 1))}>
+                  <Ionicons name="remove-outline" size={16} color={colors.primary[600]} />
+                </Pressable>
+                <Text style={styles.durationValue}>{durationHours} {durationLabel}</Text>
+                <Pressable style={styles.durationButton} onPress={() => setDurationHours(durationHours + 1)}>
+                  <Ionicons name="add-outline" size={16} color={colors.primary[600]} />
+                </Pressable>
+              </View>
+            </View>
+          </View>
+
+          <Card variant="outlined" padding="none" style={styles.priceCard}>
+            <View style={styles.priceContent}>
+              <Text style={styles.priceTitle}>Price estimate</Text>
+              <View style={styles.priceRow}>
+                <Text style={styles.priceLabel}>Labour</Text>
+                <Text style={styles.priceValue}>
+                  {hasHourlyRate
+                    ? `₹${Math.round(hourlyRate)} × ${durationHours} ${durationLabel} = ₹${Math.round(total)}`
+                    : 'Rate to be confirmed by the worker'}
                 </Text>
-              </Pressable>
-            ))}
-          </View>
-        </View>
-
-        <View style={styles.section}>
-          <View style={styles.sectionRow}>
-            <Text style={styles.sectionTitle}>Service duration</Text>
-            <View style={styles.durationControls}>
-              <Pressable style={styles.durationButton} onPress={() => setDurationHours(Math.max(1, durationHours - 1))}>
-                <Ionicons name="remove-outline" size={16} color={colors.primary[600]} />
-              </Pressable>
-              <Text style={styles.durationValue}>{durationHours} hours</Text>
-              <Pressable style={styles.durationButton} onPress={() => setDurationHours(durationHours + 1)}>
-                <Ionicons name="add-outline" size={16} color={colors.primary[600]} />
-              </Pressable>
-            </View>
-          </View>
-        </View>
-
-        <Card variant="outlined" style={styles.priceCard}>
-          <View style={styles.priceContent}>
-            <Text style={styles.priceTitle}>Price estimate</Text>
-            <View style={styles.priceRow}>
-              <Text style={styles.priceLabel}>Labour</Text>
-              <Text style={styles.priceValue}>₹{hourlyRate} &times; {durationHours} hours = ₹{total}</Text>
-            </View>
-            <View style={styles.priceRow}>
-              <Text style={styles.priceLabel}>Platform fee</Text>
-              <Text style={styles.priceValue}>₹0</Text>
-            </View>
-            <View style={styles.separator} />
-            <View style={styles.totalRow}>
-              <Text style={styles.totalLabel}>Amount held securely</Text>
-              <Text style={styles.totalAmount}>₹{total}</Text>
-            </View>
-            <Text style={styles.totalNote}>
-              No payment is released until the job is complete.
-            </Text>
-          </View>
-        </Card>
-
-        <Card variant="filled" style={styles.addressCard}>
-          <View style={styles.addressContent}>
-            <View style={styles.addressInfo}>
-              <Ionicons name="location-outline" size={16} color={colors.text.secondary} />
-              <Text style={styles.addressText}>
-                12, 5th Main Road, Indiranagar, Bengaluru
+              </View>
+              <View style={styles.priceRow}>
+                <Text style={styles.priceLabel}>Platform fee</Text>
+                <Text style={styles.priceValue}>₹0</Text>
+              </View>
+              <View style={styles.separator} />
+              <View style={styles.totalRow}>
+                <Text style={styles.totalLabel}>Amount held securely</Text>
+                <Text style={styles.totalAmount}>
+                  {hasHourlyRate ? `₹${Math.round(total)}` : 'Pending quote'}
+                </Text>
+              </View>
+              <Text style={styles.totalNote}>
+                No payment is released until the job is complete.
               </Text>
             </View>
-            <Pressable style={styles.changeButton} onPress={() => {}}>
-              <Text style={styles.changeText}>Change</Text>
-            </Pressable>
+          </Card>
+          <Card variant="outlined" padding="none" style={styles.paymentCard}>
+            <View style={styles.paymentContent}>
+              <Text style={styles.paymentTitle}>How would you like to pay?</Text>
+              <Pressable
+                style={[styles.paymentOption, payOnline && styles.paymentOptionActive]}
+                onPress={() => hasHourlyRate && setPayOnline(true)}
+                disabled={!hasHourlyRate}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: payOnline, selected: payOnline }}
+              >
+                <Text style={[styles.paymentOptionText, payOnline && styles.paymentOptionTextActive]}>
+                  {hasHourlyRate
+                    ? `Pay online now • ₹${Math.round(total)}`
+                    : 'Online payment unavailable until quote'}
+                </Text>
+                <Ionicons
+                  name={payOnline ? 'checkmark-circle' : 'ellipse-outline'}
+                  size={20}
+                  color={
+                    !hasHourlyRate
+                      ? colors.text.tertiary
+                      : payOnline
+                        ? colors.primary[600]
+                        : colors.text.tertiary
+                  }
+                />
+              </Pressable>
+              <Pressable
+                style={[styles.paymentOption, !payOnline && styles.paymentOptionActive]}
+                onPress={() => setPayOnline(false)}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: !payOnline, selected: !payOnline }}
+              >
+                <Text style={[styles.paymentOptionText, !payOnline && styles.paymentOptionTextActive]}>
+                  Pay later to worker
+                </Text>
+                <Ionicons
+                  name={!payOnline ? 'checkmark-circle' : 'ellipse-outline'}
+                  size={20}
+                  color={!payOnline ? colors.primary[600] : colors.text.tertiary}
+                />
+              </Pressable>
+            </View>
+          </Card>
+          <Card variant="filled" padding="none" style={styles.addressCard}>
+            <View style={styles.addressContent}>
+              <View style={styles.addressInfo}>
+                <Ionicons name="location-outline" size={16} color={colors.text.secondary} />
+                <Text style={styles.addressText}>
+                  12, 5th Main Road, Indiranagar, Bengaluru
+                </Text>
+              </View>
+              <Pressable style={styles.changeButton} onPress={() => {}}>
+                <Text style={styles.changeText}>Change</Text>
+              </Pressable>
+            </View>
+          </Card>
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Message for the worker</Text>
+            <TextInput
+              accessibilityLabel="Message for the worker"
+              value={messageForWorker}
+              onChangeText={setMessageForWorker}
+              placeholder="Describe what you need help with (optional)"
+              placeholderTextColor={colors.text.tertiary}
+              multiline
+              maxLength={500}
+              textAlignVertical="top"
+              style={styles.messageInput}
+            />
+            <Text style={styles.inputHint}>
+              This note will be included with the request sent to {workerName.split(' ')[0]}.
+            </Text>
           </View>
-        </Card>
-
+        </ScrollView>
+        {Platform.OS === 'android' && showTimePicker && (
+          <DateTimePicker
+            value={selectedTime}
+            mode="time"
+            display="default"
+            onChange={handleTimePickerChange}
+          />
+        )}
+        {Platform.OS === 'ios' && (
+          <Modal
+            transparent
+            visible={showTimePicker}
+            animationType="slide"
+            onRequestClose={() => setShowTimePicker(false)}
+          >
+            <View style={styles.timePickerModal}>
+              <Pressable
+                style={styles.timePickerBackdrop}
+                onPress={() => setShowTimePicker(false)}
+              />
+              <View style={styles.timePickerSheet}>
+                <View style={styles.timePickerHeader}>
+                  <Pressable onPress={() => setShowTimePicker(false)}>
+                    <Text style={styles.timePickerAction}>Cancel</Text>
+                  </Pressable>
+                  <Text style={styles.timePickerTitle}>Choose a time</Text>
+                  <Pressable onPress={() => setShowTimePicker(false)}>
+                    <Text style={styles.timePickerAction}>Done</Text>
+                  </Pressable>
+                </View>
+                <DateTimePicker
+                  value={selectedTime}
+                  mode="time"
+                  display="spinner"
+                  onChange={handleTimePickerChange}
+                />
+              </View>
+            </View>
+          </Modal>
+        )}
         <View style={styles.bottomBar}>
           <Pressable style={styles.callRow} onPress={() => Linking.openURL('tel:+919876543210')}>
             <Ionicons name="call-outline" size={18} color={colors.primary[600]} />
@@ -153,17 +446,23 @@ export default function BookServiceScreen() {
             </View>
           </Pressable>
           <Text style={styles.callNote}>
-            Speak directly &mdash; no booking payment needed
+            Speak directly — no booking payment needed
           </Text>
           <Button
-            title={`Confirm booking &bull; ₹${total}`}
+            title={
+              payOnline
+                ? `Confirm booking · Pay ₹${Math.round(total)} online`
+                : 'Confirm booking · Pay later'
+            }
             variant="primary"
             size="lg"
             fullWidth
-            onPress={() => {}}
+            loading={booking}
+            disabled={booking}
+            onPress={handleConfirmBooking}
           />
         </View>
-      </ScrollView>
+      </View>
     </SafeAreaView>
   );
 }
@@ -173,16 +472,18 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.background.primary,
   },
+  screen: {
+    flex: 1,
+  },
   content: {
     paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.xl,
+    paddingBottom: spacing.lg,
     flexGrow: 1,
   },
   headerBar: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: spacing.lg,
     paddingTop: spacing.md,
     paddingBottom: spacing.md,
     backgroundColor: colors.background.primary,
@@ -208,7 +509,6 @@ const styles = StyleSheet.create({
     width: 32,
   },
   workerCard: {
-    marginHorizontal: spacing.lg,
     marginTop: spacing.lg,
   },
   workerContent: {
@@ -229,6 +529,7 @@ const styles = StyleSheet.create({
     fontSize: fontSize.lg,
     fontWeight: fontWeight.semibold,
     color: colors.text.primary,
+    flexShrink: 1,
   },
   ratingRow: {
     flexDirection: 'row',
@@ -256,7 +557,6 @@ const styles = StyleSheet.create({
     marginLeft: spacing.sm,
   },
   section: {
-    marginHorizontal: spacing.lg,
     marginTop: spacing.xl,
   },
   sectionTitle: {
@@ -302,6 +602,102 @@ const styles = StyleSheet.create({
   timeTextActive: {
     color: colors.primary[600],
   },
+  customTimeInput: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    minHeight: 46,
+    marginTop: spacing.md,
+    paddingHorizontal: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.border.light,
+    borderRadius: borderRadius.lg,
+    backgroundColor: colors.white,
+    color: colors.text.primary,
+    fontSize: fontSize.sm,
+  },
+  webTimeContainer: {
+    minHeight: 78,
+    marginTop: spacing.md,
+    padding: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.border.light,
+    borderRadius: borderRadius.lg,
+    backgroundColor: colors.white,
+  },
+  customTimeLabel: {
+    color: colors.text.primary,
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.medium,
+  },
+  timePickerValue: {
+    marginTop: spacing.xs,
+    color: colors.primary[700],
+    fontSize: fontSize.base,
+    fontWeight: fontWeight.semibold,
+  },
+  webTimeInput: {
+    width: '100%',
+    minHeight: 44,
+    marginTop: spacing.sm,
+    paddingHorizontal: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.border.light,
+    borderRadius: borderRadius.lg,
+    backgroundColor: colors.white,
+    color: colors.text.primary,
+    fontSize: fontSize.sm,
+    boxSizing: 'border-box',
+  },
+  timePickerModal: {
+    flex: 1,
+    justifyContent: 'flex-end',
+  },
+  timePickerBackdrop: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: 'rgba(15, 23, 42, 0.42)',
+  },
+  timePickerSheet: {
+    paddingBottom: spacing.xl,
+    borderTopLeftRadius: borderRadius.xl,
+    borderTopRightRadius: borderRadius.xl,
+    backgroundColor: colors.white,
+  },
+  timePickerHeader: {
+    minHeight: 54,
+    paddingHorizontal: spacing.lg,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border.light,
+  },
+  timePickerTitle: {
+    color: colors.text.primary,
+    fontSize: fontSize.base,
+    fontWeight: fontWeight.semibold,
+  },
+  timePickerAction: {
+    color: colors.primary[600],
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.semibold,
+  },
+  inputHint: {
+    marginTop: spacing.xs,
+    color: colors.text.secondary,
+    fontSize: fontSize.xs,
+  },
+  messageInput: {
+    minHeight: 96,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.border.light,
+    borderRadius: borderRadius.lg,
+    backgroundColor: colors.white,
+    color: colors.text.primary,
+    fontSize: fontSize.sm,
+  },
   sectionRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -330,7 +726,6 @@ const styles = StyleSheet.create({
     minWidth: 70,
   },
   priceCard: {
-    marginHorizontal: spacing.lg,
     marginTop: spacing.lg,
   },
   priceContent: {
@@ -350,10 +745,14 @@ const styles = StyleSheet.create({
   priceLabel: {
     fontSize: fontSize.sm,
     color: colors.text.secondary,
+    flexShrink: 0,
   },
   priceValue: {
     fontSize: fontSize.sm,
     color: colors.text.primary,
+    flex: 1,
+    marginLeft: spacing.sm,
+    textAlign: 'right',
   },
   separator: {
     height: 1,
@@ -384,8 +783,45 @@ const styles = StyleSheet.create({
     marginTop: spacing.xs,
     textAlign: 'center',
   },
+  paymentCard: {
+    marginTop: spacing.lg,
+  },
+  paymentContent: {
+    padding: spacing.md,
+  },
+  paymentTitle: {
+    fontSize: fontSize.lg,
+    fontWeight: fontWeight.semibold,
+    color: colors.text.primary,
+    marginBottom: spacing.md,
+  },
+  paymentOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    minHeight: 48,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.md,
+    borderRadius: borderRadius.lg,
+    borderWidth: 1,
+    borderColor: colors.border.light,
+    backgroundColor: colors.white,
+    marginBottom: spacing.sm,
+  },
+  paymentOptionActive: {
+    borderColor: colors.primary[500],
+    backgroundColor: colors.primary[50],
+  },
+  paymentOptionText: {
+    fontSize: fontSize.sm,
+    color: colors.text.secondary,
+  },
+  paymentOptionTextActive: {
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.semibold,
+    color: colors.primary[600],
+  },
   addressCard: {
-    marginHorizontal: spacing.lg,
     marginTop: spacing.lg,
   },
   addressContent: {
@@ -416,6 +852,7 @@ const styles = StyleSheet.create({
   },
   bottomBar: {
     padding: spacing.lg,
+    paddingBottom: Platform.OS === 'ios' ? spacing.md : spacing.lg,
     backgroundColor: colors.background.primary,
     borderTopWidth: 1,
     borderTopColor: colors.border.light,
@@ -425,6 +862,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
+    paddingHorizontal: spacing.md,
     paddingVertical: spacing.md,
     borderRadius: borderRadius.xl,
     borderWidth: 1,

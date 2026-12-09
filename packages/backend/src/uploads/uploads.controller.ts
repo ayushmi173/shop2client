@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Controller,
+  Logger,
   Post,
   Req,
   UploadedFile,
@@ -74,6 +75,8 @@ function buildFileUrl(req: Request, kind: UploadKind, filename: string): string 
 @Controller('api/v1/uploads')
 @UseGuards(JwtAuthGuard)
 export class UploadsController {
+  private readonly logger = new Logger(UploadsController.name);
+
   @Post('avatar')
   @ApiOperation({ summary: 'Upload a profile image' })
   @ApiConsumes('multipart/form-data')
@@ -95,6 +98,10 @@ export class UploadsController {
     if (!file) {
       throw new BadRequestException('No file uploaded');
     }
+
+    this.logger.log(
+      `Avatar uploaded user=${this.userId(req)} file=${file.filename} size=${file.size}B`,
+    );
 
     return {
       success: true,
@@ -127,6 +134,10 @@ export class UploadsController {
       throw new BadRequestException('No file uploaded');
     }
 
+    this.logger.log(
+      `Document uploaded user=${this.userId(req)} file=${file.filename} size=${file.size}B`,
+    );
+
     return {
       success: true,
       message: 'Document uploaded successfully',
@@ -134,5 +145,9 @@ export class UploadsController {
         url: buildFileUrl(req, 'documents', file.filename),
       },
     };
+  }
+
+  private userId(req: Request): string {
+    return (req as Request & { user?: { id?: string } }).user?.id ?? 'anonymous';
   }
 }

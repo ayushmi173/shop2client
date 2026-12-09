@@ -1,10 +1,15 @@
 import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma';
+import { createLogger } from '../common/logger/app-logger';
+import { Trace } from '../common/logger/trace.decorator';
 
 @Injectable()
 export class NotificationPreferenceService {
+  private readonly logger = createLogger(NotificationPreferenceService.name);
+
   constructor(private readonly prisma: PrismaService) {}
 
+  @Trace()
   async getOrCreate(userId: string) {
     const preference = await this.prisma.notificationPreference.findUnique({
       where: { userId },
@@ -19,6 +24,7 @@ export class NotificationPreferenceService {
     });
   }
 
+  @Trace()
   async update(userId: string, dto: { sms?: boolean; whatsapp?: boolean; push?: boolean; inApp?: boolean; marketing?: boolean }) {
     // Check if at least one field is different from default
     const hasUpdates = Object.values(dto).some((v) => v !== undefined);
@@ -38,29 +44,38 @@ export class NotificationPreferenceService {
       throw new NotFoundException('Preference not found');
     }
 
+    this.logger.log(
+      `Notification preferences updated for user ${userId}: ${Object.keys(dto).join(', ')}`,
+    );
+
     return updated;
   }
 
+  @Trace()
   async checkSmsAllowed(userId: string) {
     const preference = await this.getOrCreate(userId);
     return preference.sms;
   }
 
+  @Trace()
   async checkWhatsAppAllowed(userId: string) {
     const preference = await this.getOrCreate(userId);
     return preference.whatsapp;
   }
 
+  @Trace()
   async checkPushAllowed(userId: string) {
     const preference = await this.getOrCreate(userId);
     return preference.push;
   }
 
+  @Trace()
   async checkInAppAllowed(userId: string) {
     const preference = await this.getOrCreate(userId);
     return preference.inApp;
   }
 
+  @Trace()
   async delete(userId: string) {
     const deleted = await this.prisma.notificationPreference.delete({
       where: { userId },
@@ -68,13 +83,16 @@ export class NotificationPreferenceService {
     if (!deleted) {
       throw new NotFoundException('Preference not found');
     }
+    this.logger.log(`Notification preferences deleted for user ${userId}`);
     return { success: true };
   }
 
+  @Trace()
   async deleteAll(userId: string) {
     await this.prisma.notificationPreference.deleteMany({
       where: { userId },
     });
+    this.logger.log(`All notification preferences deleted for user ${userId}`);
     return { success: true };
   }
 }

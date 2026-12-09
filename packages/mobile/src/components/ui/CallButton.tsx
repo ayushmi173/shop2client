@@ -19,6 +19,7 @@ interface CallButtonProps {
   showPhone?: boolean;
   label?: string;
   style?: ViewStyle;
+  onCallStarted?: () => void;
 }
 
 export function CallButton({
@@ -28,10 +29,12 @@ export function CallButton({
   showPhone = false,
   label,
   style,
+  onCallStarted,
 }: CallButtonProps) {
   const handlePress = async () => {
     try {
       await makeCall(phone);
+      onCallStarted?.();
     } catch (error) {
       Alert.alert('Error', 'Unable to make phone call');
     }

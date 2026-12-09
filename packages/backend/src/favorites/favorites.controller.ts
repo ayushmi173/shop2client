@@ -21,7 +21,7 @@ import { User, UserRole } from '@prisma/client';
 @ApiTags('favorites')
 @Controller('api/v1/favorites')
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(UserRole.USER)
+@Roles(UserRole.USER, UserRole.WORKER)
 @ApiBearerAuth()
 export class FavoritesController {
   constructor(private readonly favoritesService: FavoritesService) {}

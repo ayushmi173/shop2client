@@ -1,7 +1,9 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { NotificationType, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma';
 import { createPaginatedResponse } from '../common';
+import { createLogger } from '../common/logger/app-logger';
+import { Trace } from '../common/logger/trace.decorator';
 
 export interface CreateNotificationInput {
   userId: string;
@@ -13,7 +15,7 @@ export interface CreateNotificationInput {
 
 @Injectable()
 export class NotificationsService {
-  private readonly logger = new Logger(NotificationsService.name);
+  private readonly logger = createLogger(NotificationsService.name);
 
   constructor(private readonly prisma: PrismaService) {}
 
@@ -21,9 +23,14 @@ export class NotificationsService {
    * Persist a notification. Never throws: a notification failure must not roll
    * back or fail the business action that triggered it.
    */
+  @Trace()
   async notify(input: CreateNotificationInput) {
     try {
-      return await this.prisma.notification.create({ data: input });
+      const notification = await this.prisma.notification.create({ data: input });
+      this.logger.debug(
+        `Notification ${notification.id} created for user ${input.userId} (${input.type})`,
+      );
+      return notification;
     } catch (error) {
       this.logger.error(
         `Failed to create notification for ${input.userId}: ${(error as Error).message}`,
@@ -32,6 +39,7 @@ export class NotificationsService {
     }
   }
 
+  @Trace()
   async list(userId: string, page = 1, limit = 20, unreadOnly = false) {
     const where: Prisma.NotificationWhereInput = {
       userId,
@@ -55,6 +63,7 @@ export class NotificationsService {
     };
   }
 
+  @Trace()
   async unreadCount(userId: string) {
     const count = await this.prisma.notification.count({
       where: { userId, isRead: false },
@@ -63,6 +72,7 @@ export class NotificationsService {
     return { count };
   }
 
+  @Trace()
   async markRead(userId: string, id: string) {
     const result = await this.prisma.notification.updateMany({
       where: { id, userId },
@@ -73,14 +83,21 @@ export class NotificationsService {
       throw new NotFoundException('Notification not found');
     }
 
+    this.logger.debug(`Notification ${id} marked read by user ${userId}`);
+
     return { success: true };
   }
 
+  @Trace()
   async markAllRead(userId: string) {
     const result = await this.prisma.notification.updateMany({
       where: { userId, isRead: false },
       data: { isRead: true, readAt: new Date() },
     });
+
+    this.logger.debug(
+      `All notifications marked read for user ${userId} (${result.count} updated)`,
+    );
 
     return { success: true, updated: result.count };
   }

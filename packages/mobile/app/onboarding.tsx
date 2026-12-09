@@ -427,7 +427,8 @@ const styles = StyleSheet.create({
     width: SCREEN_WIDTH,
     flex: 1,
     alignItems: 'center',
-    paddingTop: SCREEN_HEIGHT * 0.08,
+    justifyContent: 'center',
+    paddingTop: SCREEN_HEIGHT * 0.02,
   },
   illustrationContainer: {
     width: 280,

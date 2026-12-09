@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -8,18 +8,129 @@ import {
   Pressable,
   ActivityIndicator,
   Modal,
+  Image,
+  ScrollView,
 } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { WorkerCard } from '../../src/components/workers';
-import { Button, Badge } from '../../src/components/ui';
+import { Button, Card, VerifiedBadge } from '../../src/components/ui';
 import { useWorkerStore } from '../../src/stores/worker';
+import { useAuthStore } from '../../src/stores/auth';
+import { useAiIntakeStore } from '../../src/stores/ai-intake';
 import { colors } from '../../src/theme/colors';
-import { spacing, fontSize, fontWeight, borderRadius } from '../../src/theme/spacing';
+import { spacing, fontSize, fontWeight, borderRadius, shadows } from '../../src/theme/spacing';
+import { WorkerListItem } from '../../src/types';
+import { formatCurrency, formatDistance, getFullName } from '../../src/lib/utils';
+import { useCurrentLocation } from '../../src/hooks/use-current-location';
+import { LocationRow } from '../../src/components/location/LocationRow';
+import { BrandMark } from '../../src/components/layout/BrandMark';
+
+const CITIES = [
+  'Bengaluru',
+  'Mumbai',
+  'Delhi',
+  'Hyderabad',
+  'Chennai',
+  'Kolkata',
+  'Pune',
+  'Jaipur',
+  'Ahmedabad',
+  'Lucknow',
+  'Chandigarh',
+];
+
+const RATINGS = [
+  { label: '4.5+', value: '4.5' },
+  { label: '4.0+', value: '4' },
+  { label: '3.5+', value: '3.5' },
+];
+
+const SORTS = [
+  { label: 'Trust score', value: 'trustScore' },
+  { label: 'Rating', value: 'rating' },
+  { label: 'Price', value: 'price' },
+  { label: 'Experience', value: 'experience' },
+];
+
+type PickerOption = { label: string; value: string };
+type PickerState = {
+  title: string;
+  options: PickerOption[];
+  selected: string;
+  onSelect: (value: string) => void;
+};
+
+function WorkerGridCard({
+  worker,
+  jobDescription,
+}: {
+  worker: WorkerListItem;
+  jobDescription?: string;
+}) {
+  const name = getFullName(worker.user.firstName, worker.user.lastName);
+  const profession =
+    worker.professions.find((item) => item.isPrimary) ?? worker.professions[0];
+
+  return (
+    <Pressable
+      style={({ pressed }) => [styles.gridCard, pressed && styles.gridCardPressed]}
+      onPress={() =>
+        router.push({
+          pathname: '/worker/[id]',
+          params: { id: worker.id, aiDraft: jobDescription ? '1' : undefined },
+        })
+      }
+    >
+      <View style={styles.gridImageWrap}>
+        {worker.user.avatarUrl ? (
+          <Image source={{ uri: worker.user.avatarUrl }} style={styles.gridImage} />
+        ) : (
+          <View style={styles.gridPlaceholder}>
+            <Text style={styles.gridInitial}>{name.charAt(0)}</Text>
+          </View>
+        )}
+
+      </View>
+
+      <View style={styles.gridBody}>
+        <View style={styles.gridNameRow}>
+          <Text style={styles.gridName} numberOfLines={1}>
+            {name}
+          </Text>
+          {worker.verificationStatus === 'VERIFIED' && <VerifiedBadge size={14} />}
+        </View>
+        <Text style={styles.gridProfession} numberOfLines={2}>
+          {profession?.name ?? 'Local professional'}
+        </Text>
+
+        <View style={styles.gridRatingRow}>
+          <Ionicons name="star" size={12} color={colors.warning[500]} />
+          <Text style={styles.gridRating}>
+            {worker.averageRating ? worker.averageRating.toFixed(1) : 'New'}
+          </Text>
+          <Text style={styles.gridReviews}>({worker.totalReviews})</Text>
+        </View>
+
+        <Text style={styles.gridPrice}>
+          {worker.hourlyRate != null ? `${formatCurrency(worker.hourlyRate)}/hr` : 'On request'}
+        </Text>
+
+        <Text style={styles.gridLocation} numberOfLines={1}>
+          {worker.location?.city ?? 'Nearby'}
+          {worker.distance ? ` · ${formatDistance(worker.distance)}` : ''}
+        </Text>
+        <Text style={styles.gridAvailability} numberOfLines={1}>
+          {worker.isAvailable ? 'Available today' : 'Currently unavailable'}
+        </Text>
+      </View>
+    </Pressable>
+  );
+}
 
 export default function WorkersScreen() {
-  const params = useLocalSearchParams<{ profession?: string }>();
+  const params = useLocalSearchParams<{ profession?: string; aiDraft?: string }>();
+  const aiDraft = useAiIntakeStore((state) => state.draft);
   const {
     workers,
     fetchWorkers,
@@ -31,52 +142,138 @@ export default function WorkersScreen() {
     professions,
     fetchProfessions,
   } = useWorkerStore();
+  const { user, isAuthenticated } = useAuthStore();
 
-  const [searchQuery, setSearchQuery] = useState('');
-  const [showFilters, setShowFilters] = useState(false);
+  const [searchQuery, setSearchQuery] = useState(filters.search ?? '');
+  const [picker, setPicker] = useState<PickerState | null>(null);
+  const { label, locating, detectLocation, restoreSavedLocation } = useCurrentLocation();
 
   useEffect(() => {
     fetchProfessions();
-    if (params.profession) {
-      setFilters({ profession: params.profession });
-    } else {
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    (async () => {
+      if (params.profession) {
+        setFilters({ profession: params.profession });
+        return;
+      }
+
+      // Reuse the saved location so opening Explore directly still searches nearby.
+      const current = useWorkerStore.getState().filters;
+      const hasFilters = Boolean(
+        current.profession ||
+          current.city ||
+          current.search ||
+          current.minRating != null ||
+          current.verified ||
+          current.available ||
+          current.latitude != null,
+      );
+
+      const restored = hasFilters ? false : await restoreSavedLocation();
+      if (cancelled || restored) return;
+
       fetchWorkers(true);
-    }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
   }, [params.profession]);
 
-  const handleSearch = useCallback(() => {
-    setFilters({ search: searchQuery });
-  }, [searchQuery]);
-
-  const handleLoadMore = () => {
-    if (!isLoadingWorkers && hasMore) {
-      fetchWorkers();
-    }
-  };
-
-  const handleFilterPress = (filterType: string, value: string) => {
-    if (filters[filterType as keyof typeof filters] === value) {
-      const newFilters = { ...filters };
-      delete newFilters[filterType as keyof typeof filters];
-      setFilters(newFilters);
-    } else {
-      setFilters({ [filterType]: value });
-    }
-  };
+  useEffect(() => {
+    setSearchQuery(filters.search ?? '');
+  }, [filters.search]);
 
   const activeFiltersCount = Object.keys(filters).filter(
-    (k) => filters[k as keyof typeof filters]
+    (key) => Boolean(filters[key as keyof typeof filters]),
   ).length;
 
+  const handleSearch = useCallback(() => {
+    setFilters({ search: searchQuery.trim() || undefined });
+  }, [searchQuery]);
+
+  const openProfessionPicker = () =>
+    setPicker({
+      title: 'Service',
+      selected: filters.profession ?? '',
+      options: [
+        { label: 'All services', value: '' },
+        ...professions.map((profession) => ({ label: profession.name, value: profession.slug })),
+      ],
+      onSelect: (value) => setFilters({ profession: value || undefined }),
+    });
+
+  const openCityPicker = () =>
+    setPicker({
+      title: 'City',
+      selected: filters.city ?? '',
+      options: [{ label: 'All cities', value: '' }, ...CITIES.map((city) => ({ label: city, value: city }))],
+      onSelect: (value) =>
+        setFilters({
+          city: value || undefined,
+          latitude: undefined,
+          longitude: undefined,
+          radiusKm: undefined,
+        }),
+    });
+
+  const openRatingPicker = () =>
+    setPicker({
+      title: 'Minimum rating',
+      selected: filters.minRating != null ? String(filters.minRating) : '',
+      options: [{ label: 'Any rating', value: '' }, ...RATINGS],
+      onSelect: (value) =>
+        setFilters({ minRating: value ? Number(value) : undefined }),
+    });
+
+  const openSortPicker = () =>
+    setPicker({
+      title: 'Sort by',
+      selected: filters.sortBy ?? 'trustScore',
+      options: SORTS,
+      onSelect: (value) =>
+        setFilters({ sortBy: value as 'trustScore' | 'rating' | 'price' | 'experience' }),
+    });
+
+  const professionName = professions.find((item) => item.slug === filters.profession)?.name;
+
   const renderHeader = () => (
-    <View style={styles.headerContainer}>
-      {/* Search Bar */}
-      <View style={styles.searchContainer}>
+    <View style={styles.headerBlock}>
+      <View style={styles.brandRow}>
+        <View style={styles.brandLeft}>
+          <BrandMark />
+          <Text style={styles.brandName}>MistriPe</Text>
+        </View>
+        <Pressable
+          style={styles.avatarButton}
+          onPress={() => router.push(isAuthenticated ? '/profile' : '/auth')}
+          accessibilityLabel={isAuthenticated ? 'Open your profile' : 'Log in'}
+        >
+          {isAuthenticated && user?.avatarUrl ? (
+            <Image source={{ uri: user.avatarUrl }} style={styles.avatarImage} />
+          ) : isAuthenticated ? (
+            <Text style={styles.avatarInitial}>
+              {user?.firstName?.charAt(0)?.toUpperCase() ?? 'U'}
+            </Text>
+          ) : (
+            <Ionicons name="person-outline" size={18} color={colors.primary[700]} />
+          )}
+        </Pressable>
+      </View>
+
+      <Text style={styles.title}>Find trusted local pros</Text>
+      <Text style={styles.subtitle}>Verified help, right around the corner.</Text>
+
+      <View style={styles.searchRow}>
         <View style={styles.searchBar}>
-          <Ionicons name="search-outline" size={20} color={colors.text.tertiary} />
+          <Ionicons name="search" size={18} color={colors.text.tertiary} />
           <TextInput
             style={styles.searchInput}
-            placeholder="Search workers..."
+            placeholder="Plumber, electrician, cleaner…"
             placeholderTextColor={colors.text.tertiary}
             value={searchQuery}
             onChangeText={setSearchQuery}
@@ -84,107 +281,164 @@ export default function WorkersScreen() {
             returnKeyType="search"
           />
           {searchQuery.length > 0 && (
-            <Pressable onPress={() => setSearchQuery('')}>
-              <Ionicons name="close-circle" size={20} color={colors.text.tertiary} />
+            <Pressable
+              hitSlop={8}
+              onPress={() => {
+                setSearchQuery('');
+                setFilters({ search: undefined });
+              }}
+            >
+              <Ionicons name="close-circle" size={18} color={colors.text.tertiary} />
             </Pressable>
           )}
         </View>
-        
+
         <Pressable
-          style={[
-            styles.filterButton,
-            activeFiltersCount > 0 && styles.filterButtonActive,
-          ]}
-          onPress={() => setShowFilters(true)}
+          style={[styles.iconButton, activeFiltersCount > 0 && styles.iconButtonActive]}
+          onPress={openSortPicker}
         >
           <Ionicons
             name="options-outline"
             size={20}
             color={activeFiltersCount > 0 ? colors.white : colors.text.secondary}
           />
-          {activeFiltersCount > 0 && (
-            <View style={styles.filterBadge}>
-              <Text style={styles.filterBadgeText}>{activeFiltersCount}</Text>
-            </View>
-          )}
         </Pressable>
       </View>
 
-      {/* Quick Filters */}
-      <FlatList
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        data={[
-          { key: 'available', label: 'Available Now' },
-          { key: 'verified', label: 'Verified' },
-          { key: 'rating', label: '4+ Rating' },
-        ]}
-        renderItem={({ item }) => (
-          <Pressable
-            style={[
-              styles.quickFilter,
-              filters[item.key as keyof typeof filters] && styles.quickFilterActive,
-            ]}
-            onPress={() => {
-              if (item.key === 'available') {
-                handleFilterPress('available', 'true');
-              } else if (item.key === 'verified') {
-                handleFilterPress('verified', 'true');
-              } else if (item.key === 'rating') {
-                handleFilterPress('minRating', '4');
-              }
-            }}
-          >
-            <Text
-              style={[
-                styles.quickFilterText,
-                filters[item.key as keyof typeof filters] && styles.quickFilterTextActive,
-              ]}
-            >
-              {item.label}
-            </Text>
-          </Pressable>
-        )}
-        contentContainerStyle={styles.quickFilters}
+      <LocationRow
+        label={
+          locating
+            ? 'Finding your location…'
+            : filters.city ?? (filters.latitude != null ? label ?? 'Near you' : 'All of India')
+        }
+        locating={locating}
+        onPress={detectLocation}
+        style={styles.locationRow}
       />
 
-      {/* Active filters display */}
-      {activeFiltersCount > 0 && (
-        <View style={styles.activeFilters}>
-          <Text style={styles.activeFiltersLabel}>Active filters:</Text>
-          <Pressable onPress={clearFilters}>
-            <Text style={styles.clearFilters}>Clear all</Text>
+      <View style={styles.selectRow}>
+        <Pressable style={styles.selectChip} onPress={openProfessionPicker}>
+          <Text style={styles.selectChipText} numberOfLines={1}>
+            {professionName ?? 'All services'}
+          </Text>
+          <Ionicons name="chevron-down" size={14} color={colors.text.tertiary} />
+        </Pressable>
+
+        <Pressable style={styles.selectChip} onPress={openCityPicker}>
+          <Text style={styles.selectChipText} numberOfLines={1}>
+            {filters.city ?? (filters.latitude != null ? label ?? 'Near you' : 'All cities')}
+          </Text>
+          <Ionicons name="chevron-down" size={14} color={colors.text.tertiary} />
+        </Pressable>
+
+        <Pressable style={styles.selectChip} onPress={openRatingPicker}>
+          <Text style={styles.selectChipText} numberOfLines={1}>
+            {filters.minRating != null ? `${filters.minRating}+` : 'Any rating'}
+          </Text>
+          <Ionicons name="chevron-down" size={14} color={colors.text.tertiary} />
+        </Pressable>
+      </View>
+
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.quickFilters}
+      >
+        <Pressable
+          style={[styles.quickChip, filters.available && styles.quickChipActive]}
+          onPress={() => setFilters({ available: !filters.available })}
+        >
+          <Text
+            style={[styles.quickChipText, filters.available && styles.quickChipTextActive]}
+          >
+            Available now
+          </Text>
+        </Pressable>
+
+        <Pressable
+          style={[styles.quickChip, filters.verified && styles.quickChipActive]}
+          onPress={() => setFilters({ verified: !filters.verified })}
+        >
+          <Text style={[styles.quickChipText, filters.verified && styles.quickChipTextActive]}>
+            Verified
+          </Text>
+        </Pressable>
+
+        <Pressable
+          style={[styles.quickChip, filters.minRating === 4 && styles.quickChipActive]}
+          onPress={() =>
+            setFilters({ minRating: filters.minRating === 4 ? undefined : 4 })
+          }
+        >
+          <Text
+            style={[
+              styles.quickChipText,
+              filters.minRating === 4 && styles.quickChipTextActive,
+            ]}
+          >
+            4+ rating
+          </Text>
+        </Pressable>
+
+        {activeFiltersCount > 0 && (
+          <Pressable style={styles.clearChip} onPress={clearFilters}>
+            <Text style={styles.clearChipText}>Clear all</Text>
           </Pressable>
-        </View>
-      )}
+        )}
+      </ScrollView>
+
+      <View style={styles.resultsHeader}>
+        <Text style={styles.resultsTitle}>Top rated near you</Text>
+        <Text style={styles.resultsCount}>
+          {isLoadingWorkers && workers.length === 0 ? 'Finding pros…' : `${workers.length} shown`}
+        </Text>
+      </View>
     </View>
   );
 
   const renderFooter = () => {
-    if (!isLoadingWorkers) return null;
+    if (workers.length === 0) return null;
+    if (isLoadingWorkers) {
+      return (
+        <View style={styles.footer}>
+          <ActivityIndicator color={colors.primary[600]} />
+        </View>
+      );
+    }
+    if (!hasMore) return null;
     return (
-      <View style={styles.footer}>
-        <ActivityIndicator color={colors.primary[600]} />
-      </View>
+      <Button
+        title="Load more pros"
+        variant="outline"
+        onPress={() => fetchWorkers()}
+        style={styles.loadMore}
+      />
     );
   };
 
   const renderEmpty = () => {
-    if (isLoadingWorkers) return null;
+    if (isLoadingWorkers) {
+      return (
+        <View style={styles.emptyContainer}>
+          <ActivityIndicator color={colors.primary[600]} />
+        </View>
+      );
+    }
     return (
-      <View style={styles.emptyContainer}>
-        <Ionicons name="search-outline" size={64} color={colors.secondary[300]} />
-        <Text style={styles.emptyTitle}>No workers found</Text>
+      <Card variant="outlined" style={styles.emptyCard}>
+        <Ionicons name="search-outline" size={40} color={colors.secondary[300]} />
+        <Text style={styles.emptyTitle}>No pros found</Text>
         <Text style={styles.emptySubtitle}>
-          Try adjusting your search or filters
+          No pros match that search. Try another service or adjust your filters.
         </Text>
         <Button
-          title="Clear Filters"
+          title="Clear filters"
           variant="outline"
+          size="sm"
           onPress={clearFilters}
-          style={styles.clearButton}
+          style={styles.emptyButton}
         />
-      </View>
+      </Card>
     );
   };
 
@@ -193,102 +447,63 @@ export default function WorkersScreen() {
       <FlatList
         data={workers}
         keyExtractor={(item) => item.id}
-        renderItem={({ item }) => <WorkerCard worker={item} />}
+        renderItem={({ item }) => (
+          <WorkerGridCard
+            worker={item}
+            jobDescription={params.aiDraft === '1' ? aiDraft ?? undefined : undefined}
+          />
+        )}
+        numColumns={2}
+        columnWrapperStyle={styles.gridRow}
         ListHeaderComponent={renderHeader}
         ListFooterComponent={renderFooter}
         ListEmptyComponent={renderEmpty}
-        onEndReached={handleLoadMore}
-        onEndReachedThreshold={0.5}
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
       />
 
-      {/* Filter Modal */}
       <Modal
-        visible={showFilters}
+        visible={picker !== null}
+        transparent
         animationType="slide"
-        presentationStyle="pageSheet"
-        onRequestClose={() => setShowFilters(false)}
+        onRequestClose={() => setPicker(null)}
       >
-        <SafeAreaView style={styles.modalContainer}>
-          <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>Filters</Text>
-            <Pressable onPress={() => setShowFilters(false)}>
-              <Ionicons name="close" size={24} color={colors.text.primary} />
-            </Pressable>
-          </View>
-
-          <View style={styles.modalContent}>
-            <Text style={styles.filterSectionTitle}>Profession</Text>
-            <View style={styles.filterOptions}>
-              {professions.slice(0, 8).map((prof) => (
-                <Pressable
-                  key={prof.id}
-                  style={[
-                    styles.filterOption,
-                    filters.profession === prof.slug && styles.filterOptionActive,
-                  ]}
-                  onPress={() => handleFilterPress('profession', prof.slug)}
-                >
-                  <Text
-                    style={[
-                      styles.filterOptionText,
-                      filters.profession === prof.slug && styles.filterOptionTextActive,
-                    ]}
-                  >
-                    {prof.name}
-                  </Text>
-                </Pressable>
-              ))}
+        <Pressable style={styles.modalBackdrop} onPress={() => setPicker(null)}>
+          <Pressable style={styles.sheet} onPress={() => {}}>
+            <View style={styles.sheetHandle} />
+            <View style={styles.sheetHeader}>
+              <Text style={styles.sheetTitle}>{picker?.title}</Text>
+              <Pressable onPress={() => setPicker(null)} hitSlop={8}>
+                <Ionicons name="close" size={22} color={colors.text.secondary} />
+              </Pressable>
             </View>
 
-            <Text style={styles.filterSectionTitle}>Sort By</Text>
-            <View style={styles.filterOptions}>
-              {[
-                { key: 'trustScore', label: 'Trust Score' },
-                { key: 'rating', label: 'Rating' },
-                { key: 'price', label: 'Price' },
-                { key: 'experience', label: 'Experience' },
-              ].map((sort) => (
-                <Pressable
-                  key={sort.key}
-                  style={[
-                    styles.filterOption,
-                    filters.sortBy === sort.key && styles.filterOptionActive,
-                  ]}
-                  onPress={() => handleFilterPress('sortBy', sort.key)}
-                >
-                  <Text
-                    style={[
-                      styles.filterOptionText,
-                      filters.sortBy === sort.key && styles.filterOptionTextActive,
-                    ]}
+            <ScrollView style={styles.sheetList} showsVerticalScrollIndicator={false}>
+              {picker?.options.map((option) => {
+                const active = picker.selected === option.value;
+                return (
+                  <Pressable
+                    key={`${picker.title}-${option.value}`}
+                    style={styles.sheetOption}
+                    onPress={() => {
+                      picker.onSelect(option.value);
+                      setPicker(null);
+                    }}
                   >
-                    {sort.label}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-          </View>
-
-          <View style={styles.modalFooter}>
-            <Button
-              title="Clear All"
-              variant="outline"
-              onPress={() => {
-                clearFilters();
-                setShowFilters(false);
-              }}
-              style={styles.modalButton}
-            />
-            <Button
-              title="Apply Filters"
-              variant="primary"
-              onPress={() => setShowFilters(false)}
-              style={styles.modalButton}
-            />
-          </View>
-        </SafeAreaView>
+                    <Text
+                      style={[styles.sheetOptionText, active && styles.sheetOptionTextActive]}
+                    >
+                      {option.label}
+                    </Text>
+                    {active && (
+                      <Ionicons name="checkmark" size={18} color={colors.primary[600]} />
+                    )}
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </Pressable>
+        </Pressable>
       </Modal>
     </SafeAreaView>
   );
@@ -297,192 +512,348 @@ export default function WorkersScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: colors.background.secondary,
+    backgroundColor: colors.background.primary,
   },
-  headerContainer: {
-    backgroundColor: colors.white,
-    paddingBottom: spacing.md,
-    marginBottom: spacing.md,
-  },
-  searchContainer: {
-    flexDirection: 'row',
-    gap: spacing.sm,
+  listContent: {
     paddingHorizontal: spacing.lg,
+    paddingBottom: spacing['3xl'],
+    flexGrow: 1,
+  },
+  headerBlock: {
     paddingTop: spacing.md,
+  },
+  brandRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  brandLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  brandName: {
+    fontSize: fontSize.base,
+    fontWeight: fontWeight.semibold,
+    color: colors.text.primary,
+  },
+  avatarButton: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: colors.primary[50],
+    borderWidth: 1,
+    borderColor: colors.primary[100],
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  avatarImage: {
+    width: '100%',
+    height: '100%',
+  },
+  avatarInitial: {
+    fontSize: fontSize.base,
+    fontWeight: fontWeight.semibold,
+    color: colors.primary[700],
+  },
+  title: {
+    marginTop: spacing.xl,
+    fontSize: 26,
+    lineHeight: 32,
+    fontWeight: fontWeight.bold,
+    color: colors.text.primary,
+    letterSpacing: -0.4,
+  },
+  subtitle: {
+    marginTop: spacing.xs,
+    fontSize: fontSize.sm,
+    color: colors.text.secondary,
+  },
+  searchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    marginTop: spacing.lg,
   },
   searchBar: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    backgroundColor: colors.background.secondary,
+    height: 48,
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.md,
     borderRadius: borderRadius.lg,
+    borderWidth: 1,
+    borderColor: colors.border.light,
+    backgroundColor: colors.white,
   },
   searchInput: {
     flex: 1,
-    fontSize: fontSize.base,
+    fontSize: fontSize.sm,
     color: colors.text.primary,
   },
-  filterButton: {
+  iconButton: {
     width: 48,
     height: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.background.secondary,
     borderRadius: borderRadius.lg,
-  },
-  filterButtonActive: {
-    backgroundColor: colors.primary[600],
-  },
-  filterBadge: {
-    position: 'absolute',
-    top: 4,
-    right: 4,
-    width: 16,
-    height: 16,
-    borderRadius: 8,
-    backgroundColor: colors.error[500],
+    borderWidth: 1,
+    borderColor: colors.border.light,
+    backgroundColor: colors.white,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  filterBadgeText: {
-    fontSize: 10,
-    color: colors.white,
-    fontWeight: fontWeight.bold,
+  iconButtonActive: {
+    backgroundColor: colors.primary[600],
+    borderColor: colors.primary[600],
+  },
+  locationRow: {
+    marginTop: spacing.md,
+  },
+  selectRow: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    marginTop: spacing.md,
+  },
+  selectChip: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 4,
+    height: 42,
+    paddingHorizontal: spacing.sm,
+    borderRadius: borderRadius.md,
+    borderWidth: 1,
+    borderColor: colors.border.light,
+    backgroundColor: colors.white,
+  },
+  selectChipText: {
+    flex: 1,
+    fontSize: 11,
+    fontWeight: fontWeight.medium,
+    color: colors.text.secondary,
   },
   quickFilters: {
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
     gap: spacing.sm,
+    paddingTop: spacing.md,
+    paddingRight: spacing.lg,
   },
-  quickFilter: {
+  quickChip: {
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    paddingVertical: 7,
     borderRadius: borderRadius.full,
     borderWidth: 1,
     borderColor: colors.border.medium,
     backgroundColor: colors.white,
   },
-  quickFilterActive: {
+  quickChipActive: {
     backgroundColor: colors.primary[50],
     borderColor: colors.primary[300],
   },
-  quickFilterText: {
-    fontSize: fontSize.sm,
+  quickChipText: {
+    fontSize: fontSize.xs,
     color: colors.text.secondary,
   },
-  quickFilterTextActive: {
+  quickChipTextActive: {
     color: colors.primary[700],
     fontWeight: fontWeight.medium,
   },
-  activeFilters: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
+  clearChip: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: 7,
   },
-  activeFiltersLabel: {
+  clearChipText: {
+    fontSize: fontSize.xs,
+    fontWeight: fontWeight.medium,
+    color: colors.primary[600],
+  },
+  resultsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: spacing.xl,
+    marginBottom: spacing.md,
+  },
+  resultsTitle: {
+    fontSize: fontSize.xl,
+    fontWeight: fontWeight.semibold,
+    color: colors.text.primary,
+    letterSpacing: -0.3,
+  },
+  resultsCount: {
+    fontSize: fontSize.xs,
+    color: colors.text.tertiary,
+  },
+  gridRow: {
+    justifyContent: 'space-between',
+  },
+  gridCard: {
+    width: '48%',
+    marginBottom: spacing.md,
+    borderRadius: borderRadius.xl,
+    borderWidth: 1,
+    borderColor: colors.border.light,
+    backgroundColor: colors.white,
+    overflow: 'hidden',
+    ...shadows.sm,
+  },
+  gridCardPressed: {
+    opacity: 0.92,
+  },
+  gridImageWrap: {
+    height: 118,
+    backgroundColor: colors.secondary[100],
+  },
+  gridImage: {
+    width: '100%',
+    height: '100%',
+  },
+  gridPlaceholder: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.primary[50],
+  },
+  gridInitial: {
+    fontSize: 30,
+    fontWeight: fontWeight.bold,
+    color: colors.primary[300],
+  },
+  gridBody: {
+    padding: spacing.sm,
+    gap: 2,
+  },
+  gridNameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  gridName: {
+    flexShrink: 1,
     fontSize: fontSize.sm,
+    fontWeight: fontWeight.semibold,
+    color: colors.text.primary,
+  },
+  gridProfession: {
+    fontSize: fontSize.xs,
     color: colors.text.secondary,
   },
-  clearFilters: {
-    fontSize: fontSize.sm,
-    color: colors.primary[600],
-    fontWeight: fontWeight.medium,
+  gridRatingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    marginTop: 2,
   },
-  listContent: {
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.xl,
-    flexGrow: 1,
+  gridRating: {
+    fontSize: fontSize.xs,
+    fontWeight: fontWeight.medium,
+    color: colors.text.primary,
+  },
+  gridReviews: {
+    fontSize: fontSize.xs,
+    color: colors.text.tertiary,
+  },
+  gridPrice: {
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.semibold,
+    color: colors.text.primary,
+    marginTop: 4,
+  },
+  gridLocation: {
+    fontSize: 11,
+    color: colors.text.tertiary,
+  },
+  gridAvailability: {
+    fontSize: 11,
+    color: colors.success[600],
+    marginTop: 2,
   },
   footer: {
     paddingVertical: spacing.lg,
     alignItems: 'center',
   },
+  loadMore: {
+    marginTop: spacing.sm,
+    marginBottom: spacing.lg,
+    height: 48,
+  },
   emptyContainer: {
-    flex: 1,
+    paddingVertical: spacing['4xl'],
     alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: spacing['5xl'],
+  },
+  emptyCard: {
+    marginTop: spacing.sm,
+    alignItems: 'center',
+    paddingVertical: spacing['2xl'],
   },
   emptyTitle: {
-    fontSize: fontSize.lg,
+    fontSize: fontSize.base,
     fontWeight: fontWeight.semibold,
     color: colors.text.primary,
-    marginTop: spacing.lg,
+    marginTop: spacing.md,
   },
   emptySubtitle: {
     fontSize: fontSize.sm,
     color: colors.text.tertiary,
-    marginTop: spacing.sm,
+    textAlign: 'center',
+    marginTop: spacing.xs,
+    paddingHorizontal: spacing.md,
   },
-  clearButton: {
+  emptyButton: {
     marginTop: spacing.lg,
   },
-  modalContainer: {
+  modalBackdrop: {
     flex: 1,
-    backgroundColor: colors.white,
+    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
   },
-  modalHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+  sheet: {
+    backgroundColor: colors.white,
+    borderTopLeftRadius: borderRadius['2xl'],
+    borderTopRightRadius: borderRadius['2xl'],
     paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.lg,
+    paddingBottom: spacing.xl,
+    maxHeight: '70%',
+  },
+  sheetHandle: {
+    alignSelf: 'center',
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: colors.border.medium,
+    marginTop: spacing.sm,
+  },
+  sheetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: spacing.md,
     borderBottomWidth: 1,
     borderBottomColor: colors.border.light,
   },
-  modalTitle: {
-    fontSize: fontSize.xl,
-    fontWeight: fontWeight.semibold,
-    color: colors.text.primary,
-  },
-  modalContent: {
-    flex: 1,
-    padding: spacing.lg,
-  },
-  filterSectionTitle: {
+  sheetTitle: {
     fontSize: fontSize.base,
     fontWeight: fontWeight.semibold,
     color: colors.text.primary,
-    marginBottom: spacing.md,
-    marginTop: spacing.lg,
   },
-  filterOptions: {
+  sheetList: {
+    marginTop: spacing.xs,
+  },
+  sheetOption: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border.light,
   },
-  filterOption: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: borderRadius.lg,
-    borderWidth: 1,
-    borderColor: colors.border.medium,
-  },
-  filterOptionActive: {
-    backgroundColor: colors.primary[50],
-    borderColor: colors.primary[500],
-  },
-  filterOptionText: {
-    fontSize: fontSize.sm,
+  sheetOptionText: {
+    fontSize: fontSize.base,
     color: colors.text.secondary,
   },
-  filterOptionTextActive: {
+  sheetOptionTextActive: {
     color: colors.primary[700],
-    fontWeight: fontWeight.medium,
-  },
-  modalFooter: {
-    flexDirection: 'row',
-    gap: spacing.md,
-    padding: spacing.lg,
-    borderTopWidth: 1,
-    borderTopColor: colors.border.light,
-  },
-  modalButton: {
-    flex: 1,
+    fontWeight: fontWeight.semibold,
   },
 });

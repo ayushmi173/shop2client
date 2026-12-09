@@ -4,7 +4,7 @@
 
 export interface User {
   id: string;
-  phone: string;
+  phone?: string;
   firstName: string;
   lastName?: string;
   email?: string;

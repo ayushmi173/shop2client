@@ -1,4 +1,4 @@
-import { Injectable, Logger, BadRequestException } from '@nestjs/common';
+import { Injectable, BadRequestException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma';
 import { RedisService } from '../redis';
@@ -8,10 +8,12 @@ import {
   SendPushDto,
   ChannelSendResult,
 } from './dto';
+import { createLogger } from '../common/logger/app-logger';
+import { Trace } from '../common/logger/trace.decorator';
 
 @Injectable()
 export class NotificationChannelService {
-  private readonly logger = new Logger(NotificationChannelService.name);
+  private readonly logger = createLogger(NotificationChannelService.name);
   private readonly smsProvider: string;
 
   constructor(
@@ -26,6 +28,7 @@ export class NotificationChannelService {
   // SMS
   // ============================================
 
+  @Trace()
   async sendSms(dto: SendSmsDto): Promise<ChannelSendResult> {
     const rateLimitKey = `sms:ratelimit:${dto.phone}`;
     const { allowed, resetIn } = await this.redis.checkRateLimit(rateLimitKey, 5, 60);
@@ -146,6 +149,7 @@ export class NotificationChannelService {
   // WhatsApp (Meta Cloud API)
   // ============================================
 
+  @Trace()
   async sendWhatsApp(dto: SendWhatsAppDto): Promise<ChannelSendResult> {
     const rateLimitKey = `whatsapp:ratelimit:${dto.phone}`;
     const { allowed, resetIn } = await this.redis.checkRateLimit(rateLimitKey, 5, 60);
@@ -235,6 +239,7 @@ export class NotificationChannelService {
   // Push Notifications (Expo / FCM)
   // ============================================
 
+  @Trace()
   async sendPush(dto: SendPushDto): Promise<ChannelSendResult> {
     const tokens = await this.prisma.pushToken.findMany({
       where: { userId: dto.userId, isActive: true },

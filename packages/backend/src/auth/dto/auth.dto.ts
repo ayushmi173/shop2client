@@ -91,6 +91,19 @@ export const RefreshTokenSchema = z.object({
 });
 
 // ============================================
+// OAuth Schemas
+// ============================================
+
+export const OAuthProviderSchema = z.enum(['google', 'facebook']);
+
+export const OAuthExchangeSchema = z.object({
+  code: z.string().min(16, 'Invalid sign-in code').max(200),
+});
+
+export type OAuthProvider = z.infer<typeof OAuthProviderSchema>;
+export type OAuthExchangeDto = z.infer<typeof OAuthExchangeSchema>;
+
+// ============================================
 // Type Exports
 // ============================================
 
@@ -113,7 +126,7 @@ export interface AuthTokens {
 export interface AuthResponse {
   user: {
     id: string;
-    phone: string;
+    phone?: string;
     firstName: string;
     lastName?: string;
     email?: string;

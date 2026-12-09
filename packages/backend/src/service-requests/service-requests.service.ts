@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../prisma';
 import { WorkersService } from '../workers';
-import { ServiceRequestStatus, Prisma, UserRole, NotificationType } from '@prisma/client';
+import { ServiceRequestStatus, PaymentStatus, Prisma, UserRole, NotificationType } from '@prisma/client';
 import {
   CreateServiceRequestDto,
   WorkerActionDto,
@@ -15,12 +15,22 @@ import { createPaginatedResponse } from '../common';
 import { NotificationsService } from '../notifications';
 import { optimizeDataUrlImages } from '../common/images/image-optimizer';
 import { NotificationQueue } from '../jobs';
+import { createCipheriv, createDecipheriv, createHash, randomBytes, randomInt } from 'crypto';
+import {
+  SafetyIncidentActionDto,
+  SosAlertDto,
+  WorkStageOtpDto,
+} from './dto';
+import { createLogger } from '../common/logger/app-logger';
+import { Trace } from '../common/logger/trace.decorator';
 
 /** Share of the quoted price charged when a customer cancels mid-job. */
 const LATE_CANCELLATION_FEE_RATE = 0.1;
 
 @Injectable()
 export class ServiceRequestsService {
+  private readonly logger = createLogger(ServiceRequestsService.name);
+
   // Valid status transitions
   private readonly STATUS_TRANSITIONS: Record<ServiceRequestStatus, ServiceRequestStatus[]> = {
     [ServiceRequestStatus.PENDING]: [ServiceRequestStatus.ACCEPTED, ServiceRequestStatus.REJECTED, ServiceRequestStatus.CANCELLED],
@@ -45,7 +55,11 @@ export class ServiceRequestsService {
   /**
    * Create a new service request
    */
+  @Trace()
   async createRequest(userId: string, dto: CreateServiceRequestDto) {
+    if (dto.workerId === userId) {
+      throw new BadRequestException('You cannot book your own worker profile');
+    }
     // Verify profession exists
     const profession = await this.prisma.profession.findUnique({
       where: { id: dto.professionId },
@@ -85,15 +99,20 @@ export class ServiceRequestsService {
         preferredDate: dto.preferredDate ? new Date(dto.preferredDate) : null,
         preferredTimeSlot: dto.preferredTimeSlot,
         urgency: dto.urgency,
+        verificationMode: dto.verificationMode,
         serviceLatitude: dto.serviceLatitude,
         serviceLongitude: dto.serviceLongitude,
         serviceAddress: dto.serviceAddress,
         status: ServiceRequestStatus.PENDING,
+        paymentMethod: dto.paymentMethod ?? 'LATER',
+        paymentStatus: PaymentStatus.UNPAID,
         statusHistory: [
           {
             status: 'PENDING',
             timestamp: new Date().toISOString(),
             note: 'Request created',
+            verificationMode: dto.verificationMode,
+            verificationModeSelectedBy: userId,
           },
         ],
       },
@@ -101,9 +120,11 @@ export class ServiceRequestsService {
         profession: true,
         user: {
           select: {
+            id: true,
             firstName: true,
             lastName: true,
             phone: true,
+            avatarUrl: true,
           },
         },
         worker: {
@@ -122,7 +143,15 @@ export class ServiceRequestsService {
         userId: dto.workerId,
         type: NotificationType.SERVICE_REQUEST,
         title: 'New service request',
-        message: `${request.user.firstName} sent you a request: ${request.title}`,
+        message: `${request.user.firstName} sent you a request: ${request.title}\n\n${request.description}`,
+        data: { requestId: request.id, requestNumber: request.requestNumber },
+      });
+
+      await this.notifications.notify({
+        userId,
+        type: NotificationType.SERVICE_REQUEST,
+        title: 'Booking request sent',
+        message: `Your request for ${request.title} has been sent to ${request.worker?.firstName ?? 'the worker'}.`,
         data: { requestId: request.id, requestNumber: request.requestNumber },
       });
 
@@ -131,21 +160,28 @@ export class ServiceRequestsService {
         requestId: request.id,
         userId,
         workerId: dto.workerId,
-        userPhone: request.user.phone,
+        userPhone: request.user.phone ?? '',
         workerPhone: request.worker?.phone || '',
         userName: `${request.user.firstName} ${request.user.lastName || ''}`.trim(),
         workerName: `${request.worker?.firstName} ${request.worker?.lastName || ''}`.trim(),
         requestTitle: request.title,
+        requestDescription: request.description,
         requestNumber: request.requestNumber,
       });
     }
 
-    return this.mapToListItem(request);
+    this.logger.log(
+      `Request ${request.requestNumber} created by ${userId}` +
+        `${dto.workerId ? ` for worker ${dto.workerId}` : ' (open to workers)'}`,
+    );
+
+    return this.mapToListItem(request, userId);
   }
 
   /**
    * Get user's service requests
    */
+  @Trace()
   async getUserRequests(userId: string, query: ServiceRequestQueryDto) {
     const { page, limit, status, professionId, fromDate, toDate } = query;
     const skip = (page - 1) * limit;
@@ -174,13 +210,17 @@ export class ServiceRequestsService {
           worker: {
             select: { firstName: true, lastName: true },
           },
+          safetyIncidents: {
+            select: { id: true, status: true, createdAt: true },
+            orderBy: { createdAt: 'desc' },
+          },
         },
       }),
       this.prisma.serviceRequest.count({ where }),
     ]);
 
     return createPaginatedResponse(
-      requests.map(this.mapToListItem),
+      requests.map((request) => this.mapToListItem(request, userId)),
       page,
       limit,
       total,
@@ -190,6 +230,7 @@ export class ServiceRequestsService {
   /**
    * Get worker's service requests
    */
+  @Trace()
   async getWorkerRequests(workerId: string, query: ServiceRequestQueryDto) {
     const { page, limit, status, professionId, fromDate, toDate } = query;
     const skip = (page - 1) * limit;
@@ -216,7 +257,7 @@ export class ServiceRequestsService {
         include: {
           profession: true,
           user: {
-            select: { firstName: true, lastName: true, phone: true },
+            select: { id: true, firstName: true, lastName: true, phone: true, avatarUrl: true },
           },
         },
       }),
@@ -224,7 +265,7 @@ export class ServiceRequestsService {
     ]);
 
     return createPaginatedResponse(
-      requests.map(this.mapToListItem),
+      requests.map((request) => this.mapToListItem(request, workerId)),
       page,
       limit,
       total,
@@ -234,6 +275,7 @@ export class ServiceRequestsService {
   /**
    * Get service request by ID
    */
+  @Trace()
   async getRequestById(requestId: string, userId: string, userRole: UserRole): Promise<ServiceRequestDetail> {
     const request = await this.prisma.serviceRequest.findUnique({
       where: { id: requestId },
@@ -247,6 +289,17 @@ export class ServiceRequestsService {
         },
         review: {
           select: { id: true, rating: true, comment: true },
+        },
+        safetyIncidents: {
+          select: {
+            id: true,
+            status: true,
+            createdAt: true,
+            latitude: true,
+            longitude: true,
+            locationAddress: true,
+          },
+          orderBy: { createdAt: 'desc' },
         },
       },
     });
@@ -262,7 +315,11 @@ export class ServiceRequestsService {
       }
     }
 
-    return this.mapToDetail(request);
+    const detail = this.mapToDetail(request, userId);
+    if (userRole === UserRole.WORKER && request.status === ServiceRequestStatus.PENDING) {
+      detail.serviceAddress = undefined;
+    }
+    return detail;
   }
 
   // ============================================
@@ -272,23 +329,38 @@ export class ServiceRequestsService {
   /**
    * Worker accepts request
    */
+  @Trace()
   async acceptRequest(requestId: string, workerId: string, dto: WorkerActionDto) {
     const request = await this.getRequestForWorkerAction(requestId, workerId);
 
     this.validateStatusTransition(request.status, ServiceRequestStatus.ACCEPTED);
+    const now = new Date();
+    const checkInOtp = request.verificationMode === 'VERIFIED' ? this.generateOtp() : null;
+    const history = this.addStatusHistory(
+      request.statusHistory as any[],
+      'ACCEPTED',
+      dto.note || 'Request accepted by worker',
+    );
+    history.push({
+      event: 'CHECK_IN_OTP_GENERATED',
+      timestamp: now.toISOString(),
+      note: checkInOtp ? 'Customer check-in code generated' : 'Quick mode selected; no OTP required',
+    });
 
     const updated = await this.prisma.serviceRequest.update({
       where: { id: requestId },
       data: {
         status: ServiceRequestStatus.ACCEPTED,
         workerId,
-        acceptedAt: new Date(),
+        acceptedAt: now,
         estimatedPrice: dto.estimatedPrice,
-        statusHistory: this.addStatusHistory(
-          request.statusHistory as any[],
-          'ACCEPTED',
-          dto.note || 'Request accepted by worker',
-        ),
+        checkInOtpCiphertext: checkInOtp ? this.encryptOtp(checkInOtp) : null,
+        checkOutOtpCiphertext: null,
+        checkInOtpVerified: false,
+        checkOutOtpVerified: false,
+        checkInOtpAttempts: 0,
+        checkOutOtpAttempts: 0,
+        statusHistory: history,
       },
       include: {
         profession: true,
@@ -305,12 +377,20 @@ export class ServiceRequestsService {
       data: { requestId: updated.id },
     });
 
-    return this.mapToListItem(updated);
+    this.logger.log(
+      `Request ${updated.requestNumber} accepted by worker ${workerId}` +
+        `${dto.estimatedPrice ? ` at ₹${dto.estimatedPrice}` : ''}`,
+    );
+
+    // The worker must never receive the generated check-in code. It is only
+    // included when the customer fetches their own request details.
+    return this.mapToListItem(updated, workerId);
   }
 
   /**
    * Worker rejects request
    */
+  @Trace()
   async rejectRequest(requestId: string, workerId: string, note?: string) {
     const request = await this.getRequestForWorkerAction(requestId, workerId);
 
@@ -345,6 +425,7 @@ export class ServiceRequestsService {
   /**
    * Customer accepts the price quoted when the worker accepted the request.
    */
+  @Trace()
   async confirmPrice(requestId: string, userId: string) {
     const request = await this.prisma.serviceRequest.findUnique({
       where: { id: requestId },
@@ -401,6 +482,7 @@ export class ServiceRequestsService {
    * Customer confirms the job was actually done (the other half of completion
    * proof). This is what disputes and any future guarantee hang off.
    */
+  @Trace()
   async confirmCompletion(requestId: string, userId: string) {
     const request = await this.prisma.serviceRequest.findUnique({
       where: { id: requestId },
@@ -452,6 +534,7 @@ export class ServiceRequestsService {
   /**
    * Book the same worker again with the same details, one tap.
    */
+  @Trace()
   async rebook(requestId: string, userId: string) {
     const request = await this.prisma.serviceRequest.findUnique({
       where: { id: requestId },
@@ -510,24 +593,49 @@ export class ServiceRequestsService {
       data: { requestId: created.id },
     });
 
-    return this.mapToListItem(created);
+    return this.mapToListItem(created, userId);
   }
 
-  async startWork(requestId: string, workerId: string) {
+  @Trace()
+  async startWork(requestId: string, workerId: string, dto: WorkStageOtpDto) {
     const request = await this.getRequestForWorkerAction(requestId, workerId);
 
     this.validateStatusTransition(request.status, ServiceRequestStatus.IN_PROGRESS);
+
+    if (request.verificationMode === 'VERIFIED') {
+      await this.verifyServiceOtp(
+        requestId,
+        dto.otp,
+        request.checkInOtpCiphertext,
+        request.checkInOtpAttempts,
+        'check-in',
+      );
+    }
+    const now = new Date();
+    const checkOutOtp = request.verificationMode === 'VERIFIED' ? this.generateOtp() : null;
+    const history = this.addStatusHistory(
+      request.statusHistory as any[],
+      'IN_PROGRESS',
+      request.verificationMode === 'VERIFIED'
+        ? 'Worker checked in; customer OTP verified'
+        : 'Worker checked in in Quick mode (no OTP)',
+    );
+    history.push({
+      event: 'CHECK_OUT_OTP_GENERATED',
+      timestamp: now.toISOString(),
+      note: checkOutOtp ? 'Customer check-out code generated' : 'Quick mode; no OTP required',
+    });
 
     const updated = await this.prisma.serviceRequest.update({
       where: { id: requestId },
       data: {
         status: ServiceRequestStatus.IN_PROGRESS,
-        startedAt: new Date(),
-        statusHistory: this.addStatusHistory(
-          request.statusHistory as any[],
-          'IN_PROGRESS',
-          'Work started',
-        ),
+        startedAt: now,
+        checkedInAt: now,
+        checkInOtpVerified: request.verificationMode === 'VERIFIED',
+        checkOutOtpCiphertext: checkOutOtp ? this.encryptOtp(checkOutOtp) : null,
+        checkOutOtpAttempts: 0,
+        statusHistory: history,
       },
     });
 
@@ -539,16 +647,33 @@ export class ServiceRequestsService {
       data: { requestId: request.id },
     });
 
-    return { success: true, status: updated.status };
+    this.logger.log(`Request ${request.requestNumber} started by worker ${workerId}`);
+
+    return {
+      success: true,
+      status: updated.status,
+      checkedInAt: updated.checkedInAt,
+      verificationMode: updated.verificationMode,
+    };
   }
 
   /**
    * Worker completes work
    */
+  @Trace()
   async completeWork(requestId: string, workerId: string, dto: CompleteRequestDto) {
     const request = await this.getRequestForWorkerAction(requestId, workerId);
 
     this.validateStatusTransition(request.status, ServiceRequestStatus.COMPLETED);
+    if (request.verificationMode === 'VERIFIED') {
+      await this.verifyServiceOtp(
+        requestId,
+        dto.otp,
+        request.checkOutOtpCiphertext,
+        request.checkOutOtpAttempts,
+        'check-out',
+      );
+    }
 
     // Proof of work: re-encode and cap the number of photos before storing.
     const photos = dto.photos?.length
@@ -559,18 +684,36 @@ export class ServiceRequestsService {
         ).filter((photo): photo is string => Boolean(photo))
       : [];
 
+    const checkedOutAt = new Date();
+    const duration = request.checkedInAt
+      ? Math.max(0, Math.floor((checkedOutAt.getTime() - request.checkedInAt.getTime()) / 60_000))
+      : null;
+    const history = this.addStatusHistory(
+      request.statusHistory as any[],
+      'COMPLETED',
+      dto.note || 'Work completed',
+    );
+    history.push({
+      event: 'CHECK_OUT',
+      timestamp: checkedOutAt.toISOString(),
+      note: request.verificationMode === 'VERIFIED'
+        ? 'Worker checked out; customer OTP verified'
+        : 'Worker checked out in Quick mode (no OTP)',
+      verificationMode: request.verificationMode,
+      durationMinutes: duration,
+    });
+
     const updated = await this.prisma.serviceRequest.update({
       where: { id: requestId },
       data: {
         status: ServiceRequestStatus.COMPLETED,
-        completedAt: new Date(),
+        completedAt: checkedOutAt,
+        checkedOutAt,
+        serviceDurationMinutes: duration,
+        checkOutOtpVerified: request.verificationMode === 'VERIFIED',
         finalPrice: dto.finalPrice,
         ...(photos.length > 0 && { completionPhotos: photos }),
-        statusHistory: this.addStatusHistory(
-          request.statusHistory as any[],
-          'COMPLETED',
-          dto.note || 'Work completed',
-        ),
+        statusHistory: history,
       },
     });
 
@@ -592,12 +735,236 @@ export class ServiceRequestsService {
       data: { requestId: request.id, action: 'review' },
     });
 
+    this.logger.log(
+      `Request ${request.requestNumber} completed by worker ${workerId}` +
+        `${duration !== null ? ` in ${duration} min` : ''}`,
+    );
+
     return { success: true, status: updated.status };
+  }
+
+  /**
+   * Record a payment for a service request. Booking never requires payment
+   * (requests start as UNPAID); use this when the customer chooses to pay,
+   * either online or directly to the worker.
+   */
+  @Trace()
+  async recordPayment(requestId: string, userId: string, paymentReference?: string) {
+    const request = await this.prisma.serviceRequest.findUnique({
+      where: { id: requestId },
+    });
+
+    if (!request) {
+      throw new NotFoundException('Service request not found');
+    }
+
+    if (request.userId !== userId) {
+      throw new ForbiddenException('This request is not yours');
+    }
+
+    if (request.paymentStatus === PaymentStatus.PAID) {
+      throw new BadRequestException('This request is already marked as paid');
+    }
+
+    const updated = await this.prisma.serviceRequest.update({
+      where: { id: requestId },
+      data: {
+        paymentStatus: PaymentStatus.PAID,
+        paidAt: new Date(),
+        paymentMethod: request.paymentMethod ?? 'ONLINE',
+        paymentReference: paymentReference ?? null,
+        statusHistory: this.addStatusHistory(
+          request.statusHistory as any[],
+          'PAYMENT_RECORDED',
+          `Payment recorded${paymentReference ? ` (reference: ${paymentReference})` : ''}`,
+        ),
+      },
+      include: { profession: true },
+    });
+
+    if (request.workerId) {
+      await this.notifications.notify({
+        userId: request.workerId,
+        type: NotificationType.SYSTEM,
+        title: 'Payment received',
+        message: `Payment recorded for "${request.title}"${paymentReference ? ` (${paymentReference})` : ''}.`,
+        data: { requestId: request.id },
+      });
+    }
+
+    return this.mapToDetail(updated);
+  }
+
+  /**
+   * SOS remains available independently from OTP verification mode. It creates
+   * a durable incident record and notifies every currently active admin.
+   */
+  @Trace()
+  async createSosIncident(requestId: string, userId: string, dto: SosAlertDto) {
+    const request = await this.prisma.serviceRequest.findUnique({
+      where: { id: requestId },
+      include: { worker: { select: { firstName: true, lastName: true } } },
+    });
+    if (!request) throw new NotFoundException('Service request not found');
+    if (request.userId !== userId) throw new ForbiddenException('This request is not yours');
+    if (request.status !== ServiceRequestStatus.IN_PROGRESS) {
+      throw new BadRequestException('SOS is available only while a service is active');
+    }
+
+    const incident = await this.prisma.serviceSafetyIncident.create({
+      data: {
+        serviceRequestId: request.id,
+        reportedByUserId: userId,
+        latitude: dto.latitude,
+        longitude: dto.longitude,
+        locationAccuracy: dto.accuracy,
+        locationAddress: dto.address,
+        message: dto.message,
+        actions: [{
+          action: 'CREATED',
+          timestamp: new Date().toISOString(),
+          note: 'Customer triggered SOS',
+        }],
+      },
+    });
+
+    const admins = await this.prisma.user.findMany({
+      where: { role: UserRole.ADMIN, isActive: true, isBlocked: false },
+      select: { id: true },
+    });
+    await Promise.all(admins.map((admin) => this.notifications.notify({
+      userId: admin.id,
+      type: NotificationType.SYSTEM,
+      title: `SOS alert · ${request.requestNumber}`,
+      message: `A customer requested emergency assistance during "${request.title}". Call emergency services (112) directly when required.`,
+      data: {
+        incidentId: incident.id,
+        requestId: request.id,
+        requestNumber: request.requestNumber,
+        latitude: dto.latitude,
+        longitude: dto.longitude,
+        locationAddress: dto.address,
+      },
+    })));
+
+    this.logger.warn(
+      `SOS incident ${incident.id} created for request ${request.requestNumber} by ${userId}`,
+    );
+
+    return {
+      id: incident.id,
+      status: incident.status,
+      createdAt: incident.createdAt,
+      location: {
+        latitude: incident.latitude,
+        longitude: incident.longitude,
+        address: incident.locationAddress,
+      },
+      emergencyNumber: '112',
+    };
+  }
+
+  @Trace()
+  async listSafetyIncidents(page = 1, limit = 20, status?: string, search?: string) {
+    const safePage = Number.isFinite(page) ? Math.max(1, Math.floor(page)) : 1;
+    const safeLimit = Number.isFinite(limit) ? Math.min(100, Math.max(1, Math.floor(limit))) : 20;
+    const normalizedSearch = search?.trim();
+    const where: Prisma.ServiceSafetyIncidentWhereInput = {};
+    if (status && ['OPEN', 'ACKNOWLEDGED', 'RESOLVED'].includes(status)) {
+      where.status = status;
+    }
+    if (normalizedSearch) {
+      where.OR = [
+        { message: { contains: normalizedSearch, mode: 'insensitive' } },
+        { locationAddress: { contains: normalizedSearch, mode: 'insensitive' } },
+        {
+          serviceRequest: {
+            is: {
+              OR: [
+                { requestNumber: { contains: normalizedSearch, mode: 'insensitive' } },
+                { title: { contains: normalizedSearch, mode: 'insensitive' } },
+                { user: { firstName: { contains: normalizedSearch, mode: 'insensitive' } } },
+                { user: { lastName: { contains: normalizedSearch, mode: 'insensitive' } } },
+                { user: { phone: { contains: normalizedSearch, mode: 'insensitive' } } },
+                { worker: { is: { firstName: { contains: normalizedSearch, mode: 'insensitive' } } } },
+                { worker: { is: { lastName: { contains: normalizedSearch, mode: 'insensitive' } } } },
+                { worker: { is: { phone: { contains: normalizedSearch, mode: 'insensitive' } } } },
+              ],
+            },
+          },
+        },
+        { reportedBy: { firstName: { contains: normalizedSearch, mode: 'insensitive' } } },
+        { reportedBy: { lastName: { contains: normalizedSearch, mode: 'insensitive' } } },
+        { reportedBy: { phone: { contains: normalizedSearch, mode: 'insensitive' } } },
+      ];
+    }
+
+    const [incidents, total] = await Promise.all([
+      this.prisma.serviceSafetyIncident.findMany({
+      where,
+      orderBy: [{ status: 'asc' }, { createdAt: 'asc' }],
+      skip: (safePage - 1) * safeLimit,
+      take: safeLimit,
+      include: {
+        serviceRequest: {
+          select: {
+            id: true,
+            requestNumber: true,
+            title: true,
+            status: true,
+            user: { select: { id: true, firstName: true, lastName: true, phone: true } },
+            worker: { select: { id: true, firstName: true, lastName: true, phone: true } },
+          },
+        },
+        reportedBy: { select: { id: true, firstName: true, lastName: true, phone: true } },
+      },
+      }),
+      this.prisma.serviceSafetyIncident.count({ where }),
+    ]);
+    return {
+      success: true,
+      ...createPaginatedResponse(incidents, safePage, safeLimit, total),
+    };
+  }
+
+  @Trace()
+  async updateSafetyIncident(
+    incidentId: string,
+    adminId: string,
+    dto: SafetyIncidentActionDto,
+  ) {
+    const incident = await this.prisma.serviceSafetyIncident.findUnique({
+      where: { id: incidentId },
+    });
+    if (!incident) throw new NotFoundException('Safety incident not found');
+    if (incident.status === 'RESOLVED') {
+      throw new BadRequestException('This safety incident is already resolved');
+    }
+
+    const now = new Date();
+    const actions = Array.isArray(incident.actions) ? incident.actions as any[] : [];
+    actions.push({
+      action: dto.action,
+      timestamp: now.toISOString(),
+      performedById: adminId,
+      note: dto.note,
+    });
+    const updated = await this.prisma.serviceSafetyIncident.update({
+      where: { id: incidentId },
+      data: {
+        status: dto.action === 'RESOLVE' ? 'RESOLVED' : 'ACKNOWLEDGED',
+        actions,
+        ...(dto.action === 'ACKNOWLEDGE' && { acknowledgedById: adminId, acknowledgedAt: now }),
+        ...(dto.action === 'RESOLVE' && { resolvedById: adminId, resolvedAt: now }),
+      },
+    });
+    return { success: true, data: updated };
   }
 
   /**
    * Cancel request (by user or worker)
    */
+  @Trace()
   async cancelRequest(requestId: string, userId: string, userRole: UserRole, dto: CancelRequestDto) {
     const request = await this.prisma.serviceRequest.findUnique({
       where: { id: requestId },
@@ -668,6 +1035,11 @@ export class ServiceRequestsService {
       });
     }
 
+    this.logger.log(
+      `Request ${request.requestNumber} cancelled by ${cancelledBy}` +
+        `${cancellationFee !== null ? ` (fee ₹${cancellationFee})` : ''}: ${dto.reason}`,
+    );
+
     return { success: true, status: updated.status, cancellationFee };
   }
 
@@ -725,11 +1097,68 @@ export class ServiceRequestsService {
     ];
   }
 
-  private mapToListItem(request: any): ServiceRequestListItem {
+  private generateOtp(): string {
+    return String(randomInt(0, 10_000)).padStart(4, '0');
+  }
+
+  private encryptionKey(): Buffer {
+    const secret = process.env.JWT_SECRET_KEY;
+    if (!secret || secret.length < 32) {
+      throw new Error('JWT_SECRET_KEY must be configured with at least 32 characters to protect service OTPs');
+    }
+    return createHash('sha256').update(secret).digest();
+  }
+
+  private encryptOtp(otp: string): string {
+    const iv = randomBytes(12);
+    const cipher = createCipheriv('aes-256-gcm', this.encryptionKey(), iv);
+    const encrypted = Buffer.concat([cipher.update(otp, 'utf8'), cipher.final()]);
+    return `${iv.toString('base64url')}.${cipher.getAuthTag().toString('base64url')}.${encrypted.toString('base64url')}`;
+  }
+
+  private decryptOtp(value: string | null): string | undefined {
+    if (!value) return undefined;
+    const [ivText, tagText, encryptedText] = value.split('.');
+    if (!ivText || !tagText || !encryptedText) return undefined;
+    const decipher = createDecipheriv('aes-256-gcm', this.encryptionKey(), Buffer.from(ivText, 'base64url'));
+    decipher.setAuthTag(Buffer.from(tagText, 'base64url'));
+    return Buffer.concat([
+      decipher.update(Buffer.from(encryptedText, 'base64url')),
+      decipher.final(),
+    ]).toString('utf8');
+  }
+
+  private async verifyServiceOtp(
+    requestId: string,
+    entered: string | undefined,
+    encrypted: string | null,
+    attempts: number,
+    stage: 'check-in' | 'check-out',
+  ) {
+    if (attempts >= 5) {
+      throw new BadRequestException(`Too many incorrect ${stage} codes. Contact the customer or support.`);
+    }
+    if (!entered) throw new BadRequestException(`Customer ${stage} OTP is required`);
+    const expected = this.decryptOtp(encrypted);
+    if (!expected || entered !== expected) {
+      await this.prisma.serviceRequest.update({
+        where: { id: requestId },
+        data: stage === 'check-in'
+          ? { checkInOtpAttempts: { increment: 1 } }
+          : { checkOutOtpAttempts: { increment: 1 } },
+      });
+      throw new BadRequestException(`Incorrect customer ${stage} OTP`);
+    }
+  }
+
+  private mapToListItem(request: any, viewerUserId?: string): ServiceRequestListItem {
+    const isCustomer = viewerUserId === request.userId;
+    const isActive = [ServiceRequestStatus.ACCEPTED, ServiceRequestStatus.IN_PROGRESS].includes(request.status);
     return {
       id: request.id,
       requestNumber: request.requestNumber,
       title: request.title,
+      description: request.description,
       status: request.status,
       urgency: request.urgency,
       profession: {
@@ -738,8 +1167,12 @@ export class ServiceRequestsService {
         slug: request.profession.slug,
       },
       user: request.user ? {
+        id: request.user.id,
         firstName: request.user.firstName,
         lastName: request.user.lastName,
+        avatarUrl: request.user.avatarUrl ?? undefined,
+        // Share contact details only after the worker accepts the request.
+        phone: isActive ? request.user.phone : undefined,
       } : undefined,
       worker: request.worker ? {
         firstName: request.worker.firstName,
@@ -747,14 +1180,42 @@ export class ServiceRequestsService {
       } : undefined,
       estimatedPrice: request.estimatedPrice ? parseFloat(request.estimatedPrice) : undefined,
       priceConfirmedAt: request.priceConfirmedAt,
+      paymentStatus: request.paymentStatus,
+      paymentMethod: request.paymentMethod,
+      paidAt: request.paidAt,
+      paymentReference: request.paymentReference,
       preferredDate: request.preferredDate,
+      preferredTimeSlot: request.preferredTimeSlot,
+      // Pending leads show the job summary but not the customer's exact address.
+      serviceAddress: isCustomer || isActive ? request.serviceAddress : undefined,
       createdAt: request.createdAt,
+      acceptedAt: request.acceptedAt,
+      startedAt: request.startedAt,
+      completedAt: request.completedAt,
+      statusHistory: request.statusHistory,
+      verificationMode: request.verificationMode,
+      checkInOtp: isCustomer && isActive && !request.checkInOtpVerified
+        ? this.decryptOtp(request.checkInOtpCiphertext)
+        : undefined,
+      checkOutOtp: isCustomer && request.status === ServiceRequestStatus.IN_PROGRESS && !request.checkOutOtpVerified
+        ? this.decryptOtp(request.checkOutOtpCiphertext)
+        : undefined,
+      checkInOtpVerified: request.checkInOtpVerified,
+      checkOutOtpVerified: request.checkOutOtpVerified,
+      checkedInAt: request.checkedInAt,
+      checkedOutAt: request.checkedOutAt,
+      serviceDurationMinutes: request.serviceDurationMinutes,
+      sosIncidents: request.safetyIncidents?.map((incident: any) => ({
+        id: incident.id,
+        status: incident.status,
+        createdAt: incident.createdAt,
+      })),
     };
   }
 
-  private mapToDetail(request: any): ServiceRequestDetail {
+  private mapToDetail(request: any, viewerUserId?: string): ServiceRequestDetail {
     return {
-      ...this.mapToListItem(request),
+      ...this.mapToListItem(request, viewerUserId),
       description: request.description,
       preferredTimeSlot: request.preferredTimeSlot,
       serviceAddress: request.serviceAddress,
@@ -768,7 +1229,19 @@ export class ServiceRequestsService {
       cancelledAt: request.cancelledAt,
       cancellationReason: request.cancellationReason,
       cancellationFee: request.cancellationFee ? parseFloat(request.cancellationFee) : undefined,
+      paymentStatus: request.paymentStatus,
+      paymentMethod: request.paymentMethod,
+      paidAt: request.paidAt,
+      paymentReference: request.paymentReference,
       review: request.review,
+      sosIncidents: request.safetyIncidents?.map((incident: any) => ({
+        id: incident.id,
+        status: incident.status,
+        createdAt: incident.createdAt,
+        latitude: incident.latitude,
+        longitude: incident.longitude,
+        locationAddress: incident.locationAddress,
+      })),
     };
   }
 }

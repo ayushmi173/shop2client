@@ -47,6 +47,7 @@ export const UpdateWorkerProfileSchema = z.object({
   minimumCharge: z.number().min(0).optional(),
   isAvailable: z.boolean().optional(),
   emergencyAvailable: z.boolean().optional(),
+  leaderboardOptIn: z.boolean().optional(),
 });
 
 export type UpdateWorkerProfileDto = z.infer<typeof UpdateWorkerProfileSchema>;
@@ -70,6 +71,12 @@ export const UpdateAvailabilitySchema = z.object({
 
 export type AvailabilitySlotDto = z.infer<typeof AvailabilitySlotSchema>;
 export type UpdateAvailabilityDto = z.infer<typeof UpdateAvailabilitySchema>;
+
+export const RecordWorkerCallSchema = z.object({
+  requestId: z.string().uuid(),
+});
+
+export type RecordWorkerCallDto = z.infer<typeof RecordWorkerCallSchema>;
 
 // ============================================
 // Worker Profession Management

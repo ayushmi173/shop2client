@@ -3,10 +3,11 @@ import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { ConfigService } from '@nestjs/config';
 import { AuthService } from '../services/auth.service';
+import { setRequestUser } from '../../common/context/request-context';
 
 interface JwtPayload {
   sub: string;
-  phone: string;
+  phone?: string;
   role: string;
   iat: number;
   exp: number;
@@ -51,6 +52,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     if (!user.isActive) {
       throw new UnauthorizedException('Account is not active');
     }
+
+    // Add the user to the request context so later log lines show it.
+    setRequestUser(user.id, user.role);
 
     return user;
   }

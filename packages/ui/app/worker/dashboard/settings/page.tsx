@@ -30,6 +30,7 @@ interface WorkerProfile {
   minimumCharge: number | null;
   isAvailable: boolean;
   emergencyAvailable: boolean;
+  leaderboardOptIn: boolean;
   verificationStatus: string;
   professions?: Array<{ id: string; name: string; isPrimary: boolean }>;
 }
@@ -71,6 +72,7 @@ export default function WorkerSettingsPage() {
   const [serviceRadius, setServiceRadius] = useState('');
   const [isAvailable, setIsAvailable] = useState(true);
   const [emergencyAvailable, setEmergencyAvailable] = useState(false);
+  const [leaderboardOptIn, setLeaderboardOptIn] = useState(false);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -116,6 +118,7 @@ export default function WorkerSettingsPage() {
         setServiceRadius(toInput(profile.serviceRadius));
         setIsAvailable(profile.isAvailable);
         setEmergencyAvailable(profile.emergencyAvailable);
+        setLeaderboardOptIn(profile.leaderboardOptIn);
         setVerificationStatus(profile.verificationStatus);
       }
     } catch (err: any) {
@@ -169,6 +172,7 @@ export default function WorkerSettingsPage() {
         serviceRadius: serviceRadiusValue,
         isAvailable,
         emergencyAvailable,
+        leaderboardOptIn,
       });
       setSuccess('Profile updated successfully');
     } catch (err: any) {
@@ -321,6 +325,23 @@ export default function WorkerSettingsPage() {
                     Available for emergency services
                   </label>
                   <p className="text-xs text-muted-foreground">You may receive urgent requests 24/7</p>
+                </div>
+              </div>
+              <div className="flex items-center gap-3 rounded-xl border border-amber-200 bg-amber-50/60 p-4">
+                <input
+                  type="checkbox"
+                  id="leaderboardOptIn"
+                  checked={leaderboardOptIn}
+                  onChange={(e) => setLeaderboardOptIn(e.target.checked)}
+                  className="h-5 w-5 rounded"
+                />
+                <div>
+                  <label htmlFor="leaderboardOptIn" className="text-sm font-medium">
+                    Appear on the Great Work leaderboard
+                  </label>
+                  <p className="text-xs text-muted-foreground">
+                    If enabled, your public name, profile photo, service, city, rating and period job counts may appear. You can opt out any time.
+                  </p>
                 </div>
               </div>
             </div>

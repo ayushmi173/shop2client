@@ -22,8 +22,12 @@ export class MessagesController {
 
   @Post('start')
   @ApiOperation({ summary: 'Open the thread with a worker (creates it on first contact)' })
-  async start(@CurrentUser() user: User, @Body('workerId') workerId: string) {
-    const data = await this.messagesService.startConversation(user.id, workerId);
+  async start(
+    @CurrentUser() user: User,
+    @Body('workerId') workerId: string,
+    @Body('customerId') customerId?: string,
+  ) {
+    const data = await this.messagesService.startConversation(user.id, workerId, user.role, customerId);
     return { success: true, data };
   }
 

@@ -25,8 +25,8 @@ const TabIcon = ({
 };
 
 export default function TabsLayout() {
-  const { user } = useAuthStore();
-  const isWorker = user?.role === 'WORKER';
+  const { appMode } = useAuthStore();
+  const isWorker = appMode === 'WORKER';
 
   return (
     <Tabs
@@ -37,9 +37,9 @@ export default function TabsLayout() {
           backgroundColor: colors.white,
           borderTopColor: colors.border.light,
           borderTopWidth: 1,
-          height: Platform.OS === 'ios' ? 85 : 65,
-          paddingBottom: Platform.OS === 'ios' ? 25 : 10,
-          paddingTop: 10,
+          height: Platform.OS === 'ios' ? 88 : 70,
+          paddingBottom: Platform.OS === 'ios' ? 24 : 8,
+          paddingTop: 6,
           ...Platform.select({
             web: {
               boxShadow: '0 -2px 10px rgba(0, 0, 0, 0.05)',
@@ -56,10 +56,10 @@ export default function TabsLayout() {
         tabBarLabelStyle: {
           fontSize: 11,
           fontWeight: '600',
-          marginTop: 4,
+          marginTop: 2,
         },
         tabBarItemStyle: {
-          paddingVertical: 4,
+          paddingVertical: 2,
         },
         headerStyle: {
           backgroundColor: colors.white,
@@ -76,8 +76,9 @@ export default function TabsLayout() {
         options={{
           title: 'Home',
           headerShown: false,
+          href: isWorker ? null : undefined,
           tabBarIcon: ({ color, focused }) => (
-            <TabIcon name="home-outline" color={color} focused={focused} />
+            <TabIcon name="home-outline" color={String(color)} focused={focused} />
           ),
         }}
       />
@@ -85,30 +86,77 @@ export default function TabsLayout() {
         name="workers"
         options={{
           title: 'Explore',
-          headerTitle: 'Find Workers',
+          headerShown: false,
+          href: isWorker ? null : undefined,
           tabBarIcon: ({ color, focused }) => (
-            <TabIcon name="search-outline" color={color} focused={focused} />
+            <TabIcon name="search-outline" color={String(color)} focused={focused} />
           ),
         }}
       />
-      {isWorker && (
-        <Tabs.Screen
-          name="dashboard"
-          options={{
-            title: 'Dashboard',
-            tabBarIcon: ({ color, focused }) => (
-              <TabIcon name="stats-chart-outline" color={color} focused={focused} />
-            ),
-          }}
-        />
-      )}
+      <Tabs.Screen
+        name="dashboard"
+        options={{
+          title: 'Work',
+          headerShown: false,
+          // Workers see this tab; everyone else gets it hidden. Rendering it
+          // conditionally breaks the Tabs layout (children must be Screens).
+          href: isWorker ? undefined : null,
+          tabBarIcon: ({ color, focused }) => (
+            <TabIcon name="stats-chart-outline" color={String(color)} focused={focused} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="requests"
+        options={{
+          title: 'Bookings',
+          headerShown: false,
+          href: isWorker ? null : undefined,
+          tabBarIcon: ({ color, focused }) => (
+            <TabIcon name="receipt-outline" color={String(color)} focused={focused} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="messages"
+        options={{
+          title: 'Messages',
+          headerShown: false,
+          tabBarIcon: ({ color, focused }) => (
+            <TabIcon name="chatbubble-ellipses-outline" color={String(color)} focused={focused} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="schedule"
+        options={{
+          title: 'Schedule',
+          headerShown: false,
+          href: isWorker ? undefined : null,
+          tabBarIcon: ({ color, focused }) => (
+            <TabIcon name="calendar-outline" color={String(color)} focused={focused} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="insights"
+        options={{
+          title: 'Insights',
+          headerShown: false,
+          href: isWorker ? undefined : null,
+          tabBarIcon: ({ color, focused }) => (
+            <TabIcon name="stats-chart-outline" color={String(color)} focused={focused} />
+          ),
+        }}
+      />
       <Tabs.Screen
         name="favorites"
         options={{
           title: 'Saved',
-          headerTitle: 'Saved Workers',
+          headerShown: false,
+          href: isWorker ? null : undefined,
           tabBarIcon: ({ color, focused }) => (
-            <TabIcon name="bookmark-outline" color={color} focused={focused} />
+            <TabIcon name="bookmark-outline" color={String(color)} focused={focused} />
           ),
         }}
       />
@@ -116,8 +164,9 @@ export default function TabsLayout() {
         name="profile"
         options={{
           title: 'Profile',
+          headerShown: false,
           tabBarIcon: ({ color, focused }) => (
-            <TabIcon name="person-outline" color={color} focused={focused} />
+            <TabIcon name="person-outline" color={String(color)} focused={focused} />
           ),
         }}
       />

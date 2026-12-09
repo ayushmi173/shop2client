@@ -9,7 +9,7 @@ import {
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
+import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { ServiceRequestsService } from './service-requests.service';
 import {
   CreateServiceRequestSchema,
@@ -17,11 +17,19 @@ import {
   WorkerActionSchema,
   CompleteRequestSchema,
   CancelRequestSchema,
+  ConfirmPaymentSchema,
+  WorkStageOtpSchema,
+  SosAlertSchema,
+  SafetyIncidentActionSchema,
+  ConfirmPaymentDto,
   CreateServiceRequestDto,
   ServiceRequestQueryDto,
   WorkerActionDto,
   CompleteRequestDto,
   CancelRequestDto,
+  WorkStageOtpDto,
+  SosAlertDto,
+  SafetyIncidentActionDto,
 } from './dto';
 import { ZodValidate } from '../common/pipes';
 import { CurrentUser, Roles } from '../common/decorators';
@@ -40,7 +48,7 @@ export class ServiceRequestsController {
   // ============================================
 
   @Post()
-  @Roles(UserRole.USER)
+  @Roles(UserRole.USER, UserRole.WORKER)
   @ApiOperation({ summary: 'Create a new service request' })
   @ApiResponse({ status: 201, description: 'Request created' })
   async createRequest(
@@ -56,7 +64,7 @@ export class ServiceRequestsController {
   }
 
   @Get('my-requests')
-  @Roles(UserRole.USER)
+  @Roles(UserRole.USER, UserRole.WORKER)
   @ApiOperation({ summary: 'Get my service requests as a user' })
   @ApiResponse({ status: 200, description: 'List of requests' })
   async getMyRequests(
@@ -133,8 +141,9 @@ export class ServiceRequestsController {
   async startWork(
     @CurrentUser() user: User,
     @Param('id') id: string,
+    @Body(ZodValidate(WorkStageOtpSchema)) dto: WorkStageOtpDto,
   ) {
-    const result = await this.serviceRequestsService.startWork(id, user.id);
+    const result = await this.serviceRequestsService.startWork(id, user.id, dto);
     return {
       success: true,
       message: 'Work started',
@@ -165,7 +174,7 @@ export class ServiceRequestsController {
   // ============================================
 
   @Post(':id/confirm-price')
-  @Roles(UserRole.USER)
+  @Roles(UserRole.USER, UserRole.WORKER)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Accept the price quoted for an accepted request' })
   async confirmPrice(@CurrentUser() user: User, @Param('id') id: string) {
@@ -174,7 +183,7 @@ export class ServiceRequestsController {
   }
 
   @Post(':id/confirm-completion')
-  @Roles(UserRole.USER)
+  @Roles(UserRole.USER, UserRole.WORKER)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Confirm that a completed job was actually done' })
   async confirmCompletion(@CurrentUser() user: User, @Param('id') id: string) {
@@ -182,8 +191,22 @@ export class ServiceRequestsController {
     return { success: true, message: 'Completion confirmed', data: result };
   }
 
+  @Post(':id/payment')
+  @Roles(UserRole.USER, UserRole.WORKER)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Record a payment for a service request' })
+  @ApiResponse({ status: 200, description: 'Payment recorded' })
+  async recordPayment(
+    @CurrentUser() user: User,
+    @Param('id') id: string,
+    @Body(ZodValidate(ConfirmPaymentSchema)) dto: ConfirmPaymentDto,
+  ) {
+    const result = await this.serviceRequestsService.recordPayment(id, user.id, dto.paymentReference);
+    return { success: true, message: 'Payment recorded', data: result };
+  }
+
   @Post(':id/rebook')
-  @Roles(UserRole.USER)
+  @Roles(UserRole.USER, UserRole.WORKER)
   @ApiOperation({ summary: 'Book the same worker again with the same details' })
   @ApiResponse({ status: 201, description: 'New pending request created' })
   async rebook(@CurrentUser() user: User, @Param('id') id: string) {
@@ -225,5 +248,55 @@ export class ServiceRequestsController {
       message: 'Service request cancelled',
       data: result,
     };
+  }
+
+  @Post(':id/sos')
+  @Roles(UserRole.USER, UserRole.WORKER)
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: 'Create an SOS incident for an active booking' })
+  async createSos(
+    @CurrentUser() user: User,
+    @Param('id') id: string,
+    @Body(ZodValidate(SosAlertSchema)) dto: SosAlertDto,
+  ) {
+    const incident = await this.serviceRequestsService.createSosIncident(id, user.id, dto);
+    return {
+      success: true,
+      message: 'SOS alert sent. Call 112 directly if you are in immediate danger.',
+      data: incident,
+    };
+  }
+
+  @Get('admin/safety-incidents')
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({ summary: 'List safety incidents for authorized support staff' })
+  @ApiQuery({ name: 'page', required: false, type: Number })
+  @ApiQuery({ name: 'limit', required: false, type: Number })
+  @ApiQuery({ name: 'status', required: false, enum: ['OPEN', 'ACKNOWLEDGED', 'RESOLVED'] })
+  @ApiQuery({ name: 'search', required: false, type: String })
+  async listSafetyIncidents(
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+    @Query('status') status?: string,
+    @Query('search') search?: string,
+  ) {
+    return this.serviceRequestsService.listSafetyIncidents(
+      page ? parseInt(page, 10) : 1,
+      limit ? parseInt(limit, 10) : 20,
+      status,
+      search,
+    );
+  }
+
+  @Post('admin/safety-incidents/:incidentId/action')
+  @Roles(UserRole.ADMIN)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Acknowledge or resolve an SOS safety incident' })
+  async updateSafetyIncident(
+    @CurrentUser() user: User,
+    @Param('incidentId') incidentId: string,
+    @Body(ZodValidate(SafetyIncidentActionSchema)) dto: SafetyIncidentActionDto,
+  ) {
+    return this.serviceRequestsService.updateSafetyIncident(incidentId, user.id, dto);
   }
 }

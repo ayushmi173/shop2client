@@ -1,4 +1,5 @@
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+export const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
 
 interface ApiResponse<T> {
   success: boolean;
@@ -65,10 +66,12 @@ class ApiClient {
         if (!response.ok) return null;
 
         const data = await response.json();
-        if (data.success && data.data) {
-          const { accessToken } = data.data as { accessToken: string };
-          this.setAccessToken(accessToken);
-          return accessToken;
+        if (data.success && data.data?.accessToken && data.data?.refreshToken) {
+          // The backend rotates refresh tokens (the old one is revoked), so
+          // the store must persist the whole pair, not just the access token.
+          useAuthStore.getState().setTokens(data.data);
+          this.setAccessToken(data.data.accessToken);
+          return data.data.accessToken as string;
         }
         return null;
       } catch {
@@ -81,13 +84,42 @@ class ApiClient {
     return this.refreshPromise;
   }
 
+  /**
+   * Decode the JWT exp claim so requests can refresh before they hit a 401.
+   * Returns false for opaque tokens or when running on the server.
+   */
+  private isTokenExpiring(token: string, skewSeconds = 30): boolean {
+    if (typeof window === 'undefined') return false;
+    try {
+      const payload = token.split('.')[1];
+      if (!payload) return false;
+      const base64 = payload.replace(/-/g, '+').replace(/_/g, '/');
+      const padded = base64.padEnd(
+        base64.length + ((4 - (base64.length % 4)) % 4),
+        '=',
+      );
+      const claims = JSON.parse(atob(padded));
+      if (typeof claims.exp !== 'number') return false;
+      return claims.exp * 1000 - Date.now() <= skewSeconds * 1000;
+    } catch {
+      return false;
+    }
+  }
+
   private async request<T>(
     endpoint: string,
     options: RequestInit = {},
     retryCount = 0,
   ): Promise<ApiResponse<T>> {
     const url = `${this.baseUrl}${endpoint}`;
-    const token = this.getAccessToken();
+    let token = this.getAccessToken();
+
+    // Refresh quietly a little before expiry so the common case never makes
+    // the user's request fail first.
+    if (token && this.isTokenExpiring(token)) {
+      const refreshed = await this.tryRefresh();
+      if (refreshed) token = refreshed;
+    }
 
     const headers: HeadersInit = {
       'Content-Type': 'application/json',
@@ -117,9 +149,10 @@ class ApiClient {
           if (newToken) {
             return this.request<T>(endpoint, options, 1);
           }
-          // Refresh failed — logout
+
+          // Refresh failed — the session is no longer usable.
           const { useAuthStore } = await import('@/stores/auth');
-          useAuthStore.getState().logout();
+          useAuthStore.getState().clearAuth();
         }
 
         throw data;

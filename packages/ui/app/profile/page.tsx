@@ -6,7 +6,6 @@ import { useRouter } from 'next/navigation';
 import {
   BadgeCheck,
   CalendarDays,
-  Camera,
   CheckCircle,
   Heart,
   Loader2,
@@ -16,7 +15,10 @@ import {
   Pencil,
   Phone,
   ShieldAlert,
+  ShieldCheck,
+  X,
 } from 'lucide-react';
+import { VerifiedBadge } from '@/components/design/verified-badge';
 import {
   Alert,
   Badge,
@@ -35,6 +37,7 @@ import { MobileTabBar } from '@/components/layout/mobile-tab-bar';
 import { CameraCapture } from '@/components/ui/camera-capture';
 import { useAuthStore } from '@/stores/auth';
 import { api } from '@/lib/api';
+import type { User } from '@/types';
 
 export default function ProfilePage() {
   const router = useRouter();
@@ -42,6 +45,8 @@ export default function ProfilePage() {
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isSavingPhoto, setIsSavingPhoto] = useState(false);
+  const [isPhotoEditorOpen, setIsPhotoEditorOpen] = useState(false);
+  const [profileError, setProfileError] = useState('');
   const [photoError, setPhotoError] = useState('');
   const [photoSuccess, setPhotoSuccess] = useState('');
   const [formData, setFormData] = useState({
@@ -58,6 +63,11 @@ export default function ProfilePage() {
       return;
     }
 
+    if (user?.role === 'ADMIN') {
+      router.replace('/admin');
+      return;
+    }
+
     if (user) {
       setFormData({
         firstName: user.firstName || '',
@@ -68,16 +78,41 @@ export default function ProfilePage() {
   }, [user, isAuthenticated, authLoading, hydrated, router]);
 
   const handleSave = async () => {
+    const nextProfile = {
+      firstName: formData.firstName.trim(),
+      lastName: formData.lastName.trim(),
+      email: formData.email.trim(),
+    };
+    if (nextProfile.firstName.length < 2) {
+      setProfileError('First name must be at least 2 characters.');
+      return;
+    }
+    if (
+      nextProfile.email &&
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nextProfile.email)
+    ) {
+      setProfileError('Enter a valid email address or leave it blank.');
+      return;
+    }
+
     setIsSaving(true);
+    setProfileError('');
     try {
-      await api.put('/api/v1/users/me', formData);
-      setIsEditing(false);
-      const response = await api.get<any>('/api/v1/auth/me');
-      if (response.success && response.data) {
-        // Update local state would require updating the auth store
+      const response = await api.put<User>('/api/v1/auth/me', nextProfile);
+      if (!response.success || !response.data) {
+        throw new Error('The server did not return the updated profile.');
       }
-    } catch (error) {
-      console.error('Failed to update profile:', error);
+      useAuthStore.setState({ user: response.data });
+      setFormData({
+        firstName: response.data.firstName || '',
+        lastName: response.data.lastName || '',
+        email: response.data.email || '',
+      });
+      setIsEditing(false);
+    } catch (error: any) {
+      setProfileError(
+        error?.error?.message || error?.message || 'Could not save your profile. Please try again.',
+      );
     } finally {
       setIsSaving(false);
     }
@@ -95,6 +130,7 @@ export default function ProfilePage() {
         user: user ? { ...user, avatarUrl: image } : user,
       });
       setPhotoSuccess('Profile photo updated');
+      setIsPhotoEditorOpen(false);
     } catch (err: any) {
       setPhotoError(err.error?.message || 'Failed to save your photo');
     } finally {
@@ -119,6 +155,7 @@ export default function ProfilePage() {
 
   const fullName = `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim() || 'Your profile';
   const isWorker = user.role === 'WORKER';
+  const isAdmin = user.role === 'ADMIN';
 
   return (
     <main className="mx-auto w-full max-w-5xl px-4 pb-24 pt-4 sm:px-8 sm:py-10">
@@ -139,7 +176,8 @@ export default function ProfilePage() {
         <div className="flex flex-col gap-6 lg:col-span-2">
           <Card>
             <CardContent className="flex flex-wrap items-center gap-5">
-              <div className="relative size-20 shrink-0 overflow-hidden rounded-full bg-muted ring-1 ring-foreground/10">
+              <div className="relative size-20 shrink-0 rounded-full">
+                <div className="size-full overflow-hidden rounded-full bg-muted ring-1 ring-foreground/10">
                 {user.avatarUrl ? (
                   <img src={user.avatarUrl} alt="" className="size-full object-cover" />
                 ) : (
@@ -147,22 +185,31 @@ export default function ProfilePage() {
                     {user.firstName?.[0] ?? 'U'}
                   </span>
                 )}
+                </div>
+                <button
+                  type="button"
+                  aria-label="Change profile photo"
+                  title="Change profile photo"
+                  onClick={() => {
+                    setPhotoError('');
+                    setPhotoSuccess('');
+                    setIsPhotoEditorOpen(true);
+                  }}
+                  className="absolute bottom-0 right-0 inline-flex size-8 items-center justify-center rounded-full border-2 border-background bg-primary text-primary-foreground shadow-sm transition hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                >
+                  <Pencil className="size-3.5" />
+                </button>
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="text-xl font-semibold">{fullName}</h2>
-                  {user.isVerified && (
-                    <Badge variant="secondary">
-                      <BadgeCheck className="size-3.5" />
-                      Verified
-                    </Badge>
-                  )}
+                  {user.isVerified && <VerifiedBadge size={18} />}
                   <Badge variant="outline">{isWorker ? 'Worker' : 'Customer'}</Badge>
                 </div>
                 <div className="mt-2 flex flex-col gap-1 text-sm text-muted-foreground">
                   <span className="inline-flex items-center gap-2">
                     <Phone className="size-3.5" />
-                    {user.phone}
+                    {user.phone || 'No phone added'}
                   </span>
                   <span className="inline-flex items-center gap-2">
                     <Mail className="size-3.5" />
@@ -173,7 +220,7 @@ export default function ProfilePage() {
             </CardContent>
           </Card>
 
-          <Card>
+          <Card id="profile-photo">
             <CardHeader>
               <CardTitle>Personal information</CardTitle>
               <CardDescription>Used on bookings and messages.</CardDescription>
@@ -185,6 +232,7 @@ export default function ProfilePage() {
               )}
             </CardHeader>
             <CardContent className="flex flex-col gap-4">
+              {profileError && <Alert variant="destructive">{profileError}</Alert>}
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field>
                   <FieldLabel htmlFor="firstName">First name</FieldLabel>
@@ -234,9 +282,11 @@ export default function ProfilePage() {
 
               <Field>
                 <FieldLabel>Phone</FieldLabel>
-                <p className="text-sm">{user.phone}</p>
+                <p className="text-sm">{user.phone || 'No phone added'}</p>
                 <p className="text-xs text-muted-foreground">
-                  Your number is only shared with the people you book.
+                  {user.phone
+                    ? 'Your number is only shared with the people you book.'
+                    : 'Add a mobile number from a phone-verified account to receive booking updates.'}
                 </p>
               </Field>
 
@@ -254,62 +304,41 @@ export default function ProfilePage() {
             </CardContent>
           </Card>
 
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Camera className="size-4 text-muted-foreground" />
-                Profile photo
-              </CardTitle>
-              <CardDescription>Take a live photo to use as your profile picture.</CardDescription>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-4">
-              {photoError && <Alert variant="destructive">{photoError}</Alert>}
-              {photoSuccess && (
-                <Alert className="border-chart-5/30 bg-chart-5/10 text-foreground">
-                  <span className="flex items-center gap-2">
-                    <CheckCircle className="size-4" /> {photoSuccess}
-                  </span>
-                </Alert>
-              )}
-              {isSavingPhoto && (
-                <p className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <Loader2 className="size-4 animate-spin" />
-                  Saving your photo...
-                </p>
-              )}
-              <CameraCapture
-                onCapture={handleLivePhotoSave}
-                capturedImage={user.avatarUrl || null}
-              />
-            </CardContent>
-          </Card>
         </div>
 
         <aside className="flex flex-col gap-6">
           <Card>
             <CardHeader>
               <CardTitle>Account status</CardTitle>
-              <CardDescription>What customers can see.</CardDescription>
+              <CardDescription>
+                {isAdmin ? 'Administrative account details.' : 'What customers can see.'}
+              </CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-3">
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-sm text-muted-foreground">Identity</span>
-                <span className="inline-flex items-center gap-1 text-sm font-medium text-primary">
-                  {user.isVerified ? (
-                    <>
-                      <BadgeCheck className="size-4" /> Verified
-                    </>
-                  ) : (
-                    <>
-                      <ShieldAlert className="size-4" /> Not verified
-                    </>
-                  )}
-                </span>
-              </div>
-              <Separator />
+              {!isAdmin && (
+                <>
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-sm text-muted-foreground">Identity</span>
+                    <span className="inline-flex items-center gap-1 text-sm font-medium text-primary">
+                      {user.isVerified ? (
+                        <>
+                          <VerifiedBadge size={16} /> Verified
+                        </>
+                      ) : (
+                        <>
+                          <ShieldAlert className="size-4" /> Not verified
+                        </>
+                      )}
+                    </span>
+                  </div>
+                  <Separator />
+                </>
+              )}
               <div className="flex items-center justify-between gap-3">
                 <span className="text-sm text-muted-foreground">Account type</span>
-                <span className="text-sm font-medium">{isWorker ? 'Worker' : 'Customer'}</span>
+                <span className="text-sm font-medium">
+                  {isAdmin ? 'Admin' : isWorker ? 'Worker' : 'Customer'}
+                </span>
               </div>
               {isWorker && (
                 <>
@@ -330,31 +359,43 @@ export default function ProfilePage() {
 
           <Card>
             <CardHeader>
-              <CardTitle>Shortcuts</CardTitle>
+              <CardTitle>{isAdmin ? 'Admin tools' : 'Shortcuts'}</CardTitle>
             </CardHeader>
             <CardContent className="flex flex-col gap-2">
-              <Link
-                href="/requests"
-                className="flex items-center gap-2 rounded-lg px-2 py-2 text-sm font-medium hover:bg-muted"
-              >
-                <CalendarDays className="size-4 text-muted-foreground" />
-                My bookings
-              </Link>
-              <Link
-                href="/favorites"
-                className="flex items-center gap-2 rounded-lg px-2 py-2 text-sm font-medium hover:bg-muted"
-              >
-                <Heart className="size-4 text-muted-foreground" />
-                Saved workers
-              </Link>
-              <Link
-                href="/messages"
-                className="flex items-center gap-2 rounded-lg px-2 py-2 text-sm font-medium hover:bg-muted"
-              >
-                <MessageSquare className="size-4 text-muted-foreground" />
-                Messages
-              </Link>
-              {isWorker ? (
+              {isAdmin ? (
+                <Link
+                  href="/admin"
+                  className="flex items-center gap-2 rounded-lg px-2 py-2 text-sm font-medium hover:bg-muted"
+                >
+                  <ShieldCheck className="size-4 text-muted-foreground" />
+                  Open admin panel
+                </Link>
+              ) : (
+                <>
+                  <Link
+                    href="/requests"
+                    className="flex items-center gap-2 rounded-lg px-2 py-2 text-sm font-medium hover:bg-muted"
+                  >
+                    <CalendarDays className="size-4 text-muted-foreground" />
+                    My bookings
+                  </Link>
+                  <Link
+                    href="/favorites"
+                    className="flex items-center gap-2 rounded-lg px-2 py-2 text-sm font-medium hover:bg-muted"
+                  >
+                    <Heart className="size-4 text-muted-foreground" />
+                    Saved workers
+                  </Link>
+                  <Link
+                    href="/messages"
+                    className="flex items-center gap-2 rounded-lg px-2 py-2 text-sm font-medium hover:bg-muted"
+                  >
+                    <MessageSquare className="size-4 text-muted-foreground" />
+                    Messages
+                  </Link>
+                </>
+              )}
+              {isWorker && (
                 <Link
                   href="/worker/dashboard"
                   className="flex items-center gap-2 rounded-lg px-2 py-2 text-sm font-medium hover:bg-muted"
@@ -362,7 +403,8 @@ export default function ProfilePage() {
                   <BadgeCheck className="size-4 text-muted-foreground" />
                   Worker dashboard
                 </Link>
-              ) : (
+              )}
+              {!isAdmin && !isWorker && (
                 <Link
                   href="/worker/register"
                   className="flex items-center gap-2 rounded-lg px-2 py-2 text-sm font-medium hover:bg-muted"
@@ -375,6 +417,64 @@ export default function ProfilePage() {
           </Card>
         </aside>
       </div>
+
+      {isPhotoEditorOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !isSavingPhoto) {
+              setIsPhotoEditorOpen(false);
+            }
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="photo-editor-title"
+            className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-background p-5 shadow-xl sm:p-6"
+          >
+            <div className="mb-4 flex items-center justify-between gap-4">
+              <div>
+                <h2 id="photo-editor-title" className="text-lg font-semibold">
+                  Update profile photo
+                </h2>
+                <p className="text-sm text-muted-foreground">
+                  Take a new photo to use on your profile.
+                </p>
+              </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-label="Close photo editor"
+                disabled={isSavingPhoto}
+                onClick={() => setIsPhotoEditorOpen(false)}
+              >
+                <X className="size-4" />
+              </Button>
+            </div>
+            {photoError && <Alert variant="destructive" className="mb-4">{photoError}</Alert>}
+            {photoSuccess && (
+              <Alert className="mb-4 border-chart-5/30 bg-chart-5/10 text-foreground">
+                <span className="flex items-center gap-2">
+                  <CheckCircle className="size-4" /> {photoSuccess}
+                </span>
+              </Alert>
+            )}
+            {isSavingPhoto && (
+              <p className="mb-4 flex items-center gap-2 text-sm text-muted-foreground">
+                <Loader2 className="size-4 animate-spin" />
+                Saving your photo...
+              </p>
+            )}
+            <CameraCapture
+              onCapture={handleLivePhotoSave}
+              capturedImage={null}
+              onCancel={() => setIsPhotoEditorOpen(false)}
+            />
+          </section>
+        </div>
+      )}
 
       <MobileTabBar className="sm:hidden" />
     </main>

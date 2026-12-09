@@ -21,10 +21,12 @@ import {
   FieldLabel,
   Input,
 } from '@/components/design/ui';
-import { api } from '@/lib/api';
+import { api, API_BASE_URL } from '@/lib/api';
+import { FacebookIcon, GoogleIcon } from '@/components/design/social-icons';
 import { useAuthStore } from '@/stores/auth';
 
 type Step = 'phone' | 'otp';
+type OAuthProvider = 'google' | 'facebook';
 
 function normalizePhone(value: string) {
   const digits = value.replace(/\D/g, '');
@@ -53,6 +55,8 @@ function AuthPageInner() {
   const [devOtp, setDevOtp] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [providers, setProviders] = useState<Record<OAuthProvider, boolean> | null>(null);
+  const [oauthLoading, setOauthLoading] = useState<OAuthProvider | null>(null);
   // Set when this page itself signs the user in. The redirect effect below
   // must then stand down, otherwise it races the post-verification redirect
   // (e.g. a brand-new user would land on "/" instead of "/profile/complete",
@@ -60,13 +64,53 @@ function AuthPageInner() {
   const justAuthenticated = useRef(false);
 
   const isLogin = mode === 'login';
-  const returnUrl = searchParams.get('return') || '/';
+  const rawReturn = searchParams.get('return') || '/';
+  // Only allow internal paths after sign-in (prevents open redirects).
+  const returnUrl =
+    rawReturn.startsWith('/') && !rawReturn.startsWith('//') && !rawReturn.includes('\\')
+      ? rawReturn
+      : '/';
 
   useEffect(() => {
     if (isAuthenticated && !justAuthenticated.current) {
       router.replace(returnUrl);
     }
   }, [isAuthenticated, returnUrl, router]);
+
+  // Only show providers the backend actually has credentials for.
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .get<Record<OAuthProvider, boolean>>('/api/v1/auth/oauth/providers')
+      .then((response) => {
+        if (!cancelled && response.success && response.data) {
+          setProviders(response.data);
+        }
+      })
+      .catch(() => {
+        // Social sign-in is optional; keep the OTP form usable if this fails.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const startOAuth = (provider: OAuthProvider) => {
+    setError('');
+    setOauthLoading(provider);
+    const params = new URLSearchParams({
+      redirect_uri: `${window.location.origin}/auth/callback`,
+      returnTo: returnUrl,
+    });
+    window.location.href = `${API_BASE_URL}/api/v1/auth/oauth/${provider}?${params.toString()}`;
+  };
+
+  const handleModeSwitch = () => {
+    setMode((current) => (current === 'login' ? 'signup' : 'login'));
+    setStep('phone');
+    setOtp('');
+    setError('');
+  };
 
   const sendOtp = async () => {
     // Guard against double submits (Enter key + button click) racing each
@@ -194,6 +238,80 @@ function AuthPageInner() {
 
             {step === 'phone' ? (
               <div className="flex flex-col gap-5">
+                <div className="flex flex-col gap-3">
+                    {providers?.google && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="h-11 w-full gap-2.5 font-medium"
+                        onClick={() => startOAuth('google')}
+                        disabled={loading || oauthLoading !== null}
+                      >
+                        {oauthLoading === 'google' ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <GoogleIcon className="h-4 w-4" />
+                        )}
+                        Continue with Google
+                      </Button>
+                    )}
+                    {!providers?.google && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="h-11 w-full gap-2.5 font-medium"
+                        onClick={() => startOAuth('google')}
+                        disabled={loading || oauthLoading !== null}
+                      >
+                        {oauthLoading === 'google' ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <GoogleIcon className="h-4 w-4" />
+                        )}
+                        Continue with Google
+                      </Button>
+                    )}
+                    {providers?.facebook && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="h-11 w-full gap-2.5 font-medium"
+                        onClick={() => startOAuth('facebook')}
+                        disabled={loading || oauthLoading !== null}
+                      >
+                        {oauthLoading === 'facebook' ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <FacebookIcon className="h-4 w-4" />
+                        )}
+                        Continue with Facebook
+                      </Button>
+                    )}
+                    {!providers?.facebook && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="h-11 w-full gap-2.5 font-medium"
+                        onClick={() => startOAuth('facebook')}
+                        disabled={loading || oauthLoading !== null}
+                      >
+                        {oauthLoading === 'facebook' ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <FacebookIcon className="h-4 w-4" />
+                        )}
+                        Continue with Facebook
+                      </Button>
+                    )}
+
+                    <div className="relative py-1 text-center">
+                      <span className="absolute inset-x-0 top-1/2 h-px bg-border" />
+                      <span className="relative bg-card px-2 text-xs text-muted-foreground">
+                        or continue with mobile number
+                      </span>
+                    </div>
+                </div>
+
                 <Field>
                   <FieldLabel htmlFor="phone">Mobile number</FieldLabel>
                   <Input
@@ -282,12 +400,7 @@ function AuthPageInner() {
         <button
           type="button"
           className="text-sm font-medium text-primary hover:underline"
-          onClick={() => {
-            setMode((current) => (current === 'login' ? 'signup' : 'login'));
-            setStep('phone');
-            setOtp('');
-            setError('');
-          }}
+          onClick={handleModeSwitch}
         >
           {isLogin ? 'New here? Create an account' : 'Already have an account? Sign in'}
         </button>

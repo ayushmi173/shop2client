@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Sparkles } from 'lucide-react';
+import { useAuthStore } from '@/stores/auth';
 
 /** Screens that behave like an app on phones: the marketing footer is hidden there. */
 const APP_ROUTES = [
@@ -15,6 +16,19 @@ const APP_ROUTES = [
   /^\/messages(\/|$)/,
   /^\/admin(\/|$)/,
   /^\/auth(\/|$)/,
+];
+
+/**
+ * Marketing screens have dedicated phone layouts in the design (no footer),
+ * and only show the full web footer from the desktop breakpoint up.
+ */
+const MARKETING_ROUTES = [
+  /^\/$/,
+  /^\/how-it-works\/?$/,
+  /^\/become-a-pro\/?$/,
+  /^\/support\/?$/,
+  /^\/terms\/?$/,
+  /^\/privacy\/?$/,
 ];
 
 const groups = [
@@ -46,16 +60,20 @@ const groups = [
 
 export function Footer() {
   const pathname = usePathname() ?? '';
+  const user = useAuthStore((state) => state.user);
   const isAppRoute = APP_ROUTES.some((route) => route.test(pathname));
+  const isMarketingRoute = MARKETING_ROUTES.some((route) => route.test(pathname));
+
+  if (user?.role === 'ADMIN') return null;
 
   return (
     <footer
       className={`mt-auto border-t border-border bg-background ${
         isAppRoute ? 'hidden sm:block' : ''
-      }`}
+      } ${isMarketingRoute && pathname !== '/' ? 'hidden lg:block' : ''}`}
     >
-      <div className="mx-auto grid w-full max-w-7xl gap-8 px-4 py-10 sm:px-8 md:grid-cols-[1.4fr_repeat(3,1fr)]">
-        <div className="flex flex-col gap-3">
+      <div className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-8 md:grid md:grid-cols-[1.4fr_repeat(3,1fr)] md:gap-8 md:py-10">
+        <div className="flex flex-col gap-3 border-b border-border pb-6 md:border-0 md:pb-0">
           <Link href="/" className="flex items-center gap-2 text-foreground">
             <Sparkles className="h-4 w-4 text-primary" />
             <span className="text-lg font-semibold tracking-tight">MistriPe</span>
@@ -65,20 +83,22 @@ export function Footer() {
           </p>
         </div>
 
-        {groups.map((group) => (
-          <div key={group.title} className="flex flex-col gap-2.5">
-            <h3 className="text-sm font-semibold">{group.title}</h3>
-            {group.links.map((link) => (
-              <Link
-                key={link.label}
-                href={link.href}
-                className="text-sm text-muted-foreground transition-colors hover:text-primary"
-              >
-                {link.label}
-              </Link>
-            ))}
-          </div>
-        ))}
+        <div className="mt-6 grid grid-cols-2 gap-x-6 gap-y-6 md:contents">
+          {groups.map((group) => (
+            <div key={group.title} className="flex flex-col gap-2">
+              <h3 className="text-sm font-semibold">{group.title}</h3>
+              {group.links.map((link) => (
+                <Link
+                  key={link.label}
+                  href={link.href}
+                  className="text-sm text-muted-foreground transition-colors hover:text-primary"
+                >
+                  {link.label}
+                </Link>
+              ))}
+            </div>
+          ))}
+        </div>
       </div>
 
       <div className="border-t border-border">

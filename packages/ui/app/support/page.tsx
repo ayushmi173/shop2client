@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { ChevronLeft } from 'lucide-react';
+import { useDebouncedValue } from '@/lib/hooks/use-debounced-value';
 import {
   Accordion,
   AccordionContent,
@@ -43,14 +44,16 @@ const faqs = [
 
 export default function SupportPage() {
   const [query, setQuery] = useState('');
+  // Filter after the user stops typing, not on every keystroke.
+  const debouncedQuery = useDebouncedValue(query, 250);
   const [category, setCategory] = useState('Booking');
   const [details, setDetails] = useState('');
   const [sent, setSent] = useState(false);
 
   const filtered = faqs.filter(
     (faq) =>
-      faq.question.toLowerCase().includes(query.toLowerCase()) ||
-      faq.answer.toLowerCase().includes(query.toLowerCase()),
+      faq.question.toLowerCase().includes(debouncedQuery.toLowerCase()) ||
+      faq.answer.toLowerCase().includes(debouncedQuery.toLowerCase()),
   );
 
   return (

@@ -5,9 +5,9 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import {
-  BadgeCheck,
   ChevronLeft,
   ChevronRight,
+  CheckCircle,
   Loader2,
   LockKeyhole,
   MapPin,
@@ -27,6 +27,7 @@ import {
   Separator,
   Textarea,
 } from '@/components/design/ui';
+import { VerifiedBadge } from '@/components/design/verified-badge';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/stores/auth';
 import type { WorkerDetail } from '@/types';
@@ -50,8 +51,23 @@ function NewRequestPage() {
   const [duration, setDuration] = useState(2);
   const [address, setAddress] = useState('');
   const [description, setDescription] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState<'ONLINE' | 'LATER'>('LATER');
+  const [verificationMode, setVerificationMode] = useState<'VERIFIED' | 'QUICK'>('VERIFIED');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (description) return;
+    try {
+      const draft = sessionStorage.getItem('mistripe:ai-job-draft');
+      if (draft) {
+        setDescription(draft);
+        sessionStorage.removeItem('mistripe:ai-job-draft');
+      }
+    } catch {
+      // Booking remains usable if browser session storage is disabled.
+    }
+  }, [description]);
 
   const { data: worker, isLoading } = useQuery({
     queryKey: ['worker-booking', workerParam],
@@ -137,7 +153,9 @@ function NewRequestPage() {
         preferredDate: toIsoDate(selectedDate),
         preferredTimeSlot: selectedTime || undefined,
         urgency: 'NORMAL',
+        verificationMode,
         serviceAddress: address.trim(),
+        paymentMethod,
       });
       if (response.success) {
         router.push('/requests');
@@ -221,12 +239,7 @@ function NewRequestPage() {
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="text-base font-semibold">{name}</h2>
-                  {worker.verificationStatus === 'VERIFIED' && (
-                    <Badge variant="secondary" className="gap-1">
-                      <BadgeCheck className="h-3.5 w-3.5" />
-                      Verified
-                    </Badge>
-                  )}
+                  {worker.verificationStatus === 'VERIFIED' && <VerifiedBadge size={16} />}
                 </div>
                 <div className="mt-1 flex flex-wrap items-center gap-1 text-sm text-muted-foreground">
                   <Star className="h-4 w-4 fill-chart-3 text-chart-3" />
@@ -364,6 +377,54 @@ function NewRequestPage() {
                 No payment is released until the job is complete.
               </p>
 
+              <h3 className="text-sm font-semibold">How would you like to pay?</h3>
+              <div className="flex gap-2">
+                <Button
+                  onClick={() => setPaymentMethod('ONLINE')}
+                  variant={paymentMethod === 'ONLINE' ? 'default' : 'outline'}
+                  className="flex-1 h-10 text-sm"
+                >
+                  Pay online now · ₹{Math.round(total)}
+                </Button>
+                <Button
+                  onClick={() => setPaymentMethod('LATER')}
+                  variant={paymentMethod === 'LATER' ? 'default' : 'outline'}
+                  className="flex-1 h-10 text-sm"
+                >
+                  Pay later to worker
+                </Button>
+              </div>
+              <p className="text-sm text-muted-foreground">
+                {paymentMethod === 'ONLINE'
+                  ? 'Amount will be collected online before the job starts.'
+                  : 'You can pay the worker directly (cash/UPI) after the job is done.'}
+              </p>
+
+              <Separator />
+              <div>
+                <h3 className="text-sm font-semibold">Service safety verification</h3>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  OTP verification is recommended. You can choose Quick mode to skip both codes.
+                </p>
+                <div className="mt-3 grid grid-cols-1 gap-2">
+                  <Button
+                    variant={verificationMode === 'VERIFIED' ? 'default' : 'outline'}
+                    className="h-auto min-h-10 justify-start whitespace-normal py-2 text-left"
+                    onClick={() => setVerificationMode('VERIFIED')}
+                  >
+                    <CheckCircle className="mr-2 size-4 shrink-0" />
+                    Verified mode · require check-in & check-out OTPs
+                  </Button>
+                  <Button
+                    variant={verificationMode === 'QUICK' ? 'default' : 'outline'}
+                    className="h-auto min-h-10 justify-start whitespace-normal py-2 text-left"
+                    onClick={() => setVerificationMode('QUICK')}
+                  >
+                    Quick mode · skip OTPs (timestamps are still recorded)
+                  </Button>
+                </div>
+              </div>
+
               {error && (
                 <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>
               )}
@@ -376,7 +437,11 @@ function NewRequestPage() {
                 {submitting ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
-                  <>Confirm booking · ₹{Math.round(total)}</>
+                  <>
+                    {paymentMethod === 'ONLINE'
+                      ? `Confirm booking & pay · ₹${Math.round(total)}`
+                      : `Book without payment · Pay later`}
+                  </>
                 )}
               </Button>
               {!isAuthenticated && (
@@ -408,7 +473,8 @@ function NewRequestPage() {
           </p>
           {user && (
             <p className="text-xs text-muted-foreground">
-              Booking as {user.firstName} · {user.phone}
+              Booking as {user.firstName}
+              {user.phone ? ` · ${user.phone}` : ''}
             </p>
           )}
         </aside>
@@ -434,7 +500,11 @@ function NewRequestPage() {
             {submitting ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
-              <>Confirm booking</>
+              <>
+                {paymentMethod === 'ONLINE'
+                  ? `Pay & book · ₹${Math.round(total)}`
+                  : 'Book without payment'}
+              </>
             )}
           </Button>
         </div>

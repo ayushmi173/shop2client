@@ -113,7 +113,10 @@ export default function SubscribeScreen() {
     <SafeAreaView style={styles.container} edges={['top']}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
         <View style={styles.headerBar}>
-          <Pressable style={styles.backButton} onPress={() => router.back()}>
+          <Pressable
+            style={styles.backButton}
+            onPress={() => (router.canGoBack() ? router.back() : router.replace('/dashboard'))}
+          >
             <Ionicons name="chevron-back-outline" size={20} color={colors.primary[600]} />
             <Text style={styles.backText}>Worker Profile</Text>
           </Pressable>

@@ -4,13 +4,13 @@ import Link from 'next/link';
 import {
   Star,
   MapPin,
-  BadgeCheck,
   Phone,
   Briefcase,
   Heart,
   Zap,
 } from 'lucide-react';
 import { Badge, Button, Card, CardContent } from '@/components/design/ui';
+import { VerifiedBadge } from '@/components/design/verified-badge';
 import { AvailabilityBadge } from './availability-badge';
 import { cn, formatDistance, formatRating, formatPrice, getInitials } from '@/lib/utils';
 import type { WorkerListItem } from '@/types';
@@ -126,7 +126,7 @@ export function WorkerCard({
         <div className="flex flex-wrap items-center gap-1.5">
           {isVerified && (
             <Badge variant="secondary">
-              <BadgeCheck className="size-3.5" />
+              <VerifiedBadge size={14} />
               Verified
             </Badge>
           )}

@@ -16,9 +16,13 @@ import { User, UserRole, VerificationStatus } from '@prisma/client';
 import { v4 as uuidv4 } from 'uuid';
 import { ErrorCodes } from '../../common';
 import { optimizeDataUrlImage, optimizeDataUrlImages } from '../../common/images/image-optimizer';
+import type { OAuthProfile } from './oauth.service';
+import { createLogger } from '../../common/logger/app-logger';
+import { Trace } from '../../common/logger/trace.decorator';
 
 @Injectable()
 export class AuthService {
+  private readonly logger = createLogger(AuthService.name);
   private readonly accessTokenExpiry: string;
   private readonly refreshTokenExpiry: string;
 
@@ -36,6 +40,7 @@ export class AuthService {
   /**
    * Request OTP for login/registration
    */
+  @Trace()
   async requestOtp(phone: string, channel: 'sms' | 'whatsapp' = 'sms') {
     return this.otpService.sendOtp(phone, channel);
   }
@@ -43,6 +48,7 @@ export class AuthService {
   /**
    * Verify OTP and login/register user
    */
+  @Trace()
   async verifyOtpAndLogin(dto: VerifyOtpDto): Promise<AuthResponse> {
     // Verify OTP
     await this.otpService.verifyOtp(dto.phone, dto.otp);
@@ -86,6 +92,10 @@ export class AuthService {
     // Generate tokens
     const tokens = await this.generateTokens(user);
 
+    this.logger.log(
+      `OTP login success user=${user.id} role=${user.role} newUser=${isNewUser}`,
+    );
+
     return {
       user: this.sanitizeUser(user),
       tokens,
@@ -96,6 +106,7 @@ export class AuthService {
   /**
    * Complete user registration
    */
+  @Trace()
   async completeRegistration(userId: string, dto: RegisterDto): Promise<AuthResponse> {
     const user = await this.prisma.user.update({
       where: { id: userId },
@@ -111,6 +122,8 @@ export class AuthService {
 
     const tokens = await this.generateTokens(user);
 
+    this.logger.log(`Registration completed for user ${user.id}`);
+
     return {
       user: this.sanitizeUser(user),
       tokens,
@@ -121,6 +134,7 @@ export class AuthService {
   /**
    * Register as worker
    */
+  @Trace()
   async registerWorker(userId: string, dto: RegisterWorkerDto): Promise<AuthResponse> {
     // Re-encode the captured images before anything is stored: the client sends
     // full-resolution camera/base64 images and Postgres should never hold those.
@@ -236,6 +250,11 @@ export class AuthService {
 
     const tokens = await this.generateTokens(user);
 
+    this.logger.log(
+      `Worker registration completed for user ${user.id} ` +
+        `(professions=${dto.professionIds.length}, documents=${documents.length})`,
+    );
+
     return {
       user: this.sanitizeUser(user),
       tokens,
@@ -244,8 +263,156 @@ export class AuthService {
   }
 
   /**
+   * Find the user behind a social profile, creating or linking an account as
+   * needed. No tokens are issued here: the OAuth callback redirects through a
+   * short-lived one-time code, and tokens are minted only when the browser
+   * exchanges that code.
+   */
+  @Trace()
+  async findOrCreateOAuthUser(
+    profile: OAuthProfile,
+  ): Promise<{ user: User; isNewUser: boolean }> {
+    const account = await this.prisma.oAuthAccount.findUnique({
+      where: {
+        provider_providerAccountId: {
+          provider: profile.provider,
+          providerAccountId: profile.providerAccountId,
+        },
+      },
+      include: { user: true },
+    });
+
+    if (account) {
+      if (account.user.isBlocked || account.user.deletedAt) {
+        throw new UnauthorizedException({
+          code: ErrorCodes.USER_BLOCKED,
+          message: account.user.blockedReason || 'Your account has been blocked',
+        });
+      }
+
+      const user = await this.prisma.user.update({
+        where: { id: account.userId },
+        data: {
+          lastLoginAt: new Date(),
+          // Only fill gaps; never overwrite details the user has edited. An
+          // unverified provider email is kept on the OAuth link only.
+          email:
+            account.user.email ??
+            (profile.emailVerified ? profile.email : undefined),
+          emailVerified:
+            account.user.emailVerified ||
+            Boolean(profile.email && profile.emailVerified),
+          avatarUrl: account.user.avatarUrl ?? profile.avatarUrl,
+        },
+      });
+
+      await this.prisma.oAuthAccount.update({
+        where: { id: account.id },
+        data: {
+          email: profile.email ?? account.email,
+          displayName: profile.displayName ?? account.displayName,
+          avatarUrl: profile.avatarUrl ?? account.avatarUrl,
+        },
+      });
+
+      await this.invalidateUserCache(user.id);
+      this.logger.log(`OAuth login user=${user.id} provider=${profile.provider}`);
+      return { user, isNewUser: false };
+    }
+
+    // Link to an existing OTP/email account when the provider has a verified
+    // email. Unverified emails are never used to take over an account.
+    if (profile.email && profile.emailVerified) {
+      const existing = await this.prisma.user.findUnique({
+        where: { email: profile.email },
+      });
+
+      if (existing) {
+        if (existing.isBlocked || existing.deletedAt) {
+          throw new UnauthorizedException({
+            code: ErrorCodes.USER_BLOCKED,
+            message: existing.blockedReason || 'Your account has been blocked',
+          });
+        }
+
+        const user = await this.prisma.user.update({
+          where: { id: existing.id },
+          data: {
+            lastLoginAt: new Date(),
+            emailVerified: true,
+            avatarUrl: existing.avatarUrl ?? profile.avatarUrl,
+          },
+        });
+
+        await this.prisma.oAuthAccount.create({
+          data: {
+            userId: existing.id,
+            provider: profile.provider,
+            providerAccountId: profile.providerAccountId,
+            email: profile.email,
+            displayName: profile.displayName,
+            avatarUrl: profile.avatarUrl,
+          },
+        });
+
+        await this.invalidateUserCache(user.id);
+        this.logger.log(
+          `OAuth account linked user=${user.id} provider=${profile.provider}`,
+        );
+        return { user, isNewUser: false };
+      }
+    }
+
+    const user = await this.prisma.user.create({
+      data: {
+        phone: null,
+        phoneVerified: false,
+        // Only attach a provider email when the provider confirms it. This
+        // avoids unique-email collisions and account-takeover attempts.
+        email: profile.emailVerified ? profile.email : undefined,
+        emailVerified: Boolean(profile.email && profile.emailVerified),
+        firstName: profile.firstName || 'MistriPe user',
+        lastName: profile.lastName,
+        avatarUrl: profile.avatarUrl,
+        lastLoginAt: new Date(),
+        role: UserRole.USER,
+        oauthAccounts: {
+          create: {
+            provider: profile.provider,
+            providerAccountId: profile.providerAccountId,
+            email: profile.email,
+            displayName: profile.displayName,
+            avatarUrl: profile.avatarUrl,
+          },
+        },
+      },
+    });
+
+    this.logger.log(`OAuth signup user=${user.id} provider=${profile.provider}`);
+    return { user, isNewUser: true };
+  }
+
+  /**
+   * Build the standard auth payload (user + fresh token pair) for a user that
+   * has already been resolved, e.g. from an OAuth exchange.
+   */
+  @Trace()
+  async getAuthResponseForUser(
+    user: User,
+    isNewUser: boolean,
+  ): Promise<AuthResponse> {
+    const tokens = await this.generateTokens(user);
+    return {
+      user: this.sanitizeUser(user),
+      tokens,
+      isNewUser,
+    };
+  }
+
+  /**
    * Update the current user's profile (name, email, avatar).
    */
+  @Trace()
   async updateProfile(userId: string, dto: UpdateProfileDto) {
     const user = await this.prisma.user.update({
       where: { id: userId },
@@ -261,12 +428,15 @@ export class AuthService {
 
     await this.redis.del(`user:${userId}`);
 
+    this.logger.log(`Profile updated for user ${userId}`);
+
     return this.sanitizeUser(user);
   }
 
   /**
    * Refresh access token
    */
+  @Trace()
   async refreshTokens(refreshToken: string): Promise<AuthTokens> {
     // Find refresh token in database
     const tokenRecord = await this.prisma.refreshToken.findUnique({
@@ -286,19 +456,32 @@ export class AuthService {
       throw new UnauthorizedException('Refresh token has expired');
     }
 
-    // Revoke old token
+    if (tokenRecord.user.isBlocked || tokenRecord.user.deletedAt) {
+      await this.prisma.refreshToken.updateMany({
+        where: { userId: tokenRecord.userId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+      throw new UnauthorizedException('This account is no longer active');
+    }
+
+    // Rotate: the presented token is single-use, and the client receives a new
+    // pair. The frontend replaces both tokens, so a leaked old token stops
+    // working after the next refresh.
     await this.prisma.refreshToken.update({
       where: { id: tokenRecord.id },
       data: { revokedAt: new Date() },
     });
 
     // Generate new tokens
-    return this.generateTokens(tokenRecord.user);
+    const tokens = await this.generateTokens(tokenRecord.user);
+    this.logger.debug(`Refresh token rotated for user ${tokenRecord.userId}`);
+    return tokens;
   }
 
   /**
    * Logout user
    */
+  @Trace()
   async logout(userId: string, refreshToken?: string): Promise<void> {
     if (refreshToken) {
       // Revoke specific token
@@ -316,11 +499,16 @@ export class AuthService {
 
     // Invalidate user cache
     await this.redis.del(`user:${userId}`);
+
+    this.logger.log(
+      `Logout user=${userId} scope=${refreshToken ? 'single-token' : 'all-tokens'}`,
+    );
   }
 
   /**
    * Get user by ID
    */
+  @Trace()
   async getUserById(userId: string): Promise<User | null> {
     // Try cache first
     const cached = await this.redis.getJson<User>(`user:${userId}`);
@@ -353,7 +541,8 @@ export class AuthService {
   /**
    * Validate user for JWT strategy
    */
-  async validateUser(payload: { sub: string; phone: string }): Promise<User | null> {
+  @Trace()
+  async validateUser(payload: { sub: string; phone?: string | null }): Promise<User | null> {
     return this.getUserById(payload.sub);
   }
 
@@ -361,6 +550,7 @@ export class AuthService {
    * Drop the cached user record. The JWT strategy reads the user through that
    * cache, so leaving it stale serves the old role/name for up to 5 minutes.
    */
+  @Trace()
   async invalidateUserCache(userId: string) {
     await this.redis.del(`user:${userId}`);
   }
@@ -371,7 +561,7 @@ export class AuthService {
   private async generateTokens(user: User): Promise<AuthTokens> {
     const payload = {
       sub: user.id,
-      phone: user.phone,
+      ...(user.phone ? { phone: user.phone } : {}),
       role: user.role,
     };
 
@@ -447,7 +637,7 @@ export class AuthService {
   private sanitizeUser(user: User) {
     return {
       id: user.id,
-      phone: user.phone,
+      phone: user.phone || undefined,
       firstName: user.firstName,
       lastName: user.lastName || undefined,
       email: user.email || undefined,

@@ -11,58 +11,38 @@ import {
 import { router, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { Card, Button, Badge, Avatar } from '../../../src/components/ui';
+import { Card, Button, Badge, Avatar, VerifiedBadge } from '../../../src/components/ui';
 import { colors } from '../../../src/theme/colors';
 import { spacing, fontSize, fontWeight, borderRadius } from '../../../src/theme/spacing';
 import { getFullName } from '../../../src/lib/utils';
-
-const RATING_BREAKDOWN = [
-  { stars: 5, label: '5 stars', pct: 88, count: 162 },
-  { stars: 4, label: '4 stars', pct: 9, count: 17 },
-  { stars: 3, label: '3 stars', pct: 2, count: 4 },
-  { stars: 2, label: '2 stars', pct: 1, count: 1 },
-  { stars: 1, label: '1 star', pct: 0, count: 0 },
-];
-
-const REVIEWS = [
-  {
-    id: '1',
-    author: 'Ananya Rao',
-    date: '12 Jun 2026',
-    rating: 5,
-    comment:
-      'Aarav fixed our kitchen tap quickly and explained what was wrong before starting. Clean work and fair pricing.',
-    helpful: 12,
-    verified: true,
-  },
-  {
-    id: '2',
-    author: 'Vikram Shah',
-    date: '8 Jun 2026',
-    rating: 5,
-    comment:
-      'Arrived right on time, had all the parts, and tested everything before leaving. Would book again.',
-    helpful: 8,
-    verified: true,
-  },
-  {
-    id: '3',
-    author: 'Priya Menon',
-    date: '2 Jun 2026',
-    rating: 5,
-    comment:
-      'Professional and careful with our home. The final price matched the estimate.',
-    helpful: 6,
-    verified: true,
-  },
-];
+import { useWorkerStore } from '../../../src/stores/worker';
 
 export default function WorkerReviewsScreen() {
-  const params = useLocalSearchParams<{ workerId?: string; name?: string }>();
-  const workerName = params.name || 'Aarav Singh';
+  const params = useLocalSearchParams<{ id?: string; workerId?: string; name?: string }>();
+  const workerId = params.workerId ?? params.id;
+  const { selectedWorker, fetchWorkerById } = useWorkerStore();
   const [activeTab, setActiveTab] = React.useState<'all' | 'photos'>('all');
-  const averageRating = 4.9;
-  const totalReviews = 184;
+
+  React.useEffect(() => {
+    if (workerId && selectedWorker?.id !== workerId) {
+      fetchWorkerById(workerId);
+    }
+  }, [workerId]);
+
+  const worker = selectedWorker;
+  const workerName = params.name ||
+    (worker ? getFullName(worker.user.firstName, worker.user.lastName) : 'Worker');
+  const professionName = worker?.professions?.find((p) => p.isPrimary)?.name ??
+    worker?.professions?.[0]?.name ?? 'Professional';
+  const reviews = worker?.recentReviews ?? [];
+  const averageRating = worker?.averageRating ?? 0;
+  const totalReviews = worker?.totalReviews ?? reviews.length;
+
+  const ratingBreakdown = [5, 4, 3, 2, 1].map((stars) => {
+    const count = reviews.filter((review) => Math.round(review.rating) === stars).length;
+    const pct = reviews.length ? Math.round((count / reviews.length) * 100) : 0;
+    return { stars, label: stars === 1 ? '1 star' : `${stars} stars`, count, pct };
+  });
 
   const renderStars = (rating: number) => {
     const stars = [];
@@ -83,9 +63,14 @@ export default function WorkerReviewsScreen() {
     <SafeAreaView style={styles.container} edges={['top']}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
         <View style={styles.headerBar}>
-          <Pressable style={styles.backButton} onPress={() => router.back()}>
+          <Pressable
+            style={styles.backButton}
+            onPress={() => (router.canGoBack() ? router.back() : router.replace('/workers'))}
+          >
             <Ionicons name="chevron-back-outline" size={20} color={colors.primary[600]} />
-            <Text style={styles.backText}>{workerName.split(' ')[0]}</Text>
+            <Text style={styles.backText}>
+              {params.name ? workerName.split(' ')[0] : 'Back'}
+            </Text>
           </Pressable>
           <Text style={styles.headerTitle}>Reviews</Text>
           <View style={styles.spacer} />
@@ -93,10 +78,18 @@ export default function WorkerReviewsScreen() {
 
         <Card variant="outlined" style={styles.contactCard}>
           <View style={styles.contactContent}>
-            <Avatar imageUrl={undefined} firstName={workerName} size="md" />
+            <Avatar
+              imageUrl={worker?.user.avatarUrl}
+              firstName={worker?.user.firstName ?? workerName}
+              lastName={worker?.user.lastName}
+              size="md"
+            />
             <View style={styles.contactInfo}>
               <Text style={styles.contactName}>{workerName}</Text>
-              <Text style={styles.contactRole}>Verified Plumber</Text>
+              <View style={styles.contactRoleRow}>
+                {worker?.verificationStatus === 'VERIFIED' && <VerifiedBadge size={13} />}
+                <Text style={styles.contactRole}>{professionName}</Text>
+              </View>
             </View>
           </View>
         </Card>
@@ -106,14 +99,14 @@ export default function WorkerReviewsScreen() {
             <View style={styles.ratingSummary}>
               <Ionicons name="star" size={28} color={colors.primary[600]} />
               <View>
-                <Text style={styles.averageRating}>{averageRating}</Text>
+                <Text style={styles.averageRating}>{averageRating.toFixed(1)}</Text>
                 <Text style={styles.ratingBased}>
                   Based on {totalReviews} reviews
                 </Text>
               </View>
             </View>
             <View style={styles.breakdown}>
-              {RATING_BREAKDOWN.map((item) => (
+              {ratingBreakdown.map((item) => (
                 <View key={item.stars} style={styles.ratingRow}>
                   <Text style={styles.ratingLabel}>{item.label}</Text>
                   <View style={styles.track}>
@@ -154,38 +147,58 @@ export default function WorkerReviewsScreen() {
               <Ionicons name="image-outline" size={32} color={colors.text.secondary} />
               <Text style={styles.emptyTitle}>No photo reviews yet</Text>
               <Text style={styles.emptySubtitle}>
-                This sample profile has no customer photos in its reviews.
+                Customers can add photos to their reviews once they book.
               </Text>
             </View>
           )}
-          {REVIEWS.map((review) => (
+          {activeTab === 'all' && reviews.length === 0 && (
+            <View style={styles.emptyState}>
+              <Ionicons name="chatbubble-ellipses-outline" size={32} color={colors.text.secondary} />
+              <Text style={styles.emptyTitle}>No reviews yet</Text>
+              <Text style={styles.emptySubtitle}>
+                {workerName.split(' ')[0]} hasn&rsquo;t received any reviews so far.
+              </Text>
+            </View>
+          )}
+          {activeTab === 'all' && reviews.map((review) => (
             <Card key={review.id} variant="outlined" style={styles.reviewCard}>
               <View style={styles.reviewContent}>
                 <View style={styles.reviewHeader}>
                   <Avatar
                     imageUrl={undefined}
-                    firstName={review.author}
+                    firstName={review.authorName}
                     size="sm"
                   />
                   <View style={styles.reviewAuthorInfo}>
-                    <Text style={styles.reviewAuthorName}>{review.author}</Text>
-                    <Text style={styles.reviewDate}>{review.date}</Text>
+                    <Text style={styles.reviewAuthorName}>{review.authorName}</Text>
+                    <Text style={styles.reviewDate}>
+                      {new Date(review.createdAt).toLocaleDateString('en-IN', {
+                        day: 'numeric',
+                        month: 'short',
+                        year: 'numeric',
+                      })}
+                    </Text>
                   </View>
-                  {review.verified && (
-                    <Badge label="Verified booking" variant="info" size="sm" />
-                  )}
+                  <Badge label="Verified booking" variant="info" size="sm" />
                 </View>
                 <View style={styles.reviewStars}>
                   {renderStars(review.rating)}
                 </View>
-                <Text style={styles.reviewComment}>{review.comment}</Text>
+                {review.comment ? (
+                  <Text style={styles.reviewComment}>{review.comment}</Text>
+                ) : null}
                 <Pressable style={styles.helpfulButton}>
                   <Ionicons name="thumbs-up-outline" size={16} color={colors.text.secondary} />
-                  <Text style={styles.helpfulText}>Helpful {review.helpful}</Text>
+                  <Text style={styles.helpfulText}>Helpful</Text>
                 </Pressable>
               </View>
             </Card>
           ))}
+          {activeTab === 'all' && reviews.length > 0 && reviews.length < totalReviews && (
+            <Text style={styles.partialNote}>
+              Showing the {reviews.length} most recent of {totalReviews} reviews.
+            </Text>
+          )}
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -249,10 +262,15 @@ const styles = StyleSheet.create({
     fontWeight: fontWeight.semibold,
     color: colors.text.primary,
   },
+  contactRoleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 2,
+  },
   contactRole: {
     fontSize: fontSize.sm,
     color: colors.text.secondary,
-    marginTop: 2,
   },
   ratingCard: {
     marginHorizontal: spacing.lg,
@@ -303,9 +321,9 @@ const styles = StyleSheet.create({
     borderRadius: 2,
   },
   ratingCountText: {
-    fontSize: fontSize.sm,
+    fontSize: fontSize.xs,
     color: colors.text.secondary,
-    width: 50,
+    width: 66,
     textAlign: 'right',
   },
   tabsContainer: {
@@ -409,5 +427,11 @@ const styles = StyleSheet.create({
     color: colors.text.secondary,
     textAlign: 'center',
     marginTop: spacing.xs,
+  },
+  partialNote: {
+    fontSize: fontSize.xs,
+    color: colors.text.tertiary,
+    textAlign: 'center',
+    marginTop: spacing.md,
   },
 });

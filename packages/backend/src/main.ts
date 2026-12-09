@@ -85,7 +85,25 @@ async function bootstrap() {
   logger.log(`🌍 Environment: ${configService.get('NODE_ENV', 'development')}`);
 }
 
+// Last-resort logging so a crash or stray rejection is never silent.
+process.on('unhandledRejection', (reason) => {
+  const logger = new Logger('Process');
+  logger.error(
+    `Unhandled promise rejection: ${reason instanceof Error ? reason.message : String(reason)}`,
+    reason instanceof Error ? reason.stack : undefined,
+  );
+});
+
+process.on('uncaughtException', (error) => {
+  const logger = new Logger('Process');
+  logger.error(`Uncaught exception: ${error.message}`, error.stack);
+});
+
 bootstrap().catch((error) => {
-  console.error('Failed to start application:', error);
+  const logger = new Logger('Bootstrap');
+  logger.error(
+    `Failed to start application: ${error instanceof Error ? error.message : String(error)}`,
+    error instanceof Error ? error.stack : undefined,
+  );
   process.exit(1);
 });

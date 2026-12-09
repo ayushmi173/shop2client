@@ -7,9 +7,15 @@ import {
   HttpCode,
   HttpStatus,
   UseGuards,
+  Param,
+  Query,
+  Res,
+  BadRequestException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
-import { AuthService } from './services/auth.service';
+import { Response } from 'express';
+import { AuthService, OAuthService } from './services';
 import {
   SendOtpSchema,
   VerifyOtpSchema,
@@ -17,12 +23,16 @@ import {
   RegisterWorkerSchema,
   UpdateProfileSchema,
   RefreshTokenSchema,
+  OAuthExchangeSchema,
+  OAuthProviderSchema,
   SendOtpDto,
   VerifyOtpDto,
   RegisterDto,
   RegisterWorkerDto,
   UpdateProfileDto,
   RefreshTokenDto,
+  OAuthExchangeDto,
+  OAuthProvider,
 } from './dto';
 import { ZodValidate } from '../common/pipes';
 import { Public, CurrentUser } from '../common/decorators';
@@ -32,7 +42,10 @@ import { User } from '@prisma/client';
 @ApiTags('auth')
 @Controller('api/v1/auth')
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    private readonly oauthService: OAuthService,
+  ) {}
 
   @Public()
   @Post('otp/send')
@@ -66,6 +79,130 @@ export class AuthController {
       message: result.isNewUser ? 'Registration successful' : 'Login successful',
       data: result,
     };
+  }
+
+  @Public()
+  @Get('oauth/providers')
+  @ApiOperation({ summary: 'List configured social sign-in providers' })
+  getOAuthProviders() {
+    return {
+      success: true,
+      data: this.oauthService.getConfiguredProviders(),
+    };
+  }
+
+  @Public()
+  @Get('oauth/:provider')
+  @ApiOperation({ summary: 'Start Google/Facebook sign-in' })
+  async startOAuth(
+    @Param('provider') providerParam: string,
+    @Query('redirect_uri') redirectUri: string | undefined,
+    @Query('returnTo') returnTo: string | undefined,
+    @Res() res: Response,
+  ) {
+    const provider = this.parseProvider(providerParam);
+    try {
+      const url = await this.oauthService.createAuthorizationUrl(provider, {
+        redirectUri,
+        returnTo,
+      });
+      return res.redirect(url);
+    } catch (error) {
+      if (error instanceof ServiceUnavailableException) {
+        const target = await this.oauthService.resolveErrorRedirect(
+          provider,
+          undefined,
+          redirectUri,
+        );
+        const redirect = new URL(target);
+        redirect.searchParams.set('error', 'provider_not_configured');
+        redirect.searchParams.set('provider', provider);
+        return res.redirect(redirect.toString());
+      }
+      throw error;
+    }
+  }
+
+  @Public()
+  @Get('oauth/:provider/callback')
+  @ApiOperation({ summary: 'Google/Facebook OAuth callback' })
+  async oauthCallback(
+    @Param('provider') providerParam: string,
+    @Query('code') code: string | undefined,
+    @Query('state') state: string | undefined,
+    @Query('error') providerError: string | undefined,
+    @Query('error_description') errorDescription: string | undefined,
+    @Query('redirect_uri') redirectUri: string | undefined,
+    @Res() res: Response,
+  ) {
+    const provider = this.parseProvider(providerParam);
+
+    if (providerError) {
+      const target = await this.oauthService.resolveErrorRedirect(
+        provider,
+        state,
+        redirectUri,
+      );
+      const redirect = new URL(target);
+      redirect.searchParams.set(
+        'error',
+        providerError === 'access_denied' ? 'access_denied' : 'oauth_failed',
+      );
+      if (errorDescription) {
+        redirect.searchParams.set(
+          'error_description',
+          errorDescription.slice(0, 200),
+        );
+      }
+      return res.redirect(redirect.toString());
+    }
+
+    try {
+      const result = await this.oauthService.handleCallback(
+        provider,
+        code,
+        state,
+      );
+      const redirect = new URL(result.redirectUri);
+      redirect.searchParams.set('code', result.exchangeCode);
+      return res.redirect(redirect.toString());
+    } catch {
+      // Never dump raw provider/API errors in a browser redirect. The callback
+      // page turns this into a friendly "try again" screen.
+      const target = await this.oauthService.resolveErrorRedirect(
+        provider,
+        state,
+        redirectUri,
+      );
+      const redirect = new URL(target);
+      redirect.searchParams.set('error', 'oauth_failed');
+      return res.redirect(redirect.toString());
+    }
+  }
+
+  @Public()
+  @Post('oauth/exchange')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Exchange a one-time OAuth code for tokens' })
+  @ApiResponse({ status: 200, description: 'Signed in successfully' })
+  @ApiResponse({ status: 401, description: 'Invalid or expired code' })
+  async exchangeOAuthCode(
+    @Body(ZodValidate(OAuthExchangeSchema)) dto: OAuthExchangeDto,
+  ) {
+    const result = await this.oauthService.exchangeCode(dto.code);
+    return {
+      success: true,
+      message: 'Signed in successfully',
+      data: result,
+    };
+  }
+
+  private parseProvider(value: string): OAuthProvider {
+    const parsed = OAuthProviderSchema.safeParse(value);
+    if (!parsed.success) {
+      throw new BadRequestException('Unsupported sign-in provider');
+    }
+    return parsed.data;
   }
 
   @Post('register/complete')

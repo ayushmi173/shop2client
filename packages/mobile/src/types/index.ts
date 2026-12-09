@@ -121,7 +121,7 @@ export interface ServiceRequest {
     id: string;
     firstName: string;
     lastName?: string;
-    phone: string;
+    phone?: string;
     avatarUrl?: string;
     location?: {
       address: string;
@@ -137,7 +137,20 @@ export interface ServiceRequest {
   estimatedPrice?: number;
   finalPrice?: number;
   preferredDate?: string;
-  preferredTime?: string;
+  preferredTimeSlot?: string;
+  serviceDurationMinutes?: number | null;
+  serviceAddress?: string;
+  verificationMode?: 'VERIFIED' | 'QUICK';
+  checkInOtp?: string;
+  checkOutOtp?: string;
+  checkInOtpVerified?: boolean;
+  checkOutOtpVerified?: boolean;
+  checkedInAt?: string | null;
+  checkedOutAt?: string | null;
+  acceptedAt?: string | null;
+  startedAt?: string | null;
+  completedAt?: string | null;
+  statusHistory?: Array<{ status?: string; timestamp?: string; note?: string; event?: string }>;
   createdAt: string;
   updatedAt: string;
 }

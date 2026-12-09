@@ -4,18 +4,20 @@ import {
   ArgumentsHost,
   HttpException,
   HttpStatus,
-  Logger,
 } from '@nestjs/common';
 import { Request, Response } from 'express';
+import { createLogger } from '../logger/app-logger';
+
+type LoggedRequest = Request & { requestId?: string; user?: { id?: string } };
 
 @Catch()
 export class GlobalExceptionFilter implements ExceptionFilter {
-  private readonly logger = new Logger(GlobalExceptionFilter.name);
+  private readonly logger = createLogger(GlobalExceptionFilter.name);
 
   catch(exception: unknown, host: ArgumentsHost) {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();
-    const request = ctx.getRequest<Request>();
+    const request = ctx.getRequest<LoggedRequest>();
 
     let status = HttpStatus.INTERNAL_SERVER_ERROR;
     let message = 'Internal server error';
@@ -36,12 +38,22 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       }
     } else if (exception instanceof Error) {
       message = exception.message;
-      
-      // Log the full error for internal errors
+    }
+
+    const requestId = request.requestId ?? '-';
+    const path = (request.originalUrl ?? request.url ?? '').split('?')[0];
+    const summary = `✖ ${request.method} ${path} ${status} :: ${
+      Array.isArray(message) ? message.join('; ') : message
+    }`;
+
+    if (status >= HttpStatus.INTERNAL_SERVER_ERROR) {
       this.logger.error(
-        `Unhandled exception: ${exception.message}`,
-        exception.stack,
+        summary,
+        exception instanceof Error ? exception.stack : undefined,
       );
+    } else {
+      // 4xx responses are expected client errors; keep them short, no stack.
+      this.logger.warn(summary);
     }
 
     const errorResponse = {
@@ -54,6 +66,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       timestamp: new Date().toISOString(),
       path: request.url,
       method: request.method,
+      requestId,
     };
 
     // Don't expose internal details in production

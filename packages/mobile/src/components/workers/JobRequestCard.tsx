@@ -1,17 +1,21 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, Alert } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { View, Text, StyleSheet, Alert, Linking, TextInput } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Card, Avatar, Badge, Button, CallButton } from '../ui';
 import { colors } from '../../theme/colors';
 import { spacing, fontSize, fontWeight, borderRadius } from '../../theme/spacing';
 import { ServiceRequest } from '../../types';
 import { getFullName, formatRelativeTime, getStatusColor } from '../../lib/utils';
+import { api } from '../../lib/api';
+import { router } from 'expo-router';
 
 interface JobRequestCardProps {
   request: ServiceRequest;
   variant?: 'pending' | 'active' | 'completed';
   onAccept?: (id: string) => Promise<boolean>;
   onReject?: (id: string) => Promise<boolean>;
+  onStart?: (id: string, otp?: string) => Promise<boolean>;
+  onComplete?: (id: string, finalPrice: number, otp?: string) => Promise<boolean>;
 }
 
 export function JobRequestCard({
@@ -19,10 +23,72 @@ export function JobRequestCard({
   variant = 'pending',
   onAccept,
   onReject,
+  onStart,
+  onComplete,
 }: JobRequestCardProps) {
   const [isLoading, setIsLoading] = useState(false);
+  const [checkInCode, setCheckInCode] = useState('');
+  const [checkOutCode, setCheckOutCode] = useState('');
+  const [finalPrice, setFinalPrice] = useState(
+    request.estimatedPrice != null ? String(request.estimatedPrice) : '',
+  );
+  const [now, setNow] = useState(Date.now());
   const customerName = getFullName(request.user.firstName, request.user.lastName);
   const statusColor = getStatusColor(request.status);
+  const canContactCustomer = request.status === 'ACCEPTED' || request.status === 'IN_PROGRESS';
+  const requestedDate = request.preferredDate
+    ? new Date(request.preferredDate).toLocaleDateString('en-IN', {
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      })
+    : 'Date not specified';
+
+  useEffect(() => {
+    if (request.status !== 'IN_PROGRESS' || !request.checkedInAt) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [request.status, request.checkedInAt]);
+
+  const checkedInAt = request.checkedInAt ? new Date(request.checkedInAt).getTime() : null;
+  const elapsedSeconds = checkedInAt ? Math.max(0, Math.floor((now - checkedInAt) / 1000)) : 0;
+  const elapsedTime = [
+    Math.floor(elapsedSeconds / 3600),
+    Math.floor((elapsedSeconds % 3600) / 60),
+    elapsedSeconds % 60,
+  ]
+    .map((part) => String(part).padStart(2, '0'))
+    .join(':');
+
+  const openDirections = async () => {
+    if (!request.serviceAddress) return;
+    const url = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(request.serviceAddress)}`;
+    try {
+      await Linking.openURL(url);
+    } catch {
+      Alert.alert('Unable to open maps', 'Please try again later.');
+    }
+  };
+
+  const openCustomerMessages = async () => {
+    try {
+      const response = await api.post<{ id: string }>('/messages/start', {
+        customerId: request.user.id,
+      });
+      if (!response.data?.id) throw new Error('Conversation could not be opened');
+      router.push({
+        pathname: '/message-aarav',
+        params: {
+          conversationId: response.data.id,
+          name: customerName,
+          participantAvatar: request.user.avatarUrl ?? '',
+        },
+      });
+    } catch (error: any) {
+      Alert.alert('Messages unavailable', error?.error?.message || error?.message || 'Please try again.');
+    }
+  };
 
   const handleAccept = async () => {
     if (!onAccept) return;
@@ -54,14 +120,69 @@ export function JobRequestCard({
     );
   };
 
+  const handleStart = async () => {
+    const otp = request.verificationMode === 'QUICK' ? undefined : checkInCode.trim();
+    if (request.verificationMode !== 'QUICK' && !/^\d{4}$/.test(otp ?? '')) {
+      Alert.alert('Check-in code required', 'Enter the 4-digit code shared by the customer.');
+      return;
+    }
+    if (!onStart) return;
+    setIsLoading(true);
+    const success = await onStart(request.id, otp);
+    setIsLoading(false);
+    if (success) {
+      setCheckInCode('');
+      Alert.alert('Checked in', 'The job timer has started.');
+    } else {
+      Alert.alert('Could not check in', 'Check the customer code and try again.');
+    }
+  };
+
+  const handleComplete = async () => {
+    const amount = Number(finalPrice);
+    const otp = request.verificationMode === 'QUICK' ? undefined : checkOutCode.trim();
+    if (!Number.isFinite(amount) || amount < 0) {
+      Alert.alert('Final amount required', 'Enter the final job amount before checking out.');
+      return;
+    }
+    if (request.verificationMode !== 'QUICK' && !/^\d{4}$/.test(otp ?? '')) {
+      Alert.alert('Check-out code required', 'Enter the 4-digit code shared by the customer.');
+      return;
+    }
+    if (!onComplete) return;
+    setIsLoading(true);
+    const success = await onComplete(request.id, amount, otp);
+    setIsLoading(false);
+    if (success) {
+      setCheckOutCode('');
+      Alert.alert('Job completed', `Recorded work time: ${elapsedTime}.`);
+    } else {
+      Alert.alert('Could not check out', 'Check the customer code and final amount, then try again.');
+    }
+  };
+
   return (
     <Card style={styles.card}>
       {/* Header with status badge */}
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           <Badge
-            label={request.urgency === 'EMERGENCY' ? 'Emergency' : 'New Job Request'}
-            variant={request.urgency === 'EMERGENCY' ? 'error' : 'info'}
+            label={
+              request.urgency === 'EMERGENCY'
+                ? 'Emergency'
+                : variant === 'pending'
+                  ? 'New Job Request'
+                  : request.status === 'IN_PROGRESS'
+                    ? 'Work in progress'
+                    : 'Accepted job'
+            }
+            variant={
+              request.urgency === 'EMERGENCY'
+                ? 'error'
+                : variant === 'pending'
+                  ? 'info'
+                  : 'success'
+            }
           />
           <Text style={styles.time}>{formatRelativeTime(request.createdAt)}</Text>
         </View>
@@ -100,14 +221,28 @@ export function JobRequestCard({
           )}
         </View>
         
-        {variant !== 'pending' && request.user.phone && (
+        {canContactCustomer && request.user.phone && (
           <CallButton
             phone={request.user.phone}
             variant="floating"
             style={styles.callButton}
+            onCallStarted={() => {
+              void api.post('/workers/me/call-events', { requestId: request.id }).catch(() => {
+                // Do not interrupt the call if activity logging is unavailable.
+              });
+            }}
           />
         )}
       </View>
+      {canContactCustomer && (
+        <Button
+          title={`Message ${request.user.firstName}`}
+          variant="outline"
+          size="sm"
+          onPress={() => void openCustomerMessages()}
+          style={styles.messageButton}
+        />
+      )}
 
       {/* Job details */}
       <View style={styles.jobDetails}>
@@ -121,20 +256,39 @@ export function JobRequestCard({
         )}
         
         {request.description && (
-          <Text style={styles.jobDescription} numberOfLines={2}>
+          <Text style={styles.jobDescription}>
             {request.description}
           </Text>
         )}
-        
-        <View style={styles.metaRow}>
-          {request.preferredDate && (
-            <View style={styles.metaItem}>
-              <Ionicons name="calendar-outline" size={14} color={colors.text.tertiary} />
-              <Text style={styles.metaText}>{request.preferredDate}</Text>
-            </View>
-          )}
-          {request.estimatedPrice && (
-            <View style={styles.metaItem}>
+
+        <View style={styles.detailList}>
+          <View style={styles.detailLine}>
+            <Ionicons name="calendar-outline" size={16} color={colors.primary[600]} />
+            <Text style={styles.metaText}>{requestedDate}</Text>
+          </View>
+          <View style={styles.detailLine}>
+            <Ionicons name="time-outline" size={16} color={colors.primary[600]} />
+            <Text style={styles.metaText}>
+              {request.preferredTimeSlot || 'Time not specified'}
+              {request.serviceDurationMinutes
+                ? ` · ${request.serviceDurationMinutes} min`
+                : ''}
+            </Text>
+          </View>
+          <View style={styles.detailLine}>
+            <Ionicons name="location-outline" size={16} color={colors.primary[600]} />
+            <Text style={styles.metaText}>
+              {request.serviceAddress || 'Exact address available after acceptance'}
+            </Text>
+            {request.serviceAddress && (
+              <Text style={styles.directionsLink} onPress={() => void openDirections()}>
+                Directions
+              </Text>
+            )}
+          </View>
+          {request.estimatedPrice != null && (
+            <View style={styles.detailLine}>
+              <Ionicons name="cash-outline" size={16} color={colors.primary[600]} />
               <Text style={styles.price}>₹{request.estimatedPrice}</Text>
             </View>
           )}
@@ -159,6 +313,80 @@ export function JobRequestCard({
             onPress={handleAccept}
             loading={isLoading}
             style={styles.acceptButton}
+          />
+        </View>
+      )}
+
+      {variant !== 'pending' && request.status === 'ACCEPTED' && (
+        <View style={styles.stagePanel}>
+          <Text style={styles.stageTitle}>Check in to start this job</Text>
+          {request.verificationMode === 'QUICK' ? (
+            <Text style={styles.stageHint}>Quick mode: no customer code is needed.</Text>
+          ) : (
+            <>
+              <Text style={styles.stageHint}>Ask the customer for their 4-digit check-in code.</Text>
+              <TextInput
+                value={checkInCode}
+                onChangeText={(value) => setCheckInCode(value.replace(/\D/g, '').slice(0, 4))}
+                placeholder="4-digit check-in code"
+                keyboardType="number-pad"
+                maxLength={4}
+                secureTextEntry
+                accessibilityLabel="Customer check-in code"
+                style={styles.codeInput}
+              />
+            </>
+          )}
+          <Button
+            title="Start job"
+            variant="primary"
+            onPress={() => void handleStart()}
+            loading={isLoading}
+            disabled={isLoading}
+            style={styles.stageButton}
+          />
+        </View>
+      )}
+
+      {variant !== 'pending' && request.status === 'IN_PROGRESS' && (
+        <View style={styles.stagePanel}>
+          <View style={styles.timerRow}>
+            <Ionicons name="timer-outline" size={20} color={colors.primary[600]} />
+            <View style={styles.timerCopy}>
+              <Text style={styles.stageTitle}>Job in progress</Text>
+              <Text style={styles.timerValue}>{elapsedTime}</Text>
+            </View>
+          </View>
+          <Text style={styles.stageHint}>
+            Ask the customer for their check-out code when the work is finished.
+          </Text>
+          {request.verificationMode !== 'QUICK' && (
+            <TextInput
+              value={checkOutCode}
+              onChangeText={(value) => setCheckOutCode(value.replace(/\D/g, '').slice(0, 4))}
+              placeholder="4-digit check-out code"
+              keyboardType="number-pad"
+              maxLength={4}
+              secureTextEntry
+              accessibilityLabel="Customer check-out code"
+              style={styles.codeInput}
+            />
+          )}
+          <TextInput
+            value={finalPrice}
+            onChangeText={setFinalPrice}
+            placeholder="Final amount (₹)"
+            keyboardType="decimal-pad"
+            accessibilityLabel="Final job amount"
+            style={styles.codeInput}
+          />
+          <Button
+            title="Complete job"
+            variant="primary"
+            onPress={() => void handleComplete()}
+            loading={isLoading}
+            disabled={isLoading}
+            style={styles.stageButton}
           />
         </View>
       )}
@@ -225,6 +453,10 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
   },
+  messageButton: {
+    marginTop: spacing.sm,
+    alignSelf: 'flex-start',
+  },
   jobDetails: {
     paddingTop: spacing.md,
   },
@@ -248,7 +480,22 @@ const styles = StyleSheet.create({
     fontSize: fontSize.sm,
     color: colors.text.secondary,
     marginTop: spacing.xs,
-    lineHeight: 20,
+    lineHeight: 21,
+    marginBottom: spacing.xs,
+  },
+  detailList: {
+    marginTop: spacing.md,
+    gap: spacing.sm,
+  },
+  detailLine: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.sm,
+  },
+  directionsLink: {
+    color: colors.primary[600],
+    fontSize: fontSize.xs,
+    fontWeight: fontWeight.semibold,
   },
   metaRow: {
     flexDirection: 'row',
@@ -280,9 +527,56 @@ const styles = StyleSheet.create({
   },
   rejectButton: {
     flex: 1,
-    borderColor: colors.error[300],
+    borderColor: colors.error[200],
   },
   acceptButton: {
     flex: 1,
+  },
+  stagePanel: {
+    marginTop: spacing.lg,
+    padding: spacing.md,
+    borderRadius: borderRadius.lg,
+    backgroundColor: colors.background.secondary,
+  },
+  stageTitle: {
+    color: colors.text.primary,
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.semibold,
+  },
+  stageHint: {
+    marginTop: spacing.xs,
+    marginBottom: spacing.sm,
+    color: colors.text.secondary,
+    fontSize: fontSize.xs,
+    lineHeight: 18,
+  },
+  codeInput: {
+    minHeight: 46,
+    marginTop: spacing.sm,
+    paddingHorizontal: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.border.medium,
+    borderRadius: borderRadius.md,
+    backgroundColor: colors.white,
+    color: colors.text.primary,
+    fontSize: fontSize.sm,
+  },
+  stageButton: {
+    marginTop: spacing.md,
+  },
+  timerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  timerCopy: {
+    flex: 1,
+  },
+  timerValue: {
+    marginTop: 2,
+    color: colors.primary[600],
+    fontSize: fontSize.xl,
+    fontWeight: fontWeight.bold,
+    fontVariant: ['tabular-nums'],
   },
 });

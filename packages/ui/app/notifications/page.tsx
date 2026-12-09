@@ -22,7 +22,7 @@ interface Notification {
   type: string;
   title: string;
   message: string;
-  data?: { requestId?: string; reviewId?: string } | null;
+  data?: { requestId?: string; reviewId?: string; conversationId?: string } | null;
   isRead: boolean;
   createdAt: string;
 }
@@ -47,7 +47,7 @@ const typeIcon = (type: string) => {
 
 export default function NotificationsPage() {
   const router = useRouter();
-  const { isAuthenticated, isLoading: authLoading, hydrated } = useAuthStore();
+  const { user, isAuthenticated, isLoading: authLoading, hydrated } = useAuthStore();
 
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -94,11 +94,18 @@ export default function NotificationsPage() {
       }
     }
 
-    const requestId = notification.data?.requestId;
-    if (requestId) {
-      router.push('/requests');
+    if (notification.data?.conversationId) {
+      router.push('/messages');
+    } else if (notification.data?.requestId) {
+      const destination =
+        user?.role === 'WORKER'
+          ? '/worker/dashboard'
+          : user?.role === 'ADMIN'
+            ? '/admin'
+            : '/requests';
+      router.push(destination);
     }
-  }, [router]);
+  }, [router, user?.role]);
 
   const markAllRead = async () => {
     setIsMarkingAll(true);
@@ -178,7 +185,7 @@ export default function NotificationsPage() {
                 <div className="flex items-center justify-between gap-2">
                   <p
                     className={cn(
-                      'text-sm',
+                      'min-w-0 flex-1 break-words text-sm [overflow-wrap:anywhere]',
                       notification.isRead ? 'font-medium' : 'font-semibold',
                     )}
                   >
@@ -188,7 +195,14 @@ export default function NotificationsPage() {
                     {new Date(notification.createdAt).toLocaleDateString()}
                   </span>
                 </div>
-                <p className="mt-1 text-sm text-muted-foreground">{notification.message}</p>
+                <p className="mt-1 whitespace-pre-wrap break-words text-sm text-muted-foreground [overflow-wrap:anywhere]">
+                  {notification.message}
+                </p>
+                {notification.data?.conversationId && (
+                  <span className="mt-2 inline-flex text-xs font-medium text-primary">
+                    Open conversation
+                  </span>
+                )}
               </div>
               {!notification.isRead && (
                 <span className="mt-2 size-2 shrink-0 rounded-full bg-primary" />

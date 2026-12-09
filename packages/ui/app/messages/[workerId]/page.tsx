@@ -4,7 +4,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BadgeCheck, CheckCheck, ChevronLeft, Loader2, Send } from 'lucide-react';
+import { CheckCheck, ChevronLeft, Loader2, Send } from 'lucide-react';
+import { VerifiedBadge } from '@/components/design/verified-badge';
 import { Alert, Badge, Button, Card, CardContent, Input } from '@/components/design/ui';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/stores/auth';
@@ -33,6 +34,8 @@ interface ChatMessage {
   mine: boolean;
 }
 
+const EMPTY_MESSAGES: ChatMessage[] = [];
+
 const timeFormat = new Intl.DateTimeFormat('en-IN', {
   hour: 'numeric',
   minute: '2-digit',
@@ -57,7 +60,9 @@ export default function MessageThreadPage() {
   const params = useParams<{ workerId: string }>();
   const workerId = params.workerId;
   const queryClient = useQueryClient();
-  const { isAuthenticated, hydrated } = useAuthStore();
+  const { user, isAuthenticated, hydrated } = useAuthStore();
+  const isWorker = user?.role === 'WORKER';
+  const backHref = isWorker ? '/messages' : `/worker/${workerId}`;
   const [draft, setDraft] = useState('');
   const [error, setError] = useState('');
   const endRef = useRef<HTMLDivElement | null>(null);
@@ -88,6 +93,7 @@ export default function MessageThreadPage() {
 
   const workerQuery = useQuery({
     queryKey: ['worker', workerId],
+    enabled: hydrated && isAuthenticated && !isWorker,
     retry: false,
     queryFn: async () => {
       const response = await api.get<WorkerDetail>(`/api/v1/workers/${workerId}`);
@@ -95,7 +101,7 @@ export default function MessageThreadPage() {
     },
   });
 
-  const messages = messagesQuery.data ?? [];
+  const messages = messagesQuery.data ?? EMPTY_MESSAGES;
   const participant = conversationQuery.data?.participant;
   const worker = workerQuery.data;
   const primary = worker?.professions?.find((profession) => profession.isPrimary) ?? worker?.professions?.[0];
@@ -151,7 +157,7 @@ export default function MessageThreadPage() {
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-col px-4 pb-28 pt-3 sm:px-8 sm:pb-32 sm:pt-6">
       <header className="relative mb-4 flex h-12 items-center justify-between border-b border-border">
-        <Link href={`/worker/${workerId}`} className="flex h-11 items-center gap-1 text-primary">
+        <Link href={backHref} className="flex h-11 items-center gap-1 text-primary">
           <ChevronLeft className="size-5" />
           <span className="text-sm">{firstName}</span>
         </Link>
@@ -179,20 +185,20 @@ export default function MessageThreadPage() {
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
             <div className="flex items-center gap-2">
               <span className="truncate font-semibold">{fullName}</span>
-              {worker?.verificationStatus === 'VERIFIED' && (
-                <Badge variant="secondary" className="gap-1 px-1.5 py-0.5 text-xs">
-                  <BadgeCheck className="size-3" />
-                  Verified
-                </Badge>
+              {!isWorker && worker?.verificationStatus === 'VERIFIED' && (
+                <VerifiedBadge size={14} />
               )}
             </div>
             <span className="truncate text-sm text-muted-foreground">
-              {primary?.name ?? 'Local professional'}
-              {worker?.location?.city ? ` · ${worker.location.city}` : ''}
+              {isWorker
+                ? 'Customer conversation'
+                : `${primary?.name ?? 'Local professional'}${worker?.location?.city ? ` · ${worker.location.city}` : ''}`}
             </span>
-            <span className="text-xs text-muted-foreground">
-              Usually replies in a few minutes
-            </span>
+            {!isWorker && (
+              <span className="text-xs text-muted-foreground">
+                Usually replies in a few minutes
+              </span>
+            )}
           </div>
         </CardContent>
       </Card>
@@ -221,7 +227,21 @@ export default function MessageThreadPage() {
         <Alert variant="destructive" className="mt-4">
           {needsSignIn
             ? `Sign in to start a conversation with ${firstName}.`
-            : 'Could not open this conversation right now.'}
+            : 'Could not open this conversation. Return to your inbox and try again.'}
+          {!needsSignIn && (
+            <Link href="/messages" className="ml-1 font-medium underline">
+              Back to messages
+            </Link>
+          )}
+        </Alert>
+      )}
+
+      {messagesQuery.isError && (
+        <Alert variant="destructive" className="mt-4 flex items-center justify-between gap-3">
+          <span>Messages couldn’t load.</span>
+          <Button size="sm" variant="outline" onClick={() => messagesQuery.refetch()}>
+            Try again
+          </Button>
         </Alert>
       )}
 
@@ -238,7 +258,7 @@ export default function MessageThreadPage() {
               <div key={message.id} className={`flex ${message.mine ? 'justify-end' : 'justify-start'}`}>
                 <div className="flex max-w-[85%] flex-col gap-1">
                   <div
-                    className={`rounded-2xl px-4 py-3 text-sm leading-5 ${
+                    className={`whitespace-pre-wrap break-words [overflow-wrap:anywhere] rounded-2xl px-4 py-3 text-sm leading-5 ${
                       message.mine
                         ? 'bg-primary text-primary-foreground'
                         : 'bg-muted text-foreground'
@@ -279,16 +299,18 @@ export default function MessageThreadPage() {
         Keep communication and payments safe through MistriPe.
       </p>
 
-      <div className="flex gap-3">
-        <Link href={`/worker/${workerId}`} className="flex-1">
-          <Button variant="secondary" className="h-11 w-full">
-            View profile
-          </Button>
-        </Link>
-        <Link href={`/requests/new?worker=${workerId}`} className="flex-1">
-          <Button className="h-11 w-full">Book a visit</Button>
-        </Link>
-      </div>
+      {!isWorker && (
+        <div className="flex gap-3">
+          <Link href={`/worker/${workerId}`} className="flex-1">
+            <Button variant="secondary" className="h-11 w-full">
+              View profile
+            </Button>
+          </Link>
+          <Link href={`/requests/new?worker=${workerId}`} className="flex-1">
+            <Button className="h-11 w-full">Book a visit</Button>
+          </Link>
+        </div>
+      )}
 
       {error && <Alert variant="destructive" className="mt-3">{error}</Alert>}
 

@@ -2,7 +2,7 @@ import React from 'react';
 import { View, Text, StyleSheet, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { Card, Avatar, Badge, Rating, CallButton } from '../ui';
+import { Card, Avatar, Badge, Rating, CallButton, VerifiedBadge } from '../ui';
 import { colors } from '../../theme/colors';
 import { spacing, fontSize, fontWeight } from '../../theme/spacing';
 import { WorkerListItem } from '../../types';
@@ -67,16 +67,10 @@ export function WorkerCard({ worker, showCallButton = true }: WorkerCardProps) {
                 size="sm"
               />
             )}
-            {worker.verificationStatus === 'VERIFIED' && (
-              <Ionicons
-                name="shield-checkmark"
-                size={16}
-                color={colors.primary[600]}
-              />
-            )}
+            {worker.verificationStatus === 'VERIFIED' && <VerifiedBadge size={16} />}
           </View>
           
-          <Text style={styles.profession} numberOfLines={1}>
+          <Text style={styles.profession} numberOfLines={2}>
             {primaryProfession?.name || 'Service Provider'}
           </Text>
           

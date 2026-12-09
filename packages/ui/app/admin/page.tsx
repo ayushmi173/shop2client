@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   Shield,
@@ -17,6 +17,10 @@ import {
   Phone,
   Mail,
   ExternalLink,
+  ShieldAlert,
+  Search,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { Button, Input, Card, CardContent, Badge } from '@/components/design/ui';
 import { api } from '@/lib/api';
@@ -34,7 +38,7 @@ interface PendingWorker {
   state?: string;
   experience?: number;
   hourlyRate?: number;
-  submittedAt: Date;
+  submittedAt: string;
   verificationStatus: string;
 }
 
@@ -42,6 +46,26 @@ interface WorkerItem extends PendingWorker {
   isActive: boolean;
   isBlocked: boolean;
   verifiedAt?: Date;
+}
+
+interface SafetyIncident {
+  id: string;
+  status: 'OPEN' | 'ACKNOWLEDGED' | 'RESOLVED';
+  createdAt: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  locationAddress?: string | null;
+  message?: string | null;
+  actions: Array<{ action: string; timestamp: string; note: string; performedById?: string }>;
+  serviceRequest: {
+    id: string;
+    requestNumber: string;
+    title: string;
+    status: string;
+    user?: { firstName: string; lastName?: string; phone?: string };
+    worker?: { firstName: string; lastName?: string; phone?: string };
+  };
+  reportedBy: { firstName: string; lastName?: string; phone?: string };
 }
 
 interface WorkerDocumentDetail {
@@ -65,6 +89,63 @@ interface AdminReview {
   workerName: string;
   requestTitle?: string;
   createdAt: string;
+}
+
+interface AdminPageMeta {
+  page: number;
+  limit: number;
+  totalItems: number;
+  totalPages: number;
+  hasNextPage: boolean;
+  hasPrevPage: boolean;
+}
+
+function AdminPager({
+  meta,
+  onPageChange,
+}: {
+  meta: AdminPageMeta | null;
+  onPageChange: (page: number) => void;
+}) {
+  if (!meta || meta.totalPages <= 1) return null;
+  return (
+    <div className="flex items-center justify-between gap-3 border-t border-border px-4 py-3">
+      <p className="text-xs text-muted-foreground">
+        Page {meta.page} of {meta.totalPages} · {meta.totalItems} results
+      </p>
+      <div className="flex gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          aria-label="Previous page"
+          disabled={!meta.hasPrevPage}
+          onClick={() => onPageChange(meta.page - 1)}
+        >
+          <ChevronLeft className="size-4" />
+          Previous
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          aria-label="Next page"
+          disabled={!meta.hasNextPage}
+          onClick={() => onPageChange(meta.page + 1)}
+        >
+          Next
+          <ChevronRight className="size-4" />
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function formatWaitingSince(value: string) {
+  const elapsedMs = Math.max(0, Date.now() - new Date(value).getTime());
+  const hours = Math.floor(elapsedMs / 3_600_000);
+  if (hours < 1) return 'Waiting less than 1 hour';
+  if (hours < 24) return `Waiting ${hours} hour${hours === 1 ? '' : 's'}`;
+  const days = Math.floor(hours / 24);
+  return `Waiting ${days} day${days === 1 ? '' : 's'}`;
 }
 
 interface WorkerDetail {
@@ -122,14 +203,24 @@ const dayLabels: Record<string, string> = {
 export default function AdminPage() {
   const router = useRouter();
   const { user, isAuthenticated, isLoading: authLoading, hydrated } = useAuthStore();
-  const [activeTab, setActiveTab] = useState<'pending' | 'all' | 'reviews'>('pending');
+  const [activeTab, setActiveTab] = useState<'overview' | 'pending' | 'all' | 'reviews' | 'safety'>('overview');
   const [pendingWorkers, setPendingWorkers] = useState<PendingWorker[]>([]);
+  const [pendingMeta, setPendingMeta] = useState<AdminPageMeta | null>(null);
+  const [pendingPage, setPendingPage] = useState(1);
+  const [pendingSearch, setPendingSearch] = useState('');
   const [allWorkers, setAllWorkers] = useState<WorkerItem[]>([]);
+  const [allWorkersMeta, setAllWorkersMeta] = useState<AdminPageMeta | null>(null);
+  const [allWorkersPage, setAllWorkersPage] = useState(1);
+  const [allWorkersSearch, setAllWorkersSearch] = useState('');
+  const [allWorkersStatus, setAllWorkersStatus] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [successMessage, setSuccessMessage] = useState('');
   const [pendingCount, setPendingCount] = useState(0);
   const [verifiedCount, setVerifiedCount] = useState(0);
   const [rejectedCount, setRejectedCount] = useState(0);
+  const [totalWorkerCount, setTotalWorkerCount] = useState(0);
+  const [reviewQueueCount, setReviewQueueCount] = useState(0);
   const [rejectNote, setRejectNote] = useState('');
   const [rejectWorkerId, setRejectWorkerId] = useState<string | null>(null);
   const [detail, setDetail] = useState<WorkerDetail | null>(null);
@@ -138,8 +229,19 @@ export default function AdminPage() {
   // Review moderation
   const [reviews, setReviews] = useState<AdminReview[]>([]);
   const [reviewStatusFilter, setReviewStatusFilter] = useState<string>('ALL');
+  const [reviewsMeta, setReviewsMeta] = useState<AdminPageMeta | null>(null);
+  const [reviewsPage, setReviewsPage] = useState(1);
+  const [reviewsSearch, setReviewsSearch] = useState('');
   const [removeReviewId, setRemoveReviewId] = useState<string | null>(null);
   const [removeReviewNote, setRemoveReviewNote] = useState('');
+  const [safetyIncidents, setSafetyIncidents] = useState<SafetyIncident[]>([]);
+  const [safetyMeta, setSafetyMeta] = useState<AdminPageMeta | null>(null);
+  const [safetyPage, setSafetyPage] = useState(1);
+  const [safetySearch, setSafetySearch] = useState('');
+  const [safetyStatusFilter, setSafetyStatusFilter] = useState('OPEN');
+  const [openSafetyCount, setOpenSafetyCount] = useState(0);
+  const [acknowledgedSafetyCount, setAcknowledgedSafetyCount] = useState(0);
+  const [queueLoading, setQueueLoading] = useState(false);
 
   const isAdmin = user?.role === 'ADMIN';
 
@@ -150,9 +252,8 @@ export default function AdminPage() {
       return;
     }
     loadStats();
-    loadPendingWorkers();
-    loadAllWorkers();
-    loadReviews();
+    loadReviewQueueCount();
+    loadSafetySummary();
   }, [isAuthenticated, isAdmin, hydrated, router]);
 
   const loadStats = async () => {
@@ -168,40 +269,167 @@ export default function AdminPage() {
       const response = await api.get<any>('/api/v1/admin/workers?limit=1&status=REJECTED');
       setRejectedCount(response?.meta?.totalItems || 0);
     } catch {}
+    try {
+      const response = await api.get<any>('/api/v1/admin/workers?limit=1');
+      setTotalWorkerCount(response?.meta?.totalItems || 0);
+    } catch {}
   };
 
-  const loadPendingWorkers = async () => {
-    setLoading(true);
+  const loadReviewQueueCount = async () => {
     try {
-      const response = await api.get<PendingWorker[]>(
-        '/api/v1/admin/workers/pending?limit=50',
+      const [pendingResponse, flaggedResponse] = await Promise.all([
+        api.get<any>('/api/v1/admin/reviews?status=PENDING&limit=1'),
+        api.get<any>('/api/v1/admin/reviews?status=FLAGGED&limit=1'),
+      ]);
+      setReviewQueueCount(
+        (pendingResponse?.meta?.totalItems ?? pendingResponse?.data?.length ?? 0) +
+        (flaggedResponse?.meta?.totalItems ?? flaggedResponse?.data?.length ?? 0),
       );
+    } catch {}
+  };
+
+  const loadPendingWorkers = useCallback(async (page: number, search: string) => {
+    setQueueLoading(true);
+    try {
+      const params = new URLSearchParams({ page: String(page), limit: '20' });
+      if (search.trim()) params.set('search', search.trim());
+      const response = await api.get<PendingWorker[]>(`/api/v1/admin/workers/pending?${params}`);
       setPendingWorkers(response.data || []);
+      setPendingMeta(response.meta ?? null);
     } catch (err: any) {
       setError(err.error?.message || 'Failed to load pending workers');
     } finally {
-      setLoading(false);
+      setQueueLoading(false);
     }
-  };
+  }, []);
 
-  const loadAllWorkers = async () => {
+  const loadAllWorkers = useCallback(async (page: number, status: string, search: string) => {
+    setQueueLoading(true);
     try {
-      const response = await api.get<WorkerItem[]>(
-        '/api/v1/admin/workers?limit=100',
-      );
+      const params = new URLSearchParams({ page: String(page), limit: '20' });
+      if (status) params.set('status', status);
+      if (search.trim()) params.set('search', search.trim());
+      const response = await api.get<WorkerItem[]>(`/api/v1/admin/workers?${params}`);
       setAllWorkers(response.data || []);
+      setAllWorkersMeta(response.meta ?? null);
     } catch (err: any) {
       setError(err.error?.message || 'Failed to load workers');
+    } finally {
+      setQueueLoading(false);
     }
-  };
+  }, []);
 
-  const loadReviews = async (status?: string) => {
+  const loadReviews = useCallback(async (status: string, page: number, search: string) => {
+    setQueueLoading(true);
     try {
-      const query = status && status !== 'ALL' ? `?status=${status}&limit=100` : '?limit=100';
-      const response = await api.get<AdminReview[]>(`/api/v1/admin/reviews${query}`);
+      const params = new URLSearchParams({ page: String(page), limit: '20' });
+      if (status !== 'ALL') params.set('status', status);
+      if (search.trim()) params.set('search', search.trim());
+      const response = await api.get<AdminReview[]>(`/api/v1/admin/reviews?${params}`);
       setReviews(response.data || []);
+      setReviewsMeta(response.meta ?? null);
     } catch (err: any) {
       setError(err.error?.message || 'Failed to load reviews');
+    } finally {
+      setQueueLoading(false);
+    }
+  }, []);
+
+  const loadSafetyIncidents = useCallback(async (page: number, status: string, search: string) => {
+    setQueueLoading(true);
+    try {
+      const params = new URLSearchParams({ page: String(page), limit: '20' });
+      if (status !== 'ALL') params.set('status', status);
+      if (search.trim()) params.set('search', search.trim());
+      const response = await api.get<SafetyIncident[]>(`/api/v1/service-requests/admin/safety-incidents?${params}`);
+      setSafetyIncidents(response.data || []);
+      setSafetyMeta(response.meta ?? null);
+    } catch (err: any) {
+      setError(err.error?.message || 'Failed to load safety incidents');
+    } finally {
+      setQueueLoading(false);
+    }
+  }, []);
+
+  const loadSafetySummary = async () => {
+    try {
+      const [open, acknowledged] = await Promise.all([
+        api.get<SafetyIncident[]>('/api/v1/service-requests/admin/safety-incidents?page=1&limit=1&status=OPEN'),
+        api.get<SafetyIncident[]>('/api/v1/service-requests/admin/safety-incidents?page=1&limit=1&status=ACKNOWLEDGED'),
+      ]);
+      setOpenSafetyCount(open.meta?.totalItems ?? 0);
+      setAcknowledgedSafetyCount(acknowledged.meta?.totalItems ?? 0);
+    } catch {}
+  };
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    const timer = window.setTimeout(() => {
+      if (activeTab === 'pending') {
+        void loadPendingWorkers(pendingPage, pendingSearch);
+      } else if (activeTab === 'all') {
+        void loadAllWorkers(allWorkersPage, allWorkersStatus, allWorkersSearch);
+      } else if (activeTab === 'reviews') {
+        void loadReviews(reviewStatusFilter, reviewsPage, reviewsSearch);
+      } else if (activeTab === 'safety') {
+        void loadSafetyIncidents(safetyPage, safetyStatusFilter, safetySearch);
+      }
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [
+    isAdmin,
+    activeTab,
+    pendingPage,
+    pendingSearch,
+    allWorkersPage,
+    allWorkersStatus,
+    allWorkersSearch,
+    reviewStatusFilter,
+    reviewsPage,
+    reviewsSearch,
+    safetyPage,
+    safetyStatusFilter,
+    safetySearch,
+    loadPendingWorkers,
+    loadAllWorkers,
+    loadReviews,
+    loadSafetyIncidents,
+  ]);
+
+  const updateSafetyIncident = async (
+    incidentId: string,
+    action: 'ACKNOWLEDGE' | 'RESOLVE',
+  ) => {
+    if (action === 'RESOLVE' && !window.confirm('Resolve this safety incident? Add a resolution note next.')) {
+      return;
+    }
+    const note = window.prompt(
+      action === 'ACKNOWLEDGE'
+        ? 'Add a note about your response and follow-up:'
+        : 'Add a resolution note for the incident record:',
+    );
+    if (!note?.trim()) return;
+    setLoading(true);
+    setError('');
+    setSuccessMessage('');
+    try {
+      await api.post(
+        `/api/v1/service-requests/admin/safety-incidents/${incidentId}/action`,
+        { action, note: note.trim() },
+      );
+      await Promise.all([
+        loadSafetyIncidents(safetyPage, safetyStatusFilter, safetySearch),
+        loadSafetySummary(),
+      ]);
+      setSuccessMessage(
+        action === 'ACKNOWLEDGE'
+          ? 'Incident acknowledged and moved to the acknowledged queue.'
+          : 'Incident resolved and recorded.',
+      );
+    } catch (err: any) {
+      setError(err.error?.message || 'Could not update the safety incident');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -211,7 +439,8 @@ export default function AdminPage() {
       await api.post(`/api/v1/admin/reviews/${reviewId}/moderate`, { action, note });
       setRemoveReviewId(null);
       setRemoveReviewNote('');
-      await loadReviews(reviewStatusFilter);
+      await loadReviews(reviewStatusFilter, reviewsPage, reviewsSearch);
+      await loadReviewQueueCount();
     } catch (err: any) {
       setError(err.error?.message || 'Failed to moderate review');
     } finally {
@@ -309,23 +538,19 @@ export default function AdminPage() {
   }
 
   return (
-    <div className="container py-8">
-      <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-6 mb-8">
+      <div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-8 sm:py-10">
+      <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold">Admin Dashboard</h1>
-          <p className="text-muted-foreground">
-            Manage worker verifications and user accounts
+          <p className="text-sm font-medium text-primary">MistriPe operations</p>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">Admin dashboard</h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Review marketplace activity and take action where it matters.
           </p>
         </div>
-        <div className="flex gap-2">
-          <Button
-            onClick={() => router.push('/workers')}
-            variant="outline"
-          >
-            <LayoutDashboard className="w-4 h-4 mr-2" />
-            View Public Workers
-          </Button>
-        </div>
+        <Button onClick={() => router.push('/workers')} variant="outline" className="w-fit">
+          <LayoutDashboard className="mr-2 size-4" />
+          View marketplace
+        </Button>
       </div>
 
       {error && (
@@ -333,65 +558,284 @@ export default function AdminPage() {
           {error}
         </div>
       )}
+      {successMessage && (
+        <div className="mb-6 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800" role="status">
+          {successMessage}
+        </div>
+      )}
 
-      {/* Stats Overview */}
-      <div className="mb-6 grid grid-cols-2 gap-3 sm:mb-8 sm:gap-4 md:grid-cols-4">
+      {/* Operational overview */}
+      <div className="mb-6 grid grid-cols-2 gap-3 sm:mb-8 sm:gap-4 lg:grid-cols-5">
         {[
-          { label: 'Pending verification', value: pendingCount, icon: Clock, highlight: true },
-          { label: 'Verified workers', value: verifiedCount, icon: CheckCircle },
-          { label: 'Rejected workers', value: rejectedCount, icon: X },
-          { label: 'Total workers', value: allWorkers.length, icon: Users },
+          { label: 'Needs approval', value: pendingCount, icon: Clock, tab: 'pending' as const, highlight: true },
+          { label: 'Verified workers', value: verifiedCount, icon: CheckCircle, tab: 'all' as const },
+          { label: 'Total workers', value: totalWorkerCount, icon: Users, tab: 'all' as const },
+          { label: 'Review queue', value: reviewQueueCount, icon: Star, tab: 'reviews' as const },
+          { label: 'Unresolved safety', value: openSafetyCount + acknowledgedSafetyCount, icon: ShieldAlert, tab: 'safety' as const },
         ].map((item) => (
-          <Card key={item.label}>
-            <CardContent className="flex flex-col gap-1 p-4 sm:p-5">
+          <button
+            key={item.label}
+            type="button"
+            onClick={() => setActiveTab(item.tab)}
+            className="rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+          <Card className="h-full transition-colors hover:border-primary/40 hover:bg-muted/30">
+            <CardContent className="flex min-h-24 flex-col gap-1 p-4 sm:p-5">
               <p className="text-xs font-medium text-muted-foreground sm:text-sm">{item.label}</p>
               <div className="flex items-center justify-between gap-2">
                 <p
-                  className={`text-2xl font-semibold tracking-tight ${
-                    item.highlight ? 'text-primary' : ''
-                  }`}
+                  className={`text-2xl font-semibold tracking-tight sm:text-3xl ${item.highlight ? 'text-primary' : ''}`}
                 >
                   {item.value}
                 </p>
-                <item.icon className="size-5 shrink-0 text-muted-foreground" />
+                <item.icon className={`size-5 shrink-0 ${item.highlight ? 'text-primary' : 'text-muted-foreground'}`} />
               </div>
             </CardContent>
           </Card>
+          </button>
         ))}
       </div>
 
-      {/* Tab navigation */}
+      {activeTab === 'overview' && (
+        <section className="mb-8 grid gap-4 lg:grid-cols-[1.3fr_1fr]">
+          <Card>
+            <CardContent className="p-5 sm:p-6">
+              <h2 className="text-base font-semibold">Priority queue</h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Work through requests that may need an administrator’s attention.
+              </p>
+              <div className="mt-5 divide-y divide-border">
+                {[
+                  { label: 'Worker applications', detail: 'Review identity documents and approve qualified professionals.', count: pendingCount, tab: 'pending' as const, icon: Clock },
+                  { label: 'Reviews to moderate', detail: 'Check pending or flagged customer reviews.', count: reviewQueueCount, tab: 'reviews' as const, icon: Star },
+                  { label: 'Safety incidents', detail: 'Follow up on incidents until they are resolved.', count: openSafetyCount + acknowledgedSafetyCount, tab: 'safety' as const, icon: ShieldAlert },
+                ].map((item) => (
+                  <button
+                    key={item.label}
+                    type="button"
+                    onClick={() => setActiveTab(item.tab)}
+                    className="flex w-full items-center gap-3 py-4 text-left first:pt-0 last:pb-0"
+                  >
+                    <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                      <item.icon className="size-5" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-medium">{item.label}</span>
+                      <span className="mt-0.5 block text-xs text-muted-foreground">{item.detail}</span>
+                    </span>
+                    <Badge variant={item.count > 0 ? 'default' : 'secondary'}>{item.count}</Badge>
+                  </button>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="p-5 sm:p-6">
+              <h2 className="text-base font-semibold">Marketplace health</h2>
+              <p className="mt-1 text-sm text-muted-foreground">Current worker verification totals.</p>
+              <div className="mt-5 space-y-4">
+                {[
+                  { label: 'Verified', value: verifiedCount, color: 'bg-emerald-500' },
+                  { label: 'Pending', value: pendingCount, color: 'bg-amber-500' },
+                  { label: 'Rejected', value: rejectedCount, color: 'bg-rose-500' },
+                ].map((item) => {
+                  const percentage = totalWorkerCount > 0 ? Math.min(100, (item.value / totalWorkerCount) * 100) : 0;
+                  return (
+                    <div key={item.label}>
+                      <div className="mb-1.5 flex justify-between text-sm">
+                        <span className="text-muted-foreground">{item.label}</span>
+                        <span className="font-medium">{item.value}</span>
+                      </div>
+                      <div className="h-2 overflow-hidden rounded-full bg-muted">
+                        <div className={`h-full rounded-full ${item.color}`} style={{ width: `${percentage}%` }} />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              <p className="mt-4 text-xs text-muted-foreground">
+                {totalWorkerCount} total professional{totalWorkerCount === 1 ? '' : 's'} in the marketplace.
+              </p>
+            </CardContent>
+          </Card>
+        </section>
+      )}
+
+      {/* Admin work areas */}
       <div className="mb-6 flex gap-2 overflow-x-auto border-b border-border pb-2 sm:gap-4 sm:overflow-visible sm:pb-0">
+        <Button
+          onClick={() => setActiveTab('overview')}
+          variant={activeTab === 'overview' ? 'default' : 'outline'}
+          className="shrink-0 px-3 sm:px-5"
+        >
+          <LayoutDashboard className="mr-2 size-4" />
+          Overview
+        </Button>
         <Button
           onClick={() => setActiveTab('pending')}
           variant={activeTab === 'pending' ? 'default' : 'outline'}
-          className="shrink-0 px-3 sm:px-6"
+          className="shrink-0 px-3 sm:px-5"
         >
           <Clock className="w-4 h-4 mr-2" />
-          Pending Verification ({pendingCount})
+          Approvals ({pendingCount})
         </Button>
         <Button
           onClick={() => setActiveTab('all')}
           variant={activeTab === 'all' ? 'default' : 'outline'}
-          className="shrink-0 px-3 sm:px-6"
+          className="shrink-0 px-3 sm:px-5"
         >
           <Users className="w-4 h-4 mr-2" />
-          All Workers ({allWorkers.length})
+          All Workers ({totalWorkerCount})
         </Button>
         <Button
           onClick={() => setActiveTab('reviews')}
           variant={activeTab === 'reviews' ? 'default' : 'outline'}
-          className="shrink-0 px-3 sm:px-6"
+          className="shrink-0 px-3 sm:px-5"
         >
           <Star className="w-4 h-4 mr-2" />
-          Reviews ({reviews.length})
+          Reviews ({reviewQueueCount} to review)
+        </Button>
+        <Button
+          onClick={() => setActiveTab('safety')}
+          variant={activeTab === 'safety' ? 'destructive' : 'outline'}
+          className="shrink-0 px-3 sm:px-5"
+        >
+          <ShieldAlert className="mr-2 size-4" />
+          Safety incidents ({openSafetyCount + acknowledgedSafetyCount})
         </Button>
       </div>
+
+      {activeTab === 'safety' && (
+        <section className="space-y-4">
+          <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 sm:flex-row">
+            <div className="relative min-w-0 flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                aria-label="Search safety incidents"
+                placeholder="Search request, people, phone, or location"
+                value={safetySearch}
+                onChange={(event) => {
+                  setSafetySearch(event.target.value);
+                  setSafetyPage(1);
+                }}
+                className="pl-9"
+              />
+            </div>
+            <select
+              aria-label="Filter safety incidents by status"
+              value={safetyStatusFilter}
+              onChange={(event) => {
+                setSafetyStatusFilter(event.target.value);
+                setSafetyPage(1);
+              }}
+              className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+            >
+              <option value="OPEN">Open ({openSafetyCount})</option>
+              <option value="ACKNOWLEDGED">Acknowledged ({acknowledgedSafetyCount})</option>
+              <option value="RESOLVED">Resolved</option>
+              <option value="ALL">All statuses</option>
+            </select>
+          </div>
+          {queueLoading ? (
+            <Card><CardContent className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Loading safety cases…</CardContent></Card>
+          ) : safetyIncidents.length === 0 ? (
+            <Card><CardContent className="py-10 text-center"><p className="font-medium">{safetyStatusFilter === 'OPEN' ? 'No open safety cases' : 'No matching safety cases'}</p><p className="mt-1 text-sm text-muted-foreground">{safetyStatusFilter === 'OPEN' ? 'New reports will appear here for immediate follow-up.' : 'Try another status or search term.'}</p></CardContent></Card>
+          ) : safetyIncidents.map((incident) => (
+            <Card key={incident.id} className={incident.status !== 'RESOLVED' ? 'border-destructive/40' : ''}>
+              <CardContent className="space-y-4 p-4 sm:p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="font-semibold">
+                      {incident.serviceRequest.requestNumber} · {incident.serviceRequest.title}
+                    </h2>
+                    <p className="text-sm text-muted-foreground">
+                      Reported {new Date(incident.createdAt).toLocaleString()} by {incident.reportedBy.firstName} {incident.reportedBy.lastName || ''}
+                    </p>
+                    {incident.status !== 'RESOLVED' && (
+                      <p className="mt-1 text-xs font-medium text-destructive">
+                        {formatWaitingSince(incident.createdAt)}
+                      </p>
+                    )}
+                  </div>
+                  <Badge variant={incident.status === 'RESOLVED' ? 'success' : 'destructive'}>
+                    {incident.status}
+                  </Badge>
+                </div>
+                <div className="grid gap-2 text-sm sm:grid-cols-2">
+                  <p>Customer: {incident.serviceRequest.user?.firstName} {incident.serviceRequest.user?.lastName || ''} · {incident.serviceRequest.user?.phone || incident.reportedBy.phone || 'No phone'}</p>
+                  <p>Worker: {incident.serviceRequest.worker?.firstName || 'Unassigned'} {incident.serviceRequest.worker?.lastName || ''} · {incident.serviceRequest.worker?.phone || 'No phone'}</p>
+                  <p>Booking status: {incident.serviceRequest.status}</p>
+                  <p>Location: {incident.locationAddress || (incident.latitude != null && incident.longitude != null ? `${incident.latitude}, ${incident.longitude}` : 'Not shared')}</p>
+                </div>
+                {incident.message && (
+                  <div className="rounded-lg border border-destructive/20 bg-destructive/5 p-3">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-destructive">Reported details</p>
+                    <p className="mt-1 whitespace-pre-wrap text-sm">{incident.message}</p>
+                  </div>
+                )}
+                {incident.latitude != null && incident.longitude != null && (
+                  <a
+                    href={`https://maps.google.com/?q=${incident.latitude},${incident.longitude}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-sm text-primary underline"
+                  >
+                    Open reported location <ExternalLink className="size-3" />
+                  </a>
+                )}
+                {incident.actions?.length > 0 && (
+                  <ol className="space-y-2 border-l-2 border-border pl-4 text-sm">
+                    {incident.actions.map((action, index) => (
+                      <li key={`${action.timestamp}-${index}`}>
+                        <span className="font-medium">{action.action}</span>
+                        <span className="ml-2 text-muted-foreground">{new Date(action.timestamp).toLocaleString()}</span>
+                        <p className="text-muted-foreground">{action.note}</p>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+                {incident.status !== 'RESOLVED' && (
+                  <div className="flex flex-wrap gap-2">
+                    {incident.status === 'OPEN' && (
+                      <Button size="sm" onClick={() => updateSafetyIncident(incident.id, 'ACKNOWLEDGE')} disabled={loading}>
+                        Acknowledge & record response
+                      </Button>
+                    )}
+                    <Button size="sm" variant="outline" onClick={() => updateSafetyIncident(incident.id, 'RESOLVE')} disabled={loading}>
+                      Resolve incident
+                    </Button>
+                  </div>
+                )}
+                <p className="text-xs font-medium text-destructive">
+                  In immediate danger: contact emergency services directly on 112. Do not rely only on internal support.
+                </p>
+              </CardContent>
+            </Card>
+          ))}
+          <AdminPager meta={safetyMeta} onPageChange={setSafetyPage} />
+        </section>
+      )}
 
       {/* Pending Workers Tab */}
       {activeTab === 'pending' && (
         <Card>
           <CardContent className="p-0">
+            <div className="border-b border-border p-4">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  aria-label="Search pending worker applications"
+                  placeholder="Search name, phone, email, or profession"
+                  value={pendingSearch}
+                  onChange={(event) => {
+                    setPendingSearch(event.target.value);
+                    setPendingPage(1);
+                  }}
+                  className="pl-9"
+                />
+              </div>
+            </div>
+            {queueLoading && <p className="px-4 py-2 text-xs text-muted-foreground">Updating applications…</p>}
             <div className="overflow-x-auto">
               <table className="w-full min-w-[760px] text-sm text-left">
                 <thead className="bg-muted/60">
@@ -409,7 +853,11 @@ export default function AdminPage() {
                   {pendingWorkers.length === 0 ? (
                     <tr>
                       <td colSpan={7} className="p-8 text-center text-muted-foreground">
-                        No pending workers.
+                        {queueLoading
+                          ? 'Loading applications…'
+                          : pendingSearch
+                            ? 'No applications match this search.'
+                            : 'No pending workers.'}
                       </td>
                     </tr>
                   ) : (
@@ -429,6 +877,7 @@ export default function AdminPage() {
                         </td>
                         <td className="p-4 text-muted-foreground">
                           {new Date(w.submittedAt).toLocaleDateString()}
+                          <span className="mt-1 block text-xs">{formatWaitingSince(w.submittedAt)}</span>
                         </td>
                         <td className="p-4 text-right">
                           <div className="flex justify-end gap-2">
@@ -467,6 +916,7 @@ export default function AdminPage() {
                 </tbody>
               </table>
             </div>
+            <AdminPager meta={pendingMeta} onPageChange={setPendingPage} />
           </CardContent>
         </Card>
       )}
@@ -475,6 +925,36 @@ export default function AdminPage() {
       {activeTab === 'all' && (
         <Card>
           <CardContent className="p-0">
+            <div className="flex flex-col gap-3 border-b border-border p-4 sm:flex-row">
+              <div className="relative min-w-0 flex-1">
+                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  aria-label="Search workers"
+                  placeholder="Search name, phone, email, or profession"
+                  value={allWorkersSearch}
+                  onChange={(event) => {
+                    setAllWorkersSearch(event.target.value);
+                    setAllWorkersPage(1);
+                  }}
+                  className="pl-9"
+                />
+              </div>
+              <select
+                aria-label="Filter workers by verification status"
+                value={allWorkersStatus}
+                onChange={(event) => {
+                  setAllWorkersStatus(event.target.value);
+                  setAllWorkersPage(1);
+                }}
+                className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+              >
+                <option value="">All verification statuses</option>
+                <option value="PENDING">Pending</option>
+                <option value="VERIFIED">Verified</option>
+                <option value="REJECTED">Rejected</option>
+              </select>
+            </div>
+            {queueLoading && <p className="px-4 py-2 text-xs text-muted-foreground">Updating workers…</p>}
             <div className="overflow-x-auto">
               <table className="w-full min-w-[760px] text-sm text-left">
                 <thead className="bg-muted/60">
@@ -490,7 +970,11 @@ export default function AdminPage() {
                   {allWorkers.length === 0 ? (
                     <tr>
                       <td colSpan={5} className="p-8 text-center text-muted-foreground">
-                        No workers found.
+                        {queueLoading
+                          ? 'Loading workers…'
+                          : allWorkersSearch || allWorkersStatus
+                            ? 'No workers match these filters.'
+                            : 'No workers found.'}
                       </td>
                     </tr>
                   ) : (
@@ -546,6 +1030,7 @@ export default function AdminPage() {
                 </tbody>
               </table>
             </div>
+            <AdminPager meta={allWorkersMeta} onPageChange={setAllWorkersPage} />
           </CardContent>
         </Card>
       )}
@@ -760,7 +1245,21 @@ export default function AdminPage() {
       {activeTab === 'reviews' && (
         <Card>
           <CardContent className="p-0">
-            <div className="p-4 flex flex-wrap gap-2 border-b">
+            <div className="space-y-3 border-b p-4">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  aria-label="Search reviews"
+                  placeholder="Search reviewer, worker, request, or review text"
+                  value={reviewsSearch}
+                  onChange={(event) => {
+                    setReviewsSearch(event.target.value);
+                    setReviewsPage(1);
+                  }}
+                  className="pl-9"
+                />
+              </div>
+              <div className="flex flex-wrap gap-2">
               {['ALL', 'PENDING', 'APPROVED', 'FLAGGED', 'REMOVED'].map((option) => (
                 <Button
                   key={option}
@@ -768,16 +1267,20 @@ export default function AdminPage() {
                   variant={reviewStatusFilter === option ? 'default' : 'outline'}
                   onClick={() => {
                     setReviewStatusFilter(option);
-                    loadReviews(option);
+                    setReviewsPage(1);
                   }}
                 >
                   {option}
                 </Button>
               ))}
+              </div>
             </div>
 
+            {queueLoading && <p className="px-4 py-2 text-xs text-muted-foreground">Updating reviews…</p>}
             {reviews.length === 0 ? (
-              <p className="p-8 text-center text-muted-foreground">No reviews found.</p>
+              <p className="p-8 text-center text-muted-foreground">
+                {queueLoading ? 'Loading reviews…' : reviewsSearch || reviewStatusFilter !== 'ALL' ? 'No reviews match these filters.' : 'No reviews found.'}
+              </p>
             ) : (
               <div className="divide-y">
                 {reviews.map((review) => (
@@ -844,6 +1347,7 @@ export default function AdminPage() {
                 ))}
               </div>
             )}
+            <AdminPager meta={reviewsMeta} onPageChange={setReviewsPage} />
           </CardContent>
         </Card>
       )}

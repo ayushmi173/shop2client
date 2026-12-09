@@ -84,15 +84,33 @@ export default function MessagesPage() {
         <Card className="mt-2">
           <CardContent className="flex flex-col items-center py-14 text-center">
             <span className="flex size-12 items-center justify-center rounded-full bg-muted">
-              <MessageSquare className="size-5 text-muted-foreground" />
+              {conversationsQuery.isError ? (
+                <Loader2 className="size-5 text-muted-foreground" />
+              ) : (
+                <MessageSquare className="size-5 text-muted-foreground" />
+              )}
             </span>
-            <h2 className="mt-4 text-lg font-semibold">No conversations yet</h2>
-            <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-              Message a professional from their profile and the conversation will show up here.
-            </p>
-            <Button className="mt-5" onClick={() => router.push('/workers')}>
-              Find a professional
-            </Button>
+            {conversationsQuery.isError ? (
+              <>
+                <h2 className="mt-4 text-lg font-semibold">Messages couldn’t load</h2>
+                <p className="mt-1 max-w-sm text-sm text-muted-foreground">
+                  Check your connection and try again. Your conversations haven’t been deleted.
+                </p>
+                <Button className="mt-5" onClick={() => conversationsQuery.refetch()}>
+                  Try again
+                </Button>
+              </>
+            ) : (
+              <>
+                <h2 className="mt-4 text-lg font-semibold">No conversations yet</h2>
+                <p className="mt-1 max-w-sm text-sm text-muted-foreground">
+                  Message a professional from their profile and the conversation will show up here.
+                </p>
+                <Button className="mt-5" onClick={() => router.push('/workers')}>
+                  Find a professional
+                </Button>
+              </>
+            )}
           </CardContent>
         </Card>
       ) : (

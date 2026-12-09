@@ -25,6 +25,7 @@ import { cn } from '@/lib/utils';
 
 const navItems = [
   { href: '/workers', label: 'Discover' },
+  { href: '/leaderboard', label: 'Top pros' },
   { href: '/how-it-works', label: 'How it works' },
   { href: '/become-a-pro', label: 'Become a pro' },
   { href: '/support', label: 'Support' },
@@ -39,6 +40,7 @@ const accountItems = [
 export function Header() {
   const pathname = usePathname();
   const { user, isAuthenticated, logout } = useAuthStore();
+  const isAdmin = user?.role === 'ADMIN';
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
 
@@ -75,8 +77,9 @@ export function Header() {
     <>
       <header className="w-full border-b border-border bg-background">
         <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between px-4 sm:px-8">
-          <Logo />
+          <Logo href={isAdmin ? '/admin' : '/'} />
 
+          {!isAdmin && (
           <nav aria-label="Main navigation" className="hidden items-center gap-7 lg:flex">
             {navItems.map((item) => (
               <Link
@@ -92,9 +95,10 @@ export function Header() {
               </Link>
             ))}
           </nav>
+          )}
 
           <div className="hidden items-center gap-5 lg:flex">
-            <div aria-label="Language" className="flex items-center rounded-md border border-border p-1">
+            {!isAdmin && <div aria-label="Language" className="flex items-center rounded-md border border-border p-1">
               <button type="button" aria-pressed className="rounded-sm px-2 py-1 text-xs font-medium">
                 English
               </button>
@@ -105,11 +109,19 @@ export function Header() {
               >
                 हिन्दी
               </button>
-            </div>
+            </div>}
 
             {isAuthenticated ? (
               <>
-                {user?.role === 'WORKER' && (
+                {isAdmin ? (
+                  <Link
+                    href="/admin"
+                    className="inline-flex items-center gap-1.5 text-sm font-medium text-primary"
+                  >
+                    <Shield className="h-4 w-4" />
+                    Admin console
+                  </Link>
+                ) : user?.role === 'WORKER' && (
                   <Link
                     href="/worker/dashboard"
                     className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-primary"
@@ -118,22 +130,13 @@ export function Header() {
                     Dashboard
                   </Link>
                 )}
-                {user?.role === 'ADMIN' && (
-                  <Link
-                    href="/admin"
-                    className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-primary"
-                  >
-                    <Shield className="h-4 w-4" />
-                    Admin
-                  </Link>
-                )}
-                <Link
+                {!isAdmin && <Link
                   href="/messages"
                   aria-label="Messages"
                   className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
                 >
                   <MessageSquare className="h-4 w-4" />
-                </Link>
+                </Link>}
                 <Link
                   href="/notifications"
                   aria-label="Notifications"
@@ -147,11 +150,16 @@ export function Header() {
                   )}
                 </Link>
                 <Link
-                  href="/profile"
+                  href={isAdmin ? '/admin' : '/profile'}
+                  aria-label={isAdmin ? 'Open admin console' : undefined}
                   className="inline-flex items-center gap-2 text-sm font-medium text-foreground"
                 >
-                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary">
-                    {user?.firstName?.[0]?.toUpperCase() || 'U'}
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-primary/10 text-sm font-semibold text-primary">
+                    {user?.avatarUrl ? (
+                      <img src={user.avatarUrl} alt="" className="size-full object-cover" />
+                    ) : (
+                      user?.firstName?.[0]?.toUpperCase() || <User className="size-4" />
+                    )}
                   </span>
                   <span className="hidden xl:inline">{user?.firstName}</span>
                 </Link>
@@ -177,15 +185,35 @@ export function Header() {
             )}
           </div>
 
-          <Button
-            variant="ghost"
-            size="icon"
-            className="lg:hidden"
-            aria-label="Toggle menu"
-            onClick={() => setMobileMenuOpen((open) => !open)}
-          >
-            {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-          </Button>
+          <div className="flex items-center gap-1 lg:hidden">
+            {isAuthenticated && (
+              <Link
+                href={isAdmin ? '/admin' : '/profile'}
+                aria-label={isAdmin ? 'Open admin console' : 'Open your profile'}
+                title={isAdmin ? 'Admin console' : 'Profile'}
+                className="inline-flex size-9 items-center justify-center overflow-hidden rounded-full border border-border bg-primary/10 text-sm font-semibold text-primary transition-colors hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {user?.avatarUrl ? (
+                  <img
+                    src={user.avatarUrl}
+                    alt=""
+                    className="size-full object-cover"
+                  />
+                ) : (
+                  user?.firstName?.[0]?.toUpperCase() || <User className="size-4" />
+                )}
+              </Link>
+            )}
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Toggle menu"
+              aria-expanded={mobileMenuOpen}
+              onClick={() => setMobileMenuOpen((open) => !open)}
+            >
+              {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            </Button>
+          </div>
         </div>
       </header>
 
@@ -193,7 +221,7 @@ export function Header() {
         <div className="fixed inset-0 top-16 z-40 bg-background lg:hidden">
           <div className="flex h-full flex-col gap-6 overflow-y-auto px-6 py-6">
             <nav className="flex flex-col gap-1">
-              {navItems.map((item) => (
+              {!isAdmin && navItems.map((item) => (
                 <Link
                   key={item.href}
                   href={item.href}
@@ -210,7 +238,26 @@ export function Header() {
 
             {isAuthenticated ? (
               <div className="flex flex-col gap-1 border-t border-border pt-4">
-                {user?.role === 'WORKER' && (
+                {isAdmin ? (
+                  <>
+                    <Link
+                      href="/admin"
+                      onClick={closeMobileMenu}
+                      className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-base font-medium hover:bg-muted"
+                    >
+                      <Shield className="h-5 w-5" />
+                      Admin dashboard
+                    </Link>
+                    <Link
+                      href="/notifications"
+                      onClick={closeMobileMenu}
+                      className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-base font-medium hover:bg-muted"
+                    >
+                      <Bell className="h-5 w-5" />
+                      Notifications
+                    </Link>
+                  </>
+                ) : user?.role === 'WORKER' && (
                   <Link
                     href="/worker/dashboard"
                     onClick={closeMobileMenu}
@@ -220,25 +267,15 @@ export function Header() {
                     Worker dashboard
                   </Link>
                 )}
-                {user?.role === 'ADMIN' && (
-                  <Link
-                    href="/admin"
-                    onClick={closeMobileMenu}
-                    className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-base font-medium hover:bg-muted"
-                  >
-                    <Shield className="h-5 w-5" />
-                    Admin dashboard
-                  </Link>
-                )}
-                <Link
+                {!isAdmin && <Link
                   href="/messages"
                   onClick={closeMobileMenu}
                   className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-base font-medium hover:bg-muted"
                 >
                   <MessageSquare className="h-5 w-5" />
                   Messages
-                </Link>
-                {accountItems.map((item) => (
+                </Link>}
+                {!isAdmin && accountItems.map((item) => (
                   <Link
                     key={item.href}
                     href={item.href}

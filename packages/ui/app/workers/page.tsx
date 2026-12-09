@@ -1,12 +1,14 @@
 'use client';
 
-import { Suspense, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import {
-  BadgeCheck,
-  ChevronRight,
+  ArrowRight,
+  ChevronDown,
+  X,
+  Loader2,
   MapPin,
   Search,
   SearchX,
@@ -37,7 +39,10 @@ import {
   FeaturedWorkerCard,
   ServiceTiles,
 } from '@/components/workers/discover-remix';
+import { LocationPicker, type PickedLocation } from '@/components/workers/location-picker';
+import { VerifiedBadge } from '@/components/design/verified-badge';
 import { api } from '@/lib/api';
+import { useDebouncedValue } from '@/lib/hooks/use-debounced-value';
 import type { Profession, WorkerListItem } from '@/types';
 
 const PAGE_SIZE = 12;
@@ -72,96 +77,100 @@ function WorkerCard({ worker }: { worker: WorkerListItem }) {
   const primary = worker.professions.find((p) => p.isPrimary) ?? worker.professions[0];
   const name = `${worker.user.firstName} ${worker.user.lastName ?? ''}`.trim();
 
-  const meta = `${primary?.name ?? 'Local professional'}${
-    worker.location?.city ? ` · ${worker.location.city}` : ''
-  }`;
-  const price =
-    worker.hourlyRate != null ? `₹${Math.round(worker.hourlyRate)}/hr` : 'Rate on request';
-  const rating = worker.averageRating ? worker.averageRating.toFixed(1) : 'New';
+  const rating = worker.averageRating ? worker.averageRating.toFixed(1) : null;
 
   return (
-    <Card className="overflow-hidden p-0">
-      {/* Phone: compact list row, as in the mobile discover screen */}
-      <Link
-        href={`/worker/${worker.id}`}
-        className="flex items-start gap-3 p-4 sm:hidden"
-      >
-        <div className="size-16 shrink-0 overflow-hidden rounded-xl bg-muted">
+    <Card className="group relative hidden min-w-0 overflow-hidden rounded-2xl p-0 transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-xl hover:shadow-primary/5 md:block md:min-w-[280px]">
+      <div className="flex h-full gap-4 p-4">
+        <Link
+          href={`/worker/${worker.id}`}
+          aria-label={`View ${name}'s profile`}
+          className="relative aspect-square w-28 shrink-0 self-start overflow-hidden rounded-2xl bg-muted ring-1 ring-foreground/5 sm:w-32"
+        >
           {worker.user.avatarUrl ? (
-            <img src={worker.user.avatarUrl} alt={name} className="size-full object-cover" />
+            <img
+              src={worker.user.avatarUrl}
+              alt={name}
+              className="size-full object-cover transition-transform duration-500 group-hover:scale-105"
+            />
           ) : (
-            <div className="flex size-full items-center justify-center text-lg font-semibold text-muted-foreground">
+            <div className="flex size-full items-center justify-center bg-primary/5 text-3xl font-semibold text-primary">
               {initials(worker.user.firstName, worker.user.lastName)}
             </div>
           )}
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5">
-            <h3 className="truncate text-base font-semibold">{name}</h3>
-            {worker.verificationStatus === 'VERIFIED' && (
-              <BadgeCheck className="size-4 shrink-0 text-primary" aria-label="Verified" />
-            )}
-          </div>
-          <p className="truncate text-sm text-muted-foreground">{meta}</p>
-          <div className="mt-1 flex flex-wrap items-center gap-x-2 text-sm">
-            <span className="inline-flex items-center gap-1">
-              <Star className="size-3.5 fill-chart-3 text-chart-3" />
-              <span className="font-medium">{rating}</span>
-              <span className="text-muted-foreground">({worker.totalReviews})</span>
+        </Link>
+        <div className="flex min-w-0 flex-1 flex-col py-0.5">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <Link
+                href={`/worker/${worker.id}`}
+                className="flex min-w-0 flex-wrap items-center gap-1 text-lg font-semibold tracking-tight transition-colors group-hover:text-primary"
+              >
+                <span className="break-words">{name}</span>
+                {worker.verificationStatus === 'VERIFIED' && (
+                  <VerifiedBadge size={16} className="text-primary" />
+                )}
+              </Link>
+               <p className="mt-0.5 line-clamp-2 break-words text-sm leading-5 text-muted-foreground">
+                {primary?.name ?? 'Local professional'}
+              </p>
+            </div>
+            <span
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-1 text-[11px] font-medium ${
+                worker.isAvailable
+                  ? 'bg-emerald-50 text-emerald-700'
+                  : 'bg-muted text-muted-foreground'
+              }`}
+            >
+              <span
+                className={`size-1.5 rounded-full ${
+                  worker.isAvailable ? 'bg-emerald-500' : 'bg-muted-foreground/40'
+                }`}
+              />
+              {worker.isAvailable ? 'Available today' : 'Not available'}
             </span>
-            <span className="font-semibold">{price}</span>
           </div>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {worker.isAvailable ? 'Available today' : 'Currently unavailable'}
-            {worker.distance != null ? ` · ${worker.distance.toFixed(1)} km away` : ''}
-          </p>
-        </div>
-        <ChevronRight className="mt-1 size-5 shrink-0 text-muted-foreground" />
-      </Link>
 
-      {/* Tablet and up: image card */}
-      <div className="hidden sm:block">
-      <Link href={`/worker/${worker.id}`} className="block">
-        <div className="relative h-44 w-full overflow-hidden bg-muted">
-          {worker.user.avatarUrl ? (
-            <img src={worker.user.avatarUrl} alt={name} className="h-full w-full object-cover" />
-          ) : (
-            <div className="flex h-full w-full items-center justify-center bg-muted text-4xl font-semibold text-muted-foreground">
-              {initials(worker.user.firstName, worker.user.lastName)}
-            </div>
-          )}
+          <div className="mt-3 flex items-center gap-2 whitespace-nowrap">
+            {rating ? (
+              <span className="inline-flex items-center gap-1 rounded-lg bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-800">
+                <Star className="size-3.5 fill-amber-500 text-amber-500" />
+                {rating}
+              </span>
+            ) : (
+              <span className="rounded-lg bg-muted px-2 py-1 text-xs font-medium text-muted-foreground">
+                New pro
+              </span>
+            )}
+            <span className="text-xs text-muted-foreground">
+              {worker.totalReviews} {worker.totalReviews === 1 ? 'review' : 'reviews'}
+            </span>
+          </div>
+
+          <p className="mt-2 flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+            <MapPin className="size-3.5 shrink-0" />
+            <span className="truncate">
+              {worker.location?.city ?? 'Nearby'}
+              {worker.distance != null ? ` · ${worker.distance.toFixed(1)} km` : ''}
+            </span>
+          </p>
+
+          <div className="mt-auto flex items-end justify-between gap-2 pt-3">
+            <p className="text-xl font-bold tracking-tight">
+              {worker.hourlyRate != null ? `₹${Math.round(worker.hourlyRate)}` : 'Rate on request'}
+              {worker.hourlyRate != null && (
+                <span className="ml-1 text-xs font-medium text-muted-foreground">/hr</span>
+              )}
+            </p>
+            <Link
+              href={`/worker/${worker.id}`}
+              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground"
+            >
+              View profile
+              <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" />
+            </Link>
+          </div>
         </div>
-      </Link>
-      <CardContent className="flex flex-col gap-3 p-5">
-        {worker.verificationStatus === 'VERIFIED' && (
-          <Badge variant="secondary" className="w-fit gap-1">
-            <BadgeCheck className="h-3.5 w-3.5" />
-            Verified
-          </Badge>
-        )}
-        <div>
-          <Link href={`/worker/${worker.id}`} className="text-lg font-semibold hover:text-primary">
-            {name}
-          </Link>
-          <p className="text-sm text-muted-foreground">{primary?.name ?? 'Local professional'}</p>
-        </div>
-        <div className="flex items-center gap-1 text-sm">
-          <Star className="h-4 w-4 fill-chart-3 text-chart-3" />
-          <span className="font-semibold">{worker.averageRating ? worker.averageRating.toFixed(1) : 'New'}</span>
-          <span className="text-muted-foreground">({worker.totalReviews})</span>
-        </div>
-        <p className="text-lg font-semibold">
-          {worker.hourlyRate != null ? `₹${Math.round(worker.hourlyRate)}/hr` : 'Rate on request'}
-        </p>
-        <p className="flex items-center gap-1 text-sm text-muted-foreground">
-          <MapPin className="h-3.5 w-3.5" />
-          {worker.location?.city ?? 'Nearby'}
-          {worker.distance != null ? ` · ${worker.distance.toFixed(1)} km` : ''}
-        </p>
-        <p className="text-sm font-medium text-accent-foreground">
-          {worker.isAvailable ? 'Available today' : 'Currently unavailable'}
-        </p>
-      </CardContent>
       </div>
     </Card>
   );
@@ -174,10 +183,23 @@ function WorkersSearchPage() {
   const initialService = searchParams.get('search') || '';
 
   const [serviceQuery, setServiceQuery] = useState(initialService);
+  // Wait for a pause in typing before the search request runs.
+  const debouncedServiceQuery = useDebouncedValue(serviceQuery, 350);
   const [professionSlug, setProfessionSlug] = useState(initialProfession);
-  const [city, setCity] = useState(initialCity);
+  const [location, setLocation] = useState<PickedLocation>({
+    city: initialCity,
+    label: initialCity ? `${initialCity}, India` : 'All of India',
+  });
+  const [locationPickerOpen, setLocationPickerOpen] = useState(false);
   const [minRating, setMinRating] = useState('');
-  const [limit, setLimit] = useState(PAGE_SIZE);
+  const loadMoreRef = useRef<HTMLDivElement | null>(null);
+
+  const updateCity = (nextCity: string) => {
+    setLocation({
+      city: nextCity,
+      label: nextCity ? `${nextCity}, India` : 'All of India',
+    });
+  };
 
   const { data: professions = [] } = useQuery({
     queryKey: ['professions'],
@@ -187,30 +209,54 @@ function WorkersSearchPage() {
     },
   });
 
-  const { data, isLoading, isFetching, error } = useQuery({
-    queryKey: ['workers', serviceQuery, professionSlug, city, minRating, limit],
-    queryFn: async () => {
+  const {
+    data,
+    isLoading,
+    error,
+    hasNextPage,
+    isFetchingNextPage,
+    isFetchNextPageError,
+    fetchNextPage,
+  } = useInfiniteQuery({
+    queryKey: ['workers', debouncedServiceQuery, professionSlug, location.city, minRating],
+    initialPageParam: 1,
+    queryFn: async ({ pageParam }) => {
       const params = new URLSearchParams();
-      if (serviceQuery.trim()) params.append('search', serviceQuery.trim());
+      if (debouncedServiceQuery.trim()) params.append('search', debouncedServiceQuery.trim());
       if (professionSlug) params.append('professionSlug', professionSlug);
-      if (city) params.append('city', city);
+      if (location.city) params.append('city', location.city);
       if (minRating) params.append('minRating', minRating);
       params.append('sortBy', 'trustScore');
-      params.append('page', '1');
-      params.append('limit', String(limit));
+      params.append('page', String(pageParam));
+      params.append('limit', String(PAGE_SIZE));
 
       const response = await api.get<WorkerListItem[]>(`/api/v1/workers/search?${params.toString()}`);
       return { workers: response.data ?? [], meta: response.meta };
     },
+    getNextPageParam: (lastPage) =>
+      lastPage.meta?.hasNextPage ? (lastPage.meta.page ?? 1) + 1 : undefined,
   });
 
-  const workers = data?.workers ?? [];
-  const total = data?.meta?.totalItems ?? workers.length;
+  const workers = data?.pages.flatMap((page) => page.workers) ?? [];
+  const total = data?.pages[0]?.meta?.totalItems ?? workers.length;
   const ratedWorkers = workers.filter((worker) => worker.averageRating > 0);
   const averageRating = ratedWorkers.length
     ? ratedWorkers.reduce((sum, worker) => sum + worker.averageRating, 0) / ratedWorkers.length
     : null;
   const completedJobs = workers.reduce((sum, worker) => sum + worker.completedJobs, 0);
+  useEffect(() => {
+    const target = loadMoreRef.current;
+    if (!target || !hasNextPage || isFetchingNextPage) return;
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) void fetchNextPage();
+      },
+      { rootMargin: '400px 0px' },
+    );
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [fetchNextPage, hasNextPage, isFetchingNextPage]);
   const professionOptions = useMemo(
     () => [
       { value: '', label: 'All services' },
@@ -218,15 +264,32 @@ function WorkersSearchPage() {
     ],
     [professions],
   );
+  const cityOptions = useMemo(
+    () => [
+      { value: '', label: 'All cities' },
+      ...(location.city && !CITIES.includes(location.city)
+        ? [{ value: location.city, label: location.city }]
+        : []),
+      ...CITIES.map((item) => ({ value: item, label: item })),
+    ],
+    [location.city],
+  );
 
   return (
     <div className="bg-background text-foreground">
       <main className="mx-auto w-full max-w-7xl px-4 pb-24 sm:px-8 sm:pb-12">
         <section className="pt-6 sm:pt-10">
-          <div className="mb-3 flex items-center gap-2 text-sm text-muted-foreground">
-            <MapPin className="size-4 text-primary" />
-            <span>{city ? `${city}, India` : 'All of India'}</span>
-          </div>
+          <button
+            type="button"
+            onClick={() => setLocationPickerOpen(true)}
+            aria-label="Change location"
+            aria-haspopup="dialog"
+            className="mb-3 inline-flex max-w-full items-center gap-2 rounded-full border border-border bg-card px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:border-ring/60 hover:text-foreground"
+          >
+            <MapPin className="size-4 shrink-0 text-primary" />
+            <span className="max-w-[16rem] truncate">{location.label}</span>
+            <ChevronDown className="size-4 shrink-0" />
+          </button>
           <h1 className="text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">
             Good help is closer than you think.
           </h1>
@@ -235,62 +298,88 @@ function WorkersSearchPage() {
           </p>
         </section>
 
-        <section className="mt-5 flex flex-col gap-5 rounded-xl border border-border bg-card p-5 sm:mt-8 sm:p-6">
-          <div className="relative">
+        <section className="mt-6 space-y-3 sm:mt-8" aria-label="Search professionals">
+          <div className="grid items-end gap-3 lg:grid-cols-12">
+          <div className="relative lg:col-span-5">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
             <Input
               aria-label="Search local pros"
-              placeholder="Plumber, electrician, cleaner…"
+              placeholder="Try “plumber”, “AC repair” or “home cleaning”"
               value={serviceQuery}
               onChange={(event) => {
                 setServiceQuery(event.target.value);
-                setLimit(PAGE_SIZE);
               }}
-              className="h-12 rounded-lg pl-10 text-base"
+              className="h-12 rounded-xl border-border bg-card pl-10 text-base"
             />
           </div>
 
-          <FieldGroup className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-4">
-              <Field className="hidden sm:flex">
-                <FieldLabel>Profession</FieldLabel>
+          <FieldGroup className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 lg:col-span-7 lg:grid-cols-7">
+              <Field className="hidden sm:flex sm:col-span-1 lg:col-span-2">
+                <FieldLabel className="text-xs text-muted-foreground">Profession</FieldLabel>
                 <Select
                   aria-label="Profession"
                   value={professionSlug}
                   onChange={(event) => {
                     setProfessionSlug(event.target.value);
-                    setLimit(PAGE_SIZE);
                   }}
                   options={professionOptions}
-                  className="h-11 min-w-0 px-2 text-xs sm:px-3 sm:text-sm"
+                  className="h-12 min-w-0 rounded-xl px-2 text-xs sm:px-3 sm:text-sm"
                 />
               </Field>
-              <Field>
-                <FieldLabel>City</FieldLabel>
+              <Field className="sm:col-span-1 lg:col-span-3">
+                <FieldLabel className="text-xs text-muted-foreground">City</FieldLabel>
                 <Select
                   aria-label="City"
-                  value={city}
+                  value={location.city}
                   onChange={(event) => {
-                    setCity(event.target.value);
-                    setLimit(PAGE_SIZE);
+                    updateCity(event.target.value);
                   }}
-                  options={[{ value: '', label: 'All cities' }, ...CITIES.map((item) => ({ value: item, label: item }))]}
-                  className="h-11 min-w-0 px-2 text-xs sm:px-3 sm:text-sm"
+                  options={cityOptions}
+                  className="h-12 min-w-0 rounded-xl px-2 text-xs sm:px-3 sm:text-sm"
                 />
               </Field>
-              <Field>
-                <FieldLabel>Rating</FieldLabel>
+              <Field className="sm:col-span-1 lg:col-span-2">
+                <FieldLabel className="text-xs text-muted-foreground">Rating</FieldLabel>
                 <Select
                   aria-label="Minimum rating"
                   value={minRating}
                   onChange={(event) => {
                     setMinRating(event.target.value);
-                    setLimit(PAGE_SIZE);
                   }}
                   options={RATINGS}
-                  className="h-11 min-w-0 px-2 text-xs sm:px-3 sm:text-sm"
+                  className="h-12 min-w-0 rounded-xl px-2 text-xs sm:px-3 sm:text-sm"
                 />
             </Field>
           </FieldGroup>
+          </div>
+          {(serviceQuery || professionSlug || location.city || minRating) && (
+            <div className="relative flex flex-wrap items-center gap-2 border-t border-border pt-3">
+              <span className="mr-1 text-xs font-medium text-muted-foreground">Active filters</span>
+              {serviceQuery && (
+                <button type="button" onClick={() => setServiceQuery('')} className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary/15">
+                  “{serviceQuery}” <X className="size-3" />
+                </button>
+              )}
+              {professionSlug && (
+                <button type="button" onClick={() => setProfessionSlug('')} className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary/15">
+                  {professions.find((item) => item.slug === professionSlug)?.name ?? 'Service'} <X className="size-3" />
+                </button>
+              )}
+              {location.city && (
+                <button type="button" onClick={() => updateCity('')} className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary/15">
+                  {location.city} <X className="size-3" />
+                </button>
+              )}
+              {minRating && (
+                <button type="button" onClick={() => setMinRating('')} className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary/15">
+                  <Star className="size-3 fill-current" /> {minRating}+ <X className="size-3" />
+                </button>
+              )}
+              <button type="button" onClick={() => { setServiceQuery(''); setProfessionSlug(''); updateCity(''); setMinRating(''); }} className="ml-auto text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+                Clear all
+              </button>
+            </div>
+          )}
         </section>
 
         <ServiceTiles
@@ -298,12 +387,11 @@ function WorkersSearchPage() {
           activeSlug={professionSlug}
           onSelect={(slug) => {
             setProfessionSlug(slug);
-            setLimit(PAGE_SIZE);
           }}
         />
 
-        <div className="mt-7 grid grid-cols-1 items-start gap-8 lg:mt-10 lg:grid-cols-12">
-          <section className="lg:col-span-9" aria-label="Worker results">
+        <div className="mt-7 grid grid-cols-1 items-start gap-8 lg:mt-10 xl:grid-cols-12">
+          <section className="xl:col-span-9" aria-label="Worker results">
             <div className="mb-5 hidden flex-wrap items-center justify-between gap-3 sm:flex">
               <h2 className="text-xl font-semibold tracking-tight sm:text-2xl">
                 Trusted around you
@@ -325,7 +413,7 @@ function WorkersSearchPage() {
                 </Button>
               </div>
             ) : isLoading ? (
-              <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+              <div className="grid gap-5 md:grid-cols-2">
                 {Array.from({ length: 6 }).map((_, index) => (
                   <div key={index} className="h-80 animate-pulse rounded-xl border border-border bg-muted" />
                 ))}
@@ -343,7 +431,7 @@ function WorkersSearchPage() {
                   onClick={() => {
                     setServiceQuery('');
                     setProfessionSlug('');
-                    setCity('');
+                    updateCity('');
                     setMinRating('');
                   }}
                 >
@@ -352,7 +440,7 @@ function WorkersSearchPage() {
               </div>
             ) : (
               <>
-                <div className="sm:hidden">
+                  <div className="md:hidden">
                   <div className="mb-4 flex items-end justify-between gap-3">
                     <div>
                       <h2 className="text-xl font-semibold tracking-tight">Trusted around you</h2>
@@ -365,7 +453,7 @@ function WorkersSearchPage() {
                     </Badge>
                   </div>
 
-                  {workers[0] && <FeaturedWorkerCard worker={workers[0]} />}
+                   {workers[0] && <FeaturedWorkerCard worker={workers[0]} />}
 
                   {workers.length > 1 && (
                     <div className="mt-6 flex items-center justify-between">
@@ -383,27 +471,37 @@ function WorkersSearchPage() {
                   </div>
                 </div>
 
-                <div className="hidden gap-5 sm:grid sm:grid-cols-2 xl:grid-cols-3">
+                  <div className="hidden gap-5 md:grid md:grid-cols-2">
                   {workers.map((worker) => (
-                    <WorkerCard key={worker.id} worker={worker} />
+                   <WorkerCard key={worker.id} worker={worker} />
                   ))}
                 </div>
               </>
             )}
 
-            {!isLoading && data?.meta?.hasNextPage && (
-              <Button
-                variant="outline"
-                className="mt-6 h-12 w-full"
-                onClick={() => setLimit((value) => value + PAGE_SIZE)}
-                disabled={isFetching}
+            {hasNextPage && (
+              <div
+                ref={loadMoreRef}
+                className="mt-6 flex min-h-10 items-center justify-center"
+                aria-live="polite"
+                aria-label="More professionals"
               >
-                {isFetching ? 'Loading…' : 'Load more pros'}
-              </Button>
+                {isFetchingNextPage && (
+                  <span className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <Loader2 className="size-4 animate-spin" />
+                    Finding more professionals…
+                  </span>
+                )}
+                {isFetchNextPageError && (
+                  <Button variant="outline" onClick={() => fetchNextPage()}>
+                    Retry loading professionals
+                  </Button>
+                )}
+              </div>
             )}
           </section>
 
-          <aside className="flex flex-col gap-5 lg:col-span-3">
+          <aside className="hidden flex-col gap-5 xl:flex xl:col-span-3">
             <Card>
               <CardHeader>
                 <CardTitle>Local pros, verified for peace of mind</CardTitle>
@@ -464,6 +562,15 @@ function WorkersSearchPage() {
           </Accordion>
         </section>
 
+        <LocationPicker
+          open={locationPickerOpen}
+          selectedCity={location.city}
+          onClose={() => setLocationPickerOpen(false)}
+          onSelect={(picked) => {
+            setLocation(picked);
+          }}
+        />
+
         <MobileTabBar className="sm:hidden" />
       </main>
     </div>
@@ -476,7 +583,7 @@ function Fallback() {
       <div className="h-9 w-64 animate-pulse rounded bg-muted" />
       <div className="mt-3 h-5 w-80 animate-pulse rounded bg-muted" />
       <div className="mt-8 h-40 animate-pulse rounded-xl bg-muted" />
-      <div className="mt-10 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="mt-10 grid gap-5 sm:grid-cols-2">
         {Array.from({ length: 6 }).map((_, index) => (
           <div key={index} className="h-80 animate-pulse rounded-xl bg-muted" />
         ))}

@@ -1,9 +1,12 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma';
 import { RedisService } from '../redis';
+import { createLogger } from '../common/logger/app-logger';
+import { Trace } from '../common/logger/trace.decorator';
 
 @Injectable()
 export class ProfessionsService {
+  private readonly logger = createLogger(ProfessionsService.name);
   private readonly CACHE_TTL = 3600; // 1 hour
 
   constructor(
@@ -14,12 +17,14 @@ export class ProfessionsService {
   /**
    * Get all active professions
    */
+  @Trace()
   async getAllProfessions() {
     const cacheKey = 'professions:all';
     
     // Try cache
     const cached = await this.redis.getJson<any[]>(cacheKey);
     if (cached) {
+      this.logger.debug(`Profession list served from cache (${cached.length} items)`);
       return cached;
     }
 
@@ -54,12 +59,15 @@ export class ProfessionsService {
     // Cache for 1 hour
     await this.redis.setJson(cacheKey, result, this.CACHE_TTL);
 
+    this.logger.debug(`Profession list loaded from database (${result.length} items)`);
+
     return result;
   }
 
   /**
    * Get professions grouped by category
    */
+  @Trace()
   async getProfessionsByCategory() {
     const professions = await this.getAllProfessions();
 
@@ -78,6 +86,7 @@ export class ProfessionsService {
   /**
    * Get profession by slug
    */
+  @Trace()
   async getProfessionBySlug(slug: string) {
     const profession = await this.prisma.profession.findUnique({
       where: { slug },
@@ -91,6 +100,7 @@ export class ProfessionsService {
     });
 
     if (!profession) {
+      this.logger.warn(`Profession not found for slug "${slug}"`);
       throw new NotFoundException('Profession not found');
     }
 
@@ -103,11 +113,13 @@ export class ProfessionsService {
   /**
    * Get popular professions (most workers)
    */
+  @Trace()
   async getPopularProfessions(limit = 10) {
     const cacheKey = `professions:popular:${limit}`;
     
     const cached = await this.redis.getJson<any[]>(cacheKey);
     if (cached) {
+      this.logger.debug(`Popular professions served from cache (limit=${limit})`);
       return cached;
     }
 

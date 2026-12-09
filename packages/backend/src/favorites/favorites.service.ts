@@ -2,6 +2,8 @@ import { Injectable, NotFoundException, BadRequestException } from '@nestjs/comm
 import { PrismaService } from '../prisma';
 import { z } from 'zod';
 import { createPaginatedResponse } from '../common';
+import { createLogger } from '../common/logger/app-logger';
+import { Trace } from '../common/logger/trace.decorator';
 
 // ============================================
 // DTOs
@@ -21,11 +23,14 @@ export type UpdateFavoriteDto = z.infer<typeof UpdateFavoriteSchema>;
 
 @Injectable()
 export class FavoritesService {
+  private readonly logger = createLogger(FavoritesService.name);
+
   constructor(private prisma: PrismaService) {}
 
   /**
    * Add worker to favorites
    */
+  @Trace()
   async addFavorite(userId: string, dto: AddFavoriteDto) {
     // Verify worker exists
     const worker = await this.prisma.user.findFirst({
@@ -87,12 +92,15 @@ export class FavoritesService {
       },
     });
 
+    this.logger.log(`User ${userId} favorited worker ${dto.workerId}`);
+
     return this.mapFavorite(favorite);
   }
 
   /**
    * Remove worker from favorites
    */
+  @Trace()
   async removeFavorite(userId: string, workerId: string) {
     const favorite = await this.prisma.favorite.findUnique({
       where: {
@@ -108,12 +116,15 @@ export class FavoritesService {
       where: { id: favorite.id },
     });
 
+    this.logger.log(`User ${userId} removed worker ${workerId} from favorites`);
+
     return { success: true };
   }
 
   /**
    * Update favorite note
    */
+  @Trace()
   async updateFavorite(userId: string, workerId: string, dto: UpdateFavoriteDto) {
     const favorite = await this.prisma.favorite.findUnique({
       where: {
@@ -136,6 +147,7 @@ export class FavoritesService {
   /**
    * Get user's favorites
    */
+  @Trace()
   async getFavorites(userId: string, page = 1, limit = 20) {
     const skip = (page - 1) * limit;
 
@@ -190,6 +202,7 @@ export class FavoritesService {
   /**
    * Check if worker is favorited
    */
+  @Trace()
   async isFavorite(userId: string, workerId: string): Promise<boolean> {
     const favorite = await this.prisma.favorite.findUnique({
       where: {
@@ -203,6 +216,7 @@ export class FavoritesService {
   /**
    * Sync favorites (for offline-first)
    */
+  @Trace()
   async syncFavorites(userId: string, workerIds: string[]) {
     // Get current favorites
     const currentFavorites = await this.prisma.favorite.findMany({
@@ -222,6 +236,10 @@ export class FavoritesService {
         skipDuplicates: true,
       });
     }
+
+    this.logger.log(
+      `Favorites synced for user ${userId} (added=${toAdd.length}, total=${workerIds.length})`,
+    );
 
     // Return updated favorites
     return this.getFavorites(userId, 1, 100);

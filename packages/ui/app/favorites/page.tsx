@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { BadgeCheck, Heart, Loader2, MapPin, Phone, Star, Trash2 } from 'lucide-react';
+import { Heart, Loader2, MapPin, Phone, Star, Trash2 } from 'lucide-react';
+import { VerifiedBadge } from '@/components/design/verified-badge';
 import {
   Badge,
   Button,
@@ -147,12 +148,7 @@ export default function FavoritesPage() {
                         {primaryProfession?.name ?? 'Local professional'}
                       </p>
                     </div>
-                    {worker.verificationStatus === 'VERIFIED' && (
-                      <Badge variant="secondary">
-                        <BadgeCheck className="size-3.5" />
-                        Verified
-                      </Badge>
-                    )}
+                    {worker.verificationStatus === 'VERIFIED' && <VerifiedBadge size={16} />}
                   </div>
 
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">

@@ -25,6 +25,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { Badge, Button, Card, CardContent } from '@/components/design/ui';
+import { VerifiedBadge } from '@/components/design/verified-badge';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/stores/auth';
 import type { Profession, WorkerListItem } from '@/types';
@@ -213,11 +214,15 @@ export function FeaturedWorkerCard({ worker }: { worker: WorkerListItem }) {
         <div className="absolute inset-x-0 bottom-0 flex items-end justify-between p-4 text-primary-foreground">
           <div className="min-w-0">
             <Badge variant="secondary" className="mb-2 gap-1 bg-card/90 text-card-foreground">
-              <BadgeCheck className="size-3.5" />
+              {worker.verificationStatus === 'VERIFIED' ? (
+                <VerifiedBadge size={14} className="text-primary" />
+              ) : (
+                <BadgeCheck className="size-3.5" />
+              )}
               {worker.verificationStatus === 'VERIFIED' ? 'Top match' : 'Local pro'}
             </Badge>
-            <h3 className="truncate text-lg font-semibold">{name}</h3>
-            <p className="truncate text-sm text-primary-foreground/80">
+            <h3 className="line-clamp-2 break-words text-lg font-semibold">{name}</h3>
+            <p className="line-clamp-2 break-words text-sm text-primary-foreground/80">
               {profession ?? 'Local professional'}
               {worker.distance != null ? ` · ${worker.distance.toFixed(1)} km away` : ''}
             </p>
@@ -274,13 +279,13 @@ export function DiscoverWorkerRow({ worker }: { worker: WorkerListItem }) {
             )}
           </div>
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5">
-              <h3 className="truncate font-semibold">{name}</h3>
+            <div className="flex items-start gap-1.5">
+              <h3 className="line-clamp-2 break-words font-semibold">{name}</h3>
               {worker.verificationStatus === 'VERIFIED' && (
-                <BadgeCheck className="size-4 shrink-0 text-primary" aria-label="Verified" />
+                <VerifiedBadge size={16} className="text-primary" />
               )}
             </div>
-            <p className="truncate text-sm text-muted-foreground">
+            <p className="line-clamp-2 break-words text-sm text-muted-foreground">
               {profession ?? 'Local professional'}
               {worker.distance != null ? ` · ${worker.distance.toFixed(1)} km` : ''}
             </p>

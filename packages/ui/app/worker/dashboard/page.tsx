@@ -17,10 +17,13 @@ import {
   MapPin,
   X,
   MessageCircle,
+  Pencil,
+  ShieldCheck,
 } from 'lucide-react';
 import { Button } from '@/components/design/ui';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/design/ui';
 import { Badge } from '@/components/design/ui';
+import { VerifiedBadge } from '@/components/design/verified-badge';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/stores/auth';
 
@@ -36,11 +39,15 @@ interface WorkerStats {
 
 interface ServiceRequest {
   id: string;
+  requestNumber?: string;
   status: string;
   description: string;
+  title?: string;
   scheduledDate?: string;
-  address: string;
+  serviceAddress?: string;
   createdAt: string;
+  estimatedPrice?: number;
+  verificationMode?: 'VERIFIED' | 'QUICK';
   user: {
     firstName: string;
     lastName?: string;
@@ -70,6 +77,11 @@ export default function WorkerDashboardPage() {
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   // Shown only after the registration form was actually submitted.
   const [showRegisteredNotice, setShowRegisteredNotice] = useState(false);
+  const [stageRequest, setStageRequest] = useState<ServiceRequest | null>(null);
+  const [stageAction, setStageAction] = useState<'start' | 'complete' | null>(null);
+  const [stageOtp, setStageOtp] = useState('');
+  const [finalPrice, setFinalPrice] = useState('');
+  const [stageError, setStageError] = useState('');
 
   // Reviews received from customers
   const [reviews, setReviews] = useState<any[]>([]);
@@ -185,12 +197,53 @@ export default function WorkerDashboardPage() {
   };
 
   const handleAction = async (requestId: string, action: 'accept' | 'reject' | 'start' | 'complete') => {
+    if (action === 'start' || action === 'complete') {
+      const request = requests.find((item) => item.id === requestId);
+      if (!request) return;
+      setStageRequest(request);
+      setStageAction(action);
+      setStageOtp('');
+      setFinalPrice(String(request.estimatedPrice ?? ''));
+      setStageError('');
+      return;
+    }
     setActionLoading(requestId);
     try {
       await api.post(`/api/v1/service-requests/${requestId}/${action}`, {});
       fetchDashboardData();
     } catch (error) {
       console.error(`Failed to ${action} request:`, error);
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const submitStageAction = async () => {
+    if (!stageRequest || !stageAction) return;
+    if (stageRequest.verificationMode !== 'QUICK' && !/^\d{4}$/.test(stageOtp)) {
+      setStageError('Enter the 4-digit code provided by the customer.');
+      return;
+    }
+    const price = Number(finalPrice);
+    if (stageAction === 'complete' && (!Number.isFinite(price) || price < 0)) {
+      setStageError('Enter the final service price.');
+      return;
+    }
+    setActionLoading(stageRequest.id);
+    setStageError('');
+    try {
+      const payload = stageAction === 'start'
+        ? { otp: stageRequest.verificationMode === 'QUICK' ? undefined : stageOtp }
+        : {
+            otp: stageRequest.verificationMode === 'QUICK' ? undefined : stageOtp,
+            finalPrice: price,
+          };
+      await api.post(`/api/v1/service-requests/${stageRequest.id}/${stageAction}`, payload);
+      setStageRequest(null);
+      setStageAction(null);
+      fetchDashboardData();
+    } catch (error: any) {
+      setStageError(error?.error?.message || `Could not ${stageAction === 'start' ? 'check in' : 'check out'}.`);
     } finally {
       setActionLoading(null);
     }
@@ -352,7 +405,7 @@ export default function WorkerDashboardPage() {
                     </div>
                     <div className="flex items-center gap-2 text-sm text-muted-foreground">
                       <MapPin className="w-3 h-3" />
-                      {request.address}
+                      {request.serviceAddress || 'Address not provided'}
                     </div>
                     <div className="flex gap-2">
                       <Button
@@ -426,7 +479,7 @@ export default function WorkerDashboardPage() {
                     </div>
                     <div className="flex items-center gap-2 text-sm text-muted-foreground">
                       <MapPin className="w-3 h-3" />
-                      {request.address}
+                      {request.serviceAddress || 'Address not provided'}
                     </div>
                     <div className="flex gap-2">
                       {request.status === 'ACCEPTED' && (
@@ -447,6 +500,11 @@ export default function WorkerDashboardPage() {
                           Mark Complete
                         </Button>
                       )}
+                      {(request.status === 'ACCEPTED' || request.status === 'IN_PROGRESS') && (
+                        <Badge variant={request.verificationMode === 'QUICK' ? 'outline' : 'secondary'}>
+                          {request.verificationMode === 'QUICK' ? 'Quick · no OTP' : 'OTP verified mode'}
+                        </Badge>
+                      )}
                       <Button size="sm" variant="outline" asChild>
                         <a href={`tel:${request.user.phone}`}>
                           <Phone className="w-4 h-4 mr-1" />
@@ -463,53 +521,85 @@ export default function WorkerDashboardPage() {
       </div>
 
       {/* Profile Summary */}
-      <Card className="mt-8">
-        <CardHeader>
-          <CardTitle>Your Profile</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="grid gap-6 md:grid-cols-3">
-            <div>
-              <p className="text-sm text-muted-foreground">Professions</p>
-              <div className="flex flex-wrap gap-2 mt-1">
-                {profile.professions.map((p) => (
-                  <Badge key={p.id} variant={p.isPrimary ? 'default' : 'secondary'}>
-                    {p.name}
-                  </Badge>
-                ))}
-              </div>
-            </div>
-            <div>
-              <p className="text-sm text-muted-foreground">Hourly Rate</p>
-              <p className="text-lg font-semibold">₹{profile.hourlyRate}/hr</p>
-            </div>
-            <div>
-              <p className="text-sm text-muted-foreground">Service Radius</p>
-              <p className="text-lg font-semibold">{profile.serviceRadius} km</p>
-            </div>
-            <div>
-              <p className="text-sm text-muted-foreground">Experience</p>
-              <p className="text-lg font-semibold">{profile.experience} years</p>
-            </div>
-            <div>
-              <p className="text-sm text-muted-foreground">Trust Score</p>
-              <p className="text-lg font-semibold">{stats?.trustScore.toFixed(2) || '0.00'}</p>
-            </div>
-            <div>
-              <p className="text-sm text-muted-foreground">Verification</p>
-              <Badge
-                variant={profile.verificationStatus === 'VERIFIED' ? 'default' : 'secondary'}
-              >
-                {profile.verificationStatus}
-              </Badge>
-            </div>
+      <Card className="mt-6 overflow-hidden sm:mt-8">
+        <CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0 pb-4">
+          <div>
+            <CardTitle>Your profile</CardTitle>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Your services and professional details
+            </p>
           </div>
-          <div className="mt-6 flex gap-3">
-            <Button variant="outline" onClick={() => router.push('/worker/dashboard/settings')}>
-              Edit Profile
+          <Badge
+            variant={profile.verificationStatus === 'VERIFIED' ? 'success' : 'secondary'}
+            className="shrink-0"
+          >
+            {profile.verificationStatus === 'VERIFIED' ? (
+              <VerifiedBadge size={14} className="mr-1" />
+            ) : (
+              <ShieldCheck className="mr-1 size-3.5" />
+            )}
+            {profile.verificationStatus === 'VERIFIED' ? 'Verified' : profile.verificationStatus}
+          </Badge>
+        </CardHeader>
+        <CardContent className="space-y-5">
+          <section aria-label="Your professions">
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              Professions
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {profile.professions.map((profession) => (
+                <Badge
+                  key={profession.id}
+                  variant={profession.isPrimary ? 'default' : 'secondary'}
+                  className="rounded-full px-3 py-1"
+                >
+                  {profession.name}
+                  {profession.isPrimary && <span className="ml-1 opacity-80">· Primary</span>}
+                </Badge>
+              ))}
+            </div>
+          </section>
+
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {[
+              { label: 'Hourly rate', value: `₹${profile.hourlyRate}/hr`, icon: TrendingUp },
+              { label: 'Service radius', value: `${profile.serviceRadius} km`, icon: MapPin },
+              {
+                label: 'Experience',
+                value: `${profile.experience} ${profile.experience === 1 ? 'year' : 'years'}`,
+                icon: Calendar,
+              },
+              { label: 'Trust score', value: stats?.trustScore.toFixed(2) ?? '0.00', icon: Star },
+            ].map(({ label, value, icon: Icon }) => (
+              <div
+                key={label}
+                className="min-w-0 rounded-xl border border-border bg-muted/50 p-3 sm:p-4"
+              >
+                <Icon className="mb-3 size-4 text-primary" aria-hidden="true" />
+                <p className="truncate text-lg font-semibold tracking-tight sm:text-xl">{value}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{label}</p>
+              </div>
+            ))}
+          </div>
+
+          <div className="flex gap-2 border-t border-border pt-4">
+            <Button
+              variant="outline"
+              size="sm"
+              className="min-w-0 flex-1 sm:flex-none"
+              onClick={() => router.push('/worker/dashboard/settings')}
+            >
+              <Pencil className="size-4" />
+              Edit profile
             </Button>
-            <Button variant="outline" onClick={() => router.push('/worker/documents')}>
-              Update Documents
+            <Button
+              variant="outline"
+              size="sm"
+              className="min-w-0 flex-1 sm:flex-none"
+              onClick={() => router.push('/worker/documents')}
+            >
+              <ShieldCheck className="size-4" />
+              Documents
             </Button>
           </div>
         </CardContent>
@@ -615,6 +705,76 @@ export default function WorkerDashboardPage() {
           )}
         </CardContent>
       </Card>
+
+      {stageRequest && stageAction && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/40 p-4">
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="service-stage-title"
+            className="w-full max-w-md rounded-xl bg-card p-5 shadow-xl sm:p-6"
+          >
+            <h2 id="service-stage-title" className="text-lg font-semibold">
+              {stageAction === 'start' ? 'Verify check-in' : 'Verify check-out'}
+            </h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {stageRequest.verificationMode === 'QUICK'
+                ? 'Quick mode was explicitly selected for this booking. The service time will still be recorded without OTP verification.'
+                : `Ask the customer for their 4-digit ${stageAction === 'start' ? 'check-in' : 'check-out'} code.`}
+            </p>
+            {stageRequest.verificationMode !== 'QUICK' && (
+              <label className="mt-4 block text-sm font-medium" htmlFor="stage-otp">
+                Customer OTP
+                <input
+                  id="stage-otp"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={4}
+                  value={stageOtp}
+                  onChange={(event) => setStageOtp(event.target.value.replace(/\D/g, '').slice(0, 4))}
+                  className="mt-1.5 h-11 w-full rounded-lg border border-input bg-background px-3 text-center font-mono text-lg tracking-[0.4em]"
+                  placeholder="••••"
+                />
+              </label>
+            )}
+            {stageAction === 'complete' && (
+              <label className="mt-4 block text-sm font-medium" htmlFor="final-price">
+                Final service price (₹)
+                <input
+                  id="final-price"
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={finalPrice}
+                  onChange={(event) => setFinalPrice(event.target.value)}
+                  className="mt-1.5 h-11 w-full rounded-lg border border-input bg-background px-3"
+                />
+              </label>
+            )}
+            <p className="mt-3 text-xs text-muted-foreground">
+              Verification confirms a service milestone only; it is not proof of physical safety.
+            </p>
+            {stageError && <p role="alert" className="mt-3 text-sm text-destructive">{stageError}</p>}
+            <div className="mt-5 flex justify-end gap-2">
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setStageRequest(null);
+                  setStageAction(null);
+                }}
+                disabled={actionLoading === stageRequest.id}
+              >
+                Cancel
+              </Button>
+              <Button onClick={submitStageAction} disabled={actionLoading === stageRequest.id}>
+                {actionLoading === stageRequest.id
+                  ? <Loader2 className="size-4 animate-spin" />
+                  : stageAction === 'start' ? 'Confirm check-in' : 'Confirm check-out'}
+              </Button>
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 }

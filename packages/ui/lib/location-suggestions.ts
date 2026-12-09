@@ -23,6 +23,7 @@ function formatPhotonDisplayName(props: {
   city?: string;
   state?: string;
   country?: string;
+  [key: string]: string | undefined;
 }): string {
   const parts = [
     props.name || props.street,
@@ -82,6 +83,59 @@ export async function fetchLocationSuggestions(
       longitude: coords ? coords[0] : undefined,
     };
   });
+}
+
+/**
+ * Resolve coordinates to a place name (used by "Use my current location").
+ * Photon is free and key-less, matching the forward search above.
+ */
+export async function reverseGeocode(
+  latitude: number,
+  longitude: number,
+): Promise<LocationSuggestionItem | null> {
+  try {
+    const params = new URLSearchParams({
+      lat: String(latitude),
+      lon: String(longitude),
+      lang: 'en',
+    });
+
+    const res = await fetch(`https://photon.komoot.io/reverse?${params.toString()}`, {
+      headers: { Accept: 'application/json' },
+    });
+
+    if (!res.ok) return null;
+
+    const data = (await res.json()) as {
+      features?: Array<{
+        properties?: {
+          name?: string;
+          street?: string;
+          city?: string;
+          town?: string;
+          village?: string;
+          district?: string;
+          county?: string;
+          state?: string;
+          country?: string;
+        };
+      }>;
+    };
+
+    const props = data.features?.[0]?.properties;
+    if (!props) return null;
+
+    return {
+      displayName: formatPhotonDisplayName(props),
+      city: props.city || props.town || props.village || props.district || props.county,
+      state: props.state,
+      country: props.country,
+      latitude,
+      longitude,
+    };
+  } catch {
+    return null;
+  }
 }
 
 /** Static list for "popular" when input is empty or as fallback */

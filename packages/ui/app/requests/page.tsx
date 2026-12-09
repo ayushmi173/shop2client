@@ -10,6 +10,7 @@ import {
   Loader2,
   MapPin,
   Phone,
+  ShieldAlert,
   Star,
   X,
   XCircle,
@@ -33,15 +34,27 @@ import { cn } from '@/lib/utils';
 
 interface ServiceRequest {
   id: string;
+  requestNumber?: string;
+  title?: string;
   status: string;
   description: string;
-  scheduledDate?: string;
-  scheduledTime?: string;
-  address: string;
+  preferredDate?: string;
+  preferredTimeSlot?: string;
+  serviceAddress?: string;
   createdAt: string;
+  acceptedAt?: string | null;
   estimatedPrice?: number;
   priceConfirmedAt?: string | null;
   customerConfirmedAt?: string | null;
+  verificationMode?: 'VERIFIED' | 'QUICK';
+  checkInOtp?: string;
+  checkOutOtp?: string;
+  checkInOtpVerified?: boolean;
+  checkOutOtpVerified?: boolean;
+  checkedInAt?: string | null;
+  checkedOutAt?: string | null;
+  serviceDurationMinutes?: number | null;
+  sosIncidents?: Array<{ id: string; status: string; createdAt: string }>;
   worker?: {
     id: string;
     firstName: string;
@@ -67,7 +80,7 @@ const statusConfig: Record<
 
 export default function RequestsPage() {
   const router = useRouter();
-  const { isAuthenticated, isLoading: authLoading, hydrated } = useAuthStore();
+  const { user, isAuthenticated, isLoading: authLoading, hydrated } = useAuthStore();
   const [requests, setRequests] = useState<ServiceRequest[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [filter, setFilter] = useState<string>('all');
@@ -86,6 +99,7 @@ export default function RequestsPage() {
   >({});
   const [actionError, setActionError] = useState('');
   const [busyActionId, setBusyActionId] = useState<string | null>(null);
+  const [sosSentFor, setSosSentFor] = useState<Record<string, string>>({});
 
   const loadEligibility = async (requestList: ServiceRequest[]) => {
     const completed = requestList.filter((request) => request.status === 'COMPLETED');
@@ -154,6 +168,52 @@ export default function RequestsPage() {
     } finally {
       setBusyActionId(null);
     }
+  };
+
+  const sendSos = async (request: ServiceRequest) => {
+    setActionError('');
+    setBusyActionId(request.id);
+    let location: { latitude?: number; longitude?: number; accuracy?: number } = {};
+    if ('geolocation' in navigator) {
+      try {
+        location = await new Promise((resolve) => {
+          navigator.geolocation.getCurrentPosition(
+            (position) => resolve({
+              latitude: position.coords.latitude,
+              longitude: position.coords.longitude,
+              accuracy: position.coords.accuracy,
+            }),
+            () => resolve({}),
+            { enableHighAccuracy: true, timeout: 6000, maximumAge: 30_000 },
+          );
+        });
+      } catch {
+        // The alert still goes through if location permission is declined.
+      }
+    }
+
+    try {
+      const response = await api.post<{ id: string }>(
+        `/api/v1/service-requests/${request.id}/sos`,
+        { ...location, address: request.serviceAddress },
+      );
+      if (response.success && response.data) {
+        setSosSentFor((prev) => ({ ...prev, [request.id]: response.data!.id }));
+      }
+    } catch (err: any) {
+      setActionError(err?.error?.message || 'Could not send the SOS alert. Call 112 if you are in immediate danger.');
+    } finally {
+      setBusyActionId(null);
+    }
+  };
+
+  const formatDuration = (minutes?: number | null) => {
+    if (minutes == null) return null;
+    const hours = Math.floor(minutes / 60);
+    const remainder = minutes % 60;
+    return [hours ? `${hours}h` : '', remainder ? `${remainder}m` : '']
+      .filter(Boolean)
+      .join(' ') || '0m';
   };
 
   const rebook = async (request: ServiceRequest) => {
@@ -230,14 +290,24 @@ export default function RequestsPage() {
     if (!hydrated) return;
 
     if (!authLoading && !isAuthenticated) {
-      router.push('/auth?return=/requests');
+      router.replace('/auth?return=/requests');
+      return;
+    }
+
+    if (isAuthenticated && user?.role === 'WORKER') {
+      router.replace('/worker/dashboard');
+      return;
+    }
+
+    if (isAuthenticated && user?.role === 'ADMIN') {
+      router.replace('/admin');
       return;
     }
 
     if (isAuthenticated) {
       fetchRequests();
     }
-  }, [isAuthenticated, authLoading, hydrated, router]);
+  }, [user?.role, isAuthenticated, authLoading, hydrated, router]);
 
   const fetchRequests = async () => {
     try {
@@ -383,16 +453,77 @@ export default function RequestsPage() {
                   <div className="flex flex-col gap-1 text-sm text-muted-foreground">
                     <span className="inline-flex items-center gap-1.5">
                       <MapPin className="size-3.5" />
-                      {request.address}
+                      {request.serviceAddress || 'Address not provided'}
                     </span>
-                    {request.scheduledDate && (
+                    {request.preferredDate && (
                       <span className="inline-flex items-center gap-1.5">
                         <CalendarDays className="size-3.5" />
-                        {new Date(request.scheduledDate).toLocaleDateString()}
-                        {request.scheduledTime && ` at ${request.scheduledTime}`}
+                        {new Date(request.preferredDate).toLocaleDateString()}
+                        {request.preferredTimeSlot && ` · ${request.preferredTimeSlot}`}
                       </span>
                     )}
                   </div>
+
+                  {(request.status === 'ACCEPTED' ||
+                    request.status === 'IN_PROGRESS' ||
+                    request.status === 'COMPLETED') && (
+                    <section className="rounded-lg border border-border bg-muted/30 p-3 sm:p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="text-sm font-semibold">Service timeline</h3>
+                        <Badge variant={request.verificationMode === 'QUICK' ? 'outline' : 'secondary'}>
+                          {request.verificationMode === 'QUICK' ? 'Quick · not OTP-verified' : 'OTP verification'}
+                        </Badge>
+                      </div>
+                      <ol className="mt-3 space-y-3 text-sm">
+                        <li className="flex items-start justify-between gap-3">
+                          <span>Booking confirmed</span>
+                          <span className="text-right text-muted-foreground">
+                            {request.acceptedAt
+                              ? new Date(request.acceptedAt).toLocaleString()
+                              : request.status === 'ACCEPTED'
+                                ? 'Awaiting worker acceptance'
+                                : request.createdAt ? new Date(request.createdAt).toLocaleString() : '—'}
+                          </span>
+                        </li>
+                        {request.status !== 'ACCEPTED' && request.checkedInAt && (
+                          <li className="flex items-start justify-between gap-3">
+                            <span>Worker checked in · {request.checkInOtpVerified ? 'OTP verified' : 'not OTP-verified'}</span>
+                            <span className="text-right text-muted-foreground">
+                              {new Date(request.checkedInAt).toLocaleString()}
+                            </span>
+                          </li>
+                        )}
+                        {request.checkedOutAt && (
+                          <li className="flex items-start justify-between gap-3">
+                            <span>Service checked out · {request.checkOutOtpVerified ? 'OTP verified' : 'not OTP-verified'}</span>
+                            <span className="text-right text-muted-foreground">
+                              {new Date(request.checkedOutAt).toLocaleString()}
+                            </span>
+                          </li>
+                        )}
+                      </ol>
+                      {request.serviceDurationMinutes != null && (
+                        <p className="mt-3 border-t border-border pt-3 text-sm font-semibold">
+                          Total service duration: {formatDuration(request.serviceDurationMinutes)}
+                        </p>
+                      )}
+                      {request.verificationMode !== 'QUICK' && request.status === 'ACCEPTED' && request.checkInOtp && (
+                        <p className="mt-3 rounded-md bg-background p-3 text-sm">
+                          Share this check-in code with your worker:{' '}
+                          <strong className="font-mono text-lg tracking-widest">{request.checkInOtp}</strong>
+                        </p>
+                      )}
+                      {request.status === 'IN_PROGRESS' && request.verificationMode !== 'QUICK' && request.checkOutOtp && (
+                        <p className="mt-3 rounded-md bg-background p-3 text-sm">
+                          Share this check-out code when work is complete:{' '}
+                          <strong className="font-mono text-lg tracking-widest">{request.checkOutOtp}</strong>
+                        </p>
+                      )}
+                      <p className="mt-3 text-xs text-muted-foreground">
+                        OTPs verify service milestones only. They do not confirm anyone’s physical safety.
+                      </p>
+                    </section>
+                  )}
 
                   <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
                     {request.status === 'ACCEPTED' && request.worker?.phone && (
@@ -415,6 +546,35 @@ export default function RequestsPage() {
                           Confirm ₹{request.estimatedPrice}
                         </Button>
                       )}
+                    {request.status === 'IN_PROGRESS' && (
+                      <div className="flex w-full flex-wrap items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3">
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-semibold">Need emergency help?</p>
+                          <p className="text-xs text-muted-foreground">
+                            SOS alerts support. Call 112 directly for immediate danger.
+                          </p>
+                        </div>
+                        {sosSentFor[request.id] || request.sosIncidents?.some((incident) => incident.status !== 'RESOLVED') ? (
+                          <Badge variant="destructive">SOS sent · support alerted</Badge>
+                        ) : (
+                          <Button
+                            variant="destructive"
+                            size="sm"
+                            disabled={busy}
+                            onClick={() => sendSos(request)}
+                          >
+                            {busy ? <Loader2 className="size-4 animate-spin" /> : <ShieldAlert className="size-4" />}
+                            Send SOS
+                          </Button>
+                        )}
+                        <a
+                          href="tel:112"
+                          className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'border-destructive/40 text-destructive')}
+                        >
+                          Call 112
+                        </a>
+                      </div>
+                    )}
                     {request.status === 'COMPLETED' && !request.customerConfirmedAt && (
                       <Button
                         size="sm"

@@ -1,7 +1,8 @@
-import { BadRequestException, Logger } from '@nestjs/common';
+import { BadRequestException } from '@nestjs/common';
 import sharp from 'sharp';
+import { createLogger } from '../logger/app-logger';
 
-const logger = new Logger('ImageOptimizer');
+const logger = createLogger('ImageOptimizer');
 
 /**
  * Images in this app are captured in the browser and sent to the API as base64

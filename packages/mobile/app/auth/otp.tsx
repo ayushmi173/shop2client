@@ -114,7 +114,10 @@ export default function OTPScreen() {
         style={styles.keyboardView}
       >
         {/* Back button */}
-        <Pressable style={styles.backButton} onPress={() => router.back()}>
+        <Pressable
+          style={styles.backButton}
+          onPress={() => (router.canGoBack() ? router.back() : router.replace('/auth/login'))}
+        >
           <Ionicons name="chevron-back" size={24} color={colors.text.primary} />
         </Pressable>
 

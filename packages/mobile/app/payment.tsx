@@ -11,6 +11,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as WebBrowser from 'expo-web-browser';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Button } from '../src/components/ui';
+import { Spinner, PageLoader } from '../src/components/ui';
 import { colors } from '../src/theme/colors';
 import { spacing, fontSize, fontWeight, borderRadius } from '../src/theme/spacing';
 import { api } from '../src/lib/api';
@@ -148,8 +149,7 @@ export default function PaymentScreen() {
         </View>
 
         <View style={styles.loadingContainer}>
-          <Ionicons name="refresh-outline" size={32} color={colors.primary[600]} />
-          <Text style={styles.loadingText}>Opening checkout&hellip;</Text>
+          <PageLoader text="Opening checkout…" />
         </View>
       </View>
     </SafeAreaView>

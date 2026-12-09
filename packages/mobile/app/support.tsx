@@ -34,6 +34,7 @@ const FAQ_ITEMS = [
 
 export default function SupportCenterScreen() {
   const [expanded, setExpanded] = React.useState<Set<number>>(new Set([0]));
+  const [isLoading, setIsLoading] = React.useState(false);
 
   const toggleItem = (index: number) => {
     setExpanded((prev) => {
@@ -48,7 +49,10 @@ export default function SupportCenterScreen() {
     <SafeAreaView style={styles.container} edges={['top']}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
         <View style={styles.headerBar}>
-          <Pressable style={styles.backButton} onPress={() => router.back()}>
+          <Pressable
+            style={styles.backButton}
+            onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+          >
             <Ionicons name="chevron-back-outline" size={20} color={colors.primary[600]} />
             <Text style={styles.backText}>Back</Text>
           </Pressable>
@@ -258,7 +262,6 @@ const styles = StyleSheet.create({
     marginBottom: spacing.md,
   },
   buttonRow: {
-    flexDirection: 'row',
     gap: spacing.md,
   },
   formRow: {

@@ -6,6 +6,7 @@ import {
   ScrollView,
   Pressable,
   Platform,
+  Image,
 } from 'react-native';
 import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -24,13 +25,15 @@ const SERVICES = [
 export default function BecomeAProScreen() {
   const [selectedService, setSelectedService] = React.useState<string | null>(null);
   const [phone, setPhone] = React.useState('');
-  const [name, setName] = React.useState('');
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
         <View style={styles.headerBar}>
-          <Pressable style={styles.backButton} onPress={() => router.back()}>
+          <Pressable
+            style={styles.backButton}
+            onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+          >
             <Ionicons name="chevron-back-outline" size={20} color={colors.primary[600]} />
             <Text style={styles.backText}>Back</Text>
           </Pressable>
@@ -38,15 +41,13 @@ export default function BecomeAProScreen() {
           <View style={styles.spacer} />
         </View>
 
-        {/* Hero Placeholder */}
-        <View style={styles.heroPlaceholder}>
-          <Ionicons name="briefcase-outline" size={48} color={colors.text.tertiary} />
-        </View>
+        {/* Hero */}
+        <Image source={require('../assets/hero.jpg')} style={styles.hero} />
 
         <View style={styles.heading}>
           <Text style={styles.headline}>Build your local business with MistriPe</Text>
           <Text style={styles.subhead}>
-            Get discovered by people nearby and stay in control of your schedule.
+            Find nearby customers, set your rates, and choose when you work.
           </Text>
         </View>
 
@@ -55,10 +56,10 @@ export default function BecomeAProScreen() {
             <View style={styles.featureIcon}>
               <Ionicons name="wallet-outline" size={20} color={colors.primary[600]} />
             </View>
-            <View>
+            <View style={styles.featureBody}>
               <Text style={styles.featureTitle}>Set your own rates</Text>
               <Text style={styles.featureText}>
-                Share an hourly rate and minimum visit charge.
+                Choose what you charge for your work.
               </Text>
             </View>
           </View>
@@ -66,10 +67,10 @@ export default function BecomeAProScreen() {
             <View style={styles.featureIcon}>
               <Ionicons name="shield-checkmark-outline" size={20} color={colors.primary[600]} />
             </View>
-            <View>
+            <View style={styles.featureBody}>
               <Text style={styles.featureTitle}>Build trust</Text>
               <Text style={styles.featureText}>
-                Complete identity and skill checks for a verified profile.
+                Get verified and build customer trust.
               </Text>
             </View>
           </View>
@@ -77,10 +78,10 @@ export default function BecomeAProScreen() {
             <View style={styles.featureIcon}>
               <Ionicons name="calendar-outline" size={20} color={colors.primary[600]} />
             </View>
-            <View>
+            <View style={styles.featureBody}>
               <Text style={styles.featureTitle}>Choose your schedule</Text>
               <Text style={styles.featureText}>
-                Let customers know when you can take a job.
+                Work on a schedule that suits you.
               </Text>
             </View>
           </View>
@@ -88,18 +89,25 @@ export default function BecomeAProScreen() {
 
         <Card variant="outlined" style={styles.formCard}>
           <View style={styles.formContent}>
+            <View style={styles.formHeading}>
+              <Text style={styles.formTitle}>Start your application</Text>
+              <Text style={styles.formDescription}>
+                Tell us how to reach you and what work you do.
+              </Text>
+            </View>
             <View style={styles.formField}>
               <Text style={styles.fieldLabel}>Mobile number</Text>
-              <View style={styles.inputGroup}>
-                <Text style={styles.countryCode}>+91</Text>
-                <Input
-                  placeholder="Mobile number"
-                  value={phone}
-                  onChangeText={setPhone}
-                  containerStyle={styles.inputContainer}
-                  variant="filled"
-                />
-              </View>
+              <Input
+                placeholder="10-digit mobile number"
+                value={phone}
+                onChangeText={(value) => setPhone(value.replace(/\D/g, '').slice(0, 10))}
+                keyboardType="phone-pad"
+                maxLength={10}
+                size="sm"
+                leftAdornment={<Text style={styles.countryCode}>+91</Text>}
+                containerStyle={styles.inputContainer}
+                variant="filled"
+              />
               <Text style={styles.fieldHint}>
                 This is a sample prototype; no message is actually sent.
               </Text>
@@ -107,27 +115,45 @@ export default function BecomeAProScreen() {
 
             <View style={styles.formField}>
               <Text style={styles.fieldLabel}>Service</Text>
-              <View style={styles.inputGroup}>
-                <Input
-                  placeholder="Select service"
-                  value={selectedService || ''}
-                  onChangeText={(t) => setSelectedService(t || null)}
-                  containerStyle={styles.inputContainer}
-                  variant="filled"
-                  leftIcon="construct-outline"
-                />
+              <View style={styles.serviceGrid}>
+                {SERVICES.map((service) => {
+                  const active = selectedService === service.value;
+                  return (
+                    <Pressable
+                      key={service.value}
+                      style={[styles.serviceChip, active && styles.serviceChipActive]}
+                      onPress={() => setSelectedService(service.value)}
+                    >
+                      <Ionicons
+                        name={service.icon as keyof typeof Ionicons.glyphMap}
+                        size={16}
+                        color={active ? colors.primary[700] : colors.text.secondary}
+                      />
+                      <Text style={[styles.serviceChipText, active && styles.serviceChipTextActive]}>
+                        {service.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
               </View>
             </View>
 
             <Button
               title="Request onboarding link"
               variant="primary"
-              size="sm"
-              onPress={() => router.push('/worker/register')}
+              size="md"
+              onPress={() => {
+                if (phone.replace(/\D/g, '').length < 10 || !selectedService) {
+                  return;
+                }
+                router.push('/worker/register');
+              }}
               fullWidth
-              disabled={!phone || !selectedService}
               style={styles.submitButton}
             />
+            {(!phone || !selectedService) && (
+              <Text style={styles.submitHint}>Enter your mobile number and choose a service to continue.</Text>
+            )}
           </View>
         </Card>
       </ScrollView>
@@ -142,16 +168,16 @@ const styles = StyleSheet.create({
   },
   content: {
     paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.xl,
+    paddingBottom: spacing.xl * 2,
     flexGrow: 1,
   },
   headerBar: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.md,
+    paddingHorizontal: 0,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.xs,
     backgroundColor: colors.background.primary,
   },
   backButton: {
@@ -172,44 +198,43 @@ const styles = StyleSheet.create({
   spacer: {
     width: 32,
   },
-  heroPlaceholder: {
+  hero: {
     width: '100%',
-    height: 160,
+    height: 112,
     borderRadius: borderRadius.xl,
-    marginHorizontal: spacing.lg,
-    marginTop: spacing.lg,
+    marginTop: spacing.sm,
     backgroundColor: colors.background.secondary,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   heading: {
-    marginHorizontal: spacing.lg,
-    marginTop: spacing.md,
+    marginTop: spacing.sm,
   },
   headline: {
     fontSize: fontSize.xl,
     fontWeight: fontWeight.semibold,
     color: colors.text.primary,
     lineHeight: fontSize.xl * 1.2,
-    marginBottom: spacing.sm,
+    marginBottom: spacing.xs,
   },
   subhead: {
     fontSize: fontSize.base,
     color: colors.text.secondary,
-    lineHeight: fontSize.base * 1.6,
+    lineHeight: fontSize.base * 1.4,
   },
   features: {
-    gap: spacing.md,
-    marginTop: spacing.xl,
+    gap: spacing.sm,
+    marginTop: spacing.md,
   },
   featureItem: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.md,
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  featureBody: {
+    flex: 1,
   },
   featureIcon: {
-    width: 32,
-    height: 32,
+    width: 28,
+    height: 28,
     borderRadius: borderRadius.lg,
     backgroundColor: colors.primary[50],
     alignItems: 'center',
@@ -222,17 +247,29 @@ const styles = StyleSheet.create({
     color: colors.text.primary,
   },
   featureText: {
-    fontSize: fontSize.sm,
+    fontSize: fontSize.xs,
     color: colors.text.secondary,
-    lineHeight: fontSize.sm * 1.5,
-    marginTop: 2,
+    lineHeight: fontSize.xs * 1.35,
+    marginTop: 1,
   },
   formCard: {
-    marginHorizontal: spacing.lg,
-    marginTop: spacing.xl,
+    marginTop: spacing.md,
   },
   formContent: {
     gap: spacing.lg,
+  },
+  formHeading: {
+    gap: spacing.xs,
+  },
+  formTitle: {
+    fontSize: fontSize.lg,
+    fontWeight: fontWeight.semibold,
+    color: colors.text.primary,
+  },
+  formDescription: {
+    fontSize: fontSize.sm,
+    lineHeight: fontSize.sm * 1.45,
+    color: colors.text.secondary,
   },
   formField: {
     gap: spacing.xs,
@@ -242,23 +279,53 @@ const styles = StyleSheet.create({
     fontWeight: fontWeight.semibold,
     color: colors.text.primary,
   },
-  inputGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
   countryCode: {
-    fontSize: fontSize.base,
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.semibold,
     color: colors.text.secondary,
-    paddingHorizontal: spacing.sm,
   },
   inputContainer: {
-    flex: 1,
+    marginBottom: 0,
+  },
+  serviceGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+  },
+  serviceChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: borderRadius.full,
+    borderWidth: 1,
+    borderColor: colors.border.light,
+    backgroundColor: colors.background.secondary,
+  },
+  serviceChipActive: {
+    borderColor: colors.primary[500],
+    backgroundColor: colors.primary[50],
+  },
+  serviceChipText: {
+    fontSize: fontSize.sm,
+    color: colors.text.secondary,
+  },
+  serviceChipTextActive: {
+    color: colors.primary[700],
+    fontWeight: fontWeight.medium,
   },
   fieldHint: {
     fontSize: fontSize.xs,
     color: colors.text.secondary,
   },
   submitButton: {
-    marginTop: spacing.lg,
+    marginTop: spacing.xs,
+  },
+  submitHint: {
+    marginTop: -spacing.md,
+    textAlign: 'center',
+    fontSize: fontSize.xs,
+    color: colors.text.secondary,
   },
 });

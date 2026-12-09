@@ -1,6 +1,6 @@
 import * as Notifications from 'expo-notifications';
-import * as Permissions from 'expo-permissions';
-import api from './api';
+import Constants from 'expo-constants';
+import { api } from './api';
 import { Platform } from 'react-native';
 
 export async function registerForPush() {
@@ -12,14 +12,17 @@ export async function registerForPush() {
   }
 
   // Get the Expo push token
-  const info = await Notifications.getExpoPushTokenAsync({
-    experiment: {
-      isAlertOnlyPush: true,
-    },
-  });
+  const projectId =
+    Constants.easConfig?.projectId ?? Constants.expoConfig?.extra?.eas?.projectId;
+  if (!projectId) {
+    console.warn('Push notifications need an EAS project ID in the Expo app config.');
+    return null;
+  }
+
+  const info = await Notifications.getExpoPushTokenAsync({ projectId });
 
   // Register token with backend
-  const response = await api.post('/api/v1/push-tokens', {
+  const response = await api.post('/push-tokens', {
     token: info.data,
     platform: Platform.OS,
   });
@@ -31,7 +34,8 @@ export async function registerForPush() {
 // Android only: set notification channel importance
 if (__DEV__) {
   Notifications.setNotificationChannelAsync('default', {
+    name: 'Default',
     importance: Notifications.AndroidImportance.HIGH,
-    sound: true,
+    sound: 'default',
   });
 }

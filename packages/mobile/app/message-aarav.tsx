@@ -1,5 +1,7 @@
 import React from 'react';
 import {
+  ActivityIndicator,
+  Alert,
   View,
   Text,
   StyleSheet,
@@ -12,45 +14,104 @@ import {
 import { router, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { Card, Button, Badge, Avatar } from '../src/components/ui';
+import { Avatar } from '../src/components/ui';
+import { api } from '../src/lib/api';
 import { colors } from '../src/theme/colors';
 import { spacing, fontSize, fontWeight, borderRadius } from '../src/theme/spacing';
 
-const MESSAGES = [
-  {
-    id: '1',
-    text: 'Hi Aarav, I have a leaking kitchen tap. Are you available today?',
-    sender: 'me',
-    time: '10:32 AM',
-    status: 'sent',
-  },
-  {
-    id: '2',
-    text: 'Hi! Yes, I can help with that. Is the leak coming from the tap or the pipe beneath the sink?',
-    sender: 'them',
-    time: '10:34 AM',
-    status: 'read',
-  },
-  {
-    id: '3',
-    text: "It's from the tap. Could you come around 2 PM?",
-    sender: 'me',
-    time: '10:36 AM',
-    status: 'sent',
-  },
-  {
-    id: '4',
-    text: 'Absolutely. I can be there at 2:00 PM. The visit starts at ₹500, and I&rsquo;ll confirm the final cost before any work.',
-    sender: 'them',
-    time: '10:37 AM',
-    status: 'read',
-  },
-];
+interface ConversationMessage {
+  id: string;
+  body: string;
+  mine: boolean;
+  createdAt: string;
+  readAt?: string | null;
+}
 
 export default function MessageAaravScreen() {
-  const params = useLocalSearchParams<{ workerId?: string; name?: string }>();
-  const workerName = params.name || 'Aarav Singh';
+  const params = useLocalSearchParams<{
+    workerId?: string;
+    conversationId?: string;
+    name?: string;
+    participantAvatar?: string;
+  }>();
+  const workerName = params.name || 'Conversation';
+  const [conversationId, setConversationId] = React.useState(params.conversationId || '');
+  const [messages, setMessages] = React.useState<ConversationMessage[]>([]);
+  const [loading, setLoading] = React.useState(true);
+  const [error, setError] = React.useState('');
+  const [sending, setSending] = React.useState(false);
   const [messageText, setMessageText] = React.useState('');
+
+  const loadMessages = React.useCallback(async (id: string) => {
+    try {
+      const response = await api.get<ConversationMessage[]>(
+        `/messages/conversations/${id}?page=1&limit=100`,
+      );
+      setMessages(response.data ?? []);
+      await api.post(`/messages/conversations/${id}/read`);
+      setError('');
+    } catch (loadError: any) {
+      setError(loadError?.error?.message || 'Could not load this conversation.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    const openConversation = async () => {
+      setLoading(true);
+      try {
+        let id = params.conversationId || '';
+        if (!id && params.workerId) {
+          const response = await api.post<{ id: string }>('/messages/start', {
+            workerId: params.workerId,
+          });
+          id = response.data?.id || '';
+        }
+        if (!id) {
+          if (!cancelled) router.replace('/(tabs)/messages');
+          return;
+        }
+        if (cancelled) return;
+        setConversationId(id);
+        await loadMessages(id);
+      } catch (openError: any) {
+        if (!cancelled) {
+          setError(openError?.error?.message || openError?.message || 'Could not open conversation.');
+          setLoading(false);
+        }
+      }
+    };
+    void openConversation();
+    return () => {
+      cancelled = true;
+    };
+  }, [params.conversationId, params.workerId, loadMessages]);
+
+  React.useEffect(() => {
+    if (!conversationId) return;
+    const poll = setInterval(() => void loadMessages(conversationId), 6000);
+    return () => clearInterval(poll);
+  }, [conversationId, loadMessages]);
+
+  const sendMessage = async () => {
+    const body = messageText.trim();
+    if (!body || !conversationId || sending) return;
+    setSending(true);
+    try {
+      const response = await api.post<ConversationMessage>(
+        `/messages/conversations/${conversationId}`,
+        { body },
+      );
+      if (response.data) setMessages((items) => [...items, response.data!]);
+      setMessageText('');
+    } catch (sendError: any) {
+      Alert.alert('Message not sent', sendError?.error?.message || 'Please try again.');
+    } finally {
+      setSending(false);
+    }
+  };
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
@@ -59,34 +120,15 @@ export default function MessageAaravScreen() {
         style={styles.keyboardView}
       >
         <View style={styles.headerBar}>
-          <Pressable style={styles.backButton} onPress={() => router.back()}>
+          <Pressable
+            style={styles.backButton}
+            onPress={() => (router.canGoBack() ? router.back() : router.replace('/workers'))}
+          >
             <Ionicons name="chevron-back-outline" size={20} color={colors.primary[600]} />
             <Text style={styles.backText}>{workerName.split(' ')[0]}</Text>
           </Pressable>
-          <Text style={styles.headerTitle}>Message {workerName.split(' ')[0]}</Text>
+          <Text style={styles.headerTitle}>{workerName}</Text>
           <View style={styles.spacer} />
-        </View>
-
-        <Card variant="outlined" style={styles.contactCard}>
-          <View style={styles.contactContent}>
-            <Avatar imageUrl={undefined} firstName={workerName} size="md" />
-            <View style={styles.contactInfo}>
-              <View style={styles.contactNameRow}>
-                <Text style={styles.contactName}>{workerName}</Text>
-                <Badge label="Verified" variant="success" size="sm" />
-              </View>
-              <Text style={styles.contactRole}>Plumber &bull; Bengaluru</Text>
-              <Text style={styles.contactStatus}>
-                Usually replies in a few minutes
-              </Text>
-            </View>
-          </View>
-        </Card>
-
-        <View style={styles.dateDivider}>
-          <View style={styles.dividerLine} />
-          <Text style={styles.dateText}>Today</Text>
-          <View style={styles.dividerLine} />
         </View>
 
         <ScrollView
@@ -94,46 +136,56 @@ export default function MessageAaravScreen() {
           contentContainerStyle={styles.messagesContainer}
           style={styles.messagesScroll}
         >
-          {MESSAGES.map((msg) => (
-            <View
-              key={msg.id}
-              style={[
-                styles.messageBubbleContainer,
-                msg.sender === 'me' ? styles.messageBubbleMe : styles.messageBubbleThem,
-              ]}
-            >
-              <View style={styles.messageContent}>
-                {msg.sender === 'them' && (
+          {loading ? (
+            <ActivityIndicator color={colors.primary[600]} />
+          ) : error ? (
+            <Text style={styles.emptyText}>{error}</Text>
+          ) : messages.length ? (
+            messages.map((msg) => (
+              <View
+                key={msg.id}
+                style={[
+                  styles.messageBubbleContainer,
+                  msg.mine ? styles.messageBubbleMe : styles.messageBubbleThem,
+                ]}
+              >
+                {!msg.mine && (
                   <Avatar
-                    imageUrl={undefined}
-                    firstName={workerName.split(' ')[0]}
+                    imageUrl={params.participantAvatar}
+                    firstName={workerName}
                     size="xs"
                   />
                 )}
-                <Text style={[styles.messageText, msg.sender === 'me' && styles.messageTextMe]}>
-                  {msg.text}
-                </Text>
-                <View style={styles.messageMeta}>
-                  <Text style={styles.messageTime}>{msg.time}</Text>
-                  {msg.sender === 'me' && msg.status === 'read' && (
-                    <Ionicons name="checkmark" size={14} color={colors.primary[600]} />
-                  )}
+                <View style={styles.messageContent}>
+                  <Text
+                    style={[
+                      styles.messageText,
+                      msg.mine ? styles.messageTextMe : styles.messageTextThem,
+                    ]}
+                  >
+                    {msg.body}
+                  </Text>
+                  <View style={styles.messageMeta}>
+                    <Text style={styles.messageTime}>
+                      {new Date(msg.createdAt).toLocaleTimeString('en-IN', {
+                        hour: 'numeric',
+                        minute: '2-digit',
+                      })}
+                    </Text>
+                    {msg.mine && msg.readAt && (
+                      <Ionicons name="checkmark-done" size={14} color={colors.primary[600]} />
+                    )}
+                  </View>
                 </View>
               </View>
-              {msg.sender === 'me' && (
-                <Avatar
-                  imageUrl={undefined}
-                  firstName='You'
-                  size="xs"
-                />
-              )}
+            ))
+          ) : (
+            <View style={styles.emptyState}>
+              <Text style={styles.emptyText}>
+                No messages yet. Send {workerName.split(' ')[0]} a message to get started.
+              </Text>
             </View>
-          ))}
-          <View style={styles.emptyState}>
-            <Text style={styles.emptyText}>
-              No messages yet. Send {workerName.split(' ')[0]} a message to get started.
-            </Text>
-          </View>
+          )}
         </ScrollView>
 
         <View style={styles.safetyTip}>
@@ -142,38 +194,22 @@ export default function MessageAaravScreen() {
           </Text>
         </View>
 
-        <View style={styles.actionButtons}>
-          <Button
-            title="View profile"
-            variant="secondary"
-            size="sm"
-            fullWidth
-            onPress={() => {}}
-          />
-          <Button
-            title="Book a visit"
-            variant="primary"
-            size="sm"
-            fullWidth
-            onPress={() => router.push('/book-service')}
-          />
-        </View>
-
         <View style={styles.inputBar}>
-          <Pressable style={styles.attachButton} onPress={() => {}}>
-            <Ionicons name="attach-outline" size={20} color={colors.text.secondary} />
-          </Pressable>
           <TextInput
             style={[styles.messageInput, { maxHeight: 80 }]}
-            placeholder="Message {workerName.split(' ')[0]}&hellip;"
+            placeholder={`Message ${workerName.split(' ')[0]}…`}
             placeholderTextColor={colors.text.tertiary}
             value={messageText}
             onChangeText={setMessageText}
             multiline
             textAlignVertical="center"
           />
-          <Pressable style={styles.sendButton} onPress={() => {}}>
-            <Ionicons name="send-outline" size={20} color={colors.primary[600]} />
+          <Pressable
+            style={[styles.sendButton, sending && styles.sendButtonDisabled]}
+            onPress={() => void sendMessage()}
+            disabled={sending || !messageText.trim() || loading}
+          >
+            <Ionicons name="send-outline" size={20} color={colors.white} />
           </Pressable>
         </View>
       </KeyboardAvoidingView>
@@ -279,6 +315,7 @@ const styles = StyleSheet.create({
   messageBubbleContainer: {
     flexDirection: 'row',
     alignItems: 'flex-end',
+    gap: spacing.sm,
   },
   messageBubbleMe: {
     flexDirection: 'row-reverse',
@@ -302,6 +339,10 @@ const styles = StyleSheet.create({
     color: colors.text.primary,
     alignSelf: 'flex-end',
     borderBottomRightRadius: 4,
+  },
+  messageTextThem: {
+    backgroundColor: colors.background.secondary,
+    borderBottomLeftRadius: 4,
   },
   messageMeta: {
     flexDirection: 'row',
@@ -385,5 +426,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
+  },
+  sendButtonDisabled: {
+    opacity: 0.5,
   },
 });

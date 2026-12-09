@@ -21,6 +21,7 @@ export interface SendBookingNotificationData {
   userName: string;
   workerName: string;
   requestTitle: string;
+  requestDescription: string;
   requestNumber: string;
 }
 

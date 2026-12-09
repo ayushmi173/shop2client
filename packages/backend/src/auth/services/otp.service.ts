@@ -1,13 +1,15 @@
-import { Injectable, Logger, BadRequestException } from '@nestjs/common';
+import { Injectable, BadRequestException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../prisma';
 import { RedisService } from '../../redis';
 import { ErrorCodes } from '../../common';
 import { NotificationChannelService } from '../../notifications';
+import { createLogger } from '../../common/logger/app-logger';
+import { Trace } from '../../common/logger/trace.decorator';
 
 @Injectable()
 export class OtpService {
-  private readonly logger = new Logger(OtpService.name);
+  private readonly logger = createLogger(OtpService.name);
   private readonly otpExpiry: number;
   private readonly maxAttempts: number;
 
@@ -31,6 +33,7 @@ export class OtpService {
   /**
    * Send OTP to phone number
    */
+  @Trace()
   async sendOtp(phone: string, channel: 'sms' | 'whatsapp' = 'sms'): Promise<{ expiresIn: number; otp?: string }> {
     // Check rate limit
     const rateLimitKey = `otp:ratelimit:${phone}`;
@@ -101,6 +104,7 @@ export class OtpService {
   /**
    * Verify OTP
    */
+  @Trace()
   async verifyOtp(phone: string, otp: string): Promise<boolean> {
     // Find the latest OTP for this phone
     const otpRecord = await this.prisma.otpVerification.findFirst({

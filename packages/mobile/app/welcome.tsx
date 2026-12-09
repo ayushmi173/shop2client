@@ -6,15 +6,31 @@ import {
   ScrollView,
   Pressable,
   Platform,
+  Image,
 } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { Button, Card } from '../src/components/ui';
+import { Button } from '../src/components/ui';
 import { colors } from '../src/theme/colors';
 import { spacing, fontSize, fontWeight, borderRadius } from '../src/theme/spacing';
+import { useTranslation } from '../src/hooks/useTranslation';
+import { BrandMark } from '../src/components/layout/BrandMark';
 
 export default function WelcomeScreen() {
+  const { t, language, setLanguage } = useTranslation();
+
+  // Remember that the welcome screen was shown, so later launches go straight
+  // to the tabs instead of repeating the entry flow.
+  React.useEffect(() => {
+    AsyncStorage.setItem('hasSeenWelcome', 'true').catch(() => {});
+  }, []);
+
+  const toggleLanguage = () => {
+    setLanguage(language === 'en' ? 'hi' : 'en');
+  };
+
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <ScrollView
@@ -24,20 +40,18 @@ export default function WelcomeScreen() {
         {/* Header */}
         <View style={styles.header}>
           <View style={styles.logoRow}>
-            <View style={styles.logoBadge}>
-              <Ionicons name="sparkles" size={20} color={colors.white} />
-            </View>
+            <BrandMark />
             <Text style={styles.logoText}>MistriPe</Text>
           </View>
-          <Pressable style={styles.languageButton} onPress={() => {}}>
+          <Pressable style={styles.languageButton} onPress={toggleLanguage}>
             <Ionicons name="globe-outline" size={18} color={colors.text.primary} />
-            <Text style={styles.languageText}>English</Text>
+            <Text style={styles.languageText}>{t('welcome.language')}</Text>
           </Pressable>
         </View>
 
-        {/* Hero Placeholder */}
-        <View style={styles.heroPlaceholder}>
-          <Ionicons name="home-outline" size={48} color={colors.text.tertiary} />
+        {/* Hero */}
+        <View style={styles.heroWrap}>
+          <Image source={require('../assets/hero.jpg')} style={styles.hero} />
         </View>
 
         <View style={styles.content}>
@@ -48,29 +62,26 @@ export default function WelcomeScreen() {
             </Text>
           </View>
 
-          <Text style={styles.headline}>Trusted help, right at home.</Text>
-          <Text style={styles.subhead}>
-            Book verified local professionals, message or call directly, and
-            know what to expect.
-          </Text>
+          <Text style={styles.headline}>{t('welcome.headline')}</Text>
+          <Text style={styles.subhead}>{t('welcome.subhead')}</Text>
 
           <View style={styles.ctaGroup}>
             <Button
-              title="Find a professional"
+              title={t('welcome.findProfessional')}
               variant="primary"
               size="lg"
               onPress={() => router.push('/(tabs)')}
               fullWidth
             />
             <Button
-              title="Create an account"
+              title={t('welcome.createAccount')}
               variant="outline"
               size="lg"
               onPress={() => router.push('/auth/signup')}
               fullWidth
             />
             <Pressable style={styles.loginLink} onPress={() => router.push('/auth/login')}>
-              <Text style={styles.loginLinkText}>Already have an account? Sign in</Text>
+              <Text style={styles.loginLinkText}>{t('welcome.alreadyHaveAccount')} {t('welcome.signIn')}</Text>
             </Pressable>
           </View>
 
@@ -80,8 +91,8 @@ export default function WelcomeScreen() {
                 <Ionicons name="checkmark-done-outline" size={20} color={colors.primary[600]} />
               </View>
               <View>
-                <Text style={styles.quickActionTitle}>How it works</Text>
-                <Text style={styles.quickActionSubtitle}>A simple 3-step guide</Text>
+                <Text style={styles.quickActionTitle}>{t('welcome.howItWorks')}</Text>
+                <Text style={styles.quickActionSubtitle}>{t('welcome.simple3Step')}</Text>
               </View>
             </Pressable>
             <Pressable style={styles.quickAction} onPress={() => router.push('/become-a-pro')}>
@@ -89,8 +100,8 @@ export default function WelcomeScreen() {
                 <Ionicons name="briefcase-outline" size={20} color={colors.primary[600]} />
               </View>
               <View>
-                <Text style={styles.quickActionTitle}>Become a pro</Text>
-                <Text style={styles.quickActionSubtitle}>Grow your local business</Text>
+                <Text style={styles.quickActionTitle}>{t('welcome.becomePro')}</Text>
+                <Text style={styles.quickActionSubtitle}>{t('welcome.growBusiness')}</Text>
               </View>
             </Pressable>
             <Pressable style={styles.quickAction} onPress={() => router.push('/support')}>
@@ -98,13 +109,13 @@ export default function WelcomeScreen() {
                 <Ionicons name="headset-outline" size={20} color={colors.primary[600]} />
               </View>
               <View>
-                <Text style={styles.quickActionTitle}>Support</Text>
-                <Text style={styles.quickActionSubtitle}>We&rsquo;re here to help</Text>
+                <Text style={styles.quickActionTitle}>{t('welcome.support')}</Text>
+                <Text style={styles.quickActionSubtitle}>{t('welcome.hereToHelp')}</Text>
               </View>
             </Pressable>
           </View>
 
-          <Text style={styles.tagline}>Safe, clear, local.</Text>
+          <Text style={styles.tagline}>{t('welcome.tagline')}</Text>
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -132,14 +143,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.xs,
   },
-  logoBadge: {
-    width: 32,
-    height: 32,
-    borderRadius: borderRadius.lg,
-    backgroundColor: colors.primary[600],
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   logoText: {
     fontSize: fontSize.lg,
     fontWeight: fontWeight.semibold,
@@ -161,15 +164,17 @@ const styles = StyleSheet.create({
     fontSize: fontSize.sm,
     color: colors.text.primary,
   },
-  heroPlaceholder: {
-    width: '100%',
-    height: 160,
-    borderRadius: borderRadius.xl,
+  heroWrap: {
     marginHorizontal: spacing.lg,
     marginTop: spacing.lg,
+    marginBottom: spacing.md,
+    borderRadius: borderRadius.xl,
+    overflow: 'hidden',
     backgroundColor: colors.background.secondary,
-    alignItems: 'center',
-    justifyContent: 'center',
+  },
+  hero: {
+    width: '100%',
+    height: 192,
   },
   content: {
     paddingHorizontal: spacing.lg,
