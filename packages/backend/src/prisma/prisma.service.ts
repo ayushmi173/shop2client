@@ -17,8 +17,22 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
   }
 
   async onModuleInit() {
-    await this.$connect();
-    this.logger.log('Connected to database');
+    const maxAttempts = 3;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        await this.$connect();
+        this.logger.log('Connected to database');
+        break;
+      } catch (error) {
+        if (attempt === maxAttempts) {
+          throw error;
+        }
+        this.logger.warn(
+          `Database connection attempt ${attempt}/${maxAttempts} failed (cold start/wakeup); retrying in 2s...`,
+        );
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+      }
+    }
 
     // Log slow queries in development
     if (process.env.NODE_ENV === 'development') {

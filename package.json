@@ -40,6 +40,8 @@
     "typescript": "^5.5.4"
   },
   "dependencies": {
+    "@neon/config": "^1.14.18",
+    "@neon/env": "^2.1.21",
     "dotenv": "^10.0.0",
     "lerna": "^4.0.0",
     "prettier": "^2.3.2"
