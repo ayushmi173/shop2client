@@ -199,7 +199,9 @@ const styles = StyleSheet.create({
     opacity: 0.6,
     ...Platform.select({
       web: {
-        cursor: 'not-allowed',
+        // RN's CursorValue only allows 'auto' | 'pointer', so the disabled
+        // state resets the button's 'pointer' cursor instead of 'not-allowed'.
+        cursor: 'auto',
       },
       default: {},
     }),

@@ -88,11 +88,14 @@ export default function RootLayout() {
   const protectedRoutes = ['profile','favorites','messages','notifications','document-upload','book-service','payment','subscription-status','worker/register'];
   useEffect(() => {
     if (!isReady || !navigationState?.key) return;
-    const current = segments[0] ?? '';
+    // Typed routes make `segments` a union of tuples, so index 1 is not
+    // accessible on every member; view it as a plain string array here.
+    const segs = segments as unknown as string[];
+    const current = segs[0] ?? '';
     const isProtected =
       protectedRoutes.includes(current) ||
-      (segments[0] === '(tabs)' &&
-        ['profile', 'requests', 'messages'].includes(segments[1] ?? ''));
+      (segs[0] === '(tabs)' &&
+        ['profile', 'requests', 'messages'].includes(segs[1] ?? ''));
     if (isProtected && !isAuthenticated) {
       router.replace('/auth/login');
     }
