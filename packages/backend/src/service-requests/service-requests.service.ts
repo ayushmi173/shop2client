@@ -32,6 +32,7 @@ import {
 import { createPaginatedResponse } from '../common';
 import { NotificationsService } from '../notifications';
 import { NotificationChannelService } from '../notifications/notification-channel.service';
+import { RealtimeEventsService } from '../notifications/realtime-events.service';
 import { buildQuotationPdf } from './quotation-pdf';
 import { optimizeDataUrlImages } from '../common/images/image-optimizer';
 import { NotificationQueue } from '../jobs';
@@ -74,6 +75,7 @@ export class ServiceRequestsService {
     private workersService: WorkersService,
     private notifications: NotificationsService,
     private notificationChannels: NotificationChannelService,
+    private realtimeEvents: RealtimeEventsService,
     private notificationQueue: NotificationQueue,
     private config: ConfigService,
   ) {}
@@ -3238,11 +3240,17 @@ async approveEstimateByWorker(requestId: string, workerId: string) {
   // ============================================
 
   private getTrackingSecret(): string {
-    return (
+    const secret =
+      this.config.get<string>('TRACKING_SECRET') ||
       this.config.get<string>('JWT_SECRET') ||
-      this.config.get<string>('APP_SECRET') ||
-      'mistripe-live-tracking-secret'
-    );
+      this.config.get<string>('APP_SECRET');
+    if (!secret) {
+      if (this.config.get<string>('NODE_ENV') === 'production') {
+        throw new Error('TRACKING_SECRET or JWT_SECRET must be set in production');
+      }
+      return 'mistripe-live-tracking-secret';
+    }
+    return secret;
   }
 
   private generateTrackingShareToken(requestId: string, userId: string): string {
@@ -3332,6 +3340,12 @@ async approveEstimateByWorker(requestId: string, workerId: string) {
       })
       .catch(() => undefined);
 
+    this.realtimeEvents.emitToUser(request.userId, 'booking_update', {
+      requestId: request.id,
+      type: 'tracking_started',
+      ...updated,
+    });
+
     return updated;
   }
 
@@ -3342,7 +3356,7 @@ async approveEstimateByWorker(requestId: string, workerId: string) {
   ) {
     const request = await this.prisma.serviceRequest.findUnique({
       where: { id: requestId },
-      select: { id: true, workerId: true, status: true, etaMinutes: true },
+      select: { id: true, userId: true, workerId: true, status: true, etaMinutes: true },
     });
     if (!request) {
       throw new NotFoundException('Service request not found');
@@ -3358,7 +3372,7 @@ async approveEstimateByWorker(requestId: string, workerId: string) {
     const etaMinutes = dto.etaMinutes ?? request.etaMinutes ?? 15;
     const estimatedArrivalAt = new Date(now.getTime() + etaMinutes * 60_000);
 
-    return this.prisma.serviceRequest.update({
+    const updated = await this.prisma.serviceRequest.update({
       where: { id: requestId },
       data: {
         enRouteAt: request.etaMinutes ? undefined : now,
@@ -3377,6 +3391,14 @@ async approveEstimateByWorker(requestId: string, workerId: string) {
         estimatedArrivalAt: true,
       },
     });
+
+    this.realtimeEvents.emitToUser(request.userId, 'booking_update', {
+      requestId: request.id,
+      type: 'tracking_location',
+      ...updated,
+    });
+
+    return updated;
   }
 
   async markArrived(requestId: string, workerId: string) {
@@ -3420,6 +3442,12 @@ async approveEstimateByWorker(requestId: string, workerId: string) {
         data: { requestId: request.id, arrived: true, action: 'live-tracking' },
       })
       .catch(() => undefined);
+
+    this.realtimeEvents.emitToUser(request.userId, 'booking_update', {
+      requestId: request.id,
+      type: 'worker_arrived',
+      ...updated,
+    });
 
     return updated;
   }

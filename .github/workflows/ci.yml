@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: yarn
+
+      - name: Install dependencies
+        run: yarn install --frozen-lockfile
+
+      - name: Generate Prisma Client & Validate Schema
+        run: |
+          ./node_modules/.bin/prisma generate --schema=packages/backend/prisma/schema.prisma
+          ./node_modules/.bin/prisma validate --schema=packages/backend/prisma/schema.prisma
+
+      - name: TypeScript checks across all packages
+        run: |
+          ./node_modules/.bin/tsc -p packages/backend/tsconfig.json --noEmit
+          ./node_modules/.bin/tsc -p packages/ui/tsconfig.json --noEmit
+          ./node_modules/.bin/tsc -p packages/mobile/tsconfig.json --noEmit
+          ./node_modules/.bin/tsc -p packages/entities/tsconfig.json --noEmit
+          ./node_modules/.bin/tsc -p packages/apiClient/tsconfig.json --noEmit
+          ./node_modules/.bin/tsc -p packages/config/tsconfig.json --noEmit
+
+      - name: Build backend
+        run: ./node_modules/.bin/tsc -p packages/backend/tsconfig.build.json
+
+      - name: Lint UI
+        run: ./node_modules/.bin/next lint packages/ui

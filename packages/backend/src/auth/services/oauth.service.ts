@@ -489,7 +489,7 @@ export class OAuthService {
   private isAllowedFrontendOrigin(url: URL): boolean {
     const allowed = new Set<string>();
     const configured = [
-      this.config.get<string>('FRONTEND_URL'),
+      this.config.get<string>('FRONTEND_URL') || this.config.get<string>('UI_URL'),
       ...(this.config.get<string>('OAUTH_ALLOWED_ORIGINS') || '').split(','),
     ];
 

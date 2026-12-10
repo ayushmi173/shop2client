@@ -183,7 +183,9 @@ export class SubscriptionController {
         'https://mistripe.com',
         'https://www.mistripe.com',
       ]);
-      const frontendUrl = this.configService.get<string>('FRONTEND_URL');
+      const frontendUrl =
+        this.configService.get<string>('FRONTEND_URL') ||
+        this.configService.get<string>('UI_URL');
       if (frontendUrl) {
         try {
           allowedOrigins.add(new URL(frontendUrl).origin);

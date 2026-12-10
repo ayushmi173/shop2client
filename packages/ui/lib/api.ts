@@ -1,5 +1,23 @@
-export const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+export function getApiBaseUrl(): string {
+  if (typeof window === 'undefined') {
+    return (
+      process.env.BACKEND_URL ||
+      process.env.NEXT_PUBLIC_API_URL ||
+      'http://localhost:3001'
+    ).replace(/\/$/, '');
+  }
+  if (process.env.NEXT_PUBLIC_API_URL) {
+    return process.env.NEXT_PUBLIC_API_URL.replace(/\/$/, '');
+  }
+  // Standalone local Next.js dev server on :3004 talks to local NestJS on :3001;
+  // on Vercel Services (or vercel dev), /api/* is rewritten on the same origin.
+  if (window.location.port === '3004') {
+    return 'http://localhost:3001';
+  }
+  return '';
+}
+
+export const API_BASE_URL = getApiBaseUrl();
 
 interface ApiResponse<T> {
   success: boolean;
@@ -21,14 +39,14 @@ interface ApiResponse<T> {
 }
 
 class ApiClient {
-  private baseUrl: string;
+  private get baseUrl(): string {
+    return getApiBaseUrl();
+  }
   private accessToken: string | null = null;
   private isRefreshing = false;
   private refreshPromise: Promise<string | null> | null = null;
 
-  constructor(baseUrl: string) {
-    this.baseUrl = baseUrl;
-  }
+  constructor(_baseUrl?: string) {}
 
   setAccessToken(token: string | null) {
     this.accessToken = token;

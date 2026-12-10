@@ -51,7 +51,7 @@ async function bootstrap() {
   // Allow all origins in development for mobile app testing; restrict in production.
   const isProduction = configService.get('NODE_ENV') === 'production';
   const configuredOrigins = [
-    configService.get<string>('FRONTEND_URL'),
+    configService.get<string>('FRONTEND_URL') || configService.get<string>('UI_URL'),
     ...(configService.get<string>('OAUTH_ALLOWED_ORIGINS', '') || '')
       .split(',')
       .map((s) => s.trim())

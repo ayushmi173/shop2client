@@ -8,19 +8,27 @@ export class RedisService implements OnModuleDestroy {
   private readonly client: Redis;
 
   constructor(private configService: ConfigService) {
-    this.client = new Redis({
-      host: this.configService.get('REDIS_HOST', 'localhost'),
-      port: this.configService.get('REDIS_PORT', 6379),
-      password: this.configService.get('REDIS_PASSWORD') || undefined,
-      db: this.configService.get('REDIS_DB', 0),
-      retryStrategy: (times) => {
-        if (times > 3) {
-          this.logger.error('Redis connection failed after 3 retries');
-          return null;
-        }
-        return Math.min(times * 100, 3000);
-      },
-    });
+    const redisUrl = this.configService.get<string>('REDIS_URL');
+    const retryStrategy = (times: number) => {
+      if (times > 3) {
+        this.logger.error('Redis connection failed after 3 retries');
+        return null;
+      }
+      return Math.min(times * 100, 3000);
+    };
+
+    this.client = redisUrl
+      ? new Redis(redisUrl, {
+          tls: redisUrl.startsWith('rediss://') ? {} : undefined,
+          retryStrategy,
+        })
+      : new Redis({
+          host: this.configService.get('REDIS_HOST', 'localhost'),
+          port: this.configService.get('REDIS_PORT', 6379),
+          password: this.configService.get('REDIS_PASSWORD') || undefined,
+          db: this.configService.get('REDIS_DB', 0),
+          retryStrategy,
+        });
 
     this.client.on('connect', () => {
       this.logger.log('Connected to Redis');
