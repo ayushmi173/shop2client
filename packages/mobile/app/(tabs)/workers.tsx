@@ -423,22 +423,16 @@ export default function WorkersScreen() {
 
   const renderFooter = () => {
     if (workers.length === 0) return null;
-    if (isLoadingWorkers) {
+    if (isLoadingWorkers || hasMore) {
       return (
         <View style={styles.footer}>
-          <ActivityIndicator color={colors.primary[600]} />
+          {isLoadingWorkers ? (
+            <ActivityIndicator color={colors.primary[600]} />
+          ) : null}
         </View>
       );
     }
-    if (!hasMore) return null;
-    return (
-      <Button
-        title="Load more pros"
-        variant="outline"
-        onPress={() => fetchWorkers()}
-        style={styles.loadMore}
-      />
-    );
+    return null;
   };
 
   const renderEmpty = () => {
@@ -483,6 +477,12 @@ export default function WorkersScreen() {
         ListHeaderComponent={renderHeader}
         ListFooterComponent={renderFooter}
         ListEmptyComponent={renderEmpty}
+        onEndReached={() => {
+          if (hasMore && !isLoadingWorkers) {
+            void fetchWorkers();
+          }
+        }}
+        onEndReachedThreshold={0.4}
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
       />

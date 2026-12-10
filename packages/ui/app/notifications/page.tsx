@@ -22,7 +22,7 @@ interface Notification {
   type: string;
   title: string;
   message: string;
-  data?: { requestId?: string; reviewId?: string; conversationId?: string } | null;
+  data?: { requestId?: string; reviewId?: string; conversationId?: string; action?: string } | null;
   isRead: boolean;
   createdAt: string;
 }
@@ -97,6 +97,10 @@ export default function NotificationsPage() {
     if (notification.data?.conversationId) {
       router.push('/messages');
     } else if (notification.data?.requestId) {
+      if (notification.data?.action === 'live-tracking' && user?.role !== 'WORKER') {
+        router.push(`/track/${notification.data.requestId}`);
+        return;
+      }
       const destination =
         user?.role === 'WORKER'
           ? '/worker/dashboard'
@@ -198,11 +202,19 @@ export default function NotificationsPage() {
                 <p className="mt-1 whitespace-pre-wrap break-words text-sm text-muted-foreground [overflow-wrap:anywhere]">
                   {notification.message}
                 </p>
-                {notification.data?.conversationId && (
+                {notification.data?.conversationId ? (
                   <span className="mt-2 inline-flex text-xs font-medium text-primary">
                     Open conversation
                   </span>
-                )}
+                ) : notification.data?.action === 'live-tracking' ? (
+                  <span className="mt-2 inline-flex text-xs font-medium text-primary">
+                    View live tracking
+                  </span>
+                ) : notification.data?.action === 'review-estimate' ? (
+                  <span className="mt-2 inline-flex text-xs font-medium text-primary">
+                    Review digital estimate
+                  </span>
+                ) : null}
               </div>
               {!notification.isRead && (
                 <span className="mt-2 size-2 shrink-0 rounded-full bg-primary" />

@@ -17,6 +17,7 @@ export const CreateServiceRequestSchema = z.object({
   serviceLongitude: z.number().min(-180).max(180).optional(),
   serviceAddress: z.string().max(500).optional(),
   paymentMethod: z.enum(['ONLINE', 'CASH', 'LATER']).optional(),
+  sitePhotos: z.array(z.string().min(1).max(15_000_000)).max(4).optional(),
 });
 
 export type CreateServiceRequestDto = z.infer<typeof CreateServiceRequestSchema>;
@@ -156,6 +157,55 @@ export const CancelRequestSchema = z.object({
 export type CancelRequestDto = z.infer<typeof CancelRequestSchema>;
 
 // ============================================
+// Transparent Digital Estimates
+// ============================================
+
+export const EstimateSchema = z.object({
+  labourCharges: z.number().min(0).max(10_000_000).optional(),
+  materialCharges: z.number().min(0).max(10_000_000).optional(),
+  visitingCharges: z.number().min(0).max(10_000_000).optional(),
+  additionalCharges: z.number().min(0).max(10_000_000).optional(),
+  warrantyMonths: z.number().int().min(0).max(120).optional(),
+});
+
+export type EstimateDto = z.infer<typeof EstimateSchema>;
+
+export const EstimateApprovalSchema = z.object({
+  estimateApprovedByCustomer: z.boolean().default(false),
+  estimateApprovedByWorker: z.boolean().default(false),
+});
+
+export type EstimateApprovalDto = z.infer<typeof EstimateApprovalSchema>;
+
+// ============================================
+// Live Worker Tracking
+// ============================================
+
+export const StartTrackingSchema = z.object({
+  latitude: z.number().min(-90).max(90).optional(),
+  longitude: z.number().min(-180).max(180).optional(),
+  etaMinutes: z.coerce.number().int().min(1).max(180).optional(),
+  vehicleDetails: z.string().max(200).optional(),
+  workerIdentity: z.string().max(200).optional(),
+});
+
+export type StartTrackingDto = z.infer<typeof StartTrackingSchema>;
+
+export const UpdateTrackingLocationSchema = z.object({
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+  etaMinutes: z.coerce.number().int().min(1).max(180).optional(),
+});
+
+export type UpdateTrackingLocationDto = z.infer<typeof UpdateTrackingLocationSchema>;
+
+export const ShareTrackingSchema = z.object({
+  contacts: z.array(z.string().trim().min(1).max(120)).max(10),
+});
+
+export type ShareTrackingDto = z.infer<typeof ShareTrackingSchema>;
+
+// ============================================
 // Query Filters
 // ============================================
 
@@ -211,10 +261,21 @@ export interface ServiceRequestListItem {
   preferredDate?: Date;
   preferredTimeSlot?: string;
   serviceAddress?: string;
+  serviceLatitude?: number | null;
+  serviceLongitude?: number | null;
   createdAt: Date;
   acceptedAt?: Date | null;
   enRouteAt?: Date | null;
   etaMinutes?: number | null;
+  estimatedArrivalAt?: Date | null;
+  workerLatitude?: number | null;
+  workerLongitude?: number | null;
+  workerLocationUpdatedAt?: Date | null;
+  workerIdentity?: string | null;
+  vehicleDetails?: string | null;
+  arrivalNotifiedAt?: Date | null;
+  trackingSharedWith?: string[];
+  sitePhotos?: string[];
   startedAt?: Date | null;
   completedAt?: Date | null;
   statusHistory?: any[];
@@ -237,6 +298,14 @@ export interface ServiceRequestListItem {
     reason: string;
     createdAt: Date;
   }>;
+  // Transparent digital estimate
+  labourCharges?: number;
+  materialCharges?: number;
+  visitingCharges?: number;
+  additionalCharges?: number;
+  warrantyMonths?: number;
+  estimateApprovedByWorker?: boolean;
+  estimateApprovedByCustomer?: boolean;
 }
 
 export interface ServiceRequestDetail extends ServiceRequestListItem {
@@ -256,4 +325,12 @@ export interface ServiceRequestDetail extends ServiceRequestListItem {
     rating: number;
     comment?: string;
   };
+  // Transparent digital estimate
+  labourCharges?: number;
+  materialCharges?: number;
+  visitingCharges?: number;
+  additionalCharges?: number;
+  warrantyMonths?: number;
+  estimateApprovedByWorker?: boolean;
+  estimateApprovedByCustomer?: boolean;
 }

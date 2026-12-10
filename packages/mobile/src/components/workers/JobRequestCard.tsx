@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, Alert, Linking, Pressable, TextInput } from 'react-native';
+import { View, Text, StyleSheet, Alert, Linking, Pressable, TextInput, Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import * as Location from 'expo-location';
 import { Card, Avatar, Badge, Button, CallButton } from '../ui';
+import { MobileEstimateModal } from '../requests/MobileEstimateModal';
 import { colors } from '../../theme/colors';
 import { spacing, fontSize, fontWeight, borderRadius } from '../../theme/spacing';
 import { ServiceRequest } from '../../types';
@@ -121,18 +123,49 @@ export function JobRequestCard({
   };
 
   const [etaSent, setEtaSent] = useState<number | null>(
-    (request as any).enRouteAt ? ((request as any).etaMinutes ?? 15) : null,
+    request.enRouteAt ? (request.etaMinutes ?? 15) : null,
   );
   const [sendingEta, setSendingEta] = useState(false);
+  const [arrivedSent, setArrivedSent] = useState(Boolean(request.arrivalNotifiedAt));
+  const [vehicleInput, setVehicleInput] = useState(request.vehicleDetails ?? '');
+  const [estimateOpen, setEstimateOpen] = useState(false);
 
   const sendOnMyWay = async (minutes: number) => {
     setSendingEta(true);
     try {
-      await api.post(`/service-requests/${request.id}/on-my-way`, { etaMinutes: minutes });
+      let coords: { latitude?: number; longitude?: number } = {};
+      try {
+        const perm = await Location.requestForegroundPermissionsAsync();
+        if (perm.granted) {
+          const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+          coords = { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
+        }
+      } catch {
+        // GPS optional fallback
+      }
+      await api.post(`/service-requests/${request.id}/tracking/start`, {
+        ...coords,
+        etaMinutes: minutes,
+        vehicleDetails: vehicleInput.trim() || undefined,
+      });
       setEtaSent(minutes);
-      Alert.alert('ETA sent', `Customer notified: arriving in ~${minutes} mins.`);
+      setArrivedSent(false);
+      Alert.alert('Live tracking started', `Customer notified: arriving in ~${minutes} mins.`);
     } catch {
-      Alert.alert('Could not send ETA', 'Please try again.');
+      Alert.alert('Could not start tracking', 'Please try again.');
+    } finally {
+      setSendingEta(false);
+    }
+  };
+
+  const markArrived = async () => {
+    setSendingEta(true);
+    try {
+      await api.post(`/service-requests/${request.id}/tracking/arrived`);
+      setArrivedSent(true);
+      Alert.alert('Arrival sent', 'The customer has been notified that you arrived.');
+    } catch {
+      Alert.alert('Could not send arrival', 'Please try again.');
     } finally {
       setSendingEta(false);
     }
@@ -310,6 +343,16 @@ export function JobRequestCard({
               <Text style={styles.price}>₹{request.estimatedPrice}</Text>
             </View>
           )}
+          {request.sitePhotos && request.sitePhotos.length > 0 && (
+            <View style={styles.sitePhotosWrap}>
+              <Text style={styles.sitePhotosLabel}>Site photos ({request.sitePhotos.length})</Text>
+              <View style={styles.sitePhotosRow}>
+                {request.sitePhotos.map((uri, idx) => (
+                  <Image key={`${idx}-${uri.slice(0, 16)}`} source={{ uri }} style={styles.sitePhotoThumb} />
+                ))}
+              </View>
+            </View>
+          )}
         </View>
       </View>
 
@@ -356,6 +399,32 @@ export function JobRequestCard({
               ))}
             </View>
           </View>
+          <TextInput
+            value={vehicleInput}
+            onChangeText={setVehicleInput}
+            placeholder="Vehicle details (optional, e.g. Activa · UP78 AB 1234)"
+            placeholderTextColor={colors.text.tertiary}
+            style={styles.vehicleInput}
+          />
+          <View style={styles.trackingBtnRow}>
+            {etaSent != null && !arrivedSent && (
+              <Button
+                title="I've arrived"
+                variant="outline"
+                size="sm"
+                disabled={sendingEta}
+                onPress={() => void markArrived()}
+                style={{ flex: 1 }}
+              />
+            )}
+            <Button
+              title="Estimate & PDF"
+              variant="outline"
+              size="sm"
+              onPress={() => setEstimateOpen(true)}
+              style={{ flex: 1 }}
+            />
+          </View>
           <Text style={styles.stageTitle}>Check in to start this job</Text>
           {request.verificationMode === 'QUICK' ? (
             <Text style={styles.stageHint}>Quick mode: no customer code is needed.</Text>
@@ -397,6 +466,13 @@ export function JobRequestCard({
           <Text style={styles.stageHint}>
             Ask the customer for their check-out code when the work is finished.
           </Text>
+          <Button
+            title="Digital Estimate & PDF"
+            variant="outline"
+            size="sm"
+            onPress={() => setEstimateOpen(true)}
+            style={{ marginTop: spacing.xs, marginBottom: spacing.xs }}
+          />
           {request.verificationMode !== 'QUICK' && (
             <TextInput
               value={checkOutCode}
@@ -427,6 +503,16 @@ export function JobRequestCard({
           />
         </View>
       )}
+
+      <MobileEstimateModal
+        visible={estimateOpen}
+        request={request}
+        role="worker"
+        onClose={() => setEstimateOpen(false)}
+        onSuccess={() => {
+          Alert.alert('Estimate saved', 'The customer has been notified.');
+        }}
+      />
     </Card>
   );
 }
@@ -653,5 +739,41 @@ const styles = StyleSheet.create({
     fontSize: fontSize.xl,
     fontWeight: fontWeight.bold,
     fontVariant: ['tabular-nums'],
+  },
+  sitePhotosWrap: {
+    marginTop: spacing.xs,
+    gap: 6,
+  },
+  sitePhotosLabel: {
+    fontSize: fontSize.xs,
+    fontWeight: fontWeight.semibold,
+    color: colors.text.secondary,
+  },
+  sitePhotosRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+  },
+  sitePhotoThumb: {
+    width: 56,
+    height: 56,
+    borderRadius: borderRadius.md,
+    backgroundColor: colors.background.secondary,
+  },
+  vehicleInput: {
+    borderWidth: 1,
+    borderColor: colors.border.light,
+    borderRadius: borderRadius.lg,
+    backgroundColor: colors.white,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 8,
+    fontSize: fontSize.xs,
+    color: colors.text.primary,
+    marginBottom: spacing.xs,
+  },
+  trackingBtnRow: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    marginBottom: spacing.sm,
   },
 });

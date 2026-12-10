@@ -6,13 +6,14 @@ import {
   Param,
   Query,
   Req,
+  Res,
   Headers,
   UseGuards,
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { ServiceRequestsService } from './service-requests.service';
 import {
@@ -46,6 +47,14 @@ import {
   WorkStageOtpDto,
   SosAlertDto,
   SafetyIncidentActionDto,
+  EstimateSchema,
+  EstimateDto,
+  StartTrackingSchema,
+  StartTrackingDto,
+  UpdateTrackingLocationSchema,
+  UpdateTrackingLocationDto,
+  ShareTrackingSchema,
+  ShareTrackingDto,
 } from './dto';
 import { ZodValidate } from '../common/pipes';
 import { CurrentUser, Public, Roles } from '../common/decorators';
@@ -112,6 +121,17 @@ export class ServiceRequestsController {
     };
   }
 
+  @Get('quotes-feed')
+  @Roles(UserRole.USER, UserRole.WORKER)
+  @ApiOperation({ summary: 'Feed of all pro quotes across my open bookings' })
+  async getQuotesFeed(@CurrentUser() user: User) {
+    const data = await this.serviceRequestsService.getQuotesFeed(user.id);
+    return {
+      success: true,
+      data,
+    };
+  }
+
   @Get('disputes')
   @Roles(UserRole.USER, UserRole.WORKER)
   @ApiOperation({ summary: 'List disputes I raised or that were raised against me' })
@@ -171,8 +191,9 @@ export class ServiceRequestsController {
     @Body(ZodValidate(z.object({
       amount: z.coerce.number().positive(),
       estimatedHours: z.coerce.number().int().min(1).max(24).optional(),
+      bidType: z.enum(['FIXED', 'HOURLY', 'VISIT']).optional(),
       note: z.string().max(500).optional(),
-    }))) body: { amount: number; estimatedHours?: number; note?: string },
+    }))) body: { amount: number; estimatedHours?: number; bidType?: string; note?: string },
   ) {
     const data = await this.serviceRequestsService.submitQuote(id, user.id, body);
     return {
@@ -227,6 +248,98 @@ export class ServiceRequestsController {
     return {
       success: true,
       message: `ETA shared (~${data.etaMinutes} min)`,
+      data,
+    };
+  }
+
+  // ============================================
+  // LIVE WORKER TRACKING
+  // ============================================
+
+  @Post(':id/tracking/start')
+  @Roles(UserRole.WORKER)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Start travelling with live location, ETA, and vehicle details' })
+  async startTracking(
+    @CurrentUser() user: User,
+    @Param('id') id: string,
+    @Body(ZodValidate(StartTrackingSchema)) dto: StartTrackingDto,
+  ) {
+    const data = await this.serviceRequestsService.startTracking(id, user.id, dto);
+    return {
+      success: true,
+      message: 'Live tracking started',
+      data,
+    };
+  }
+
+  @Post(':id/tracking/location')
+  @Roles(UserRole.WORKER)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Update live worker coordinates while travelling' })
+  async updateTrackingLocation(
+    @CurrentUser() user: User,
+    @Param('id') id: string,
+    @Body(ZodValidate(UpdateTrackingLocationSchema)) dto: UpdateTrackingLocationDto,
+  ) {
+    const data = await this.serviceRequestsService.updateTrackingLocation(id, user.id, dto);
+    return {
+      success: true,
+      data,
+    };
+  }
+
+  @Post(':id/tracking/arrived')
+  @Roles(UserRole.WORKER)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Send arrival notification to the customer' })
+  async markArrived(@CurrentUser() user: User, @Param('id') id: string) {
+    const data = await this.serviceRequestsService.markArrived(id, user.id);
+    return {
+      success: true,
+      message: 'Arrival notification sent',
+      data,
+    };
+  }
+
+  @Post(':id/tracking/share')
+  @Roles(UserRole.USER, UserRole.WORKER)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Share live tracking with family members' })
+  async shareTracking(
+    @CurrentUser() user: User,
+    @Param('id') id: string,
+    @Body(ZodValidate(ShareTrackingSchema)) dto: ShareTrackingDto,
+  ) {
+    const data = await this.serviceRequestsService.shareTracking(id, user.id, dto);
+    return {
+      success: true,
+      message: 'Tracking share updated',
+      data,
+    };
+  }
+
+  @Get(':id/tracking')
+  @Roles(UserRole.USER, UserRole.WORKER)
+  @ApiOperation({ summary: 'Get live worker tracking details for a booking' })
+  async getTrackingInfo(@CurrentUser() user: User, @Param('id') id: string) {
+    const data = await this.serviceRequestsService.getTrackingInfo(id, user.id);
+    return {
+      success: true,
+      data,
+    };
+  }
+
+  @Public()
+  @Get(':id/tracking/public')
+  @ApiOperation({ summary: 'Public live tracking view for shared family links' })
+  async getPublicTrackingInfo(
+    @Param('id') id: string,
+    @Query('token') token: string,
+  ) {
+    const data = await this.serviceRequestsService.getPublicTrackingInfo(id, token);
+    return {
+      success: true,
       data,
     };
   }
@@ -314,6 +427,98 @@ export class ServiceRequestsController {
   async confirmPrice(@CurrentUser() user: User, @Param('id') id: string) {
     const result = await this.serviceRequestsService.confirmPrice(id, user.id);
     return { success: true, message: 'Price confirmed', data: result };
+  }
+
+  // ============================================
+  // TRANSPARENT DIGITAL ESTIMATES
+  // ============================================
+
+  @Post(':id/estimate')
+  @Roles(UserRole.WORKER)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Worker provides a detailed estimate for the request' })
+  @ApiResponse({ status: 200, description: 'Estimate created' })
+  async createEstimate(
+    @CurrentUser() user: User,
+    @Param('id') requestId: string,
+    @Body(ZodValidate(EstimateSchema)) dto: EstimateDto,
+  ) {
+    const result = await this.serviceRequestsService.createEstimate(requestId, dto, user.id);
+    return { success: true, data: result };
+  }
+
+  @Post(':id/estimate/approve-customer')
+  @Roles(UserRole.USER)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Customer approves the estimate' })
+  @ApiResponse({ status: 200, description: 'Estimate approved by customer' })
+  async approveEstimateByCustomer(
+    @CurrentUser() user: User,
+    @Param('id') requestId: string,
+  ) {
+    const result = await this.serviceRequestsService.approveEstimateByCustomer(requestId, user.id);
+    return { success: true, data: result };
+  }
+
+  @Post(':id/estimate/approve-worker')
+  @Roles(UserRole.WORKER)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Worker approves/re-approves the estimate' })
+  @ApiResponse({ status: 200, description: 'Estimate approved by worker' })
+  async approveEstimateByWorker(
+    @CurrentUser() user: User,
+    @Param('id') requestId: string,
+  ) {
+    const result = await this.serviceRequestsService.approveEstimateByWorker(requestId, user.id);
+    return { success: true, data: result };
+  }
+
+  @Get(':id/quotation/pdf')
+  @Roles(UserRole.USER, UserRole.WORKER)
+  @ApiOperation({ summary: 'Download MistriPe letterhead quotation/invoice PDF' })
+  async downloadQuotationPdf(
+    @CurrentUser() user: User,
+    @Param('id') requestId: string,
+    @Query('download') download: string | undefined,
+    @Res() res: Response,
+  ) {
+    const { buffer, filename } = await this.serviceRequestsService.getQuotationPdf(requestId, {
+      viewerUserId: user.id,
+    });
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader(
+      'Content-Disposition',
+      `${download === '1' ? 'attachment' : 'inline'}; filename="${filename}"`,
+    );
+    res.send(buffer);
+  }
+
+  @Public()
+  @Get(':id/quotation/pdf/public')
+  @ApiOperation({ summary: 'Public signed MistriPe letterhead quotation/invoice PDF for WhatsApp links' })
+  async downloadPublicQuotationPdf(
+    @Param('id') requestId: string,
+    @Query('token') token: string,
+    @Res() res: Response,
+  ) {
+    const { buffer, filename } = await this.serviceRequestsService.getQuotationPdf(requestId, {
+      token,
+    });
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="${filename}"`);
+    res.send(buffer);
+  }
+
+  @Post(':id/quotation/share-whatsapp')
+  @Roles(UserRole.USER, UserRole.WORKER)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Share MistriPe quotation PDF to customer WhatsApp' })
+  async shareQuotationWhatsApp(
+    @CurrentUser() user: User,
+    @Param('id') requestId: string,
+  ) {
+    const data = await this.serviceRequestsService.shareQuotationWhatsApp(requestId, user.id);
+    return { success: true, message: 'Quotation shared via WhatsApp', data };
   }
 
   @Post(':id/quote')

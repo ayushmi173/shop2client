@@ -16,7 +16,7 @@ const logger = createLogger('ImageOptimizer');
  *
  * Hosted URLs (http/https) are passed through untouched.
  */
-export type ImageKind = 'avatar' | 'document';
+export type ImageKind = 'avatar' | 'document' | 'site';
 
 interface ImageProfile {
   maxWidth: number;
@@ -31,19 +31,27 @@ const PROFILES: Record<ImageKind, ImageProfile> = {
   avatar: {
     maxWidth: 512,
     maxHeight: 512,
-    quality: 80,
+    quality: 70,
     format: 'webp',
     maxBase64Chars: 30_000_000, // ~22 MB of binary input
   },
   // Aadhaar/PAN images are read by a human admin, so keep the text sharp.
-  // 1800px on the long edge at quality 84 is normally 80-90% smaller than the
+  // 1440px on the long edge at quality 75 is ~85-95% smaller than the
   // phone photo, while the number and address stay readable.
   document: {
-    maxWidth: 1800,
-    maxHeight: 1800,
-    quality: 84,
+    maxWidth: 1440,
+    maxHeight: 1440,
+    quality: 75,
     format: 'jpeg',
     maxBase64Chars: 40_000_000,
+  },
+  // Site / problem & completion photos: aggressive WebP compression for minimal cloud storage.
+  site: {
+    maxWidth: 1080,
+    maxHeight: 1080,
+    quality: 68,
+    format: 'webp',
+    maxBase64Chars: 20_000_000,
   },
 };
 
@@ -102,7 +110,7 @@ export async function optimizeImageBuffer(
       });
 
     return profile.format === 'webp'
-      ? pipeline.webp({ quality: profile.quality, effort: 4 }).toBuffer()
+      ? pipeline.webp({ quality: profile.quality, effort: 6 }).toBuffer()
       : pipeline.jpeg({ quality: profile.quality, mozjpeg: true }).toBuffer();
   };
 

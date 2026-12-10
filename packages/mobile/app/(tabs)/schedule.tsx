@@ -25,6 +25,7 @@ export default function WorkerScheduleScreen() {
     useWorkerStore();
   const [refreshing, setRefreshing] = useState(false);
   const [openLeads, setOpenLeads] = useState<OpenLeadItem[]>([]);
+  const [leadsLoaded, setLeadsLoaded] = useState(false);
   const [claimingId, setClaimingId] = useState<string | null>(null);
   const [quotingLeadId, setQuotingLeadId] = useState<string | null>(null);
   const [quoteAmount, setQuoteAmount] = useState('');
@@ -61,6 +62,7 @@ export default function WorkerScheduleScreen() {
     try {
       const res = await api.get<OpenLeadItem[]>('/service-requests/open-leads?limit=10');
       setOpenLeads(Array.isArray(res.data) ? res.data : []);
+      setLeadsLoaded(true);
     } catch {
       // Non-critical if worker has no open leads.
     }
@@ -113,6 +115,16 @@ export default function WorkerScheduleScreen() {
         <Text style={styles.eyebrow}>YOUR WORK</Text>
         <Text style={styles.title}>Schedule</Text>
         <Text style={styles.subtitle}>Accepted jobs and work in progress, in date order.</Text>
+
+        {openLeads.length === 0 && leadsLoaded && (
+          <View style={styles.noLeadsCard}>
+            <Ionicons name="navigate-outline" size={22} color={colors.text.tertiary} />
+            <Text style={styles.noLeadsTitle}>No open jobs in your area</Text>
+            <Text style={styles.noLeadsText}>
+              Only jobs inside your service radius appear here. Jobs farther away are not shown.
+            </Text>
+          </View>
+        )}
 
         {openLeads.length > 0 && (
           <View style={styles.leadsSection}>
@@ -279,6 +291,29 @@ const styles = StyleSheet.create({
     color: colors.text.secondary,
     fontSize: fontSize.sm,
     lineHeight: 21,
+    textAlign: 'center',
+  },
+  noLeadsCard: {
+    alignItems: 'center',
+    marginBottom: spacing.lg,
+    padding: spacing.lg,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: colors.border.medium,
+    backgroundColor: colors.white,
+  },
+  noLeadsTitle: {
+    marginTop: spacing.xs,
+    color: colors.text.primary,
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.semibold,
+  },
+  noLeadsText: {
+    marginTop: 2,
+    color: colors.text.secondary,
+    fontSize: fontSize.xs,
+    lineHeight: 18,
     textAlign: 'center',
   },
   leadsSection: { marginBottom: spacing.lg, gap: spacing.sm },

@@ -293,7 +293,7 @@ const styles = StyleSheet.create({
     opacity: 0.6,
   },
   shapesContainer: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
   },
   shape: {
     position: 'absolute',

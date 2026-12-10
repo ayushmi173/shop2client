@@ -126,6 +126,26 @@ export interface ServiceRequestListItem {
     lastName?: string;
   };
   estimatedPrice?: number;
+  finalPrice?: number;
+  labourCharges?: number;
+  materialCharges?: number;
+  visitingCharges?: number;
+  additionalCharges?: number;
+  warrantyMonths?: number;
+  estimateApprovedByWorker?: boolean;
+  estimateApprovedByCustomer?: boolean;
+  enRouteAt?: string | null;
+  etaMinutes?: number | null;
+  estimatedArrivalAt?: string | null;
+  workerLatitude?: number | null;
+  workerLongitude?: number | null;
+  workerLocationUpdatedAt?: string | null;
+  workerIdentity?: string | null;
+  vehicleDetails?: string | null;
+  arrivalNotifiedAt?: string | null;
+  trackingSharedWith?: string[];
+  serviceLatitude?: number | null;
+  serviceLongitude?: number | null;
   preferredDate?: string;
   createdAt: string;
 }

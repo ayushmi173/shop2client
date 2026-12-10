@@ -10,7 +10,9 @@ import {
   Modal,
   Platform,
   Linking,
+  Image,
 } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { router, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -101,6 +103,35 @@ export default function BookServiceScreen() {
   }, [params.workerId]);
   const [isLoadingWorker, setIsLoadingWorker] = React.useState(false);
   const [booking, setBooking] = React.useState(false);
+  const [sitePhotos, setSitePhotos] = React.useState<string[]>([]);
+
+  const pickSitePhotos = async () => {
+    if (sitePhotos.length >= 4) return;
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert('Permission needed', 'Allow photo library access to attach site photos.');
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsMultipleSelection: true,
+      selectionLimit: 4 - sitePhotos.length,
+      quality: 0.45,
+      base64: true,
+    });
+    if (result.canceled || !result.assets?.length) return;
+    const added = result.assets
+      .slice(0, 4 - sitePhotos.length)
+      .map((asset) =>
+        asset.base64
+          ? `data:${asset.mimeType || 'image/jpeg'};base64,${asset.base64}`
+          : null,
+      )
+      .filter((v): v is string => Boolean(v));
+    if (added.length > 0) {
+      setSitePhotos((prev) => [...prev, ...added].slice(0, 4));
+    }
+  };
 
   const workerName =
     params.name ||
@@ -201,6 +232,7 @@ export default function BookServiceScreen() {
         preferredTimeSlot: normalizedTime,
         serviceAddress: serviceAddress.trim(),
         ...(addressCoords ? { serviceLatitude: addressCoords.latitude, serviceLongitude: addressCoords.longitude } : {}),
+        ...(sitePhotos.length > 0 ? { sitePhotos } : {}),
         urgency: 'NORMAL',
         paymentMethod: !isBroadcast && payOnline ? 'ONLINE' : 'LATER',
       });
@@ -456,6 +488,33 @@ export default function BookServiceScreen() {
                   <Ionicons name="add-outline" size={16} color={colors.primary[600]} />
                 </Pressable>
               </View>
+            </View>
+          </View>
+
+          <View style={styles.section}>
+            <View style={styles.sectionRow}>
+              <Text style={styles.sectionTitle}>Site / problem photos (optional)</Text>
+              <Text style={styles.photoCount}>{sitePhotos.length}/4</Text>
+            </View>
+            <View style={styles.photoRow}>
+              {sitePhotos.map((uri, idx) => (
+                <View key={`${idx}-${uri.slice(0, 18)}`} style={styles.photoThumbWrap}>
+                  <Image source={{ uri }} style={styles.photoThumb} />
+                  <Pressable
+                    style={styles.photoRemoveBtn}
+                    onPress={() => setSitePhotos((prev) => prev.filter((_, i) => i !== idx))}
+                    accessibilityLabel={`Remove photo ${idx + 1}`}
+                  >
+                    <Ionicons name="close" size={12} color="#fff" />
+                  </Pressable>
+                </View>
+              ))}
+              {sitePhotos.length < 4 && (
+                <Pressable style={styles.photoAddBtn} onPress={pickSitePhotos}>
+                  <Ionicons name="camera-outline" size={22} color={colors.primary[600]} />
+                  <Text style={styles.photoAddText}>Add photo</Text>
+                </Pressable>
+              )}
             </View>
           </View>
 
@@ -1097,5 +1156,56 @@ const styles = StyleSheet.create({
     fontSize: fontSize.xs,
     color: colors.text.secondary,
     textAlign: 'center',
+  },
+  photoCount: {
+    fontSize: fontSize.xs,
+    color: colors.text.secondary,
+    fontWeight: fontWeight.medium,
+  },
+  photoRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+    marginTop: spacing.xs,
+  },
+  photoThumbWrap: {
+    width: 72,
+    height: 72,
+    borderRadius: borderRadius.lg,
+    overflow: 'hidden',
+    position: 'relative',
+    backgroundColor: colors.background.secondary,
+  },
+  photoThumb: {
+    width: '100%',
+    height: '100%',
+  },
+  photoRemoveBtn: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: 'rgba(0,0,0,0.65)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  photoAddBtn: {
+    width: 72,
+    height: 72,
+    borderRadius: borderRadius.lg,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: colors.primary[300],
+    backgroundColor: colors.primary[50],
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+  },
+  photoAddText: {
+    fontSize: 11,
+    color: colors.primary[700],
+    fontWeight: fontWeight.medium,
   },
 });

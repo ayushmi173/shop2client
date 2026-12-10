@@ -1,8 +1,15 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Check, Crosshair, Loader2, MapPin, Search, X } from 'lucide-react';
+import { Check, Crosshair, Loader2, MapPin, Search } from 'lucide-react';
 import { Button, Input } from '@/components/design/ui';
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { useLocationSuggestions } from '@/lib/hooks/use-location-suggestions';
 import { reverseGeocode } from '@/lib/location-suggestions';
 
@@ -71,20 +78,6 @@ export function LocationPicker({
     }
   }, [open]);
 
-  useEffect(() => {
-    if (!open) return;
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.body.style.overflow = previous;
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [open, onClose]);
-
   if (!open) return null;
 
   const choose = (location: PickedLocation) => {
@@ -128,33 +121,13 @@ export function LocationPicker({
   const groupingLabel = query.trim() ? 'Cities' : 'Popular cities';
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-      onClick={onClose}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="location-picker-title"
-        onClick={(event) => event.stopPropagation()}
-        className="mx-auto w-full max-w-[calc(100vw-2rem)] sm:max-w-md max-h-[85vh] flex flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-2xl"
-      >
-        <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
-          <h2 id="location-picker-title" className="text-base font-semibold">
-            Choose location
-          </h2>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Close location picker"
-            className="size-9"
-            onClick={onClose}
-          >
-            <X className="size-4" />
-          </Button>
-        </div>
+    <Dialog open={open} onOpenChange={(nextOpen) => { if (!nextOpen) onClose(); }}>
+      <DialogContent className="max-w-md p-0">
+        <DialogHeader className="px-5 py-4">
+          <DialogTitle>Choose location</DialogTitle>
+        </DialogHeader>
 
-        <div className="flex-1 overflow-y-auto px-4 py-4">
+        <DialogBody className="px-5 py-4">
           <Button
             variant="outline"
             className="h-11 w-full justify-start gap-2"
@@ -234,8 +207,8 @@ export function LocationPicker({
               </>
             )}
           </div>
-        </div>
-      </div>
-    </div>
+        </DialogBody>
+      </DialogContent>
+    </Dialog>
   );
 }

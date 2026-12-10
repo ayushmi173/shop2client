@@ -18,6 +18,10 @@ import {
   CompleteRequestDto,
   CancelRequestDto,
   ServiceRequestQueryDto,
+  EstimateDto,
+  StartTrackingDto,
+  UpdateTrackingLocationDto,
+  ShareTrackingDto,
   ServiceRequestListItem,
   ServiceRequestDetail,
   QuoteRequestDto,
@@ -27,6 +31,8 @@ import {
 } from './dto';
 import { createPaginatedResponse } from '../common';
 import { NotificationsService } from '../notifications';
+import { NotificationChannelService } from '../notifications/notification-channel.service';
+import { buildQuotationPdf } from './quotation-pdf';
 import { optimizeDataUrlImages } from '../common/images/image-optimizer';
 import { NotificationQueue } from '../jobs';
 import {
@@ -67,6 +73,7 @@ export class ServiceRequestsService {
     private prisma: PrismaService,
     private workersService: WorkersService,
     private notifications: NotificationsService,
+    private notificationChannels: NotificationChannelService,
     private notificationQueue: NotificationQueue,
     private config: ConfigService,
   ) {}
@@ -125,6 +132,14 @@ export class ServiceRequestsService {
     // Generate request number
     const requestNumber = await this.generateRequestNumber();
 
+    const sitePhotos = dto.sitePhotos?.length
+      ? (
+          await optimizeDataUrlImages(
+            dto.sitePhotos.slice(0, 4).map((value) => ({ value, kind: 'site' as const })),
+          )
+        ).filter((v): v is string => Boolean(v))
+      : [];
+
     const request = await this.prisma.serviceRequest.create({
       data: {
         requestNumber,
@@ -140,6 +155,7 @@ export class ServiceRequestsService {
         serviceLatitude: dto.serviceLatitude,
         serviceLongitude: dto.serviceLongitude,
         serviceAddress: dto.serviceAddress,
+        sitePhotos,
         status: ServiceRequestStatus.PENDING,
         paymentMethod: dto.paymentMethod ?? 'LATER',
         paymentStatus: PaymentStatus.UNPAID,
@@ -355,6 +371,20 @@ export class ServiceRequestsService {
     );
   }
 
+  /** Straight-line distance in km between two points. */
+  private kmBetween(lat1: number, lon1: number, lat2: number, lon2: number): number {
+    const R = 6371;
+    const dLat = ((lat2 - lat1) * Math.PI) / 180;
+    const dLon = ((lon2 - lon1) * Math.PI) / 180;
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos((lat1 * Math.PI) / 180) *
+        Math.cos((lat2 * Math.PI) / 180) *
+        Math.sin(dLon / 2) *
+        Math.sin(dLon / 2);
+    return parseFloat((R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))).toFixed(1));
+  }
+
   /**
    * Open / broadcast requests in the worker's professions that have not been
    * claimed by any professional yet. Exact customer contact/address stays hidden
@@ -406,7 +436,7 @@ export class ServiceRequestsService {
     const maxKm = Math.max(profile.serviceRadius || 10, 15);
     const urgencyRank: Record<string, number> = { EMERGENCY: 3, URGENT: 2, NORMAL: 1 };
 
-    const filtered = requests
+    const withDistance = requests
       .map((request) => {
         let distanceKm: number | undefined;
         if (
@@ -426,10 +456,16 @@ export class ServiceRequestsService {
           distanceKm = parseFloat((R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))).toFixed(1));
         }
         return { request, distanceKm };
-      })
+      });
+
+    // A pro only sees jobs they can actually reach inside their own service
+    // radius. Jobs far away are useless to them, so the list stays empty and
+    // the customer is told that no pro covers the area.
+    const filtered = withDistance
       .filter(({ distanceKm }) => distanceKm === undefined || distanceKm <= maxKm)
       .sort((a, b) => {
-        const uDiff = (urgencyRank[b.request.urgency] ?? 1) - (urgencyRank[a.request.urgency] ?? 1);
+        const uDiff =
+          (urgencyRank[b.request.urgency] ?? 1) - (urgencyRank[a.request.urgency] ?? 1);
         if (uDiff !== 0) return uDiff;
         return new Date(b.request.createdAt).getTime() - new Date(a.request.createdAt).getTime();
       });
@@ -1362,6 +1398,11 @@ export class ServiceRequestsService {
       `Request ${request.requestNumber} completed by worker ${workerId}` +
         `${duration !== null ? ` in ${duration} min` : ''}`,
     );
+
+    // Auto-share MistriPe invoice/quotation PDF to customer WhatsApp on checkout.
+    this.shareQuotationWhatsApp(requestId, workerId).catch((err) => {
+      this.logger.warn(`Auto WhatsApp quotation share skipped: ${(err as Error).message}`);
+    });
 
     return { success: true, status: updated.status };
   }
@@ -2324,6 +2365,145 @@ export class ServiceRequestsService {
 
   // ============================================
   // HELPERS
+// ============================================
+// Transparent Digital Estimates
+// ============================================
+
+/**
+ * Create the initial estimate for a service request when a worker provides a quote
+ */
+async createEstimate(requestId: string, dto: EstimateDto, workerId: string) {
+  const existing = await this.prisma.serviceRequest.findUnique({
+    where: { id: requestId },
+    select: { id: true, workerId: true, userId: true, status: true, title: true, estimatedPrice: true },
+  });
+  if (!existing) {
+    throw new NotFoundException('Service request not found');
+  }
+  if (existing.workerId !== workerId) {
+    throw new ForbiddenException('Only the assigned worker can provide an estimate');
+  }
+  if (
+    existing.status !== ServiceRequestStatus.ACCEPTED &&
+    existing.status !== ServiceRequestStatus.IN_PROGRESS
+  ) {
+    throw new BadRequestException('Estimates can only be updated on accepted or active bookings');
+  }
+
+  const labour = dto.labourCharges ?? 0;
+  const material = dto.materialCharges ?? 0;
+  const visiting = dto.visitingCharges ?? 0;
+  const additional = dto.additionalCharges ?? 0;
+  const total = labour + material + visiting + additional;
+
+  const updated = await this.prisma.serviceRequest.update({
+    where: { id: requestId },
+    data: {
+      labourCharges: dto.labourCharges ?? 0,
+      materialCharges: dto.materialCharges ?? 0,
+      visitingCharges: dto.visitingCharges ?? 0,
+      additionalCharges: dto.additionalCharges ?? 0,
+      warrantyMonths: dto.warrantyMonths ?? 0,
+      estimatedPrice: total > 0 ? total : existing.estimatedPrice,
+      estimateApprovedByWorker: true,
+      estimateApprovedByCustomer: false,
+    },
+    include: {
+      profession: true,
+      user: { select: { firstName: true, lastName: true } },
+      worker: { select: { firstName: true, lastName: true } },
+    },
+  });
+
+  // Notify the customer that the worker has provided an estimate
+  await this.notifications.notify({
+    userId: updated.userId,
+    type: NotificationType.SYSTEM,
+    title: 'New digital estimate ready',
+    message: `Estimate for "${updated.title}": ₹${total} (Labour ₹${labour}, Material ₹${material}, Visiting ₹${visiting}${additional ? `, Additional ₹${additional}` : ''})${dto.warrantyMonths ? ` · ${dto.warrantyMonths} mo warranty` : ''}. Please review and approve.`,
+    data: { requestId, action: 'review-estimate' },
+  }).catch(() => undefined);
+
+  this.logger.log(`Estimate created for request ${requestId} by worker ${workerId}`);
+
+  return this.mapToDetail(updated, workerId);
+}
+
+/**
+ * Approve the estimate by the customer
+ */
+async approveEstimateByCustomer(requestId: string, customerId: string) {
+  const existing = await this.prisma.serviceRequest.findUnique({
+    where: { id: requestId },
+    select: { id: true, userId: true, workerId: true, status: true },
+  });
+  if (!existing) {
+    throw new NotFoundException('Service request not found');
+  }
+  if (existing.userId !== customerId) {
+    throw new ForbiddenException('Only the customer can approve this estimate');
+  }
+
+  const updated = await this.prisma.serviceRequest.update({
+    where: { id: requestId },
+    data: {
+      estimateApprovedByCustomer: true,
+      priceConfirmedAt: new Date(),
+    },
+    include: {
+      profession: true,
+      user: { select: { firstName: true, lastName: true } },
+      worker: { select: { firstName: true, lastName: true } },
+    },
+  });
+
+  // Notify the worker that the customer has approved the estimate
+  if (updated.workerId) {
+    await this.notifications.notify({
+      userId: updated.workerId,
+      type: NotificationType.SYSTEM,
+      title: 'Estimate approved by customer',
+      message: `The customer has digitally approved the estimate for "${updated.title}".`,
+      data: { requestId, action: 'estimate-approved' },
+    }).catch(() => undefined);
+  }
+
+  this.logger.log(`Estimate approved by customer for request ${requestId}`);
+
+  return this.mapToDetail(updated, customerId);
+}
+
+/**
+ * Approve the estimate by the worker (re-approval or confirmation)
+ */
+async approveEstimateByWorker(requestId: string, workerId: string) {
+  const existing = await this.prisma.serviceRequest.findUnique({
+    where: { id: requestId },
+    select: { id: true, workerId: true },
+  });
+  if (!existing) {
+    throw new NotFoundException('Service request not found');
+  }
+  if (existing.workerId !== workerId) {
+    throw new ForbiddenException('Only the assigned worker can approve this estimate');
+  }
+
+  const updated = await this.prisma.serviceRequest.update({
+    where: { id: requestId },
+    data: {
+      estimateApprovedByWorker: true,
+    },
+    include: {
+      profession: true,
+      user: { select: { firstName: true, lastName: true } },
+      worker: { select: { firstName: true, lastName: true } },
+    },
+  });
+
+  this.logger.log(`Estimate approved by worker for request ${requestId}`);
+
+  return this.mapToDetail(updated, workerId);
+}
   // ============================================
 
   /**
@@ -2521,10 +2701,28 @@ export class ServiceRequestsService {
       preferredTimeSlot: request.preferredTimeSlot,
       // Pending leads show the job summary but not the customer's exact address.
       serviceAddress: isCustomer || isActive ? request.serviceAddress : undefined,
+      serviceLatitude: isCustomer || isActive ? request.serviceLatitude : undefined,
+      serviceLongitude: isCustomer || isActive ? request.serviceLongitude : undefined,
       createdAt: request.createdAt,
       acceptedAt: request.acceptedAt,
       enRouteAt: request.enRouteAt,
       etaMinutes: request.etaMinutes,
+      estimatedArrivalAt: request.estimatedArrivalAt,
+      workerLatitude: request.workerLatitude,
+      workerLongitude: request.workerLongitude,
+      workerLocationUpdatedAt: request.workerLocationUpdatedAt,
+      workerIdentity: request.workerIdentity,
+      vehicleDetails: request.vehicleDetails,
+      arrivalNotifiedAt: request.arrivalNotifiedAt,
+      trackingSharedWith: request.trackingSharedWith ?? [],
+      sitePhotos: request.sitePhotos ?? [],
+      labourCharges: request.labourCharges != null ? parseFloat(request.labourCharges) : undefined,
+      materialCharges: request.materialCharges != null ? parseFloat(request.materialCharges) : undefined,
+      visitingCharges: request.visitingCharges != null ? parseFloat(request.visitingCharges) : undefined,
+      additionalCharges: request.additionalCharges != null ? parseFloat(request.additionalCharges) : undefined,
+      warrantyMonths: request.warrantyMonths ?? undefined,
+      estimateApprovedByWorker: request.estimateApprovedByWorker ?? false,
+      estimateApprovedByCustomer: request.estimateApprovedByCustomer ?? false,
       startedAt: request.startedAt,
       completedAt: request.completedAt,
       statusHistory: request.statusHistory,
@@ -2590,13 +2788,17 @@ export class ServiceRequestsService {
   async submitQuote(
     requestId: string,
     workerId: string,
-    body: { amount: number; estimatedHours?: number; note?: string },
+    body: { amount: number; estimatedHours?: number; bidType?: string; note?: string },
   ) {
     const amount = Number(body.amount);
     if (!Number.isFinite(amount) || amount <= 0) {
       throw new BadRequestException('Quote amount must be greater than zero');
     }
     const estimatedHours = body.estimatedHours ? Math.min(24, Math.max(1, Math.round(body.estimatedHours))) : 2;
+    const bidType = this.normalizeBidType(body.bidType);
+    if (!bidType) {
+      throw new BadRequestException('Bid type must be FIXED, HOURLY or VISIT');
+    }
     const note = body.note?.trim().slice(0, 500) || null;
 
     const request = await this.prisma.serviceRequest.findUnique({
@@ -2612,8 +2814,8 @@ export class ServiceRequestsService {
 
     const quote = await this.prisma.serviceQuote.upsert({
       where: { requestId_workerId: { requestId, workerId } },
-      update: { amount, estimatedHours, note, status: 'PENDING' },
-      create: { requestId, workerId, amount, estimatedHours, note },
+      update: { amount, estimatedHours, bidType, note, status: 'PENDING' },
+      create: { requestId, workerId, amount, estimatedHours, bidType, note },
     });
 
     await this.prisma.notification.create({
@@ -2630,6 +2832,12 @@ export class ServiceRequestsService {
       ...quote,
       amount: parseFloat(quote.amount.toString()),
     };
+  }
+
+  /** Keep the bid type to the three supported values. */
+  private normalizeBidType(value?: string): 'FIXED' | 'HOURLY' | 'VISIT' | null {
+    const type = (value ?? 'FIXED').toUpperCase();
+    return type === 'FIXED' || type === 'HOURLY' || type === 'VISIT' ? type : null;
   }
 
   async getQuotes(requestId: string, requesterId: string) {
@@ -2672,11 +2880,262 @@ export class ServiceRequestsService {
       workerId: q.workerId,
       amount: parseFloat(q.amount.toString()),
       estimatedHours: q.estimatedHours,
+      bidType: q.bidType,
       note: q.note,
       status: q.status,
       createdAt: q.createdAt,
       worker: q.worker,
     }));
+  }
+
+  /**
+   * Customer quote feed: every pro bid and every direct pro quote across the
+   * customer's open bookings, in one list. This is what the customer scrolls
+   * to compare offers.
+   */
+  async getQuotesFeed(userId: string) {
+    const requests = await this.prisma.serviceRequest.findMany({
+      where: {
+        userId,
+        deletedAt: null,
+        status: { in: [ServiceRequestStatus.PENDING, ServiceRequestStatus.ACCEPTED] },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+      include: {
+        profession: { select: { name: true, slug: true } },
+        worker: {
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            avatarUrl: true,
+            workerProfile: {
+              select: {
+                averageRating: true,
+                totalReviews: true,
+                completedJobs: true,
+                verificationStatus: true,
+                hourlyRate: true,
+              },
+            },
+          },
+        },
+        quotes: {
+          where: { status: { in: ['PENDING', 'ACCEPTED'] } },
+          orderBy: { amount: 'asc' },
+          include: {
+            worker: {
+              select: {
+                id: true,
+                firstName: true,
+                lastName: true,
+                avatarUrl: true,
+                workerProfile: {
+                  select: {
+                    averageRating: true,
+                    totalReviews: true,
+                    completedJobs: true,
+                    verificationStatus: true,
+                    hourlyRate: true,
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    type FeedWorker = {
+      id: string;
+      firstName: string;
+      lastName: string | null;
+      avatarUrl: string | null;
+      workerProfile: {
+        averageRating: number;
+        totalReviews: number;
+        completedJobs: number;
+        verificationStatus: string;
+        hourlyRate: unknown;
+      } | null;
+    } | null;
+
+    const mapWorker = (worker: FeedWorker) =>
+      worker
+        ? {
+            id: worker.id,
+            name: `${worker.firstName ?? ''} ${worker.lastName ?? ''}`.trim() || 'Professional',
+            avatarUrl: worker.avatarUrl ?? null,
+            rating: worker.workerProfile?.averageRating ?? 0,
+            totalReviews: worker.workerProfile?.totalReviews ?? 0,
+            completedJobs: worker.workerProfile?.completedJobs ?? 0,
+            verificationStatus: worker.workerProfile?.verificationStatus ?? null,
+            hourlyRate:
+              worker.workerProfile?.hourlyRate != null
+                ? Number(worker.workerProfile.hourlyRate)
+                : null,
+          }
+        : null;
+
+    const requestSummary = (request: (typeof requests)[number]) => ({
+      requestId: request.id,
+      requestNumber: request.requestNumber,
+      requestTitle: request.title,
+      requestStatus: request.status,
+      profession: request.profession?.name ?? null,
+      urgency: request.urgency,
+      preferredDate: request.preferredDate,
+      preferredTimeSlot: request.preferredTimeSlot,
+      serviceAddress: request.serviceAddress,
+      requestCreatedAt: request.createdAt,
+    });
+
+    const items: Array<Record<string, any>> = [];
+
+    for (const request of requests) {
+      const pendingBids = request.quotes.filter((quote) => quote.status === 'PENDING');
+      const lowestBid = pendingBids.length
+        ? Math.min(...pendingBids.map((quote) => Number(quote.amount)))
+        : null;
+
+      for (const quote of request.quotes) {
+        const amount = Number(quote.amount);
+        const isPending = quote.status === 'PENDING';
+        items.push({
+          id: `quote_${quote.id}`,
+          kind: 'BID',
+          quoteId: quote.id,
+          ...requestSummary(request),
+          amount,
+          estimatedHours: quote.estimatedHours,
+          bidType: quote.bidType ?? 'FIXED',
+          note: quote.note,
+          quoteStatus: quote.status,
+          createdAt: quote.createdAt,
+          worker: mapWorker(quote.worker),
+          isLowestBid: isPending && lowestBid !== null && amount === lowestBid,
+          canAccept:
+            isPending &&
+            request.status === ServiceRequestStatus.PENDING &&
+            !request.workerId,
+          canConfirmPrice: false,
+        });
+      }
+
+      // The pro the customer booked directly also sends a price. Show it in
+      // the same feed until the customer confirms it.
+      if (
+        request.workerId &&
+        request.estimatedPrice != null &&
+        request.priceConfirmedAt == null
+      ) {
+        items.push({
+          id: `direct_${request.id}`,
+          kind: 'DIRECT_QUOTE',
+          quoteId: null,
+          ...requestSummary(request),
+          amount: Number(request.estimatedPrice),
+          estimatedHours: null,
+          bidType: 'FIXED',
+          note: 'Price sent by the professional you booked.',
+          quoteStatus: 'PENDING',
+          createdAt: request.acceptedAt ?? request.updatedAt,
+          worker: mapWorker(request.worker),
+          isLowestBid: false,
+          canAccept: false,
+          canConfirmPrice: true,
+        });
+      }
+    }
+
+    items.sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+    );
+
+    // An open job with no bid may simply have no pro in range. Check coverage
+    // so the customer is told instead of waiting for quotes that cannot come.
+    const uncovered = requests.filter(
+      (request) =>
+        request.status === ServiceRequestStatus.PENDING &&
+        !request.workerId &&
+        request.quotes.filter((quote) => quote.status === 'PENDING').length === 0,
+    );
+
+    const uncoveredProfessionIds = Array.from(
+      new Set(uncovered.map((request) => request.professionId).filter(Boolean)),
+    ) as string[];
+
+    const professionals = uncoveredProfessionIds.length
+      ? await this.prisma.workerProfile.findMany({
+          where: {
+            professions: { some: { professionId: { in: uncoveredProfessionIds } } },
+          },
+          select: {
+            serviceRadius: true,
+            professions: { select: { professionId: true } },
+            user: {
+              select: {
+                location: { select: { latitude: true, longitude: true } },
+              },
+            },
+          },
+          take: 2000,
+        })
+      : [];
+
+    const uncoveredRequests = uncovered.map((request) => {
+      const lat = request.serviceLatitude;
+      const lng = request.serviceLongitude;
+      const inTrade = professionals.filter((pro) =>
+        pro.professions.some((p) => p.professionId === request.professionId),
+      );
+      let prosInRadius = 0;
+      let nearestKm: number | null = null;
+      for (const pro of inTrade) {
+        const location = pro.user?.location;
+        if (!location || lat == null || lng == null) continue;
+        const km = this.kmBetween(lat, lng, location.latitude, location.longitude);
+        if (nearestKm === null || km < nearestKm) nearestKm = km;
+        if (km <= (pro.serviceRadius || 10)) prosInRadius += 1;
+      }
+      return {
+        requestId: request.id,
+        requestNumber: request.requestNumber,
+        requestTitle: request.title,
+        profession: request.profession?.name ?? null,
+        serviceAddress: request.serviceAddress,
+        prosInRadius,
+        nearestProKm: nearestKm != null ? Math.round(nearestKm) : null,
+      };
+    });
+
+    const bids = items.filter((item) => item.kind === 'BID');
+    // Direct quotes are for a different job, so they must not change the bid
+    // comparison numbers.
+    const pendingAmounts = bids
+      .filter((item) => item.quoteStatus === 'PENDING')
+      .map((item) => item.amount as number);
+
+    return {
+      items,
+      uncoveredRequests,
+      stats: {
+        bids: bids.length,
+        openRequests: requests.filter(
+          (request) =>
+            request.status === ServiceRequestStatus.PENDING && !request.workerId,
+        ).length,
+        requestsWithQuotes: new Set(
+          bids.filter((item) => item.quoteStatus === 'PENDING').map((item) => item.requestId),
+        ).size,
+        totalRequests: requests.length,
+        bestBid: pendingAmounts.length ? Math.min(...pendingAmounts) : null,
+        averageBid: pendingAmounts.length
+          ? Math.round(pendingAmounts.reduce((sum, amount) => sum + amount, 0) / pendingAmounts.length)
+          : null,
+      },
+    };
   }
 
   async acceptQuote(requestId: string, quoteId: string, userId: string) {
@@ -2772,5 +3231,509 @@ export class ServiceRequestsService {
     }).catch(() => undefined);
 
     return updated;
+  }
+
+  // ============================================
+  // LIVE WORKER TRACKING
+  // ============================================
+
+  private getTrackingSecret(): string {
+    return (
+      this.config.get<string>('JWT_SECRET') ||
+      this.config.get<string>('APP_SECRET') ||
+      'mistripe-live-tracking-secret'
+    );
+  }
+
+  private generateTrackingShareToken(requestId: string, userId: string): string {
+    return createHmac('sha256', this.getTrackingSecret())
+      .update(`${requestId}:${userId}:tracking`)
+      .digest('hex')
+      .slice(0, 32);
+  }
+
+  private verifyTrackingShareToken(requestId: string, userId: string, token: string): boolean {
+    if (!token) return false;
+    const expected = this.generateTrackingShareToken(requestId, userId);
+    const a = Buffer.from(expected, 'utf8');
+    const b = Buffer.from(token, 'utf8');
+    return a.length === b.length && timingSafeEqual(a, b);
+  }
+
+  async startTracking(requestId: string, workerId: string, dto: StartTrackingDto) {
+    const request = await this.prisma.serviceRequest.findUnique({
+      where: { id: requestId },
+      include: {
+        worker: {
+          select: {
+            firstName: true,
+            lastName: true,
+            workerProfile: { select: { verificationStatus: true, id: true } },
+          },
+        },
+      },
+    });
+    if (!request) {
+      throw new NotFoundException('Service request not found');
+    }
+    if (request.workerId !== workerId) {
+      throw new ForbiddenException('Only the assigned worker can start live tracking');
+    }
+    if (request.status !== ServiceRequestStatus.ACCEPTED) {
+      throw new BadRequestException('Live tracking can only be started before starting work');
+    }
+
+    const now = new Date();
+    const etaMinutes = dto.etaMinutes ? Math.min(180, Math.max(1, Math.round(dto.etaMinutes))) : 15;
+    const estimatedArrivalAt = new Date(now.getTime() + etaMinutes * 60_000);
+    const fullName = `${request.worker?.firstName ?? ''} ${request.worker?.lastName ?? ''}`.trim();
+    const verifiedLabel =
+      request.worker?.workerProfile?.verificationStatus === 'VERIFIED' ? ' · Aadhaar Verified' : '';
+    const workerIdentity =
+      dto.workerIdentity?.trim() ||
+      request.workerIdentity ||
+      `${fullName || 'Service Pro'}${verifiedLabel}`;
+
+    const updated = await this.prisma.serviceRequest.update({
+      where: { id: requestId },
+      data: {
+        enRouteAt: request.enRouteAt ?? now,
+        etaMinutes,
+        estimatedArrivalAt,
+        workerLatitude: dto.latitude ?? request.workerLatitude,
+        workerLongitude: dto.longitude ?? request.workerLongitude,
+        workerLocationUpdatedAt: dto.latitude != null && dto.longitude != null ? now : request.workerLocationUpdatedAt,
+        workerIdentity,
+        vehicleDetails: dto.vehicleDetails?.trim() || request.vehicleDetails || null,
+        arrivalNotifiedAt: null,
+      },
+      select: {
+        id: true,
+        enRouteAt: true,
+        etaMinutes: true,
+        estimatedArrivalAt: true,
+        workerLatitude: true,
+        workerLongitude: true,
+        workerLocationUpdatedAt: true,
+        workerIdentity: true,
+        vehicleDetails: true,
+        arrivalNotifiedAt: true,
+      },
+    });
+
+    const proName = request.worker?.firstName || 'Your professional';
+    await this.notifications
+      .notify({
+        userId: request.userId,
+        type: NotificationType.REQUEST_ACCEPTED,
+        title: `${proName} started travelling`,
+        message: `Live tracking is active · ETA ~${etaMinutes} mins for "${request.title}".`,
+        data: { requestId: request.id, etaMinutes, action: 'live-tracking' },
+      })
+      .catch(() => undefined);
+
+    return updated;
+  }
+
+  async updateTrackingLocation(
+    requestId: string,
+    workerId: string,
+    dto: UpdateTrackingLocationDto,
+  ) {
+    const request = await this.prisma.serviceRequest.findUnique({
+      where: { id: requestId },
+      select: { id: true, workerId: true, status: true, etaMinutes: true },
+    });
+    if (!request) {
+      throw new NotFoundException('Service request not found');
+    }
+    if (request.workerId !== workerId) {
+      throw new ForbiddenException('Only the assigned worker can update live location');
+    }
+    if (request.status !== ServiceRequestStatus.ACCEPTED) {
+      throw new BadRequestException('Live location can only be updated while travelling');
+    }
+
+    const now = new Date();
+    const etaMinutes = dto.etaMinutes ?? request.etaMinutes ?? 15;
+    const estimatedArrivalAt = new Date(now.getTime() + etaMinutes * 60_000);
+
+    return this.prisma.serviceRequest.update({
+      where: { id: requestId },
+      data: {
+        enRouteAt: request.etaMinutes ? undefined : now,
+        workerLatitude: dto.latitude,
+        workerLongitude: dto.longitude,
+        workerLocationUpdatedAt: now,
+        etaMinutes,
+        estimatedArrivalAt,
+      },
+      select: {
+        id: true,
+        workerLatitude: true,
+        workerLongitude: true,
+        workerLocationUpdatedAt: true,
+        etaMinutes: true,
+        estimatedArrivalAt: true,
+      },
+    });
+  }
+
+  async markArrived(requestId: string, workerId: string) {
+    const request = await this.prisma.serviceRequest.findUnique({
+      where: { id: requestId },
+      include: { worker: { select: { firstName: true } } },
+    });
+    if (!request) {
+      throw new NotFoundException('Service request not found');
+    }
+    if (request.workerId !== workerId) {
+      throw new ForbiddenException('Only the assigned worker can send arrival notification');
+    }
+    if (request.status !== ServiceRequestStatus.ACCEPTED) {
+      throw new BadRequestException('Arrival alert can only be sent before starting work');
+    }
+
+    const now = new Date();
+    const updated = await this.prisma.serviceRequest.update({
+      where: { id: requestId },
+      data: {
+        arrivalNotifiedAt: now,
+        etaMinutes: 0,
+        estimatedArrivalAt: now,
+      },
+      select: {
+        id: true,
+        arrivalNotifiedAt: true,
+        etaMinutes: true,
+        estimatedArrivalAt: true,
+      },
+    });
+
+    const proName = request.worker?.firstName || 'Your professional';
+    await this.notifications
+      .notify({
+        userId: request.userId,
+        type: NotificationType.REQUEST_ACCEPTED,
+        title: `${proName} has arrived!`,
+        message: `${proName} is at your location for "${request.title}".`,
+        data: { requestId: request.id, arrived: true, action: 'live-tracking' },
+      })
+      .catch(() => undefined);
+
+    return updated;
+  }
+
+  async shareTracking(requestId: string, customerId: string, dto: ShareTrackingDto) {
+    const request = await this.prisma.serviceRequest.findUnique({
+      where: { id: requestId },
+      select: { id: true, userId: true },
+    });
+    if (!request) {
+      throw new NotFoundException('Service request not found');
+    }
+    if (request.userId !== customerId) {
+      throw new ForbiddenException('Only the customer can share tracking with family members');
+    }
+
+    const contacts = Array.from(new Set(dto.contacts.map((c) => c.trim()).filter(Boolean)));
+    const updated = await this.prisma.serviceRequest.update({
+      where: { id: requestId },
+      data: { trackingSharedWith: contacts },
+      select: { id: true, trackingSharedWith: true },
+    });
+
+    const shareToken = this.generateTrackingShareToken(requestId, customerId);
+    return {
+      ...updated,
+      shareToken,
+      sharePath: `/track/${requestId}?token=${shareToken}`,
+    };
+  }
+
+  async getTrackingInfo(requestId: string, viewerUserId: string) {
+    const request = await this.prisma.serviceRequest.findUnique({
+      where: { id: requestId },
+      include: {
+        profession: { select: { name: true } },
+        worker: {
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            avatarUrl: true,
+            phone: true,
+            workerProfile: { select: { verificationStatus: true } },
+          },
+        },
+      },
+    });
+    if (!request) {
+      throw new NotFoundException('Service request not found');
+    }
+    if (request.userId !== viewerUserId && request.workerId !== viewerUserId) {
+      throw new ForbiddenException('You do not have access to tracking for this booking');
+    }
+
+    const shareToken =
+      request.userId === viewerUserId
+        ? this.generateTrackingShareToken(request.id, request.userId)
+        : undefined;
+
+    return {
+      id: request.id,
+      requestNumber: request.requestNumber,
+      title: request.title,
+      status: request.status,
+      professionName: request.profession?.name,
+      serviceAddress: request.serviceAddress,
+      serviceLatitude: request.serviceLatitude,
+      serviceLongitude: request.serviceLongitude,
+      enRouteAt: request.enRouteAt,
+      etaMinutes: request.etaMinutes,
+      estimatedArrivalAt: request.estimatedArrivalAt,
+      workerLatitude: request.workerLatitude,
+      workerLongitude: request.workerLongitude,
+      workerLocationUpdatedAt: request.workerLocationUpdatedAt,
+      workerIdentity: request.workerIdentity,
+      vehicleDetails: request.vehicleDetails,
+      arrivalNotifiedAt: request.arrivalNotifiedAt,
+      trackingSharedWith: request.trackingSharedWith ?? [],
+      sitePhotos: request.sitePhotos ?? [],
+      shareToken,
+      sharePath: shareToken ? `/track/${request.id}?token=${shareToken}` : undefined,
+      worker: request.worker
+        ? {
+            id: request.worker.id,
+            firstName: request.worker.firstName,
+            lastName: request.worker.lastName,
+            avatarUrl: request.worker.avatarUrl,
+            phone: request.worker.phone,
+            isVerified: request.worker.workerProfile?.verificationStatus === 'VERIFIED',
+          }
+        : null,
+    };
+  }
+
+  async getPublicTrackingInfo(requestId: string, token: string) {
+    const request = await this.prisma.serviceRequest.findUnique({
+      where: { id: requestId },
+      include: {
+        profession: { select: { name: true } },
+        worker: {
+          select: {
+            firstName: true,
+            lastName: true,
+            avatarUrl: true,
+            workerProfile: { select: { verificationStatus: true } },
+          },
+        },
+      },
+    });
+    if (!request) {
+      throw new NotFoundException('Service request not found');
+    }
+    if (!this.verifyTrackingShareToken(request.id, request.userId, token)) {
+      throw new ForbiddenException('Invalid or expired tracking share link');
+    }
+
+    return {
+      id: request.id,
+      requestNumber: request.requestNumber,
+      title: request.title,
+      status: request.status,
+      professionName: request.profession?.name,
+      serviceLatitude: request.serviceLatitude,
+      serviceLongitude: request.serviceLongitude,
+      enRouteAt: request.enRouteAt,
+      etaMinutes: request.etaMinutes,
+      estimatedArrivalAt: request.estimatedArrivalAt,
+      workerLatitude: request.workerLatitude,
+      workerLongitude: request.workerLongitude,
+      workerLocationUpdatedAt: request.workerLocationUpdatedAt,
+      workerIdentity: request.workerIdentity,
+      vehicleDetails: request.vehicleDetails,
+      arrivalNotifiedAt: request.arrivalNotifiedAt,
+      worker: request.worker
+        ? {
+            firstName: request.worker.firstName,
+            lastName: request.worker.lastName,
+            avatarUrl: request.worker.avatarUrl,
+            isVerified: request.worker.workerProfile?.verificationStatus === 'VERIFIED',
+          }
+        : null,
+    };
+  }
+
+  // ============================================
+  // MISTRIPE LETTERHEAD QUOTATION PDF & WHATSAPP
+  // ============================================
+
+  private generateQuotationToken(requestId: string, userId: string): string {
+    return createHmac('sha256', this.getTrackingSecret())
+      .update(`${requestId}:${userId}:quotation-pdf`)
+      .digest('hex')
+      .slice(0, 32);
+  }
+
+  private verifyQuotationToken(requestId: string, userId: string, token: string): boolean {
+    if (!token) return false;
+    const expected = this.generateQuotationToken(requestId, userId);
+    const a = Buffer.from(expected, 'utf8');
+    const b = Buffer.from(token, 'utf8');
+    return a.length === b.length && timingSafeEqual(a, b);
+  }
+
+  async getQuotationPdf(
+    requestId: string,
+    opts: { viewerUserId?: string; token?: string },
+  ): Promise<{ buffer: Buffer; filename: string }> {
+    const request = await this.prisma.serviceRequest.findUnique({
+      where: { id: requestId },
+      include: {
+        profession: { select: { name: true } },
+        user: { select: { id: true, firstName: true, lastName: true, phone: true } },
+        worker: {
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            phone: true,
+            workerProfile: { select: { verificationStatus: true } },
+          },
+        },
+      },
+    });
+    if (!request) {
+      throw new NotFoundException('Service request not found');
+    }
+
+    const authorizedByUser =
+      opts.viewerUserId &&
+      (request.userId === opts.viewerUserId || request.workerId === opts.viewerUserId);
+    const authorizedByToken =
+      opts.token && this.verifyQuotationToken(request.id, request.userId, opts.token);
+
+    if (!authorizedByUser && !authorizedByToken) {
+      throw new ForbiddenException('You do not have access to this quotation PDF');
+    }
+
+    const labour = request.labourCharges != null ? Number(request.labourCharges) : 0;
+    const material = request.materialCharges != null ? Number(request.materialCharges) : 0;
+    const visiting = request.visitingCharges != null ? Number(request.visitingCharges) : 0;
+    const additional = request.additionalCharges != null ? Number(request.additionalCharges) : 0;
+    const itemizedSum = labour + material + visiting + additional;
+    const fallbackAmount =
+      request.finalPrice != null
+        ? Number(request.finalPrice)
+        : request.estimatedPrice != null
+          ? Number(request.estimatedPrice)
+          : 0;
+    const totalAmount =
+      request.status === ServiceRequestStatus.COMPLETED && request.finalPrice != null
+        ? Number(request.finalPrice)
+        : itemizedSum > 0
+          ? itemizedSum
+          : fallbackAmount;
+
+    const buffer = await buildQuotationPdf({
+      requestNumber: request.requestNumber,
+      title: request.title,
+      description: request.description,
+      professionName: request.profession?.name || 'Service',
+      status: request.status,
+      createdAt: request.createdAt,
+      completedAt: request.completedAt,
+      customerName: `${request.user?.firstName ?? ''} ${request.user?.lastName ?? ''}`.trim() || 'Customer',
+      customerPhone: request.user?.phone,
+      serviceAddress: request.serviceAddress,
+      workerName: `${request.worker?.firstName ?? ''} ${request.worker?.lastName ?? ''}`.trim() || 'Assigned Pro',
+      workerPhone: request.worker?.phone,
+      workerVerified: request.worker?.workerProfile?.verificationStatus === 'VERIFIED',
+      labourCharges: itemizedSum === 0 && fallbackAmount > 0 ? fallbackAmount : labour,
+      materialCharges: material,
+      visitingCharges: visiting,
+      additionalCharges: additional,
+      totalAmount,
+      warrantyMonths: request.warrantyMonths ?? 0,
+      estimateApprovedByWorker: request.estimateApprovedByWorker ?? false,
+      estimateApprovedByCustomer: request.estimateApprovedByCustomer ?? false,
+      paymentStatus: request.paymentStatus,
+      paymentMethod: request.paymentMethod,
+    });
+
+    return {
+      buffer,
+      filename: `MistriPe-${request.requestNumber}.pdf`,
+    };
+  }
+
+  async shareQuotationWhatsApp(requestId: string, actorUserId: string) {
+    const request = await this.prisma.serviceRequest.findUnique({
+      where: { id: requestId },
+      include: {
+        user: { select: { id: true, firstName: true, phone: true } },
+        worker: { select: { id: true, firstName: true, lastName: true } },
+      },
+    });
+    if (!request) {
+      throw new NotFoundException('Service request not found');
+    }
+    if (request.userId !== actorUserId && request.workerId !== actorUserId) {
+      throw new ForbiddenException('You cannot share this quotation');
+    }
+
+    const token = this.generateQuotationToken(request.id, request.userId);
+    const apiBase = (
+      this.config.get<string>('API_PUBLIC_URL') ||
+      this.config.get<string>('APP_URL') ||
+      'http://localhost:3001'
+    ).replace(/\/$/, '');
+    const pdfPath = `/api/v1/service-requests/${request.id}/quotation/pdf/public?token=${token}`;
+    const pdfUrl = `${apiBase}${pdfPath}`;
+
+    const total =
+      request.finalPrice != null
+        ? Number(request.finalPrice)
+        : request.estimatedPrice != null
+          ? Number(request.estimatedPrice)
+          : Number(request.labourCharges ?? 0) +
+            Number(request.materialCharges ?? 0) +
+            Number(request.visitingCharges ?? 0) +
+            Number(request.additionalCharges ?? 0);
+
+    const label = request.status === ServiceRequestStatus.COMPLETED ? 'Final Bill & Warranty' : 'Digital Quotation';
+    const message = `MistriPe ${label} (#${request.requestNumber}) for "${request.title}" — Total: Rs. ${total}${
+      request.warrantyMonths ? ` | Warranty: ${request.warrantyMonths} months` : ''
+    }. Download PDF: ${pdfUrl}`;
+
+    const rawPhone = (request.user?.phone || '').replace(/\D/g, '');
+    const waPhone = rawPhone.length === 10 ? `91${rawPhone}` : rawPhone;
+    const whatsappUrl = waPhone
+      ? `https://wa.me/${waPhone}?text=${encodeURIComponent(message)}`
+      : `https://wa.me/?text=${encodeURIComponent(message)}`;
+
+    if (request.user?.phone) {
+      await this.notificationChannels
+        .sendWhatsApp({
+          phone: request.user.phone,
+          templateName: 'quotation_summary',
+          params: [
+            request.user.firstName || 'Customer',
+            request.requestNumber,
+            String(total),
+            pdfUrl,
+          ],
+          type: 'BOOKING',
+        })
+        .catch(() => undefined);
+    }
+
+    return {
+      pdfPath,
+      pdfUrl,
+      whatsappUrl,
+      message,
+    };
   }
 }

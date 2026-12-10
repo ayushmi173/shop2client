@@ -9,10 +9,14 @@ import {
   ClipboardList,
   Clock,
   CreditCard,
+  FileText,
   Loader2,
   MapPin,
+  Navigation,
   Phone,
   ShieldAlert,
+  ShieldCheck,
+  Sparkles,
   Star,
   X,
   XCircle,
@@ -31,6 +35,18 @@ import {
   buttonVariants,
 } from '@/components/design/ui';
 import { MobileTabBar } from '@/components/layout/mobile-tab-bar';
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { LiveTrackingModal } from '@/components/tracking/live-tracking-modal';
+import { DigitalEstimateModal } from '@/components/estimates/digital-estimate-modal';
+import { PhotoGallery } from '@/components/ui/photo-gallery';
 import { api } from '@/lib/api';
 import { openRazorpayCheckout } from '@/lib/razorpay';
 import { useAuthStore } from '@/stores/auth';
@@ -57,7 +73,24 @@ interface ServiceRequest {
   acceptedAt?: string | null;
   enRouteAt?: string | null;
   etaMinutes?: number | null;
+  estimatedArrivalAt?: string | null;
+  workerLatitude?: number | null;
+  workerLongitude?: number | null;
+  workerLocationUpdatedAt?: string | null;
+  workerIdentity?: string | null;
+  vehicleDetails?: string | null;
+  arrivalNotifiedAt?: string | null;
+  trackingSharedWith?: string[];
   estimatedPrice?: number;
+  finalPrice?: number;
+  labourCharges?: number;
+  materialCharges?: number;
+  visitingCharges?: number;
+  additionalCharges?: number;
+  warrantyMonths?: number;
+  estimateApprovedByWorker?: boolean;
+  estimateApprovedByCustomer?: boolean;
+  sitePhotos?: string[];
   priceConfirmedAt?: string | null;
   paymentStatus?: 'UNPAID' | 'PAID';
   paymentMethod?: 'ONLINE' | 'CASH' | 'LATER' | null;
@@ -120,6 +153,7 @@ export default function RequestsPage() {
   const [rescheduleTarget, setRescheduleTarget] = useState<ServiceRequest | null>(null);
   const [newDate, setNewDate] = useState('');
   const [newTime, setNewTime] = useState('');
+  const [newCustomTime, setNewCustomTime] = useState('');
   const [disputeTarget, setDisputeTarget] = useState<ServiceRequest | null>(null);
   const [disputeReason, setDisputeReason] = useState('Work not completed');
   const [disputeDescription, setDisputeDescription] = useState('');
@@ -127,6 +161,8 @@ export default function RequestsPage() {
   const [quotesByRequest, setQuotesByRequest] = useState<Record<string, any[]>>({});
   const [openQuotesId, setOpenQuotesId] = useState<string | null>(null);
   const [quotesLoadingId, setQuotesLoadingId] = useState<string | null>(null);
+  const [trackingRequestId, setTrackingRequestId] = useState<string | null>(null);
+  const [estimateTarget, setEstimateTarget] = useState<ServiceRequest | null>(null);
 
   const toggleQuotes = async (requestId: string) => {
     if (openQuotesId === requestId) {
@@ -353,19 +389,30 @@ export default function RequestsPage() {
   };
 
   const openReschedule = (request: ServiceRequest) => {
+    const timeWindows = ['09:00-12:00', '12:00-15:00', '15:00-18:00', '18:00-21:00'];
+    const preferred = request.preferredTimeSlot ?? '';
     setRescheduleTarget(request);
     setNewDate(
       request.preferredDate
         ? new Date(request.preferredDate).toISOString().slice(0, 10)
         : new Date().toISOString().slice(0, 10),
     );
-    setNewTime(request.preferredTimeSlot ?? '');
+    setNewTime(
+      preferred ? (timeWindows.includes(preferred) ? preferred : 'custom') : '',
+    );
+    setNewCustomTime(timeWindows.includes(preferred) ? '' : preferred);
   };
 
   const submitReschedule = async () => {
     if (!rescheduleTarget) return;
-    if (!newDate || !newTime.trim()) {
-      setActionError('Choose a new date and time.');
+    const preferredTimeSlot =
+      newTime === 'custom' ? newCustomTime.trim() : newTime.trim();
+    if (!newDate || !preferredTimeSlot) {
+      setActionError(
+        newTime === 'custom'
+          ? 'Choose a new date and enter your preferred time.'
+          : 'Choose a new date and time.',
+      );
       return;
     }
     setDialogBusy(true);
@@ -373,11 +420,11 @@ export default function RequestsPage() {
     try {
       await api.post(`/api/v1/service-requests/${rescheduleTarget.id}/reschedule`, {
         preferredDate: newDate,
-        preferredTimeSlot: newTime.trim(),
+        preferredTimeSlot,
       });
       patchRequest(rescheduleTarget.id, {
         preferredDate: newDate,
-        preferredTimeSlot: newTime.trim(),
+        preferredTimeSlot,
       });
       setReviewSuccess('Booking rescheduled. The other person has been notified.');
       setRescheduleTarget(null);
@@ -497,8 +544,22 @@ export default function RequestsPage() {
     try {
       const response = await api.get<ServiceRequest[]>('/api/v1/service-requests/my-requests');
       if (response.success && response.data) {
-        setRequests(response.data || []);
-        loadEligibility(response.data || []);
+        const list = response.data || [];
+        setRequests(list);
+        loadEligibility(list);
+        // Load the quote counts up front so the banner shows the real number
+        // before the customer taps "Compare quotes".
+        const open = list.filter((request) => request.status === 'PENDING' && !request.worker);
+        await Promise.all(
+          open.map(async (request) => {
+            try {
+              const res = await api.get<any[]>(`/api/v1/service-requests/${request.id}/quotes`);
+              setQuotesByRequest((prev) => ({ ...prev, [request.id]: res.data ?? [] }));
+            } catch {
+              // A failed count must not break the page.
+            }
+          }),
+        );
       }
     } catch (error) {
       console.error('Failed to fetch requests:', error);
@@ -537,132 +598,199 @@ export default function RequestsPage() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-4xl px-4 pb-24 pt-4 sm:px-8 sm:py-10">
-      <header className="flex flex-wrap items-end justify-between gap-3 sm:gap-4 mb-6">
-        <div className="flex flex-wrap items-end justify-between gap-3 sm:gap-4 mb-6">
-          <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">My bookings</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {requests.length} service request{requests.length !== 1 ? 's' : ''} · confirm prices,
-            confirm completion and leave a review.
-          </p>
+    <main className="relative mx-auto w-full max-w-5xl px-4 pb-24 pt-4 sm:px-8 sm:py-10">
+      <div className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-72 bg-gradient-to-b from-primary/[0.07] via-primary/[0.02] to-transparent" />
+
+      <header className="relative overflow-hidden rounded-3xl border border-border/60 bg-gradient-to-br from-primary/[0.09] via-card to-card p-5 shadow-sm sm:p-7">
+        <div className="pointer-events-none absolute -right-20 -top-24 size-64 rounded-full bg-primary/10 blur-3xl" />
+        <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-4">
+            <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-lg shadow-primary/25">
+              <CalendarDays className="size-6" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-primary">
+                Bookings
+              </p>
+              <h1 className="mt-1 font-display text-2xl font-semibold tracking-tight sm:text-3xl">
+                My bookings
+              </h1>
+              <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-muted-foreground">
+                {requests.length} service request{requests.length !== 1 ? 's' : ''} · confirm
+                prices, track progress, and leave a review.
+              </p>
+            </div>
+          </div>
+          <a
+            href="/workers"
+            className={cn(
+              buttonVariants({ variant: 'default', size: 'lg' }),
+              'h-11 w-full shrink-0 justify-center gap-2 rounded-xl shadow-sm sm:w-auto',
+            )}
+          >
+            <Sparkles className="size-4" />
+            Book a service
+          </a>
         </div>
-        <a
-          href="/workers"
-          className={cn(buttonVariants({ variant: 'default' }), 'w-full justify-center sm:w-auto')}
-        >
-          Book a service
-        </a>
       </header>
 
       {reviewSuccess && (
-        <Alert className="mt-6 border-chart-5/30 bg-chart-5/10 text-foreground">
+        <Alert className="mt-5 rounded-xl border-success/30 bg-success/10 text-foreground">
           <span className="flex items-start gap-2">
-            <CheckCircle className="mt-0.5 size-4 shrink-0" />
+            <CheckCircle className="mt-0.5 size-4 shrink-0 text-success" />
             {reviewSuccess}
           </span>
         </Alert>
       )}
 
       {actionError && (
-        <Alert variant="destructive" className="mt-6">
+        <Alert variant="destructive" className="mt-5 rounded-xl">
           {actionError}
         </Alert>
       )}
 
       {/* Stat cards */}
-      <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <Card className="p-4">
-          <CardContent className="flex flex-col items-center text-center">
-            <ClipboardList className="mb-2 size-5 text-primary" />
-            <div className="text-xl font-bold">{requests.length}</div>
-            <div className="text-xs text-muted-foreground">Total requests</div>
-          </CardContent>
-        </Card>
-        <Card className="p-4">
-          <CardContent className="flex flex-col items-center text-center">
-            <Clock className="mb-2 size-5 text-primary" />
-            <div className="text-xl font-bold">{filteredRequests.filter(r => ['PENDING', 'ACCEPTED', 'IN_PROGRESS'].includes(r.status)).length}</div>
-            <div className="text-xs text-muted-foreground">Active</div>
-          </CardContent>
-        </Card>
-        <Card className="p-4">
-          <CardContent className="flex flex-col items-center text-center">
-            <CheckCircle className="mb-2 size-5 text-success" />
-            <div className="text-xl font-bold">{filteredRequests.filter(r => r.status === 'COMPLETED').length}</div>
-            <div className="text-xs text-muted-foreground">Completed</div>
-          </CardContent>
-        </Card>
-        <Card className="p-4">
-          <CardContent className="flex flex-col items-center text-center">
-            <MapPin className="mb-2 size-5 text-warning" />
-            <div className="text-xl font-bold">{requests.reduce((sum, r) => sum + (r.estimatedPrice ?? 0), 0)}</div>
-            <div className="text-xs text-muted-foreground">Est. value (₹)</div>
-          </CardContent>
-        </Card>
+      <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
+        {[
+          {
+            label: 'Total requests',
+            value: requests.length,
+            icon: ClipboardList,
+            tone: 'bg-primary/10 text-primary',
+          },
+          {
+            label: 'Active',
+            value: filteredRequests.filter((r) =>
+              ['PENDING', 'ACCEPTED', 'IN_PROGRESS'].includes(r.status),
+            ).length,
+            icon: Clock,
+            tone: 'bg-amber-500/10 text-amber-600',
+          },
+          {
+            label: 'Completed',
+            value: filteredRequests.filter((r) => r.status === 'COMPLETED').length,
+            icon: CheckCircle,
+            tone: 'bg-emerald-500/10 text-emerald-600',
+          },
+          {
+            label: 'Est. value',
+            value: `₹${requests.reduce((sum, r) => sum + (r.estimatedPrice ?? 0), 0)}`,
+            icon: MapPin,
+            tone: 'bg-violet-500/10 text-violet-600',
+          },
+        ].map((stat) => {
+          const StatIcon = stat.icon;
+          return (
+            <Card key={stat.label} className="rounded-2xl border-border/60 p-0 shadow-sm">
+              <CardContent className="flex items-center justify-between gap-3 p-4 sm:p-5">
+                <div className="min-w-0">
+                  <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                    {stat.label}
+                  </p>
+                  <p className="mt-2 font-display text-2xl font-semibold tracking-tight">
+                    {stat.value}
+                  </p>
+                </div>
+                <span
+                  className={cn(
+                    'flex size-10 shrink-0 items-center justify-center rounded-xl sm:size-11',
+                    stat.tone,
+                  )}
+                >
+                  <StatIcon className="size-5" />
+                </span>
+              </CardContent>
+            </Card>
+          );
+        })}
       </div>
 
       {/* Filters */}
-      <div className="mt-5 flex gap-2">
-        {['all', 'active', 'completed'].map((f) => (
-          <Button
-            key={f}
-            variant={filter === f ? 'default' : 'outline'}
-            size="sm"
-            className="h-10 px-4"
-            onClick={() => setFilter(f)}
-          >
-            {f.charAt(0).toUpperCase() + f.slice(1)}
-          </Button>
-        ))}
+      <div className="mt-6 flex items-center justify-between gap-3">
+        <div className="inline-flex rounded-xl border border-border/60 bg-muted/40 p-1">
+          {['all', 'active', 'completed'].map((f) => (
+            <button
+              key={f}
+              type="button"
+              aria-pressed={filter === f}
+              onClick={() => setFilter(f)}
+              className={cn(
+                'h-9 rounded-lg px-4 text-sm font-medium capitalize transition-colors',
+                filter === f
+                  ? 'bg-card text-foreground shadow-sm ring-1 ring-border/60'
+                  : 'text-muted-foreground hover:text-foreground',
+              )}
+            >
+              {f}
+            </button>
+          ))}
+        </div>
+        <span className="hidden text-xs text-muted-foreground sm:block">
+          {filteredRequests.length} shown
+        </span>
       </div>
 
       {/* Hero banner for pending quotes */}
       {pendingRequestsCount(requests) > 0 && (
-        <Card className="mt-6 rounded-2xl border-primary/20 bg-gradient-to-br from-primary/5 to-primary/10">
-          <CardContent className="p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex flex-col sm:flex-row items-center gap-3">
-              <div className="flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+        <Card className="mt-6 overflow-hidden rounded-2xl border-primary/20 bg-gradient-to-br from-primary/[0.07] to-primary/[0.02] p-0">
+          <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+            <div className="flex items-center gap-3">
+              <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-sm">
                 <Star className="size-5" />
-              </div>
-              <div className="flex flex-col sm:flex-col gap-1">
-                <h3 className="text-base font-semibold sm:text-lg">Compare quotes from nearby pros</h3>
-                <p className="text-sm text-muted-foreground">
-                  Received {quotesWaitingCount(requests, quotesByRequest)} quote{quotesWaitingCount(requests, quotesByRequest) !== 1 ? 's' : ''} on{' '}
+              </span>
+              <div>
+                <h3 className="text-base font-semibold">Compare quotes from nearby pros</h3>
+                <p className="mt-0.5 text-sm text-muted-foreground">
+                  Received {quotesWaitingCount(requests, quotesByRequest)} quote
+                  {quotesWaitingCount(requests, quotesByRequest) !== 1 ? 's' : ''} on{' '}
                   {pendingRequestsCount(requests)} pending{' '}
                   {pendingRequestsCount(requests) !== 1 ? 'requests' : 'request'}.
                 </p>
               </div>
             </div>
-            <Button
-              size="lg"
-              className="w-full sm:w-auto"
-              onClick={() => {
-                const firstPending = requests.find(
-                  (r) => r.status === 'PENDING' && !r.worker
-                );
-                if (firstPending) {
-                  setOpenQuotesId(firstPending.id);
-                  toggleQuotes(firstPending.id);
-                }
-              }}
-            >
-              Compare quotes now
-            </Button>
+            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+              <Button
+                size="lg"
+                variant="outline"
+                className="h-11 w-full rounded-xl sm:w-auto"
+                onClick={() => {
+                  const firstPending = requests.find(
+                    (r) => r.status === 'PENDING' && !r.worker,
+                  );
+                  if (firstPending) {
+                    setOpenQuotesId(firstPending.id);
+                    toggleQuotes(firstPending.id);
+                  }
+                }}
+              >
+                Compare quotes now
+              </Button>
+              <Button
+                size="lg"
+                className="h-11 w-full rounded-xl sm:w-auto"
+                onClick={() => router.push('/quotes')}
+              >
+                Open quote feed
+              </Button>
+            </div>
           </CardContent>
         </Card>
       )}
 
       {filteredRequests.length === 0 ? (
-        <Card className="mt-6">
-          <CardContent className="flex flex-col items-center py-14 text-center">
-            <div className="flex size-16 items-center justify-center rounded-2xl bg-primary/10 mb-4">
+        <Card className="mt-6 rounded-2xl border-border/60 shadow-sm">
+          <CardContent className="flex flex-col items-center py-16 text-center">
+            <div className="mb-4 flex size-16 items-center justify-center rounded-2xl bg-primary/10">
               <ClipboardList className="size-8 text-primary" />
             </div>
-            <h2 className="mt-4 text-xl font-semibold">No bookings yet</h2>
+            <h2 className="text-xl font-semibold">No bookings yet</h2>
             <p className="mt-1 max-w-sm text-sm text-muted-foreground">
               Find a verified pro near you and send your first request.
             </p>
-            <Button className="mt-6" onClick={() => router.push('/workers')}>
+            <Button
+              className="mt-6 h-11 rounded-xl px-5"
+              onClick={() => router.push('/workers')}
+            >
               Find a professional
             </Button>
           </CardContent>
@@ -677,65 +805,101 @@ export default function RequestsPage() {
             }`.trim();
             const profession = request.worker?.professions?.find((p) => p.isPrimary)?.name;
             const busy = busyActionId === request.id;
-            const borderColor =
-              request.status === 'COMPLETED' ? 'border-emerald-500' :
-              request.status === 'ACCEPTED' ? 'border-blue-500' :
-              request.status === 'IN_PROGRESS' ? 'border-indigo-500' :
-              request.status === 'PENDING' ? 'border-amber-500' :
-              'border-muted';
 
             return (
-              <Card key={request.id} className={`border-l-4 ${borderColor} transition-all hover:shadow-lg`}>
-                <CardContent className="flex flex-col gap-4">
+              <Card
+                key={request.id}
+                className="group rounded-2xl border-border/60 p-0 shadow-sm transition-all hover:-translate-y-0.5 hover:border-primary/25 hover:shadow-lg"
+              >
+                <CardContent className="flex flex-col gap-4 p-5 sm:p-6">
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge variant={status.variant}>
                       <StatusIcon className="size-3.5" />
                       {status.label}
                     </Badge>
-                    <span className="text-sm text-muted-foreground">
-                      {new Date(request.createdAt).toLocaleDateString()}
+                    <span className="text-xs text-muted-foreground">
+                      {new Date(request.createdAt).toLocaleDateString(undefined, {
+                        day: 'numeric',
+                        month: 'short',
+                        year: 'numeric',
+                      })}
                     </span>
                     {request.paymentStatus === 'PAID' ? (
                       <Badge variant="success">Paid online</Badge>
                     ) : request.paymentMethod === 'ONLINE' ? (
                       <Badge variant="warning">Payment pending</Badge>
                     ) : null}
-                    {request.estimatedPrice != null && (
-                      <span className="ml-auto text-sm font-medium">
-                        ₹{request.estimatedPrice}
+                    {request.requestNumber && (
+                      <span className="ml-auto hidden font-mono text-[11px] text-muted-foreground sm:block">
+                        #{request.requestNumber}
                       </span>
                     )}
                   </div>
 
-                  <div>
-                    <h2 className="text-base font-semibold">{workerName || 'Worker'}</h2>
-                    {profession && (
-                      <p className="text-sm text-muted-foreground">{profession}</p>
+                  <div className="flex items-start gap-3">
+                    <div className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-primary/15 to-primary/5 text-sm font-semibold text-primary ring-1 ring-primary/10">
+                      {(workerName || 'W').charAt(0).toUpperCase()}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <h2 className="truncate text-base font-semibold">
+                          {workerName || 'Worker'}
+                        </h2>
+                        {profession && (
+                          <span className="text-xs text-muted-foreground">{profession}</span>
+                        )}
+                      </div>
+                      <p className="mt-1 line-clamp-2 text-sm leading-relaxed text-muted-foreground">
+                        {request.description}
+                      </p>
+                    </div>
+                    {request.estimatedPrice != null && (
+                      <div className="shrink-0 rounded-xl bg-primary/[0.06] px-3 py-2 text-right ring-1 ring-primary/10">
+                        <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                          Estimate
+                        </p>
+                        <p className="mt-0.5 text-base font-semibold text-primary">
+                          ₹{request.estimatedPrice}
+                        </p>
+                      </div>
                     )}
                   </div>
 
-                  <p className="text-sm">{request.description}</p>
-
-                  <div className="flex flex-col gap-1 text-sm text-muted-foreground">
-                    <span className="inline-flex items-center gap-1.5">
-                      <MapPin className="size-3.5" />
-                      {request.serviceAddress || 'Address not provided'}
+                  <div className="grid gap-2 rounded-xl border border-border/50 bg-muted/30 p-3.5 text-sm sm:grid-cols-2">
+                    <span className="inline-flex items-start gap-2 text-muted-foreground">
+                      <MapPin className="mt-0.5 size-4 shrink-0 text-primary/70" />
+                      <span className="min-w-0 break-words">
+                        {request.serviceAddress || 'Address not provided'}
+                      </span>
                     </span>
                     {request.preferredDate && (
-                      <span className="inline-flex items-center gap-1.5">
-                        <CalendarDays className="size-3.5" />
-                        {new Date(request.preferredDate).toLocaleDateString()}
-                        {request.preferredTimeSlot && ` · ${request.preferredTimeSlot}`}
+                      <span className="inline-flex items-start gap-2 text-muted-foreground">
+                        <CalendarDays className="mt-0.5 size-4 shrink-0 text-primary/70" />
+                        <span className="min-w-0">
+                          {new Date(request.preferredDate).toLocaleDateString(undefined, {
+                            weekday: 'short',
+                            day: 'numeric',
+                            month: 'short',
+                          })}
+                          {request.preferredTimeSlot && ` · ${request.preferredTimeSlot}`}
+                        </span>
                       </span>
                     )}
                   </div>
+
+                  {request.sitePhotos && request.sitePhotos.length > 0 && (
+                    <PhotoGallery photos={request.sitePhotos} label="Site photos" />
+                  )}
 
                   {(request.status === 'ACCEPTED' ||
                     request.status === 'IN_PROGRESS' ||
                     request.status === 'COMPLETED') && (
-                    <section className="rounded-lg border border-border bg-muted/30 p-3 sm:p-4">
+                    <section className="rounded-xl border border-border/60 bg-muted/30 p-4 sm:p-5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <h3 className="text-sm font-semibold">Service timeline</h3>
+                        <h3 className="flex items-center gap-2 text-sm font-semibold">
+                          <Clock className="size-4 text-primary" />
+                          Service timeline
+                        </h3>
                         <Badge variant={request.verificationMode === 'QUICK' ? 'outline' : 'secondary'}>
                           {request.verificationMode === 'QUICK' ? 'Quick · not OTP-verified' : 'OTP verification'}
                         </Badge>
@@ -751,16 +915,58 @@ export default function RequestsPage() {
                                 : request.createdAt ? new Date(request.createdAt).toLocaleString() : '—'}
                           </span>
                         </li>
-                        {request.status === 'ACCEPTED' && request.enRouteAt && (
-                          <li className="flex items-start justify-between gap-3 rounded-lg bg-emerald-500/10 px-2.5 py-1.5 text-emerald-800">
-                            <span className="font-medium">
-                              Pro is on the way · ETA ~{request.etaMinutes ?? 15} mins
+                        {request.status === 'ACCEPTED' && request.arrivalNotifiedAt ? (
+                          <li className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-emerald-500/15 px-3 py-2 text-emerald-900 dark:text-emerald-200">
+                            <span className="flex items-center gap-1.5 font-semibold">
+                              <ShieldCheck className="size-4 text-emerald-600" />
+                              Your professional has arrived!
                             </span>
-                            <span className="text-right text-xs text-emerald-700">
-                              {new Date(request.enRouteAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                            </span>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-7 px-2.5 text-xs"
+                              onClick={() => setTrackingRequestId(request.id)}
+                            >
+                              <Navigation className="mr-1 size-3" />
+                              Live map &amp; share
+                            </Button>
                           </li>
-                        )}
+                        ) : request.status === 'ACCEPTED' && request.enRouteAt ? (
+                          <li className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-emerald-500/10 px-3 py-2 text-emerald-800 dark:text-emerald-200">
+                            <div>
+                              <span className="font-medium">
+                                Pro is on the way · ETA ~{request.etaMinutes ?? 15} mins
+                              </span>
+                              {request.vehicleDetails && (
+                                <p className="text-xs opacity-80">Vehicle: {request.vehicleDetails}</p>
+                              )}
+                            </div>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-7 px-2.5 text-xs"
+                              onClick={() => setTrackingRequestId(request.id)}
+                            >
+                              <Navigation className="mr-1 size-3" />
+                              Track live &amp; share
+                            </Button>
+                          </li>
+                        ) : request.status === 'ACCEPTED' ? (
+                          <li className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/60 bg-background/80 px-3 py-2">
+                            <span className="text-xs text-muted-foreground">
+                              Live tracking &amp; family sharing ready once pro starts travelling
+                            </span>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="h-7 px-2.5 text-xs"
+                              onClick={() => setTrackingRequestId(request.id)}
+                            >
+                              <Navigation className="mr-1 size-3" />
+                              Tracking &amp; share
+                            </Button>
+                          </li>
+                        ) : null}
                         {request.status !== 'ACCEPTED' && request.checkedInAt && (
                           <li className="flex items-start justify-between gap-3">
                             <span>Worker checked in · {request.checkInOtpVerified ? 'OTP verified' : 'not OTP-verified'}</span>
@@ -784,15 +990,15 @@ export default function RequestsPage() {
                         </p>
                       )}
                       {request.verificationMode !== 'QUICK' && request.status === 'ACCEPTED' && request.checkInOtp && (
-                        <p className="mt-3 rounded-md bg-background p-3 text-sm">
+                        <p className="mt-4 rounded-xl border border-primary/15 bg-background p-4 text-sm">
                           Share this check-in code with your worker:{' '}
-                          <strong className="font-mono text-lg tracking-widest">{request.checkInOtp}</strong>
+                          <strong className="ml-1 font-mono text-lg tracking-[0.25em] text-primary">{request.checkInOtp}</strong>
                         </p>
                       )}
                       {request.status === 'IN_PROGRESS' && request.verificationMode !== 'QUICK' && request.checkOutOtp && (
-                        <p className="mt-3 rounded-md bg-background p-3 text-sm">
+                        <p className="mt-4 rounded-xl border border-primary/15 bg-background p-4 text-sm">
                           Share this check-out code when work is complete:{' '}
-                          <strong className="font-mono text-lg tracking-widest">{request.checkOutOtp}</strong>
+                          <strong className="ml-1 font-mono text-lg tracking-[0.25em] text-primary">{request.checkOutOtp}</strong>
                         </p>
                       )}
                       <p className="mt-3 text-xs text-muted-foreground">
@@ -801,11 +1007,29 @@ export default function RequestsPage() {
                     </section>
                   )}
 
-                  <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
+                  <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-4">
+                    {request.status === 'ACCEPTED' && (
+                      <Button
+                        size="sm"
+                        variant={request.enRouteAt ? 'default' : 'outline'}
+                        className="h-9 rounded-lg px-3"
+                        onClick={() => setTrackingRequestId(request.id)}
+                      >
+                        <Navigation className="mr-1.5 size-4" />
+                        {request.arrivalNotifiedAt
+                          ? 'Arrived · Track'
+                          : request.enRouteAt
+                            ? 'Track live'
+                            : 'Track & share'}
+                      </Button>
+                    )}
                     {request.status === 'ACCEPTED' && request.worker?.phone && (
                       <a
                         href={`tel:${request.worker.phone}`}
-                        className={cn(buttonVariants({ variant: 'outline', size: 'sm' }))}
+                        className={cn(
+                          buttonVariants({ variant: 'outline', size: 'sm' }),
+                          'h-9 rounded-lg px-3',
+                        )}
                       >
                         <Phone className="size-4" />
                         Call
@@ -814,19 +1038,41 @@ export default function RequestsPage() {
                     {request.status === 'ACCEPTED' &&
                       request.estimatedPrice != null &&
                       !request.priceConfirmedAt && (
-                        <Button                         size="sm"
-                        className="h-10"
-                        onClick={() => confirmPrice(request)}
-                        disabled={busy}
-                      >
+                        <Button
+                          size="sm"
+                          className="h-9 rounded-lg px-4"
+                          onClick={() => confirmPrice(request)}
+                          disabled={busy}
+                        >
                           Confirm ₹{request.estimatedPrice}
                         </Button>
                       )}
+                    {(request.status === 'ACCEPTED' ||
+                      request.status === 'IN_PROGRESS' ||
+                      request.status === 'COMPLETED') && (
+                      <Button
+                        size="sm"
+                        variant={
+                          request.estimateApprovedByWorker && !request.estimateApprovedByCustomer
+                            ? 'default'
+                            : 'outline'
+                        }
+                        className="h-9 rounded-lg px-3"
+                        onClick={() => setEstimateTarget(request)}
+                      >
+                        <FileText className="mr-1.5 size-4" />
+                        {request.status === 'COMPLETED'
+                          ? 'Final bill & warranty'
+                          : request.estimateApprovedByWorker && !request.estimateApprovedByCustomer
+                            ? 'Review & approve estimate'
+                            : 'Digital estimate'}
+                      </Button>
+                    )}
                     {request.status === 'IN_PROGRESS' && (
-                      <div className="flex w-full flex-wrap items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3">
+                      <div className="flex w-full flex-wrap items-center gap-3 rounded-xl border border-destructive/25 bg-destructive/[0.04] p-4">
                         <div className="min-w-0 flex-1">
                           <p className="text-sm font-semibold">Need emergency help?</p>
-                          <p className="text-xs text-muted-foreground">
+                          <p className="mt-0.5 text-xs text-muted-foreground">
                             SOS alerts support. Call 112 directly for immediate danger.
                           </p>
                         </div>
@@ -932,7 +1178,7 @@ export default function RequestsPage() {
                       </Button>
                     )}
                     {openQuotesId === request.id && (
-                      <div className="mt-3 w-full basis-full rounded-xl border border-border bg-muted/25 p-4">
+                      <div className="mt-2 w-full basis-full rounded-xl border border-border/60 bg-muted/25 p-4">
                         <div className="mb-3 flex items-center justify-between">
                           <h4 className="text-sm font-semibold">Quotes from nearby pros</h4>
                           <span className="text-xs text-muted-foreground">
@@ -945,7 +1191,7 @@ export default function RequestsPage() {
                           </div>
                         ) : (quotesByRequest[request.id] ?? []).length === 0 ? (
                           <p className="text-sm text-muted-foreground">
-                            No quotes yet. Nearby pros have been notified and can submit quotes shortly.
+                            No quotes yet. A quote shows here as soon as a pro bids on this job.
                           </p>
                         ) : (
                           <div className="grid gap-3 sm:grid-cols-2">
@@ -953,7 +1199,7 @@ export default function RequestsPage() {
                               const proName = `${quote.worker?.firstName ?? ''} ${quote.worker?.lastName ?? ''}`.trim() || 'Local pro';
                               const profile = quote.worker?.workerProfile;
                               return (
-                                <div key={quote.id} className="flex flex-col justify-between gap-3 rounded-xl border border-border bg-card p-3.5">
+                                <div key={quote.id} className="flex flex-col justify-between gap-3 rounded-xl border border-border/60 bg-card p-4 shadow-sm">
                                   <div>
                                     <div className="flex items-start justify-between gap-2">
                                       <div>
@@ -962,8 +1208,15 @@ export default function RequestsPage() {
                                           {profile?.averageRating ? `★ ${profile.averageRating.toFixed(1)}` : 'New pro'}
                                           {profile?.completedJobs ? ` · ${profile.completedJobs} jobs` : ''}
                                         </p>
+                                        <p className="mt-1 text-[11px] font-medium text-muted-foreground">
+                                          {quote.bidType === 'HOURLY'
+                                            ? 'Hourly rate'
+                                            : quote.bidType === 'VISIT'
+                                              ? 'Visit & inspect'
+                                              : 'Fixed price'}
+                                        </p>
                                       </div>
-                                      <div className="text-right">
+                                      <div className="rounded-lg bg-primary/[0.06] px-2.5 py-1.5 text-right ring-1 ring-primary/10">
                                         <p className="text-base font-bold text-primary">₹{Math.round(quote.amount)}</p>
                                         <p className="text-[11px] text-muted-foreground">~{quote.estimatedHours} hrs</p>
                                       </div>
@@ -974,7 +1227,7 @@ export default function RequestsPage() {
                                   </div>
                                   <Button
                                     size="sm"
-                                    className="w-full"
+                                    className="h-9 w-full rounded-lg"
                                     onClick={() => void handleAcceptQuote(request.id, quote.id)}
                                     disabled={busy}
                                   >
@@ -1024,29 +1277,35 @@ export default function RequestsPage() {
       )}
 
       {/* Review dialog */}
-      {reviewTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/40 p-4">
-          <div className="w-full max-w-md rounded-xl bg-card p-6 ring-1 ring-foreground/10">
-            <div className="mb-4 flex items-start justify-between gap-4">
-              <div>
-                <h2 className="text-lg font-semibold">Rate your worker</h2>
-                <p className="text-sm text-muted-foreground">
-                  {`${reviewTarget.worker?.firstName || ''} ${
-                    reviewTarget.worker?.lastName || ''
-                  }`.trim()}
-                </p>
-              </div>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Close review dialog"
-                onClick={resetReviewDialog}
-              >
-                <X className="size-4" />
-              </Button>
-            </div>
+      <Dialog
+        open={Boolean(reviewTarget)}
+        onOpenChange={(open) => {
+          if (!open && !isSubmittingReview) resetReviewDialog();
+        }}
+      >
+        <DialogContent
+          className="max-w-md"
+          closeDisabled={isSubmittingReview}
+          onEscapeKeyDown={(event) => {
+            if (isSubmittingReview) event.preventDefault();
+          }}
+          onInteractOutside={(event) => {
+            if (isSubmittingReview) event.preventDefault();
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>Rate your worker</DialogTitle>
+            {reviewTarget && (
+              <DialogDescription>
+                {`${reviewTarget.worker?.firstName || ''} ${
+                  reviewTarget.worker?.lastName || ''
+                }`.trim()}
+              </DialogDescription>
+            )}
+          </DialogHeader>
 
-            <div className="mb-4 flex justify-center gap-2">
+          <DialogBody className="space-y-4">
+            <div className="flex justify-center gap-2 rounded-xl border border-border/60 bg-muted/30 py-4">
               {[1, 2, 3, 4, 5].map((value) => (
                 <button
                   key={value}
@@ -1054,7 +1313,7 @@ export default function RequestsPage() {
                   aria-label={`${value} star${value === 1 ? '' : 's'}`}
                   aria-pressed={value <= rating}
                   onClick={() => setRating(value)}
-                  className="p-1"
+                  className="rounded-lg p-1 transition-transform hover:scale-105"
                 >
                   <Star
                     className={cn(
@@ -1092,160 +1351,204 @@ export default function RequestsPage() {
               </Field>
             </div>
 
-            {reviewError && (
-              <Alert variant="destructive" className="mt-3">
-                {reviewError}
-              </Alert>
-            )}
+            {reviewError && <Alert variant="destructive">{reviewError}</Alert>}
+          </DialogBody>
 
-            <div className="mt-4 flex gap-2">
-              <Button variant="outline" onClick={resetReviewDialog} disabled={isSubmittingReview}>
-                Cancel
-              </Button>
-              <Button className="flex-1" onClick={submitReview} disabled={isSubmittingReview}>
-                {isSubmittingReview ? (
-                  <Loader2 className="size-4 animate-spin" />
-                ) : (
-                  'Submit review'
-                )}
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+          <DialogFooter>
+            <Button variant="outline" onClick={resetReviewDialog} disabled={isSubmittingReview}>
+              Cancel
+            </Button>
+            <Button onClick={submitReview} disabled={isSubmittingReview}>
+              {isSubmittingReview ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                'Submit review'
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Reschedule dialog */}
-      {rescheduleTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/40 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-lg rounded-2xl bg-card p-6 shadow-2xl ring-1 ring-foreground/10">
-            <div className="mb-4 flex items-start justify-between gap-4">
-              <div>
-                <h2 className="text-lg font-semibold">Reschedule booking</h2>
-                <p className="text-sm text-muted-foreground">
-                  {`${rescheduleTarget.worker?.firstName ?? ''} ${
-                    rescheduleTarget.worker?.lastName ?? ''
-                  }`.trim()}
-                </p>
-              </div>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Close reschedule dialog"
-                onClick={() => setRescheduleTarget(null)}
-              >
-                <X className="size-4" />
-              </Button>
-            </div>
-            <div className="flex flex-col gap-3">
-              <Field>
-                <FieldLabel htmlFor="new-date">New date</FieldLabel>
-                <Input
-                  id="new-date"
-                  type="date"
-                  value={newDate}
-                  min={new Date().toISOString().slice(0, 10)}
-                  onChange={(event) => setNewDate(event.target.value)}
-                />
-              </Field>
-              <Field>
+      <Dialog
+        open={Boolean(rescheduleTarget)}
+        onOpenChange={(open) => {
+          if (!open && !dialogBusy) setRescheduleTarget(null);
+        }}
+      >
+        <DialogContent
+          className="max-w-lg"
+          closeDisabled={dialogBusy}
+          onEscapeKeyDown={(event) => {
+            if (dialogBusy) event.preventDefault();
+          }}
+          onInteractOutside={(event) => {
+            if (dialogBusy) event.preventDefault();
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>Reschedule booking</DialogTitle>
+            {rescheduleTarget && (
+              <DialogDescription>
+                {`${rescheduleTarget.worker?.firstName ?? ''} ${
+                  rescheduleTarget.worker?.lastName ?? ''
+                }`.trim()}
+              </DialogDescription>
+            )}
+          </DialogHeader>
+
+          <DialogBody className="flex flex-col gap-3">
+            <Field>
+              <FieldLabel htmlFor="new-date">New date</FieldLabel>
+              <Input
+                id="new-date"
+                type="date"
+                value={newDate}
+                min={new Date().toISOString().slice(0, 10)}
+                onChange={(event) => setNewDate(event.target.value)}
+                className="h-11 rounded-xl"
+              />
+            </Field>
+            <Field>
               <FieldLabel htmlFor="new-time">Preferred time</FieldLabel>
               <Select
                 id="new-time"
                 value={newTime}
                 onChange={(event) => setNewTime(event.target.value)}
+                className="h-11 rounded-xl"
+                placeholder="Select a time window"
                 options={[
                   { value: '09:00-12:00', label: 'Morning (9 AM - 12 PM)' },
                   { value: '12:00-15:00', label: 'Afternoon (12 PM - 3 PM)' },
                   { value: '15:00-18:00', label: 'Evening (3 PM - 6 PM)' },
                   { value: '18:00-21:00', label: 'Night (6 PM - 9 PM)' },
+                  { value: 'custom', label: 'Custom time…' },
                 ]}
               />
-              </Field>
-            </div>
-            <div className="mt-4 flex gap-2">
-              <Button
-                variant="outline"
-                onClick={() => setRescheduleTarget(null)}
-                disabled={dialogBusy}
-              >
-                Cancel
-              </Button>
-              <Button className="flex-1" onClick={submitReschedule} disabled={dialogBusy}>
-                {dialogBusy ? <Loader2 className="size-4 animate-spin" /> : 'Confirm new time'}
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Dispute dialog */}
-      {disputeTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/40 p-4">
-          <div className="w-full max-w-md rounded-xl bg-card p-6 ring-1 ring-foreground/10">
-            <div className="mb-4 flex items-start justify-between gap-4">
-              <div>
-                <h2 className="text-lg font-semibold">Report a problem</h2>
-                <p className="text-sm text-muted-foreground">
-                  Support will review this booking and contact both sides.
-                </p>
-              </div>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Close dispute dialog"
-                onClick={() => setDisputeTarget(null)}
-              >
-                <X className="size-4" />
-              </Button>
-            </div>
-            <div className="flex flex-col gap-3">
+            </Field>
+            {newTime === 'custom' && (
               <Field>
-                <FieldLabel htmlFor="dispute-reason">What went wrong?</FieldLabel>
-                <Select
-                  id="dispute-reason"
-                  value={disputeReason}
-                  onChange={(event) => setDisputeReason(event.target.value)}
-                  className="h-11"
-                  options={[
-                    { value: 'Work not completed', label: 'Work not completed' },
-                    { value: 'Work quality issue', label: 'Work quality issue' },
-                    { value: 'Charged more than quoted', label: 'Charged more than quoted' },
-                    { value: 'Safety concern', label: 'Safety concern' },
-                    { value: 'Refund request', label: 'Refund request' },
-                    { value: 'Other', label: 'Other' },
-                  ]}
-                />
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="dispute-description">Details</FieldLabel>
-                <Textarea
-                  id="dispute-description"
-                  value={disputeDescription}
-                  onChange={(event) => setDisputeDescription(event.target.value)}
-                  maxLength={2000}
-                  className="min-h-[120px]"
-                  placeholder="Explain what happened and what would resolve it."
+                <FieldLabel htmlFor="new-custom-time">Your preferred time</FieldLabel>
+                <Input
+                  id="new-custom-time"
+                  type="time"
+                  value={newCustomTime}
+                  onChange={(event) => setNewCustomTime(event.target.value)}
+                  className="h-11 rounded-xl"
                 />
                 <p className="text-xs text-muted-foreground">
-                  {disputeDescription.length}/2000
+                  The professional will confirm this exact time with you.
                 </p>
               </Field>
-            </div>
-            <div className="mt-4 flex gap-2">
-              <Button
-                variant="outline"
-                onClick={() => setDisputeTarget(null)}
-                disabled={dialogBusy}
-              >
-                Cancel
-              </Button>
-              <Button className="flex-1" onClick={submitDispute} disabled={dialogBusy}>
-                {dialogBusy ? <Loader2 className="size-4 animate-spin" /> : 'Submit dispute'}
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+            )}
+          </DialogBody>
+
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setRescheduleTarget(null)}
+              disabled={dialogBusy}
+            >
+              Cancel
+            </Button>
+            <Button onClick={submitReschedule} disabled={dialogBusy}>
+              {dialogBusy ? <Loader2 className="size-4 animate-spin" /> : 'Confirm new time'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Dispute dialog */}
+      <Dialog
+        open={Boolean(disputeTarget)}
+        onOpenChange={(open) => {
+          if (!open && !dialogBusy) setDisputeTarget(null);
+        }}
+      >
+        <DialogContent
+          className="max-w-md"
+          closeDisabled={dialogBusy}
+          onEscapeKeyDown={(event) => {
+            if (dialogBusy) event.preventDefault();
+          }}
+          onInteractOutside={(event) => {
+            if (dialogBusy) event.preventDefault();
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>Report a problem</DialogTitle>
+            <DialogDescription>
+              Support will review this booking and contact both sides.
+            </DialogDescription>
+          </DialogHeader>
+
+          <DialogBody className="flex flex-col gap-3">
+            <Field>
+              <FieldLabel htmlFor="dispute-reason">What went wrong?</FieldLabel>
+              <Select
+                id="dispute-reason"
+                value={disputeReason}
+                onChange={(event) => setDisputeReason(event.target.value)}
+                className="h-11"
+                options={[
+                  { value: 'Work not completed', label: 'Work not completed' },
+                  { value: 'Work quality issue', label: 'Work quality issue' },
+                  { value: 'Charged more than quoted', label: 'Charged more than quoted' },
+                  { value: 'Safety concern', label: 'Safety concern' },
+                  { value: 'Refund request', label: 'Refund request' },
+                  { value: 'Other', label: 'Other' },
+                ]}
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="dispute-description">Details</FieldLabel>
+              <Textarea
+                id="dispute-description"
+                value={disputeDescription}
+                onChange={(event) => setDisputeDescription(event.target.value)}
+                maxLength={2000}
+                className="min-h-[120px]"
+                placeholder="Explain what happened and what would resolve it."
+              />
+              <p className="text-xs text-muted-foreground">
+                {disputeDescription.length}/2000
+              </p>
+            </Field>
+          </DialogBody>
+
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setDisputeTarget(null)}
+              disabled={dialogBusy}
+            >
+              Cancel
+            </Button>
+            <Button onClick={submitDispute} disabled={dialogBusy}>
+              {dialogBusy ? <Loader2 className="size-4 animate-spin" /> : 'Submit dispute'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <LiveTrackingModal
+        open={Boolean(trackingRequestId)}
+        requestId={trackingRequestId}
+        onOpenChange={(open) => {
+          if (!open) setTrackingRequestId(null);
+        }}
+        onUpdated={fetchRequests}
+      />
+
+      <DigitalEstimateModal
+        open={Boolean(estimateTarget)}
+        request={estimateTarget}
+        role="customer"
+        onOpenChange={(open) => {
+          if (!open) setEstimateTarget(null);
+        }}
+        onSuccess={fetchRequests}
+      />
 
       <MobileTabBar className="sm:hidden" />
     </main>

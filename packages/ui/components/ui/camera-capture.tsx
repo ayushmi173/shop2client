@@ -74,17 +74,22 @@ export function CameraCapture({
 
     if (!context) return;
 
-    // Set canvas dimensions to match video
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
+    // Scale down to max 720px on the long edge and compress heavily for fast upload
+    const maxDim = 720;
+    const scale = Math.min(1, maxDim / Math.max(video.videoWidth || 1, video.videoHeight || 1));
+    canvas.width = Math.max(1, Math.round((video.videoWidth || 1) * scale));
+    canvas.height = Math.max(1, Math.round((video.videoHeight || 1) * scale));
 
     // Draw the video frame to canvas (mirror for selfie)
     context.translate(canvas.width, 0);
     context.scale(-1, 1);
-    context.drawImage(video, 0, 0);
+    context.drawImage(video, 0, 0, canvas.width, canvas.height);
 
-    // Get image data
-    const imageData = canvas.toDataURL('image/jpeg', 0.9);
+    // Get compressed image data
+    const webp = canvas.toDataURL('image/webp', 0.68);
+    const imageData = webp.startsWith('data:image/webp')
+      ? webp
+      : canvas.toDataURL('image/jpeg', 0.68);
     setCapturedImage(imageData);
     onCapture(imageData);
 

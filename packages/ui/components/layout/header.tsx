@@ -7,6 +7,7 @@ import {
   Bell,
   FileText,
   Globe,
+  Gavel,
   Heart,
   LayoutDashboard,
   MessageSquare,
@@ -54,6 +55,7 @@ export function Header() {
     ? [{ href: '/profile', label: t.profile, icon: User }]
     : [
         { href: '/requests', label: t.myRequests, icon: FileText },
+        { href: '/quotes', label: 'Quotes', icon: Gavel },
         { href: '/favorites', label: t.favorites, icon: Heart },
         { href: '/profile', label: t.profile, icon: User },
       ];

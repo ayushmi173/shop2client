@@ -16,6 +16,8 @@ import { router, useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Button, Card } from '../../src/components/ui';
+import { MobileTrackingModal } from '../../src/components/requests/MobileTrackingModal';
+import { MobileEstimateModal } from '../../src/components/requests/MobileEstimateModal';
 import { api } from '../../src/lib/api';
 import { ServiceRequest } from '../../src/types';
 import { colors } from '../../src/theme/colors';
@@ -32,6 +34,8 @@ export default function CustomerRequestsScreen() {
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewComment, setReviewComment] = useState('');
   const [submittingReview, setSubmittingReview] = useState(false);
+  const [trackingRequestId, setTrackingRequestId] = useState<string | null>(null);
+  const [estimateTarget, setEstimateTarget] = useState<ServiceRequest | null>(null);
 
   const runAction = async (
     requestId: string,
@@ -232,6 +236,8 @@ export default function CustomerRequestsScreen() {
                 setReviewRating(5);
                 setReviewComment('');
               }}
+              onTrack={() => setTrackingRequestId(request.id)}
+              onEstimate={() => setEstimateTarget(request)}
             />
           ))
         )}
@@ -272,6 +278,20 @@ export default function CustomerRequestsScreen() {
           </View>
         </View>
       </Modal>
+
+      <MobileTrackingModal
+        visible={Boolean(trackingRequestId)}
+        requestId={trackingRequestId}
+        onClose={() => setTrackingRequestId(null)}
+      />
+
+      <MobileEstimateModal
+        visible={Boolean(estimateTarget)}
+        request={estimateTarget}
+        role="customer"
+        onClose={() => setEstimateTarget(null)}
+        onSuccess={() => void loadRequests()}
+      />
     </SafeAreaView>
   );
 }
@@ -287,6 +307,8 @@ function RequestCard({
   onRebook,
   onRefresh,
   onReview,
+  onTrack,
+  onEstimate,
 }: {
   request: ServiceRequest;
   now: number;
@@ -298,6 +320,8 @@ function RequestCard({
   onRebook: () => void;
   onRefresh: () => Promise<void>;
   onReview: () => void;
+  onTrack: () => void;
+  onEstimate: () => void;
 }) {
   const statusColor =
     request.status === 'COMPLETED'
@@ -412,6 +436,32 @@ function RequestCard({
       <View style={styles.actionsRow}>
         {request.status === 'PENDING' && !request.worker && (
           <CompareQuotesPanel requestId={request.id} busy={busy} onBooked={onRefresh} />
+        )}
+        {request.status === 'ACCEPTED' && (
+          <Button
+            title={request.arrivalNotifiedAt ? 'Arrived · Track' : 'Track live'}
+            variant={request.enRouteAt ? 'primary' : 'outline'}
+            size="sm"
+            onPress={onTrack}
+          />
+        )}
+        {['ACCEPTED', 'IN_PROGRESS', 'COMPLETED'].includes(request.status) && (
+          <Button
+            title={
+              request.status === 'COMPLETED'
+                ? 'Bill & PDF'
+                : request.estimateApprovedByWorker && !request.estimateApprovedByCustomer
+                  ? 'Approve estimate'
+                  : 'Digital estimate'
+            }
+            variant={
+              request.estimateApprovedByWorker && !request.estimateApprovedByCustomer
+                ? 'primary'
+                : 'outline'
+            }
+            size="sm"
+            onPress={onEstimate}
+          />
         )}
         {request.status === 'ACCEPTED' && request.estimatedPrice != null && !(request as any).priceConfirmedAt && (
           <Button
@@ -739,7 +789,7 @@ function CompareQuotesPanel({
       <Button
         title={open ? 'Hide quotes' : 'Compare quotes'}
         size="lg"
-        variant="default"
+        variant="primary"
         disabled={busy}
         onPress={() => void toggle()}
       />

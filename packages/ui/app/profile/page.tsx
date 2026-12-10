@@ -38,6 +38,14 @@ import {
 } from '@/components/design/ui';
 import { MobileTabBar } from '@/components/layout/mobile-tab-bar';
 import { CameraCapture } from '@/components/ui/camera-capture';
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { useAuthStore } from '@/stores/auth';
 import { api } from '@/lib/api';
 import type { User } from '@/types';
@@ -576,51 +584,39 @@ export default function ProfilePage() {
         </aside>
       </div>
 
-      {isPhotoEditorOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-          role="presentation"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget && !isSavingPhoto) {
-              setIsPhotoEditorOpen(false);
-            }
+      <Dialog
+        open={isPhotoEditorOpen}
+        onOpenChange={(open) => {
+          if (!open && !isSavingPhoto) setIsPhotoEditorOpen(false);
+        }}
+      >
+        <DialogContent
+          className="max-w-lg"
+          closeDisabled={isSavingPhoto}
+          onEscapeKeyDown={(event) => {
+            if (isSavingPhoto) event.preventDefault();
+          }}
+          onInteractOutside={(event) => {
+            if (isSavingPhoto) event.preventDefault();
           }}
         >
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="photo-editor-title"
-            className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-background p-5 shadow-xl sm:p-6"
-          >
-            <div className="mb-4 flex items-center justify-between gap-4">
-              <div>
-                <h2 id="photo-editor-title" className="text-lg font-semibold">
-                  Update profile photo
-                </h2>
-                <p className="text-sm text-muted-foreground">
-                  Take a new photo to use on your profile.
-                </p>
-              </div>
-              <Button
-                variant="ghost"
-                size="sm"
-                aria-label="Close photo editor"
-                disabled={isSavingPhoto}
-                onClick={() => setIsPhotoEditorOpen(false)}
-              >
-                <X className="size-4" />
-              </Button>
-            </div>
-            {photoError && <Alert variant="destructive" className="mb-4">{photoError}</Alert>}
+          <DialogHeader>
+            <DialogTitle>Update profile photo</DialogTitle>
+            <DialogDescription>
+              Take a new photo to use on your profile.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogBody className="space-y-4">
+            {photoError && <Alert variant="destructive">{photoError}</Alert>}
             {photoSuccess && (
-              <Alert className="mb-4 border-chart-5/30 bg-chart-5/10 text-foreground">
+              <Alert className="border-chart-5/30 bg-chart-5/10 text-foreground">
                 <span className="flex items-center gap-2">
                   <CheckCircle className="size-4" /> {photoSuccess}
                 </span>
               </Alert>
             )}
             {isSavingPhoto && (
-              <p className="mb-4 flex items-center gap-2 text-sm text-muted-foreground">
+              <p className="flex items-center gap-2 text-sm text-muted-foreground">
                 <Loader2 className="size-4 animate-spin" />
                 Saving your photo...
               </p>
@@ -630,9 +626,9 @@ export default function ProfilePage() {
               capturedImage={null}
               onCancel={() => setIsPhotoEditorOpen(false)}
             />
-          </section>
-        </div>
-      )}
+          </DialogBody>
+        </DialogContent>
+      </Dialog>
 
       <MobileTabBar className="sm:hidden" />
     </main>

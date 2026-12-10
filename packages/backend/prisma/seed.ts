@@ -329,6 +329,7 @@ async function main() {
     { city: 'Ahmedabad', state: 'Gujarat', lat: 23.0225, lng: 72.5714 },
     { city: 'Jaipur', state: 'Rajasthan', lat: 26.9124, lng: 75.7873 },
     { city: 'Lucknow', state: 'Uttar Pradesh', lat: 26.8467, lng: 80.9462 },
+    { city: 'Kanpur', state: 'Uttar Pradesh', lat: 26.4499, lng: 80.3319 },
   ];
   const professionSlugs = professions.map((p) => p.slug);
   const workerData = Array.from({ length: 5000 }, (_, i) => {

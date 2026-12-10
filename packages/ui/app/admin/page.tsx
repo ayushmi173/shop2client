@@ -27,6 +27,14 @@ import {
   MessageSquareWarning,
 } from 'lucide-react';
 import { Button, Input, Select, Card, CardContent, Badge } from '@/components/design/ui';
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/stores/auth';
 
@@ -1463,12 +1471,17 @@ export default function AdminPage() {
       )}
 
       {/* Worker review panel (full profile + uploaded images) */}
-      {detail && (
-        <div className="fixed inset-0 z-50 bg-foreground/40 flex items-start justify-center overflow-y-auto p-4">
-          <div className="bg-card rounded-xl shadow-xl w-full max-w-3xl my-8">
-            <div className="flex items-start justify-between gap-4 p-6 border-b">
+      <Dialog
+        open={Boolean(detail)}
+        onOpenChange={(open) => {
+          if (!open) setDetail(null);
+        }}
+      >
+        {detail && (
+          <DialogContent className="max-w-3xl">
+            <DialogHeader>
               <div className="flex items-center gap-4">
-                <div className="w-16 h-16 rounded-full bg-muted overflow-hidden flex items-center justify-center text-xl font-semibold text-muted-foreground">
+                <div className="w-14 h-14 shrink-0 rounded-full bg-muted overflow-hidden flex items-center justify-center text-lg font-semibold text-muted-foreground">
                   {detail.user.avatarUrl ? (
                     <img
                       src={detail.user.avatarUrl}
@@ -1479,10 +1492,10 @@ export default function AdminPage() {
                     detail.user.firstName?.[0] || 'W'
                   )}
                 </div>
-                <div>
-                  <h2 className="text-xl font-bold">
+                <div className="min-w-0">
+                  <DialogTitle className="text-xl font-bold">
                     {detail.user.firstName} {detail.user.lastName}
-                  </h2>
+                  </DialogTitle>
                   <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground mt-1">
                     <span className="flex items-center gap-1">
                       <Phone className="w-3.5 h-3.5" />
@@ -1498,12 +1511,9 @@ export default function AdminPage() {
                   <div className="mt-2">{statusBadge(detail.verificationStatus)}</div>
                 </div>
               </div>
-              <Button variant="ghost" size="sm" onClick={() => setDetail(null)}>
-                <X className="w-4 h-4" />
-              </Button>
-            </div>
+            </DialogHeader>
 
-            <div className="p-6 space-y-6">
+            <DialogBody className="space-y-6">
               {/* Identity documents */}
               <div>
                 <h3 className="text-sm font-semibold mb-3 flex items-center gap-2">
@@ -1638,9 +1648,9 @@ export default function AdminPage() {
                   </div>
                 )}
               </div>
-            </div>
+            </DialogBody>
 
-            <div className="flex flex-wrap justify-end gap-2 p-6 border-t bg-muted rounded-b-xl">
+            <DialogFooter>
               <Button variant="outline" onClick={() => setDetail(null)}>
                 Close
               </Button>
@@ -1663,10 +1673,10 @@ export default function AdminPage() {
                   Approve
                 </Button>
               )}
-            </div>
-          </div>
-        </div>
-      )}
+            </DialogFooter>
+          </DialogContent>
+        )}
+      </Dialog>
 
       {/* Reviews moderation */}
       {activeTab === 'reviews' && (

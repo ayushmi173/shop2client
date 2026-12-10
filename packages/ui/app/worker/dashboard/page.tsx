@@ -12,6 +12,9 @@ import {
   Star,
   TrendingUp,
   Calendar,
+  Car,
+  FileText,
+  Navigation,
   Settings,
   Loader2,
   Phone,
@@ -25,10 +28,21 @@ import {
   Eye,
   Zap,
 } from 'lucide-react';
-import { Button } from '@/components/design/ui';
+import { Button, Field, FieldLabel, Input } from '@/components/design/ui';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/design/ui';
 import { Badge } from '@/components/design/ui';
 import { VerifiedBadge } from '@/components/design/verified-badge';
+import { DigitalEstimateModal } from '@/components/estimates/digital-estimate-modal';
+import { PhotoGallery } from '@/components/ui/photo-gallery';
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/stores/auth';
 
@@ -60,22 +74,35 @@ interface OpenLead {
   profession: { id: string; name: string; slug: string };
   distanceKm?: number;
   preferredDate?: string;
+  sitePhotos?: string[];
   preferredTimeSlot?: string;
   createdAt: string;
 }
 
 interface ServiceRequest {
   id: string;
-  requestNumber?: string;
+  requestNumber: string;
   status: string;
   description: string;
-  title?: string;
+  title: string;
   scheduledDate?: string;
   serviceAddress?: string;
   createdAt: string;
   enRouteAt?: string | null;
   etaMinutes?: number | null;
+  estimatedArrivalAt?: string | null;
+  arrivalNotifiedAt?: string | null;
+  vehicleDetails?: string | null;
   estimatedPrice?: number;
+  finalPrice?: number;
+  labourCharges?: number;
+  materialCharges?: number;
+  visitingCharges?: number;
+  additionalCharges?: number;
+  warrantyMonths?: number;
+  estimateApprovedByWorker?: boolean;
+  estimateApprovedByCustomer?: boolean;
+  sitePhotos?: string[];
   verificationMode?: 'VERIFIED' | 'QUICK';
   user?: {
     firstName: string;
@@ -102,6 +129,7 @@ export default function WorkerDashboardPage() {
   const [profile, setProfile] = useState<WorkerProfile | null>(null);
   const [requests, setRequests] = useState<ServiceRequest[]>([]);
   const [openLeads, setOpenLeads] = useState<OpenLead[]>([]);
+  const [openLeadsError, setOpenLeadsError] = useState<string | null>(null);
   const [analytics, setAnalytics] = useState<WorkerAnalytics | null>(null);
   const [stats, setStats] = useState<WorkerStats | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -117,8 +145,15 @@ export default function WorkerDashboardPage() {
   const [quoteAmount, setQuoteAmount] = useState('');
   const [quoteHours, setQuoteHours] = useState('2');
   const [quoteNote, setQuoteNote] = useState('');
+  const [quoteBidType, setQuoteBidType] = useState<'FIXED' | 'HOURLY' | 'VISIT'>('FIXED');
   const [quoteSentIds, setQuoteSentIds] = useState<Record<string, number>>({});
   const [quoteError, setQuoteError] = useState('');
+  const [travelTarget, setTravelTarget] = useState<ServiceRequest | null>(null);
+  const [travelEta, setTravelEta] = useState('15');
+  const [travelVehicle, setTravelVehicle] = useState('');
+  const [travelBusy, setTravelBusy] = useState(false);
+  const [liveTrackingRequestId, setLiveTrackingRequestId] = useState<string | null>(null);
+  const [estimateTarget, setEstimateTarget] = useState<ServiceRequest | null>(null);
 
   const handleSendQuote = async (leadId: string) => {
     const amount = Number(quoteAmount);
@@ -132,6 +167,7 @@ export default function WorkerDashboardPage() {
       await api.post(`/api/v1/service-requests/${leadId}/quotes`, {
         amount,
         estimatedHours: Number(quoteHours) || 2,
+        bidType: quoteBidType,
         note: quoteNote.trim() || undefined,
       });
       setQuoteSentIds((prev) => ({ ...prev, [leadId]: amount }));
@@ -144,6 +180,104 @@ export default function WorkerDashboardPage() {
       setActionLoading(null);
     }
   };
+
+  const getCurrentCoords = (): Promise<{ latitude?: number; longitude?: number }> =>
+    new Promise((resolve) => {
+      if (typeof navigator === 'undefined' || !navigator.geolocation) {
+        resolve({});
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        (pos) => resolve({ latitude: pos.coords.latitude, longitude: pos.coords.longitude }),
+        () => resolve({}),
+        { enableHighAccuracy: true, timeout: 6000 },
+      );
+    });
+
+  const startLiveTravel = async () => {
+    if (!travelTarget) return;
+    setTravelBusy(true);
+    try {
+      const coords = await getCurrentCoords();
+      const eta = Math.min(180, Math.max(1, Number(travelEta) || 15));
+      const res = await api.post<{
+        enRouteAt: string;
+        etaMinutes: number;
+        estimatedArrivalAt: string;
+        vehicleDetails?: string | null;
+      }>(`/api/v1/service-requests/${travelTarget.id}/tracking/start`, {
+        ...coords,
+        etaMinutes: eta,
+        vehicleDetails: travelVehicle.trim() || undefined,
+      });
+      setRequests((prev) =>
+        prev.map((item) =>
+          item.id === travelTarget.id
+            ? {
+                ...item,
+                enRouteAt: res.data?.enRouteAt ?? new Date().toISOString(),
+                etaMinutes: res.data?.etaMinutes ?? eta,
+                estimatedArrivalAt: res.data?.estimatedArrivalAt ?? null,
+                vehicleDetails: res.data?.vehicleDetails ?? (travelVehicle.trim() || null),
+                arrivalNotifiedAt: null,
+              }
+            : item,
+        ),
+      );
+      setLiveTrackingRequestId(travelTarget.id);
+      setTravelTarget(null);
+    } finally {
+      setTravelBusy(false);
+    }
+  };
+
+  const markArrived = async (requestId: string) => {
+    setActionLoading(requestId);
+    try {
+      const res = await api.post<{ arrivalNotifiedAt: string }>(
+        `/api/v1/service-requests/${requestId}/tracking/arrived`,
+      );
+      setRequests((prev) =>
+        prev.map((item) =>
+          item.id === requestId
+            ? {
+                ...item,
+                arrivalNotifiedAt: res.data?.arrivalNotifiedAt ?? new Date().toISOString(),
+                etaMinutes: 0,
+              }
+            : item,
+        ),
+      );
+      if (liveTrackingRequestId === requestId) {
+        setLiveTrackingRequestId(null);
+      }
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  useEffect(() => {
+    if (!liveTrackingRequestId || typeof navigator === 'undefined' || !navigator.geolocation) {
+      return;
+    }
+    let lastSent = 0;
+    const watchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        const now = Date.now();
+        if (now - lastSent < 10_000) return;
+        lastSent = now;
+        void api
+          .post(`/api/v1/service-requests/${liveTrackingRequestId}/tracking/location`, {
+            latitude: pos.coords.latitude,
+            longitude: pos.coords.longitude,
+          })
+          .catch(() => undefined);
+      },
+      () => undefined,
+      { enableHighAccuracy: true, maximumAge: 10_000 },
+    );
+    return () => navigator.geolocation.clearWatch(watchId);
+  }, [liveTrackingRequestId]);
 
   // Reviews received from customers
   const [reviews, setReviews] = useState<any[]>([]);
@@ -177,6 +311,7 @@ export default function WorkerDashboardPage() {
       setActionLoading(null);
     }
   };
+
   const [respondTarget, setRespondTarget] = useState<string | null>(null);
   const [respondText, setRespondText] = useState('');
   const [respondError, setRespondError] = useState('');
@@ -233,6 +368,11 @@ export default function WorkerDashboardPage() {
 
       if (openLeadsRes?.success && Array.isArray(openLeadsRes.data)) {
         setOpenLeads(openLeadsRes.data);
+        setOpenLeadsError(null);
+      } else if (openLeadsRes?.success === false) {
+        setOpenLeadsError(openLeadsRes.error?.message || 'Unknown error fetching open leads');
+      } else {
+        setOpenLeadsError('Could not fetch open leads. Please try again.');
       }
 
       if (analyticsRes?.success && analyticsRes.data) {
@@ -578,12 +718,30 @@ export default function WorkerDashboardPage() {
       )}
 
       {/* Open Broadcast Leads Nearby */}
+      {!isLoading && openLeads.length === 0 && !openLeadsError && (
+        <Card className="mb-6 border-dashed border-border/80 sm:mb-8">
+          <CardContent className="flex flex-col items-center gap-1 py-8 text-center">
+            <MapPin className="size-6 text-muted-foreground/60" />
+            <p className="mt-1 text-sm font-medium">
+              No open jobs inside your service radius
+            </p>
+            <p className="max-w-md text-xs text-muted-foreground">
+              Jobs farther away are not shown because you cannot reach them in
+              time. Widen your radius in{' '}
+              <a href="/worker/dashboard/settings" className="font-medium text-primary hover:underline">
+                settings
+              </a>{' '}
+              to see more leads.
+            </p>
+          </CardContent>
+        </Card>
+      )}
       {openLeads.length > 0 && (
         <Card className="mb-6 border-primary/25 bg-primary/[0.02] sm:mb-8">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <Zap className="size-4 text-primary" />
-              Open leads nearby ({openLeads.length})
+              Open leads in your area ({openLeads.length})
             </CardTitle>
           </CardHeader>
           <CardContent className="grid gap-3 md:grid-cols-2">
@@ -601,9 +759,37 @@ export default function WorkerDashboardPage() {
                   </div>
                   <p className="mt-1 font-medium">{lead.title}</p>
                   <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{lead.description}</p>
+                  {lead.sitePhotos && lead.sitePhotos.length > 0 && (
+                    <div className="mt-2">
+                      <PhotoGallery photos={lead.sitePhotos} label="Site photos" />
+                    </div>
+                  )}
                 </div>
                 {quotingLeadId === lead.id ? (
                   <div className="space-y-2 rounded-lg border border-border bg-muted/30 p-3">
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {(
+                        [
+                          { id: 'FIXED' as const, label: 'Fixed price' },
+                          { id: 'HOURLY' as const, label: 'Hourly' },
+                          { id: 'VISIT' as const, label: 'Visit fee' },
+                        ]
+                      ).map((option) => (
+                        <button
+                          key={option.id}
+                          type="button"
+                          aria-pressed={quoteBidType === option.id}
+                          onClick={() => setQuoteBidType(option.id)}
+                          className={`h-8 rounded-lg border px-1.5 text-xs font-medium transition-colors ${
+                            quoteBidType === option.id
+                              ? 'border-primary bg-primary text-primary-foreground'
+                              : 'border-input bg-background text-muted-foreground hover:text-foreground'
+                          }`}
+                        >
+                          {option.label}
+                        </button>
+                      ))}
+                    </div>
                     <div className="grid grid-cols-2 gap-2">
                       <input
                         type="number"
@@ -733,6 +919,9 @@ export default function WorkerDashboardPage() {
                         <MapPin className="size-3.5 shrink-0 text-primary/70" />
                         <span className="truncate">{request.serviceAddress || 'Address not provided'}</span>
                       </div>
+                      {request.sitePhotos && request.sitePhotos.length > 0 && (
+                        <PhotoGallery photos={request.sitePhotos} label="Site photos" />
+                      )}
                       <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-3">
                         {request.status === 'ACCEPTED' && (
                           <Button
@@ -746,7 +935,11 @@ export default function WorkerDashboardPage() {
                         {request.status === 'ACCEPTED' && (
                           <div className="flex flex-wrap items-center gap-1 rounded-lg border border-border bg-muted/40 px-2 py-1">
                             <span className="mr-1 text-[11px] font-medium text-muted-foreground">
-                              {request.enRouteAt ? `ETA ~${request.etaMinutes ?? 15}m` : 'On my way:'}
+                              {request.arrivalNotifiedAt
+                                ? 'Arrived'
+                                : request.enRouteAt
+                                  ? `ETA ~${request.etaMinutes ?? 15}m`
+                                  : 'On my way:'}
                             </span>
                             {[15, 30, 45].map((mins) => (
                               <button
@@ -764,6 +957,46 @@ export default function WorkerDashboardPage() {
                               </button>
                             ))}
                           </div>
+                        )}
+                        {request.status === 'ACCEPTED' && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              setTravelTarget(request);
+                              setTravelEta(String(request.etaMinutes || 15));
+                              setTravelVehicle(request.vehicleDetails || '');
+                            }}
+                            disabled={actionLoading === request.id}
+                          >
+                            <Navigation className="mr-1.5 size-3.5" />
+                            {request.enRouteAt ? 'Update travel' : 'Start travel'}
+                          </Button>
+                        )}
+                        {request.status === 'ACCEPTED' &&
+                          request.enRouteAt &&
+                          !request.arrivalNotifiedAt && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="border-emerald-500/40 text-emerald-700 hover:bg-emerald-50"
+                              onClick={() => void markArrived(request.id)}
+                              disabled={actionLoading === request.id}
+                            >
+                              <CheckCircle className="mr-1.5 size-3.5" />
+                              I&apos;ve arrived
+                            </Button>
+                          )}
+                        {(request.status === 'ACCEPTED' || request.status === 'IN_PROGRESS') && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setEstimateTarget(request)}
+                            disabled={actionLoading === request.id}
+                          >
+                            <FileText className="mr-1.5 size-3.5" />
+                            Digital estimate
+                          </Button>
                         )}
                         {request.status === 'IN_PROGRESS' && (
                           <Button
@@ -848,6 +1081,9 @@ export default function WorkerDashboardPage() {
                         <MapPin className="size-3.5 shrink-0 text-primary/70" />
                         <span className="truncate">{request.serviceAddress || 'Address not provided'}</span>
                       </div>
+                      {request.sitePhotos && request.sitePhotos.length > 0 && (
+                        <PhotoGallery photos={request.sitePhotos} label="Site photos" />
+                      )}
                       <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-3">
                         <Button
                           size="sm"
@@ -1145,56 +1381,80 @@ export default function WorkerDashboardPage() {
         </aside>
       </div>
 
-      {stageRequest && stageAction && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/40 p-4">
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="service-stage-title"
-            className="w-full max-w-md rounded-xl bg-card p-5 shadow-xl sm:p-6"
+      <Dialog
+        open={Boolean(stageRequest && stageAction)}
+        onOpenChange={(open) => {
+          if (!open && actionLoading !== stageRequest?.id) {
+            setStageRequest(null);
+            setStageAction(null);
+          }
+        }}
+      >
+        {stageRequest && stageAction && (
+          <DialogContent
+            className="max-w-md"
+            closeDisabled={actionLoading === stageRequest.id}
+            onEscapeKeyDown={(event) => {
+              if (actionLoading === stageRequest.id) event.preventDefault();
+            }}
+            onInteractOutside={(event) => {
+              if (actionLoading === stageRequest.id) event.preventDefault();
+            }}
           >
-            <h2 id="service-stage-title" className="text-lg font-semibold">
-              {stageAction === 'start' ? 'Verify check-in' : 'Verify check-out'}
-            </h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {stageRequest.verificationMode === 'QUICK'
-                ? 'Quick mode was explicitly selected for this booking. The service time will still be recorded without OTP verification.'
-                : `Ask the customer for their 4-digit ${stageAction === 'start' ? 'check-in' : 'check-out'} code.`}
-            </p>
-            {stageRequest.verificationMode !== 'QUICK' && (
-              <label className="mt-4 block text-sm font-medium" htmlFor="stage-otp">
-                Customer OTP
-                <input
-                  id="stage-otp"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  maxLength={4}
-                  value={stageOtp}
-                  onChange={(event) => setStageOtp(event.target.value.replace(/\D/g, '').slice(0, 4))}
-                  className="mt-1.5 h-11 w-full rounded-lg border border-input bg-background px-3 text-center font-mono text-lg tracking-[0.4em]"
-                  placeholder="••••"
-                />
-              </label>
-            )}
-            {stageAction === 'complete' && (
-              <label className="mt-4 block text-sm font-medium" htmlFor="final-price">
-                Final service price (₹)
-                <input
-                  id="final-price"
-                  type="number"
-                  min="0"
-                  step="1"
-                  value={finalPrice}
-                  onChange={(event) => setFinalPrice(event.target.value)}
-                  className="mt-1.5 h-11 w-full rounded-lg border border-input bg-background px-3"
-                />
-              </label>
-            )}
-            <p className="mt-3 text-xs text-muted-foreground">
-              Verification confirms a service milestone only; it is not proof of physical safety.
-            </p>
-            {stageError && <p role="alert" className="mt-3 text-sm text-destructive">{stageError}</p>}
-            <div className="mt-5 flex justify-end gap-2">
+            <DialogHeader>
+              <DialogTitle>
+                {stageAction === 'start' ? 'Verify check-in' : 'Verify check-out'}
+              </DialogTitle>
+              <DialogDescription>
+                {stageRequest.verificationMode === 'QUICK'
+                  ? 'Quick mode was explicitly selected for this booking. The service time will still be recorded without OTP verification.'
+                  : `Ask the customer for their 4-digit ${stageAction === 'start' ? 'check-in' : 'check-out'} code.`}
+              </DialogDescription>
+            </DialogHeader>
+
+            <DialogBody className="space-y-4">
+              {stageRequest.verificationMode !== 'QUICK' && (
+                <label className="block text-sm font-medium" htmlFor="stage-otp">
+                  Customer OTP
+                  <input
+                    id="stage-otp"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={4}
+                    value={stageOtp}
+                    onChange={(event) =>
+                      setStageOtp(event.target.value.replace(/\D/g, '').slice(0, 4))
+                    }
+                    className="mt-1.5 h-11 w-full rounded-lg border border-input bg-background px-3 text-center font-mono text-lg tracking-[0.4em]"
+                    placeholder="••••"
+                  />
+                </label>
+              )}
+              {stageAction === 'complete' && (
+                <label className="block text-sm font-medium" htmlFor="final-price">
+                  Final service price (₹)
+                  <input
+                    id="final-price"
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={finalPrice}
+                    onChange={(event) => setFinalPrice(event.target.value)}
+                    className="mt-1.5 h-11 w-full rounded-lg border border-input bg-background px-3"
+                  />
+                </label>
+              )}
+              <p className="text-xs text-muted-foreground">
+                Verification confirms a service milestone only; it is not proof of physical safety.
+              </p>
+              {stageError && (
+                <p role="alert" className="text-sm text-destructive">
+                  {stageError}
+                </p>
+              )}
+            </DialogBody>
+
+            <DialogFooter>
               <Button
                 variant="outline"
                 onClick={() => {
@@ -1206,14 +1466,94 @@ export default function WorkerDashboardPage() {
                 Cancel
               </Button>
               <Button onClick={submitStageAction} disabled={actionLoading === stageRequest.id}>
-                {actionLoading === stageRequest.id
-                  ? <Loader2 className="size-4 animate-spin" />
-                  : stageAction === 'start' ? 'Confirm check-in' : 'Confirm check-out'}
+                {actionLoading === stageRequest.id ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : stageAction === 'start' ? (
+                  'Confirm check-in'
+                ) : (
+                  'Confirm check-out'
+                )}
               </Button>
-            </div>
-          </section>
-        </div>
-      )}
+            </DialogFooter>
+          </DialogContent>
+        )}
+      </Dialog>
+
+      <Dialog
+        open={Boolean(travelTarget)}
+        onOpenChange={(open) => {
+          if (!open && !travelBusy) setTravelTarget(null);
+        }}
+      >
+        {travelTarget && (
+          <DialogContent className="max-w-md" closeDisabled={travelBusy}>
+            <DialogHeader>
+              <div className="flex items-center gap-2">
+                <Navigation className="size-4 text-primary" />
+                <DialogTitle>Start travelling &amp; share live GPS</DialogTitle>
+              </div>
+              <DialogDescription>
+                Share your live location, ETA, and vehicle details with the customer.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogBody className="space-y-4">
+              <Field>
+                <FieldLabel htmlFor="travel-eta">Estimated arrival (minutes)</FieldLabel>
+                <Input
+                  id="travel-eta"
+                  type="number"
+                  min="1"
+                  max="180"
+                  value={travelEta}
+                  onChange={(e) => setTravelEta(e.target.value)}
+                  className="h-10"
+                />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="travel-vehicle">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Car className="size-3.5 text-muted-foreground" />
+                    Vehicle details (optional)
+                  </span>
+                </FieldLabel>
+                <Input
+                  id="travel-vehicle"
+                  placeholder="e.g. Honda Activa · UP78 AB 1234"
+                  value={travelVehicle}
+                  onChange={(e) => setTravelVehicle(e.target.value)}
+                  maxLength={200}
+                  className="h-10"
+                />
+              </Field>
+            </DialogBody>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setTravelTarget(null)} disabled={travelBusy}>
+                Cancel
+              </Button>
+              <Button onClick={startLiveTravel} disabled={travelBusy}>
+                {travelBusy ? (
+                  <Loader2 className="mr-1.5 size-4 animate-spin" />
+                ) : (
+                  <Navigation className="mr-1.5 size-4" />
+                )}
+                Start live tracking
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        )}
+      </Dialog>
+
+      <DigitalEstimateModal
+        open={Boolean(estimateTarget)}
+        request={estimateTarget}
+        role="worker"
+        onOpenChange={(open) => {
+          if (!open) setEstimateTarget(null);
+        }}
+        onSuccess={() => {
+          void fetchDashboardData();
+        }}
+      />
     </div>
   );
 }

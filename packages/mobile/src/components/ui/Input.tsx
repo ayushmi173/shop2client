@@ -316,7 +316,7 @@ const styles = StyleSheet.create({
     // minimum and it overflows side-by-side inputs on web.
     minWidth: 0,
     color: colors.text.primary,
-    fontWeight: fontWeight.regular,
+    fontWeight: fontWeight.normal,
     lineHeight: Platform.OS === 'ios' ? undefined : 22,
   },
   multilineInput: {

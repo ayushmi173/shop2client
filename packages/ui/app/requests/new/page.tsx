@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import {
+  Camera,
   ChevronLeft,
   ChevronRight,
   CheckCircle,
@@ -20,6 +21,7 @@ import {
   Plus,
   Star,
   Wallet,
+  X,
 } from 'lucide-react';
 import {
   Badge,
@@ -36,6 +38,7 @@ import {
 } from '@/components/design/ui';
 import { VerifiedBadge } from '@/components/design/verified-badge';
 import { api } from '@/lib/api';
+import { compressImageFile } from '@/lib/image-compress';
 import { reverseGeocode } from '@/lib/location-suggestions';
 import { openRazorpayCheckout } from '@/lib/razorpay';
 import { useAuthStore } from '@/stores/auth';
@@ -126,6 +129,30 @@ function NewRequestPage() {
       // Booking remains usable if browser session storage is disabled.
     }
   }, [description]);
+
+  const [sitePhotos, setSitePhotos] = useState<string[]>([]);
+  const [photoUploading, setPhotoUploading] = useState(false);
+
+  const handleSitePhotos = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    const remaining = Math.max(0, 4 - sitePhotos.length);
+    const selected = Array.from(files).slice(0, remaining);
+    if (selected.length === 0) return;
+
+    setPhotoUploading(true);
+    try {
+      const compressed = await Promise.all(
+        selected
+          .filter((file) => file.type.startsWith('image/'))
+          .map((file) => compressImageFile(file, 'site')),
+      );
+      setSitePhotos((prev) => [...prev, ...compressed].slice(0, 4));
+    } catch {
+      setError('Could not process one of the selected photos.');
+    } finally {
+      setPhotoUploading(false);
+    }
+  };
 
   const { data: savedAddresses = [] } = useQuery({
     queryKey: ['saved-addresses'],
@@ -346,6 +373,7 @@ function NewRequestPage() {
         verificationMode,
         serviceAddress: address.trim(),
         ...(coords ? { serviceLatitude: coords.latitude, serviceLongitude: coords.longitude } : {}),
+        ...(sitePhotos.length > 0 ? { sitePhotos } : {}),
         paymentMethod: worker ? paymentMethod : 'LATER',
       });
 
@@ -808,6 +836,65 @@ function NewRequestPage() {
                   Add details so the professional can arrive prepared.
                 </p>
               </Field>
+
+              <Field>
+                <div className="flex items-center justify-between">
+                  <FieldLabel className="text-sm font-semibold">
+                    Site / problem photos (optional)
+                  </FieldLabel>
+                  <span className="text-xs text-muted-foreground">
+                    {sitePhotos.length}/4 · Auto-compressed
+                  </span>
+                </div>
+                <div className="mt-2 flex flex-wrap gap-3">
+                  {sitePhotos.map((src, idx) => (
+                    <div
+                      key={`${idx}-${src.slice(0, 24)}`}
+                      className="relative size-20 overflow-hidden rounded-xl border border-border bg-muted"
+                    >
+                      <img
+                        src={src}
+                        alt={`Site photo ${idx + 1}`}
+                        className="size-full object-cover"
+                      />
+                      <button
+                        type="button"
+                        aria-label={`Remove site photo ${idx + 1}`}
+                        onClick={() =>
+                          setSitePhotos((prev) => prev.filter((_, i) => i !== idx))
+                        }
+                        className="absolute right-1 top-1 inline-flex size-5 items-center justify-center rounded-full bg-black/70 text-white hover:bg-black"
+                      >
+                        <X className="size-3" />
+                      </button>
+                    </div>
+                  ))}
+                  {sitePhotos.length < 4 && (
+                    <label className="flex size-20 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-border bg-muted/30 text-xs text-muted-foreground transition-colors hover:border-primary hover:bg-primary/5 hover:text-primary">
+                      {photoUploading ? (
+                        <Loader2 className="size-5 animate-spin" />
+                      ) : (
+                        <Camera className="size-5" />
+                      )}
+                      <span>{photoUploading ? 'Adding…' : 'Add photo'}</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        disabled={photoUploading}
+                        className="sr-only"
+                        onChange={(e) => {
+                          void handleSitePhotos(e.target.files);
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                  )}
+                </div>
+                <p className="mt-1.5 text-xs text-muted-foreground">
+                  Upload up to 4 photos of the issue so pros can give accurate quotes.
+                </p>
+              </Field>
             </CardContent>
           </Card>
         </div>
@@ -817,7 +904,7 @@ function NewRequestPage() {
             <CardContent className="flex flex-col gap-5 p-6">
               <h2 className="text-xl font-semibold">Price estimate</h2>
               <div className="flex items-center justify-between gap-4 text-sm text-muted-foreground">
-                <span>Labour</span>
+                <span>Estimated labour</span>
                 <span>
                   ₹{Math.round(hourlyRate)} × {duration} {duration === 1 ? 'hour' : 'hours'} = ₹
                   {Math.round(total)}

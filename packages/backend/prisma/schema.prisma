@@ -486,9 +486,29 @@ model ServiceRequest {
   paidAt              DateTime?
   paymentReference    String?               // Transaction reference (e.g. Razorpay payment id)
 
-  // Completion proof
+  // Site & completion photos
+  sitePhotos          String[]              @default([])
   completionPhotos    String[]              @default([])
   customerConfirmedAt DateTime?             // Customer confirmed the job was done
+
+  // Live tracking
+  workerLatitude         Float?
+  workerLongitude        Float?
+  workerLocationUpdatedAt DateTime?
+  estimatedArrivalAt     DateTime?
+  workerIdentity         String?
+  vehicleDetails         String?
+  arrivalNotifiedAt      DateTime?
+  trackingSharedWith     String[]              @default([])
+  
+  // Transparent digital estimate
+  labourCharges          Decimal?              @db.Decimal(10, 2)
+  materialCharges        Decimal?              @db.Decimal(10, 2)
+  visitingCharges        Decimal?              @db.Decimal(10, 2)
+  additionalCharges      Decimal?              @db.Decimal(10, 2)
+  warrantyMonths         Int?
+  estimateApprovedByWorker Boolean              @default(false)
+  estimateApprovedByCustomer Boolean           @default(false)
 
   // Verified arrival/completion and customer-selected verification mode.
   verificationMode      SafetyVerificationMode @default(VERIFIED)
@@ -545,6 +565,9 @@ model ServiceQuote {
   workerId       String
   amount         Decimal        @db.Decimal(10, 2)
   estimatedHours Int            @default(2)
+  // How the pro prices the job: FIXED (one price), HOURLY (rate × hours),
+  // VISIT (visit/inspection fee, final price agreed on site).
+  bidType        String         @default("FIXED")
   note           String?
   status         String         @default("PENDING") // PENDING, ACCEPTED, REJECTED
   createdAt      DateTime       @default(now())
