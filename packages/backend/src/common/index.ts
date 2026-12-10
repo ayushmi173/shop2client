@@ -3,3 +3,7 @@ export * from './guards';
 export * from './dto';
 export * from './pipes';
 export * from './filters';
+export * from './interceptors';
+export * from './middleware';
+export * from './context';
+export * from './logger';

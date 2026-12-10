@@ -1,0 +1,16 @@
+-- AlterTable
+ALTER TABLE "service_requests" ADD COLUMN     "additionalCharges" DECIMAL(10,2),
+ADD COLUMN     "arrivalNotifiedAt" TIMESTAMP(3),
+ADD COLUMN     "estimateApprovedByCustomer" BOOLEAN NOT NULL DEFAULT false,
+ADD COLUMN     "estimateApprovedByWorker" BOOLEAN NOT NULL DEFAULT false,
+ADD COLUMN     "estimatedArrivalAt" TIMESTAMP(3),
+ADD COLUMN     "labourCharges" DECIMAL(10,2),
+ADD COLUMN     "materialCharges" DECIMAL(10,2),
+ADD COLUMN     "trackingSharedWith" TEXT[] DEFAULT ARRAY[]::TEXT[],
+ADD COLUMN     "vehicleDetails" TEXT,
+ADD COLUMN     "visitingCharges" DECIMAL(10,2),
+ADD COLUMN     "warrantyMonths" INTEGER,
+ADD COLUMN     "workerIdentity" TEXT,
+ADD COLUMN     "workerLatitude" DOUBLE PRECISION,
+ADD COLUMN     "workerLocationUpdatedAt" TIMESTAMP(3),
+ADD COLUMN     "workerLongitude" DOUBLE PRECISION;

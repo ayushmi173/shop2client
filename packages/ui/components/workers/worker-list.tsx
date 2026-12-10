@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import { SearchX } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button, Card, CardContent } from '@/components/design/ui';
 import { WorkerCard } from './worker-card';
 import type { WorkerListItem } from '@/types';
 
@@ -19,28 +19,30 @@ export interface WorkerListProps {
 
 function WorkerCardSkeleton() {
   return (
-    <div className="flex h-full flex-col rounded-2xl border border-slate-200 bg-white p-5">
-      <div className="flex items-start gap-3.5">
-        <div className="h-14 w-14 shrink-0 animate-pulse rounded-full bg-slate-100" />
-        <div className="flex-1 space-y-2 pt-1">
-          <div className="h-4 w-2/3 animate-pulse rounded bg-slate-100" />
-          <div className="h-3 w-1/2 animate-pulse rounded bg-slate-100" />
-          <div className="h-3 w-1/3 animate-pulse rounded bg-slate-100" />
+    <Card>
+      <CardContent className="flex h-full flex-col gap-3">
+        <div className="flex items-start gap-3">
+          <div className="size-12 shrink-0 animate-pulse rounded-full bg-muted" />
+          <div className="flex-1 space-y-2 pt-1">
+            <div className="h-4 w-2/3 animate-pulse rounded bg-muted" />
+            <div className="h-3 w-1/2 animate-pulse rounded bg-muted" />
+            <div className="h-3 w-1/3 animate-pulse rounded bg-muted" />
+          </div>
         </div>
-      </div>
-      <div className="mt-4 flex gap-2">
-        <div className="h-5 w-20 animate-pulse rounded-full bg-slate-100" />
-        <div className="h-5 w-24 animate-pulse rounded-full bg-slate-100" />
-      </div>
-      <div className="mt-4 space-y-2">
-        <div className="h-3 w-full animate-pulse rounded bg-slate-100" />
-        <div className="h-3 w-4/5 animate-pulse rounded bg-slate-100" />
-      </div>
-      <div className="mt-auto flex items-center justify-between border-t border-slate-100 pt-4">
-        <div className="h-5 w-20 animate-pulse rounded bg-slate-100" />
-        <div className="h-9 w-28 animate-pulse rounded-xl bg-slate-100" />
-      </div>
-    </div>
+        <div className="flex gap-2">
+          <div className="h-5 w-20 animate-pulse rounded-full bg-muted" />
+          <div className="h-5 w-24 animate-pulse rounded-full bg-muted" />
+        </div>
+        <div className="space-y-2">
+          <div className="h-3 w-full animate-pulse rounded bg-muted" />
+          <div className="h-3 w-4/5 animate-pulse rounded bg-muted" />
+        </div>
+        <div className="mt-auto flex items-center justify-between border-t border-border pt-3">
+          <div className="h-5 w-20 animate-pulse rounded bg-muted" />
+          <div className="h-7 w-24 animate-pulse rounded-lg bg-muted" />
+        </div>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -65,7 +67,7 @@ export function WorkerList({
   if (isLoading) {
     return (
       <div className={className} aria-busy="true" aria-label="Loading workers">
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
           {[...Array(6)].map((_, i) => (
             <WorkerCardSkeleton key={i} />
           ))}
@@ -77,14 +79,12 @@ export function WorkerList({
   if (workers.length === 0) {
     return (
       <div className={className} role="status" aria-label="No results">
-        <div className="mx-auto max-w-md rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-slate-100">
-            <SearchX className="h-6 w-6 text-slate-500" />
-          </div>
-          <h3 className="mt-4 text-lg font-semibold text-slate-900">
-            No workers found
-          </h3>
-          <p className="mx-auto mt-1.5 max-w-sm text-sm leading-6 text-slate-600">
+        <div className="mx-auto flex max-w-md flex-col items-center rounded-xl border border-dashed border-border bg-card px-6 py-14 text-center">
+          <span className="flex size-12 items-center justify-center rounded-full bg-muted">
+            <SearchX className="size-5 text-muted-foreground" />
+          </span>
+          <h3 className="mt-4 text-lg font-semibold">No workers found</h3>
+          <p className="mt-1.5 max-w-sm text-sm leading-6 text-muted-foreground">
             {emptyMessage}
           </p>
           {onClearFilters && (
@@ -99,7 +99,7 @@ export function WorkerList({
 
   return (
     <div className={className} role="list">
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
         {workers.map((worker) => (
           <div
             key={worker.id}

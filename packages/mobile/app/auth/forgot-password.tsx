@@ -38,7 +38,11 @@ export default function ForgotPasswordScreen() {
         if (result.success) {
           router.push({
             pathname: '/auth/otp',
-            params: { phone: emailOrPhone, resetPassword: 'true' },
+            params: {
+              phone: emailOrPhone,
+              resetPassword: 'true',
+              ...(result.devOtp ? { devOtp: result.devOtp } : {}),
+            },
           });
         }
       }
@@ -56,7 +60,10 @@ export default function ForgotPasswordScreen() {
         style={styles.keyboardView}
       >
         {/* Back button */}
-        <Pressable style={styles.backButton} onPress={() => router.back()}>
+        <Pressable
+          style={styles.backButton}
+          onPress={() => (router.canGoBack() ? router.back() : router.replace('/auth/login'))}
+        >
           <Ionicons name="chevron-back" size={24} color={colors.text.primary} />
         </Pressable>
 

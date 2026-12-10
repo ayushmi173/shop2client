@@ -1,10 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { View, ActivityIndicator, StyleSheet, Platform } from 'react-native';
-import { Stack } from 'expo-router';
+import { Stack, useRootNavigationState, useRouter, useSegments } from 'expo-router';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { useAuthStore } from '../src/stores/auth';
+import { useLanguageStore } from '../src/stores/language';
 import { colors } from '../src/theme/colors';
+import { registerForPush } from '../src/lib/notifications';
 
 // Prevent splash screen from auto-hiding (only on native)
 if (Platform.OS !== 'web') {
@@ -12,13 +15,19 @@ if (Platform.OS !== 'web') {
 }
 
 export default function RootLayout() {
-  const { initialize } = useAuthStore();
+  const { initialize, isAuthenticated } = useAuthStore();
+  const { initialize: initLanguage } = useLanguageStore();
   const [isReady, setIsReady] = useState(false);
+  const router = useRouter();
+  const segments = useSegments();
+  const navigationState = useRootNavigationState();
+  const entryHandled = useRef(false);
 
   useEffect(() => {
     async function init() {
       try {
         await initialize();
+        await initLanguage();
       } catch (e) {
         console.error('Init error:', e);
       } finally {
@@ -38,6 +47,56 @@ export default function RootLayout() {
       init();
     }
   }, []);
+
+  useEffect(() => {
+    if (!isReady || !isAuthenticated || Platform.OS === 'web') return;
+    registerForPush().catch((error) => {
+      console.warn('Push notification registration failed:', error);
+    });
+  }, [isReady, isAuthenticated]);
+
+  // First launch lands on the onboarding slides, then the welcome screen, so
+  // signed-out users actually see sign in / create account. This runs once per
+  // app start; after it, guests can browse the tabs freely.
+  useEffect(() => {
+    if (!isReady || !navigationState?.key || entryHandled.current) return;
+    entryHandled.current = true;
+
+    if (isAuthenticated) return;
+
+    (async () => {
+      try {
+        const [seenOnboarding, seenWelcome] = await Promise.all([
+          AsyncStorage.getItem('hasSeenOnboarding'),
+          AsyncStorage.getItem('hasSeenWelcome'),
+        ]);
+        // The onboarding flow is designed for the native app. Expo web is
+        // also used as a desktop preview, where forcing a first-launch
+        // onboarding redirect makes the app appear stuck on a stretched
+        // mobile-only screen.
+        if (Platform.OS !== 'web' && seenOnboarding !== 'true') {
+          router.replace('/onboarding');
+        } else if (seenWelcome !== 'true') {
+          router.replace('/welcome');
+        }
+      } catch {
+        // Storage unavailable: keep the default entry (tabs).
+      }
+    })();
+  }, [isReady, navigationState?.key, isAuthenticated, router]);
+
+  const protectedRoutes = ['profile','favorites','messages','notifications','document-upload','book-service','payment','subscription-status','worker/register'];
+  useEffect(() => {
+    if (!isReady || !navigationState?.key) return;
+    const current = segments[0] ?? '';
+    const isProtected =
+      protectedRoutes.includes(current) ||
+      (segments[0] === '(tabs)' &&
+        ['profile', 'requests', 'messages'].includes(segments[1] ?? ''));
+    if (isProtected && !isAuthenticated) {
+      router.replace('/auth/login');
+    }
+  }, [isReady, navigationState?.key, segments, isAuthenticated, router]);
 
   if (!isReady) {
     return (
@@ -60,13 +119,17 @@ export default function RootLayout() {
             fontWeight: '600',
           },
           headerShadowVisible: false,
+          // Every screen renders its own header inside the layout, so the
+          // native stack header would duplicate it.
+          headerShown: false,
           contentStyle: {
-            backgroundColor: colors.background.secondary,
+            backgroundColor: colors.background.primary,
           },
         }}
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="onboarding" options={{ headerShown: false }} />
+        <Stack.Screen name="welcome" options={{ headerShown: false }} />
         <Stack.Screen
           name="auth"
           options={{
@@ -77,7 +140,7 @@ export default function RootLayout() {
         <Stack.Screen
           name="worker/[id]"
           options={{
-            title: 'Worker Profile',
+            headerShown: false,
             headerBackTitle: 'Back',
           }}
         />
@@ -85,6 +148,25 @@ export default function RootLayout() {
           name="worker/register"
           options={{
             title: 'Become a Worker',
+            headerShown: true,
+            headerBackTitle: 'Back',
+            presentation: 'card',
+          }}
+        />
+        <Stack.Screen
+          name="payment"
+          options={{
+            title: 'Payment',
+            headerShown: true,
+            headerBackTitle: 'Back',
+            presentation: 'card',
+          }}
+        />
+        <Stack.Screen
+          name="subscription-success"
+          options={{
+            title: 'Subscription',
+            headerShown: true,
             headerBackTitle: 'Back',
             presentation: 'card',
           }}

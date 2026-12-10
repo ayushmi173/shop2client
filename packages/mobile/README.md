@@ -1,6 +1,6 @@
-# LocalConnect Mobile App
+# MistriPe Mobile App
 
-A React Native mobile application for the LocalConnect platform - connecting local service providers with customers.
+A React Native mobile application for the MistriPe platform - connecting local service providers with customers.
 
 ## Features
 
@@ -51,7 +51,7 @@ A React Native mobile application for the LocalConnect platform - connecting loc
 
 3. Update `.env` with your API URL:
    ```
-   EXPO_PUBLIC_API_URL=http://localhost:3004
+   EXPO_PUBLIC_API_URL=http://localhost:3001/api/v1
    ```
 
 ### Running the App

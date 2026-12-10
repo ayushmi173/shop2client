@@ -25,7 +25,7 @@ export function TrustScoreBar({
             'h-full rounded-full transition-all duration-300',
             isHigh && 'bg-emerald-500',
             isMid && 'bg-amber-500',
-            !isHigh && !isMid && 'bg-slate-400',
+            !isHigh && !isMid && 'bg-muted-foreground',
           )}
           style={{ width: `${percentage}%` }}
         />

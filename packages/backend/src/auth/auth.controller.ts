@@ -3,13 +3,21 @@ import {
   Post,
   Get,
   Put,
+  Delete,
   Body,
   HttpCode,
   HttpStatus,
   UseGuards,
+  Param,
+  Query,
+  Res,
+  BadRequestException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
-import { AuthService } from './services/auth.service';
+import { Response } from 'express';
+import { z } from 'zod';
+import { AuthService, OAuthService } from './services';
 import {
   SendOtpSchema,
   VerifyOtpSchema,
@@ -17,12 +25,16 @@ import {
   RegisterWorkerSchema,
   UpdateProfileSchema,
   RefreshTokenSchema,
+  OAuthExchangeSchema,
+  OAuthProviderSchema,
   SendOtpDto,
   VerifyOtpDto,
   RegisterDto,
   RegisterWorkerDto,
   UpdateProfileDto,
   RefreshTokenDto,
+  OAuthExchangeDto,
+  OAuthProvider,
 } from './dto';
 import { ZodValidate } from '../common/pipes';
 import { Public, CurrentUser } from '../common/decorators';
@@ -32,7 +44,10 @@ import { User } from '@prisma/client';
 @ApiTags('auth')
 @Controller('api/v1/auth')
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    private readonly oauthService: OAuthService,
+  ) {}
 
   @Public()
   @Post('otp/send')
@@ -43,7 +58,7 @@ export class AuthController {
   async sendOtp(
     @Body(ZodValidate(SendOtpSchema)) dto: SendOtpDto,
   ) {
-    const result = await this.authService.requestOtp(dto.phone);
+    const result = await this.authService.requestOtp(dto.phone, dto.channel);
     return {
       success: true,
       message: 'OTP sent successfully',
@@ -66,6 +81,130 @@ export class AuthController {
       message: result.isNewUser ? 'Registration successful' : 'Login successful',
       data: result,
     };
+  }
+
+  @Public()
+  @Get('oauth/providers')
+  @ApiOperation({ summary: 'List configured social sign-in providers' })
+  getOAuthProviders() {
+    return {
+      success: true,
+      data: this.oauthService.getConfiguredProviders(),
+    };
+  }
+
+  @Public()
+  @Get('oauth/:provider')
+  @ApiOperation({ summary: 'Start Google/Facebook sign-in' })
+  async startOAuth(
+    @Param('provider') providerParam: string,
+    @Query('redirect_uri') redirectUri: string | undefined,
+    @Query('returnTo') returnTo: string | undefined,
+    @Res() res: Response,
+  ) {
+    const provider = this.parseProvider(providerParam);
+    try {
+      const url = await this.oauthService.createAuthorizationUrl(provider, {
+        redirectUri,
+        returnTo,
+      });
+      return res.redirect(url);
+    } catch (error) {
+      if (error instanceof ServiceUnavailableException) {
+        const target = await this.oauthService.resolveErrorRedirect(
+          provider,
+          undefined,
+          redirectUri,
+        );
+        const redirect = new URL(target);
+        redirect.searchParams.set('error', 'provider_not_configured');
+        redirect.searchParams.set('provider', provider);
+        return res.redirect(redirect.toString());
+      }
+      throw error;
+    }
+  }
+
+  @Public()
+  @Get('oauth/:provider/callback')
+  @ApiOperation({ summary: 'Google/Facebook OAuth callback' })
+  async oauthCallback(
+    @Param('provider') providerParam: string,
+    @Query('code') code: string | undefined,
+    @Query('state') state: string | undefined,
+    @Query('error') providerError: string | undefined,
+    @Query('error_description') errorDescription: string | undefined,
+    @Query('redirect_uri') redirectUri: string | undefined,
+    @Res() res: Response,
+  ) {
+    const provider = this.parseProvider(providerParam);
+
+    if (providerError) {
+      const target = await this.oauthService.resolveErrorRedirect(
+        provider,
+        state,
+        redirectUri,
+      );
+      const redirect = new URL(target);
+      redirect.searchParams.set(
+        'error',
+        providerError === 'access_denied' ? 'access_denied' : 'oauth_failed',
+      );
+      if (errorDescription) {
+        redirect.searchParams.set(
+          'error_description',
+          errorDescription.slice(0, 200),
+        );
+      }
+      return res.redirect(redirect.toString());
+    }
+
+    try {
+      const result = await this.oauthService.handleCallback(
+        provider,
+        code,
+        state,
+      );
+      const redirect = new URL(result.redirectUri);
+      redirect.searchParams.set('code', result.exchangeCode);
+      return res.redirect(redirect.toString());
+    } catch {
+      // Never dump raw provider/API errors in a browser redirect. The callback
+      // page turns this into a friendly "try again" screen.
+      const target = await this.oauthService.resolveErrorRedirect(
+        provider,
+        state,
+        redirectUri,
+      );
+      const redirect = new URL(target);
+      redirect.searchParams.set('error', 'oauth_failed');
+      return res.redirect(redirect.toString());
+    }
+  }
+
+  @Public()
+  @Post('oauth/exchange')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Exchange a one-time OAuth code for tokens' })
+  @ApiResponse({ status: 200, description: 'Signed in successfully' })
+  @ApiResponse({ status: 401, description: 'Invalid or expired code' })
+  async exchangeOAuthCode(
+    @Body(ZodValidate(OAuthExchangeSchema)) dto: OAuthExchangeDto,
+  ) {
+    const result = await this.oauthService.exchangeCode(dto.code);
+    return {
+      success: true,
+      message: 'Signed in successfully',
+      data: result,
+    };
+  }
+
+  private parseProvider(value: string): OAuthProvider {
+    const parsed = OAuthProviderSchema.safeParse(value);
+    if (!parsed.success) {
+      throw new BadRequestException('Unsupported sign-in provider');
+    }
+    return parsed.data;
   }
 
   @Post('register/complete')
@@ -127,9 +266,9 @@ export class AuthController {
   @ApiResponse({ status: 200, description: 'Logged out successfully' })
   async logout(
     @CurrentUser() user: User,
-    @Body() body: { refreshToken?: string },
+    @Body() body?: { refreshToken?: string },
   ) {
-    await this.authService.logout(user.id, body.refreshToken);
+    await this.authService.logout(user.id, body?.refreshToken);
     return {
       success: true,
       message: 'Logged out successfully',
@@ -164,5 +303,41 @@ export class AuthController {
       message: 'Profile updated successfully',
       data: updated,
     };
+  }
+
+  @Get('addresses')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'List saved addresses for current user' })
+  async getAddresses(@CurrentUser() user: User) {
+    const data = await this.authService.getSavedAddresses(user.id);
+    return { success: true, data };
+  }
+
+  @Post('addresses')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Save a labeled address (Home, Office, etc.)' })
+  async addAddress(
+    @CurrentUser() user: User,
+    @Body(ZodValidate(z.object({
+      label: z.string().min(1).max(40),
+      address: z.string().min(1).max(300),
+      latitude: z.number().optional(),
+      longitude: z.number().optional(),
+      isDefault: z.boolean().optional(),
+    }))) body: { label: string; address: string; latitude?: number; longitude?: number; isDefault?: boolean },
+  ) {
+    const data = await this.authService.addSavedAddress(user.id, body);
+    return { success: true, message: 'Address saved', data };
+  }
+
+  @Delete('addresses/:id')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Delete a saved address' })
+  async deleteAddress(@CurrentUser() user: User, @Param('id') id: string) {
+    await this.authService.deleteSavedAddress(user.id, id);
+    return { success: true, message: 'Address removed' };
   }
 }

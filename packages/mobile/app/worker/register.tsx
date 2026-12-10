@@ -472,8 +472,18 @@ export default function WorkerRegisterScreen() {
   useEffect(() => {
     if (!isAuthenticated) {
       Alert.alert('Login Required', 'Please login to register as a worker', [
-        { text: 'Cancel', onPress: () => router.back() },
-        { text: 'Login', onPress: () => router.push('/auth') },
+        {
+          text: 'Cancel',
+          style: 'cancel',
+          onPress: () => {
+            if (router.canGoBack()) {
+              router.back();
+            } else {
+              router.replace('/become-a-pro');
+            }
+          },
+        },
+        { text: 'Login', onPress: () => router.push('/auth/login') },
       ]);
       return;
     }
@@ -659,8 +669,10 @@ export default function WorkerRegisterScreen() {
     const stepIndex = STEPS.findIndex((s) => s.key === currentStep);
     if (stepIndex > 0) {
       animateTransition(() => setCurrentStep(STEPS[stepIndex - 1].key));
-    } else {
+    } else if (router.canGoBack()) {
       router.back();
+    } else {
+      router.replace('/become-a-pro');
     }
   };
 
@@ -703,10 +715,13 @@ export default function WorkerRegisterScreen() {
         longitude: position.coords.longitude,
         city,
         state,
+        address: address.trim() || undefined,
         avatarUrl: selfieUrl,
-        selfieUrl,
-        aadhaarFrontUrl,
-        aadhaarBackUrl,
+        verification: {
+          selfieImage: selfieUrl || undefined,
+          aadhaarFrontImage: aadhaarFrontUrl || undefined,
+          aadhaarBackImage: aadhaarBackUrl || undefined,
+        },
       });
 
       if (response.success && response.data) {
@@ -854,6 +869,38 @@ export default function WorkerRegisterScreen() {
               </View>
             </View>
             
+            {/* Name, phone and email already live on the account that is being
+                upgraded, so show them read-only instead of asking again. */}
+            <Card style={styles.identityCard}>
+              <View style={styles.identityRow}>
+                <View style={styles.identityAvatar}>
+                  {user?.avatarUrl ? (
+                    <Image
+                      source={{ uri: user.avatarUrl }}
+                      style={styles.identityAvatarImage}
+                    />
+                  ) : (
+                    <Ionicons name="person" size={22} color={colors.primary[600]} />
+                  )}
+                </View>
+                <View style={styles.identityText}>
+                  <Text style={styles.identityName} numberOfLines={1}>
+                    {[user?.firstName, user?.lastName].filter(Boolean).join(' ') ||
+                      'Your account'}
+                  </Text>
+                  <Text style={styles.identityMeta} numberOfLines={2}>
+                    {[user?.phone, user?.email].filter(Boolean).join('  ·  ')}
+                  </Text>
+                </View>
+              </View>
+              <View style={styles.identityNote}>
+                <Ionicons name="checkmark-circle" size={16} color={colors.success[600]} />
+                <Text style={styles.identityNoteText}>
+                  Taken from your MistriPe account — no need to enter these again.
+                </Text>
+              </View>
+            </Card>
+
             <Card style={styles.formCard}>
               <Input
                 label="About You"
@@ -1039,6 +1086,12 @@ export default function WorkerRegisterScreen() {
                   <Ionicons name="person" size={20} color={colors.primary[600]} />
                   <Text style={styles.reviewLabel}>Profile</Text>
                 </View>
+                <Text style={styles.reviewValue}>
+                  {[user?.firstName, user?.lastName].filter(Boolean).join(' ')}
+                </Text>
+                <Text style={styles.reviewMeta}>
+                  {[user?.phone, user?.email].filter(Boolean).join('  ·  ')}
+                </Text>
                 <Text style={styles.reviewValue}>{bio}</Text>
                 <View style={styles.reviewRow}>
                   <Text style={styles.reviewMeta}>
@@ -1196,6 +1249,55 @@ const styles = StyleSheet.create({
   },
   formCard: {
     marginBottom: spacing.lg,
+  },
+  identityCard: {
+    marginBottom: spacing.lg,
+    gap: spacing.md,
+  },
+  identityRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+  },
+  identityAvatar: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: colors.primary[50],
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  identityAvatarImage: {
+    width: 44,
+    height: 44,
+  },
+  identityText: {
+    flex: 1,
+    gap: 2,
+  },
+  identityName: {
+    fontSize: fontSize.base,
+    fontWeight: fontWeight.semibold,
+    color: colors.text.primary,
+  },
+  identityMeta: {
+    fontSize: fontSize.sm,
+    color: colors.text.tertiary,
+  },
+  identityNote: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingTop: spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: colors.border.light,
+  },
+  identityNoteText: {
+    flex: 1,
+    fontSize: fontSize.sm,
+    color: colors.success[700],
+    lineHeight: 18,
   },
   inputRow: {
     flexDirection: 'row',

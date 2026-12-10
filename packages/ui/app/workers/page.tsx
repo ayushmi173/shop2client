@@ -1,73 +1,219 @@
 'use client';
 
-import { Suspense, useState, useCallback, useMemo, type ReactNode } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { useQuery } from '@tanstack/react-query';
-import dynamic from 'next/dynamic';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import {
-  SlidersHorizontal,
-  Map as MapIcon,
+  ArrowRight,
+  CheckCircle2,
   X,
+  Loader2,
+  MapPin,
   Search,
-  ShieldCheck,
+  SearchX,
   Star,
-  IndianRupee,
+  Zap,
 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { FilterBar, type FilterBarFilters } from '@/components/workers/filter-bar';
-import { WorkerList } from '@/components/workers/worker-list';
+import {
+  Accordion,
+  AccordionContent,
+  AccordionDetails,
+  AccordionItem,
+  AccordionTrigger,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  Field,
+  FieldGroup,
+  FieldLabel,
+  Input,
+  Select,
+} from '@/components/design/ui';
+import { MobileTabBar } from '@/components/layout/mobile-tab-bar';
+import {
+  DiscoverWorkerRow,
+  FavoriteButton,
+  FeaturedWorkerCard,
+  ServiceTiles,
+} from '@/components/workers/discover-remix';
+import type { PickedLocation } from '@/components/workers/location-picker';
+import { reverseGeocode } from '@/lib/location-suggestions';
+import { VerifiedBadge } from '@/components/design/verified-badge';
 import { api } from '@/lib/api';
-import { cn } from '@/lib/utils';
 import { useDebouncedValue } from '@/lib/hooks/use-debounced-value';
-import type { WorkerListItem, Profession } from '@/types';
+import type { Profession, WorkerListItem } from '@/types';
 
-const MapSection = dynamic(
-  () => import('@/components/workers/map-section').then((m) => ({ default: m.MapSection })),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="h-full min-h-[280px] w-full animate-pulse rounded-2xl bg-slate-100" />
-    ),
-  },
-);
+const PAGE_SIZE = 12;
 
-const LOCATION_SEARCH_DEBOUNCE_MS = 400;
-const PAGE_SIZE = 20;
+const CITIES = [
+  'Mumbai',
+  'Delhi',
+  'Bangalore',
+  'Hyderabad',
+  'Chennai',
+  'Kolkata',
+  'Pune',
+  'Ahmedabad',
+  'Jaipur',
+  'Lucknow',
+  'Kanpur',
+  'Nagpur',
+];
 
-const defaultFilters: FilterBarFilters = {
-  search: '',
-  professionSlug: '',
-  minRating: '',
-  availableNow: false,
-  isVerified: '',
-  sortBy: 'trustScore',
-  latitude: undefined,
-  longitude: undefined,
-};
+const RATINGS = [
+  { value: '', label: 'All ratings' },
+  { value: '4.5', label: '4.5+' },
+  { value: '4.0', label: '4.0+' },
+  { value: '3.5', label: '3.5+' },
+];
 
-function FilterChip({
-  active,
-  children,
-  onClick,
-}: {
-  active: boolean;
-  children: ReactNode;
-  onClick: () => void;
-}) {
+function initials(first?: string, last?: string) {
+  return `${first?.[0] ?? ''}${last?.[0] ?? ''}`.toUpperCase() || 'P';
+}
+
+function WorkerCard({ worker }: { worker: WorkerListItem }) {
+  const primary = worker.professions.find((p) => p.isPrimary) ?? worker.professions[0];
+  const name = `${worker.user.firstName} ${worker.user.lastName ?? ''}`.trim();
+
+  const rating = worker.averageRating ? worker.averageRating.toFixed(1) : null;
+
+  const extraTrades = Math.max(0, worker.professions.length - 1);
+
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={cn(
-        'shrink-0 rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors',
-        active
-          ? 'border-primary bg-primary text-primary-foreground'
-          : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900',
-      )}
-    >
-      {children}
-    </button>
+    <Card className="group relative hidden h-full min-w-0 flex-col overflow-hidden rounded-2xl border-border/80 bg-card p-4 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/35 hover:shadow-xl hover:shadow-primary/5 md:flex">
+      <div className="flex h-full gap-4">
+        {/* Left square worker portrait */}
+        <div className="relative size-36 shrink-0 self-start overflow-hidden rounded-2xl bg-muted ring-1 ring-black/5">
+          <Link
+            href={`/worker/${worker.id}`}
+            aria-label={`View ${name}'s profile`}
+            className="block size-full"
+          >
+            {worker.user.avatarUrl ? (
+              <img
+                src={worker.user.avatarUrl}
+                alt={name}
+                className="size-full object-cover transition-transform duration-500 group-hover:scale-105"
+              />
+            ) : (
+              <div className="flex size-full items-center justify-center bg-primary/10 text-3xl font-bold text-primary">
+                {initials(worker.user.firstName, worker.user.lastName)}
+              </div>
+            )}
+          </Link>
+
+          <span
+            className={`pointer-events-none absolute bottom-2 left-2 inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-semibold shadow-sm backdrop-blur-md ${
+              worker.isAvailable
+                ? 'bg-white/95 text-emerald-700'
+                : 'bg-white/90 text-muted-foreground'
+            }`}
+          >
+            <span
+              className={`size-1.5 rounded-full ${
+                worker.isAvailable ? 'bg-emerald-500 animate-pulse' : 'bg-muted-foreground/40'
+              }`}
+            />
+            {worker.isAvailable ? 'Available today' : 'Busy'}
+          </span>
+        </div>
+
+        {/* Right details column */}
+        <div className="flex min-w-0 flex-1 flex-col">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0 flex-1">
+              <Link
+                href={`/worker/${worker.id}`}
+                className="inline-flex max-w-full min-w-0 items-center gap-1.5 text-lg font-bold tracking-tight transition-colors group-hover:text-primary"
+              >
+                <span className="truncate">{name}</span>
+                {worker.verificationStatus === 'VERIFIED' && (
+                  <VerifiedBadge size={16} className="shrink-0 text-primary" />
+                )}
+              </Link>
+              <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-sm">
+                <span className="font-medium text-primary/90">
+                  {primary?.name ?? 'Local professional'}
+                </span>
+                {extraTrades > 0 && (
+                  <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
+                    +{extraTrades}
+                  </span>
+                )}
+                {worker.experience ? (
+                  <span className="text-xs text-muted-foreground">
+                    · {worker.experience} yrs exp
+                  </span>
+                ) : null}
+              </div>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-1">
+              {worker.emergencyAvailable && (
+                <span
+                  title="Available for urgent requests"
+                  className="inline-flex items-center gap-0.5 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-700"
+                >
+                  <Zap className="size-3 fill-amber-500 text-amber-500" />
+                  Urgent
+                </span>
+              )}
+              <FavoriteButton workerId={worker.userId} name={name} />
+            </div>
+          </div>
+
+          {/* Rating, completed jobs & city */}
+          <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted-foreground">
+            {rating ? (
+              <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-1.5 py-0.5 font-semibold text-amber-900 ring-1 ring-amber-200/70">
+                <Star className="size-3 fill-amber-500 text-amber-500" />
+                {rating}
+                <span className="font-normal text-amber-800/75">({worker.totalReviews})</span>
+              </span>
+            ) : (
+              <span className="rounded-md bg-muted px-2 py-0.5 font-medium text-muted-foreground">
+                New pro
+              </span>
+            )}
+            <span className="inline-flex items-center gap-1">
+              <CheckCircle2 className="size-3.5 shrink-0 text-emerald-600" />
+              <span>{worker.completedJobs} jobs</span>
+            </span>
+            <span className="inline-flex min-w-0 items-center gap-1">
+              <MapPin className="size-3.5 shrink-0 text-primary/70" />
+              <span className="truncate">
+                {worker.location?.city ?? 'Nearby'}
+                {worker.distance != null ? ` · ${worker.distance.toFixed(1)} km` : ''}
+              </span>
+            </span>
+          </div>
+
+          {/* Hairline rate + text availability CTA */}
+          <div className="mt-auto flex items-center justify-between gap-3 border-t border-border/60 pt-3">
+            <div className="flex items-baseline gap-1 min-w-0">
+              <span className="text-lg font-bold tracking-tight text-foreground">
+                {worker.hourlyRate != null ? `₹${Math.round(worker.hourlyRate)}` : 'Rate on request'}
+              </span>
+              {worker.hourlyRate != null && (
+                <span className="text-xs font-medium text-muted-foreground">/hr</span>
+              )}
+            </div>
+            <Link
+              href={`/worker/${worker.id}`}
+              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-semibold text-primary transition-colors hover:underline group-hover:underline"
+            >
+              Check availability
+              <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" />
+            </Link>
+          </div>
+        </div>
+      </div>
+    </Card>
   );
 }
 
@@ -77,390 +223,440 @@ function WorkersSearchPage() {
   const initialCity = searchParams.get('city') || '';
   const initialService = searchParams.get('search') || '';
 
-  const [filters, setFilters] = useState<FilterBarFilters>({
-    ...defaultFilters,
-    professionSlug: initialProfession,
-    search: initialCity,
-  });
   const [serviceQuery, setServiceQuery] = useState(initialService);
-  const [limit, setLimit] = useState(PAGE_SIZE);
+  // Wait for a pause in typing before the search request runs.
+  const debouncedServiceQuery = useDebouncedValue(serviceQuery, 350);
+  const [professionSlug, setProfessionSlug] = useState(initialProfession);
+  const [location, setLocation] = useState<PickedLocation>({
+    city: initialCity,
+    label: initialCity ? `${initialCity}, India` : 'All of India',
+  });
+  const [minRating, setMinRating] = useState('');
+  const [isDetectingLocation, setIsDetectingLocation] = useState(false);
+  const loadMoreRef = useRef<HTMLDivElement | null>(null);
 
-  const [selectedWorkerId, setSelectedWorkerId] = useState<string | null>(null);
-  const [showFiltersMobile, setShowFiltersMobile] = useState(false);
-  const [showMapMobile, setShowMapMobile] = useState(false);
-  const [mapOpen, setMapOpen] = useState(false);
+  const updateCity = (nextCity: string) => {
+    setLocation({
+      city: nextCity,
+      label: nextCity ? `${nextCity}, India` : 'All of India',
+    });
+  };
 
-  const locationSearch = (filters.search || '').trim();
-  const debouncedLocationSearch = useDebouncedValue(
-    locationSearch,
-    LOCATION_SEARCH_DEBOUNCE_MS,
-  );
+  // Auto-detect user's location on mount via browser geolocation permission
+  useEffect(() => {
+    if (initialCity) return; // respect explicit URL city param
+    if (typeof navigator === 'undefined' || !navigator.geolocation) return;
 
-  const { data: professionsData } = useQuery({
+    setIsDetectingLocation(true);
+
+    navigator.geolocation.getCurrentPosition(
+      async ({ coords }) => {
+        try {
+          const place = await reverseGeocode(coords.latitude, coords.longitude);
+          if (place?.city) {
+            setLocation({
+              city: place.city,
+              label: place.city,
+            });
+          }
+        } catch {
+          // silently fall back to 'All of India'
+        } finally {
+          setIsDetectingLocation(false);
+        }
+      },
+      () => {
+        setIsDetectingLocation(false);
+      },
+      { enableHighAccuracy: false, timeout: 10_000, maximumAge: 300_000 },
+    );
+  }, [initialCity]);
+
+  const { data: professions = [] } = useQuery({
     queryKey: ['professions'],
     queryFn: async () => {
       const response = await api.get<Profession[]>('/api/v1/professions');
-      return response.data || [];
+      return response.data ?? [];
     },
   });
 
-  const { data: workersData, isLoading, isFetching, error } = useQuery({
-    queryKey: [
-      'workers',
-      serviceQuery,
-      debouncedLocationSearch,
-      filters.latitude,
-      filters.longitude,
-      filters.professionSlug,
-      filters.minRating,
-      filters.availableNow,
-      filters.isVerified,
-      filters.sortBy,
-      limit,
-    ],
-    queryFn: async () => {
+  const {
+    data,
+    isLoading,
+    error,
+    hasNextPage,
+    isFetchingNextPage,
+    isFetchNextPageError,
+    fetchNextPage,
+  } = useInfiniteQuery({
+    queryKey: ['workers', debouncedServiceQuery, professionSlug, location.city, minRating],
+    initialPageParam: 1,
+    queryFn: async ({ pageParam }) => {
       const params = new URLSearchParams();
-      if (serviceQuery.trim()) params.append('search', serviceQuery.trim());
-      if (filters.professionSlug) params.append('professionSlug', filters.professionSlug);
-      if (debouncedLocationSearch) params.append('city', debouncedLocationSearch);
-      if (filters.latitude != null && filters.longitude != null) {
-        params.append('latitude', String(filters.latitude));
-        params.append('longitude', String(filters.longitude));
-      }
-      if (filters.minRating) params.append('minRating', filters.minRating);
-      if (filters.availableNow) params.append('isAvailable', 'true');
-      if (filters.isVerified) params.append('isVerified', filters.isVerified);
-      params.append('sortBy', filters.sortBy);
-      params.append('page', '1');
-      params.append('limit', String(limit));
+      if (debouncedServiceQuery.trim()) params.append('search', debouncedServiceQuery.trim());
+      if (professionSlug) params.append('professionSlug', professionSlug);
+      if (location.city) params.append('city', location.city);
+      if (minRating) params.append('minRating', minRating);
+      params.append('sortBy', 'trustScore');
+      params.append('page', String(pageParam));
+      params.append('limit', String(PAGE_SIZE));
 
-      const response = await api.get<WorkerListItem[]>(
-        `/api/v1/workers/search?${params.toString()}`,
-      );
+      const response = await api.get<WorkerListItem[]>(`/api/v1/workers/search?${params.toString()}`);
       return { workers: response.data ?? [], meta: response.meta };
     },
+    getNextPageParam: (lastPage) =>
+      lastPage.meta?.hasNextPage ? (lastPage.meta.page ?? 1) + 1 : undefined,
   });
 
-  const workers = workersData?.workers ?? [];
-  const meta = workersData?.meta;
-  const total = meta?.totalItems ?? workers.length;
+  const workers = data?.pages.flatMap((page) => page.workers) ?? [];
+  const total = data?.pages[0]?.meta?.totalItems ?? workers.length;
+  const ratedWorkers = workers.filter((worker) => worker.averageRating > 0);
+  const averageRating = ratedWorkers.length
+    ? ratedWorkers.reduce((sum, worker) => sum + worker.averageRating, 0) / ratedWorkers.length
+    : null;
+  const completedJobs = workers.reduce((sum, worker) => sum + worker.completedJobs, 0);
+  useEffect(() => {
+    const target = loadMoreRef.current;
+    if (!target || !hasNextPage || isFetchingNextPage) return;
 
-  const resultLocationSuggestions = useMemo(() => {
-    const byCity = new Map<string, number>();
-    for (const w of workers) {
-      const city = w.location?.city;
-      if (city) byCity.set(city, (byCity.get(city) ?? 0) + 1);
-    }
-    return Array.from(byCity.entries())
-      .map(([city, workerCount]) => ({ city, workerCount }))
-      .sort((a, b) => b.workerCount - a.workerCount);
-  }, [workers]);
-
-  const clearFilters = useCallback(() => {
-    setFilters({ ...defaultFilters });
-    setServiceQuery('');
-    setLimit(PAGE_SIZE);
-  }, []);
-
-  const activeFilterCount = [
-    serviceQuery,
-    filters.search,
-    filters.professionSlug,
-    filters.minRating,
-    filters.availableNow,
-    filters.isVerified,
-  ].filter((v) => (typeof v === 'string' ? v !== '' : v === true)).length;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) void fetchNextPage();
+      },
+      { rootMargin: '400px 0px' },
+    );
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [fetchNextPage, hasNextPage, isFetchingNextPage]);
+  const professionOptions = useMemo(
+    () => [
+      { value: '', label: 'All services' },
+      ...professions.map((profession) => ({ value: profession.slug, label: profession.name })),
+    ],
+    [professions],
+  );
+  const cityOptions = useMemo(
+    () => [
+      { value: '', label: 'All cities' },
+      ...(location.city && !CITIES.includes(location.city)
+        ? [{ value: location.city, label: location.city }]
+        : []),
+      ...CITIES.map((item) => ({ value: item, label: item })),
+    ],
+    [location.city],
+  );
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] bg-slate-50/70">
-      {/* Mobile filters */}
-      {showFiltersMobile && (
-        <>
-          <div
-            className="fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-sm lg:hidden"
-            onClick={() => setShowFiltersMobile(false)}
-            aria-hidden
-          />
-          <aside
-            className="fixed inset-y-0 right-0 z-50 flex w-full max-w-sm flex-col bg-white shadow-2xl lg:hidden"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Filters"
-          >
-            <div className="flex h-16 shrink-0 items-center justify-between border-b border-slate-200 px-4">
-              <h2 className="text-lg font-semibold text-slate-900">Filters</h2>
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => setShowFiltersMobile(false)}
-                aria-label="Close filters"
-              >
-                <X className="h-5 w-5" />
-              </Button>
-            </div>
-            <div className="min-h-0 flex-1 overflow-y-auto">
-              <FilterBar
-                filters={filters}
-                onFiltersChange={setFilters}
-                professions={professionsData}
-                resultLocationSuggestions={resultLocationSuggestions}
-                onClearFilters={clearFilters}
-                activeFilterCount={activeFilterCount}
-                className="!static !border-0 !bg-transparent !shadow-none !backdrop-blur-none"
-              />
-            </div>
-            <div className="shrink-0 border-t border-slate-200 p-4">
-              <Button className="w-full" onClick={() => setShowFiltersMobile(false)}>
-                Show {total} {total === 1 ? 'result' : 'results'}
-              </Button>
-            </div>
-          </aside>
-        </>
-      )}
-
-      {/* Mobile map */}
-      {showMapMobile && (
-        <div className="fixed inset-0 z-50 flex flex-col bg-white lg:hidden">
-          <div className="flex h-16 shrink-0 items-center justify-between border-b border-slate-200 px-4">
-            <h2 className="text-lg font-semibold text-slate-900">Map</h2>
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => setShowMapMobile(false)}
-              aria-label="Close map"
-            >
-              <X className="h-5 w-5" />
-            </Button>
+    <div className="bg-background text-foreground">
+      <main className="mx-auto w-full max-w-7xl px-4 pb-24 sm:px-8 sm:pb-12">
+        <section className="pt-6 sm:pt-10">
+          <div className="mb-3 inline-flex max-w-full items-center gap-2 rounded-full border border-border bg-card px-3 py-1.5 text-sm text-muted-foreground">
+            <MapPin className="size-4 shrink-0 text-primary" />
+            <span className="max-w-[16rem] truncate">{location.label}</span>
+            {isDetectingLocation && (
+              <span className="size-3 shrink-0 animate-pulse rounded-full bg-primary" />
+            )}
           </div>
-          <div className="min-h-0 flex-1">
-            <MapSection
-              workers={workers}
-              selectedWorkerId={selectedWorkerId}
-              onSelectWorker={setSelectedWorkerId}
-              className="h-full"
+          <h1 className="text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">
+            Good help is closer than you think.
+          </h1>
+          <p className="mt-2 text-sm text-muted-foreground sm:text-lg">
+            Book a trusted local pro in just a few taps.
+          </p>
+        </section>
+
+        <section className="mt-6 space-y-3 sm:mt-8" aria-label="Search professionals">
+          <div className="grid items-end gap-3 lg:grid-cols-12">
+          <div className="relative lg:col-span-5">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              aria-label="Search local pros"
+              placeholder="Try “plumber”, “AC repair” or “home cleaning”"
+              value={serviceQuery}
+              onChange={(event) => {
+                setServiceQuery(event.target.value);
+              }}
+              className="h-12 rounded-xl border-border bg-card pl-10 text-base"
             />
           </div>
-        </div>
-      )}
 
-      {/* Search header */}
-      <section className="border-b border-slate-200 bg-white">
-        <div className="mx-auto w-full max-w-[1280px] px-4 pb-5 pt-8 sm:px-6 sm:pt-10 lg:px-8">
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
-            Find a pro
-          </p>
-          <div className="mt-2 flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-            <div className="max-w-2xl">
-              <h1 className="text-3xl leading-tight text-slate-900 sm:text-4xl">
-                Trusted local pros, ready when you are.
-              </h1>
-              <p className="mt-2 text-base leading-7 text-slate-600">
-                Compare verified workers near you — real reviews, clear hourly rates and no
-                hidden fees.
-              </p>
-            </div>
-            <ul className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-slate-600">
-              <li className="inline-flex items-center gap-1.5">
-                <ShieldCheck className="h-4 w-4 text-emerald-600" />
-                ID-verified workers
-              </li>
-              <li className="inline-flex items-center gap-1.5">
-                <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
-                Reviews from real jobs
-              </li>
-              <li className="inline-flex items-center gap-1.5">
-                <IndianRupee className="h-4 w-4 text-slate-400" />
-                Transparent pricing
-              </li>
-            </ul>
+          <FieldGroup className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 lg:col-span-7 lg:grid-cols-7">
+              <Field className="hidden sm:flex sm:col-span-1 lg:col-span-2">
+                <FieldLabel className="text-xs text-muted-foreground">Profession</FieldLabel>
+                <Select
+                  aria-label="Profession"
+                  value={professionSlug}
+                  onChange={(event) => {
+                    setProfessionSlug(event.target.value);
+                  }}
+                  options={professionOptions}
+                  className="h-12 min-w-0 rounded-xl pl-2.5 pr-8 text-xs sm:pl-3 sm:pr-9 sm:text-sm"
+                />
+              </Field>
+              <Field className="sm:col-span-1 lg:col-span-3">
+                <FieldLabel className="text-xs text-muted-foreground">City</FieldLabel>
+                <Select
+                  aria-label="City"
+                  value={location.city}
+                  onChange={(event) => {
+                    updateCity(event.target.value);
+                  }}
+                  options={cityOptions}
+                  className="h-12 min-w-0 rounded-xl pl-2.5 pr-8 text-xs sm:pl-3 sm:pr-9 sm:text-sm"
+                />
+              </Field>
+              <Field className="sm:col-span-1 lg:col-span-2">
+                <FieldLabel className="text-xs text-muted-foreground">Rating</FieldLabel>
+                <Select
+                  aria-label="Minimum rating"
+                  value={minRating}
+                  onChange={(event) => {
+                    setMinRating(event.target.value);
+                  }}
+                  options={RATINGS}
+                  className="h-12 min-w-0 rounded-xl pl-2.5 pr-8 text-xs sm:pl-3 sm:pr-9 sm:text-sm"
+                />
+            </Field>
+          </FieldGroup>
           </div>
-
-          <form
-            onSubmit={(e) => e.preventDefault()}
-            className="mt-6 flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm sm:flex-row sm:items-center"
-            role="search"
-          >
-            <div className="relative flex-1">
-              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <input
-                type="search"
-                value={serviceQuery}
-                onChange={(e) => setServiceQuery(e.target.value)}
-                placeholder="What do you need help with? e.g. plumber, AC repair"
-                aria-label="Search by service or worker name"
-                className="h-11 w-full rounded-xl border-0 bg-transparent pl-10 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:ring-0 focus-visible:ring-0"
-              />
-            </div>
-            <Button type="submit" size="lg" className="h-11 rounded-xl px-6">
-              <Search className="mr-2 h-4 w-4" />
-              Search
-            </Button>
-          </form>
-
-          {professionsData && professionsData.length > 0 && (
-            <div className="mt-4 flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              <FilterChip
-                active={!filters.professionSlug}
-                onClick={() => setFilters((f) => ({ ...f, professionSlug: '' }))}
-              >
-                All services
-              </FilterChip>
-              {professionsData.slice(0, 10).map((profession) => (
-                <FilterChip
-                  key={profession.slug}
-                  active={filters.professionSlug === profession.slug}
-                  onClick={() =>
-                    setFilters((f) => ({
-                      ...f,
-                      professionSlug:
-                        f.professionSlug === profession.slug ? '' : profession.slug,
-                    }))
-                  }
-                >
-                  {profession.name}
-                </FilterChip>
-              ))}
+          {(serviceQuery || professionSlug || location.city || minRating) && (
+            <div className="relative flex flex-wrap items-center gap-2 border-t border-border pt-3">
+              <span className="mr-1 text-xs font-medium text-muted-foreground">Active filters</span>
+              {serviceQuery && (
+                <button type="button" onClick={() => setServiceQuery('')} className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary/15">
+                  “{serviceQuery}” <X className="size-3" />
+                </button>
+              )}
+              {professionSlug && (
+                <button type="button" onClick={() => setProfessionSlug('')} className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary/15">
+                  {professions.find((item) => item.slug === professionSlug)?.name ?? 'Service'} <X className="size-3" />
+                </button>
+              )}
+              {location.city && (
+                <button type="button" onClick={() => updateCity('')} className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary/15">
+                  {location.city} <X className="size-3" />
+                </button>
+              )}
+              {minRating && (
+                <button type="button" onClick={() => setMinRating('')} className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary/15">
+                  <Star className="size-3 fill-current" /> {minRating}+ <X className="size-3" />
+                </button>
+              )}
+              <button type="button" onClick={() => { setServiceQuery(''); setProfessionSlug(''); updateCity(''); setMinRating(''); }} className="ml-auto text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+                Clear all
+              </button>
             </div>
           )}
-        </div>
-      </section>
+        </section>
 
-      {/* Filter toolbar */}
-      <FilterBar
-        filters={filters}
-        onFiltersChange={setFilters}
-        professions={professionsData}
-        resultLocationSuggestions={resultLocationSuggestions}
-        onClearFilters={clearFilters}
-        activeFilterCount={activeFilterCount}
-      />
+        <ServiceTiles
+          professions={professions}
+          activeSlug={professionSlug}
+          onSelect={(slug) => {
+            setProfessionSlug(slug);
+          }}
+        />
 
-      {/* Results */}
-      <section className="mx-auto w-full max-w-[1280px] px-4 py-6 sm:px-6 lg:px-8">
-        <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h2 className="text-lg font-semibold text-slate-900">
-              {isLoading
-                ? 'Finding pros near you…'
-                : `${total} ${total === 1 ? 'pro' : 'pros'} found`}
-            </h2>
-            <p className="mt-0.5 text-sm text-slate-500">
-              {locationSearch ? `Near ${locationSearch}` : 'Sorted by trust score'} ·{' '}
-              {filters.minRating ? `${filters.minRating}+ stars` : 'All ratings'}
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              className="lg:hidden"
-              onClick={() => setShowMapMobile(true)}
-            >
-              <MapIcon className="mr-1.5 h-4 w-4" />
-              Map
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              className="hidden lg:inline-flex"
-              onClick={() => setMapOpen((open) => !open)}
-              aria-pressed={mapOpen}
-            >
-              <MapIcon className="mr-1.5 h-4 w-4" />
-              {mapOpen ? 'Hide map' : 'Show map'}
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              className="lg:hidden"
-              onClick={() => setShowFiltersMobile(true)}
-            >
-              <SlidersHorizontal className="mr-1.5 h-4 w-4" />
-              Filters
-              {activeFilterCount > 0 && (
-                <span className="ml-1.5 rounded-full bg-primary/10 px-1.5 text-xs font-semibold text-primary">
-                  {activeFilterCount}
+        <div className="mt-7 grid grid-cols-1 items-start gap-8 lg:mt-10 xl:grid-cols-12">
+          <section className="xl:col-span-9" aria-label="Worker results">
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-xl font-semibold tracking-tight sm:text-2xl">
+                  Trusted around you
+                </h2>
+                <span className="text-xs text-muted-foreground sm:text-sm">
+                  {isLoading ? 'Finding pros…' : `${total} ${total === 1 ? 'professional' : 'professionals'} found`}
                 </span>
-              )}
-            </Button>
-          </div>
+              </div>
+              <Link
+                href={(() => {
+                  const matchedProf = professions.find((p) => p.slug === professionSlug);
+                  return matchedProf ? `/requests/new?profession=${encodeURIComponent(matchedProf.id)}` : '/requests/new';
+                })()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-semibold text-primary-foreground shadow-sm shadow-primary/20 transition-colors hover:bg-primary/90 sm:text-sm"
+              >
+                <Zap className="size-3.5" />
+                Post open job · Get quotes
+              </Link>
+            </div>
+
+            {error ? (
+              <div className="rounded-xl border border-border bg-card p-10 text-center">
+                <SearchX className="mx-auto mb-3 h-6 w-6 text-muted-foreground" />
+                <h3 className="font-semibold">We couldn&apos;t load professionals</h3>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Check your connection and try again.
+                </p>
+                <Button className="mt-4" onClick={() => window.location.reload()}>
+                  Try again
+                </Button>
+              </div>
+            ) : isLoading ? (
+              <div className="grid gap-5 md:grid-cols-2">
+                {Array.from({ length: 6 }).map((_, index) => (
+                  <div key={index} className="h-80 animate-pulse rounded-xl border border-border bg-muted" />
+                ))}
+              </div>
+            ) : workers.length === 0 ? (
+              <div className="rounded-xl border border-border bg-card p-10 text-center">
+                <SearchX className="mx-auto mb-3 h-6 w-6 text-muted-foreground" />
+                <h3 className="font-semibold">No pros match those filters</h3>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Try a service like plumber, electrician, or cleaner.
+                </p>
+                <Button
+                  variant="outline"
+                  className="mt-4"
+                  onClick={() => {
+                    setServiceQuery('');
+                    setProfessionSlug('');
+                    updateCity('');
+                    setMinRating('');
+                  }}
+                >
+                  Clear filters
+                </Button>
+              </div>
+            ) : (
+              <>
+                  <div className="md:hidden">
+                  <div className="mb-4 flex items-end justify-between gap-3">
+                    <div>
+                      <h2 className="text-xl font-semibold tracking-tight">Trusted around you</h2>
+                      <p className="mt-1 text-sm text-muted-foreground">
+                        Top-rated pros, ready when you are
+                      </p>
+                    </div>
+                    <Badge variant="outline" className="shrink-0 rounded-full">
+                      {total} nearby
+                    </Badge>
+                  </div>
+
+                   {workers[0] && <FeaturedWorkerCard worker={workers[0]} />}
+
+                  {workers.length > 1 && (
+                    <div className="mt-6 flex items-center justify-between">
+                      <h3 className="font-semibold">More trusted pros</h3>
+                      <span className="text-xs text-muted-foreground">
+                        {workers.length - 1} nearby
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="mt-3 flex flex-col gap-3">
+                    {workers.slice(1).map((worker) => (
+                      <DiscoverWorkerRow key={worker.id} worker={worker} />
+                    ))}
+                  </div>
+                </div>
+
+                  <div className="hidden gap-5 md:grid md:grid-cols-2">
+                  {workers.map((worker) => (
+                   <WorkerCard key={worker.id} worker={worker} />
+                  ))}
+                </div>
+              </>
+            )}
+
+            {hasNextPage && (
+              <div
+                ref={loadMoreRef}
+                className="mt-6 flex min-h-10 items-center justify-center"
+                aria-live="polite"
+                aria-label="More professionals"
+              >
+                {isFetchingNextPage && (
+                  <span className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <Loader2 className="size-4 animate-spin" />
+                    Finding more professionals…
+                  </span>
+                )}
+                {isFetchNextPageError && (
+                  <Button variant="outline" onClick={() => fetchNextPage()}>
+                    Retry loading professionals
+                  </Button>
+                )}
+              </div>
+            )}
+          </section>
+
+          <aside className="hidden flex-col gap-5 xl:flex xl:col-span-3">
+            <Card>
+              <CardHeader>
+                <CardTitle>Local pros, verified for peace of mind</CardTitle>
+                <CardDescription>
+                  Identity and skill documents are checked before profiles go live.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="grid grid-cols-2 gap-4">
+                <div className="rounded-lg bg-muted p-4">
+                  <p className="text-xl font-semibold">
+                    {averageRating != null ? averageRating.toFixed(1) : '—'}
+                  </p>
+                  <p className="mt-1 text-sm text-muted-foreground">average rating</p>
+                </div>
+                <div className="rounded-lg bg-muted p-4">
+                  <p className="text-xl font-semibold">{completedJobs}+</p>
+                  <p className="mt-1 text-sm text-muted-foreground">completed jobs</p>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>Support</CardTitle>
+                <CardDescription>Need a hand choosing a pro?</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <Link href="/support">
+                  <Button variant="outline" className="w-full">
+                    Contact support
+                  </Button>
+                </Link>
+              </CardContent>
+            </Card>
+          </aside>
         </div>
 
-        {mapOpen && (
-          <div className="mb-5 hidden h-[360px] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:block">
-            <MapSection
-              workers={workers}
-              selectedWorkerId={selectedWorkerId}
-              onSelectWorker={setSelectedWorkerId}
-              className="h-full"
-            />
-          </div>
-        )}
+        <section className="mt-10">
+          <Accordion>
+            <AccordionDetails defaultOpen>
+              <AccordionItem>
+                <AccordionTrigger>How are pros verified?</AccordionTrigger>
+                <AccordionContent>
+                  Every professional completes identity and skill-document checks before their
+                  profile is activated.
+                </AccordionContent>
+              </AccordionItem>
+            </AccordionDetails>
+            <AccordionDetails>
+              <AccordionItem>
+                <AccordionTrigger>When do I pay?</AccordionTrigger>
+                <AccordionContent>
+                  You can contact a pro directly or confirm a booking. Any estimate is shown
+                  before work begins.
+                </AccordionContent>
+              </AccordionItem>
+            </AccordionDetails>
+          </Accordion>
+        </section>
 
-        {error ? (
-          <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center">
-            <h3 className="text-lg font-semibold text-slate-900">
-              We couldn&apos;t load workers
-            </h3>
-            <p className="mx-auto mt-1.5 max-w-sm text-sm text-slate-600">
-              Check your connection and try again. Your filters are still here.
-            </p>
-            <Button className="mt-5" onClick={() => window.location.reload()}>
-              Try again
-            </Button>
-          </div>
-        ) : (
-          <WorkerList
-            workers={workers}
-            selectedWorkerId={selectedWorkerId}
-            onSelectWorker={setSelectedWorkerId}
-            isLoading={isLoading}
-            onClearFilters={clearFilters}
-            emptyMessage="Try a nearby city, widen your rating filter, or search for a different service."
-          />
-        )}
-
-        {!isLoading && !error && meta?.hasNextPage && (
-          <div className="mt-8 flex flex-col items-center gap-2">
-            <Button
-              variant="outline"
-              size="lg"
-              onClick={() => setLimit((value) => value + PAGE_SIZE)}
-              disabled={isFetching}
-            >
-              {isFetching ? 'Loading…' : 'Load more pros'}
-            </Button>
-            <p className="text-xs text-slate-500">
-              Showing {workers.length} of {meta.totalItems}
-            </p>
-          </div>
-        )}
-      </section>
+        <MobileTabBar className="sm:hidden" />
+      </main>
     </div>
   );
 }
 
-function WorkersSearchFallback() {
+function Fallback() {
   return (
-    <div className="min-h-[calc(100vh-4rem)] bg-slate-50/70">
-      <div className="border-b border-slate-200 bg-white">
-        <div className="mx-auto w-full max-w-[1280px] px-4 pb-6 pt-10 sm:px-6 lg:px-8">
-          <div className="h-4 w-24 animate-pulse rounded bg-slate-100" />
-          <div className="mt-4 h-9 w-2/3 max-w-xl animate-pulse rounded bg-slate-100" />
-          <div className="mt-3 h-4 w-1/2 max-w-md animate-pulse rounded bg-slate-100" />
-          <div className="mt-6 h-16 w-full animate-pulse rounded-2xl bg-slate-100" />
-        </div>
-      </div>
-      <div className="mx-auto w-full max-w-[1280px] px-4 py-6 sm:px-6 lg:px-8">
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {[...Array(6)].map((_, i) => (
-            <div
-              key={i}
-              className="h-72 animate-pulse rounded-2xl border border-slate-200 bg-white"
-            />
-          ))}
-        </div>
+    <div className="mx-auto w-full max-w-7xl px-4 py-10 sm:px-8">
+      <div className="h-9 w-64 animate-pulse rounded bg-muted" />
+      <div className="mt-3 h-5 w-80 animate-pulse rounded bg-muted" />
+      <div className="mt-8 h-40 animate-pulse rounded-xl bg-muted" />
+      <div className="mt-10 grid gap-5 sm:grid-cols-2">
+        {Array.from({ length: 6 }).map((_, index) => (
+          <div key={index} className="h-80 animate-pulse rounded-xl bg-muted" />
+        ))}
       </div>
     </div>
   );
@@ -468,7 +664,7 @@ function WorkersSearchFallback() {
 
 export default function WorkersPage() {
   return (
-    <Suspense fallback={<WorkersSearchFallback />}>
+    <Suspense fallback={<Fallback />}>
       <WorkersSearchPage />
     </Suspense>
   );

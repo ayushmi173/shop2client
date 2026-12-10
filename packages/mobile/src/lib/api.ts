@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import { ApiResponse } from '../types';
 
-const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3004/api/v1';
+const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
 
 const TOKEN_KEY = 'accessToken';
 const REFRESH_TOKEN_KEY = 'refreshToken';
@@ -11,6 +11,8 @@ class ApiClient {
   private baseUrl: string;
   private accessToken: string | null = null;
   private tokenLoaded: boolean = false;
+  private refreshPromise: Promise<string | null> | null = null;
+  private onAuthExpired?: () => void;
 
   constructor(baseUrl: string) {
     this.baseUrl = baseUrl;
@@ -33,6 +35,7 @@ class ApiClient {
 
   async setAccessToken(token: string | null, refreshToken?: string | null) {
     this.accessToken = token;
+    this.tokenLoaded = true;
     try {
       if (token) {
         await AsyncStorage.setItem(TOKEN_KEY, token);
@@ -45,6 +48,24 @@ class ApiClient {
     } catch (error) {
       console.error('Error saving token:', error);
     }
+  }
+
+  async getRefreshToken(): Promise<string | null> {
+    if (Platform.OS === 'web' && typeof window === 'undefined') return null;
+    try {
+      return await AsyncStorage.getItem(REFRESH_TOKEN_KEY);
+    } catch {
+      return null;
+    }
+  }
+
+  setAuthExpiredHandler(handler: () => void) {
+    this.onAuthExpired = handler;
+  }
+
+  private async clearExpiredSession() {
+    await this.setAccessToken(null);
+    this.onAuthExpired?.();
   }
 
   async getAccessToken(): Promise<string | null> {
@@ -61,34 +82,42 @@ class ApiClient {
     }
   }
 
+  private async parseJsonSafe(response: Response): Promise<any> {
+    const raw = await response.text();
+    if (!raw) return { success: response.ok };
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return {
+        success: false,
+        error: {
+          code: `HTTP_${response.status}`,
+          message: response.statusText || 'Unexpected server response',
+        },
+      };
+    }
+  }
+
   private async request<T>(
     endpoint: string,
     options: RequestInit = {},
   ): Promise<ApiResponse<T>> {
     const url = `${this.baseUrl}${endpoint}`;
-    const token = await this.getAccessToken();
-
-    const headers: HeadersInit = {
-      'Content-Type': 'application/json',
-      ...options.headers,
-    };
-
-    if (token) {
-      (headers as Record<string, string>)['Authorization'] = `Bearer ${token}`;
-    }
-
     try {
-      const response = await fetch(url, {
-        ...options,
-        headers,
-      });
+      let token = await this.getAccessToken();
+      let response = await this.fetchWithToken(url, options, token);
+      let data = await this.parseJsonSafe(response);
 
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw data;
+      if (response.status === 401 && token && !endpoint.includes('/auth/refresh')) {
+        const refreshedToken = await this.refreshAccessToken(token);
+        if (refreshedToken) {
+          token = refreshedToken;
+          response = await this.fetchWithToken(url, options, token);
+          data = await this.parseJsonSafe(response);
+        }
       }
 
+      if (!response.ok) throw data;
       return data;
     } catch (error: any) {
       if (error.error) {
@@ -97,10 +126,66 @@ class ApiClient {
       throw {
         success: false,
         error: {
-          code: 'NETWORK_ERROR',
+          code: error.code || 'NETWORK_ERROR',
           message: error.message || 'Network error occurred',
+          details: error.code || error.message,
         },
       };
+    }
+  }
+
+  private async fetchWithToken(
+    url: string,
+    options: RequestInit,
+    token: string | null,
+  ): Promise<Response> {
+    const headers: HeadersInit = {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    };
+    if (token) (headers as Record<string, string>).Authorization = `Bearer ${token}`;
+    else delete (headers as Record<string, string>).Authorization;
+    return fetch(url, { ...options, headers });
+  }
+
+  private async refreshAccessToken(rejectedToken: string | null): Promise<string | null> {
+    // Requests rejected with an older token can reuse the token another
+    // concurrent request has already refreshed.
+    const latestToken = await this.getAccessToken();
+    if (latestToken && latestToken !== rejectedToken) return latestToken;
+    if (this.refreshPromise) return this.refreshPromise;
+
+    this.refreshPromise = (async () => {
+      const refreshToken = await this.getRefreshToken();
+      if (!refreshToken) {
+        await this.clearExpiredSession();
+        return null;
+      }
+
+      try {
+        const response = await fetch(`${this.baseUrl}/auth/refresh`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ refreshToken }),
+        });
+        const result = await response.json();
+        const tokens = result?.data;
+        if (!response.ok || !tokens?.accessToken || !tokens?.refreshToken) {
+          if (response.status === 401) await this.clearExpiredSession();
+          return null;
+        }
+        await this.setAccessToken(tokens.accessToken, tokens.refreshToken);
+        return tokens.accessToken as string;
+      } catch {
+        // Keep stored credentials on network errors so the next request can retry.
+        return null;
+      }
+    })();
+
+    try {
+      return await this.refreshPromise;
+    } finally {
+      this.refreshPromise = null;
     }
   }
 
@@ -121,26 +206,26 @@ class ApiClient {
    */
   async upload<T>(endpoint: string, formData: FormData): Promise<ApiResponse<T>> {
     const url = `${this.baseUrl}${endpoint}`;
-    const token = await this.getAccessToken();
-
-    const headers: HeadersInit = {};
-    if (token) {
-      (headers as Record<string, string>)['Authorization'] = `Bearer ${token}`;
-    }
 
     try {
-      const response = await fetch(url, {
-        method: 'POST',
-        headers,
-        body: formData,
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw data;
+      let token = await this.getAccessToken();
+      const sendUpload = (authToken: string | null) => {
+        const headers: HeadersInit = {};
+        if (authToken) (headers as Record<string, string>).Authorization = `Bearer ${authToken}`;
+        return fetch(url, { method: 'POST', headers, body: formData });
+      };
+      let response = await sendUpload(token);
+      let data = await this.parseJsonSafe(response);
+      if (response.status === 401 && token && !endpoint.includes('/auth/refresh')) {
+        const refreshedToken = await this.refreshAccessToken(token);
+        if (refreshedToken) {
+          token = refreshedToken;
+          response = await sendUpload(token);
+          data = await this.parseJsonSafe(response);
+        }
       }
 
+      if (!response.ok) throw data;
       return data;
     } catch (error: any) {
       if (error.error) {
@@ -151,6 +236,7 @@ class ApiClient {
         error: {
           code: 'UPLOAD_ERROR',
           message: error.message || 'Upload failed',
+          details: error.code || error.message,
         },
       };
     }

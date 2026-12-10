@@ -2,6 +2,8 @@ import { Injectable, NotFoundException, BadRequestException } from '@nestjs/comm
 import { PrismaService } from '../prisma';
 import { z } from 'zod';
 import { createPaginatedResponse } from '../common';
+import { createLogger } from '../common/logger/app-logger';
+import { Trace } from '../common/logger/trace.decorator';
 
 // ============================================
 // DTOs
@@ -21,22 +23,44 @@ export type UpdateFavoriteDto = z.infer<typeof UpdateFavoriteSchema>;
 
 @Injectable()
 export class FavoritesService {
+  private readonly logger = createLogger(FavoritesService.name);
+
   constructor(private prisma: PrismaService) {}
+
+  /**
+   * Accept either the worker's User.id or WorkerProfile.id and return the User.id.
+   */
+  private async resolveWorkerUserId(workerIdOrProfileId: string): Promise<string | null> {
+    const user = await this.prisma.user.findFirst({
+      where: {
+        id: workerIdOrProfileId,
+        role: 'WORKER',
+        isActive: true,
+        isBlocked: false,
+        deletedAt: null,
+      },
+      select: { id: true },
+    });
+    if (user) return user.id;
+
+    const profile = await this.prisma.workerProfile.findFirst({
+      where: {
+        id: workerIdOrProfileId,
+        deletedAt: null,
+        user: { isActive: true, isBlocked: false, deletedAt: null },
+      },
+      select: { userId: true },
+    });
+    return profile?.userId ?? null;
+  }
 
   /**
    * Add worker to favorites
    */
+  @Trace()
   async addFavorite(userId: string, dto: AddFavoriteDto) {
-    // Verify worker exists
-    const worker = await this.prisma.user.findFirst({
-      where: {
-        id: dto.workerId,
-        role: 'WORKER',
-        isActive: true,
-      },
-    });
-
-    if (!worker) {
+    const targetWorkerUserId = await this.resolveWorkerUserId(dto.workerId);
+    if (!targetWorkerUserId) {
       throw new NotFoundException('Worker not found');
     }
 
@@ -45,7 +69,7 @@ export class FavoritesService {
       where: {
         userId_workerId: {
           userId,
-          workerId: dto.workerId,
+          workerId: targetWorkerUserId,
         },
       },
     });
@@ -57,7 +81,7 @@ export class FavoritesService {
     const favorite = await this.prisma.favorite.create({
       data: {
         userId,
-        workerId: dto.workerId,
+        workerId: targetWorkerUserId,
         note: dto.note,
       },
       include: {
@@ -69,6 +93,7 @@ export class FavoritesService {
             avatarUrl: true,
             workerProfile: {
               select: {
+                id: true,
                 averageRating: true,
                 totalReviews: true,
                 verificationStatus: true,
@@ -87,16 +112,21 @@ export class FavoritesService {
       },
     });
 
+    this.logger.log(`User ${userId} favorited worker ${targetWorkerUserId}`);
+
     return this.mapFavorite(favorite);
   }
 
   /**
    * Remove worker from favorites
    */
+  @Trace()
   async removeFavorite(userId: string, workerId: string) {
-    const favorite = await this.prisma.favorite.findUnique({
+    const resolved = (await this.resolveWorkerUserId(workerId)) ?? workerId;
+    const favorite = await this.prisma.favorite.findFirst({
       where: {
-        userId_workerId: { userId, workerId },
+        userId,
+        OR: [{ workerId: resolved }, { workerId }, { id: workerId }],
       },
     });
 
@@ -108,12 +138,15 @@ export class FavoritesService {
       where: { id: favorite.id },
     });
 
+    this.logger.log(`User ${userId} removed worker ${favorite.workerId} from favorites`);
+
     return { success: true };
   }
 
   /**
    * Update favorite note
    */
+  @Trace()
   async updateFavorite(userId: string, workerId: string, dto: UpdateFavoriteDto) {
     const favorite = await this.prisma.favorite.findUnique({
       where: {
@@ -136,6 +169,7 @@ export class FavoritesService {
   /**
    * Get user's favorites
    */
+  @Trace()
   async getFavorites(userId: string, page = 1, limit = 20) {
     const skip = (page - 1) * limit;
 
@@ -158,6 +192,7 @@ export class FavoritesService {
               },
               workerProfile: {
                 select: {
+                  id: true,
                   averageRating: true,
                   totalReviews: true,
                   verificationStatus: true,
@@ -190,10 +225,12 @@ export class FavoritesService {
   /**
    * Check if worker is favorited
    */
+  @Trace()
   async isFavorite(userId: string, workerId: string): Promise<boolean> {
+    const resolved = (await this.resolveWorkerUserId(workerId)) ?? workerId;
     const favorite = await this.prisma.favorite.findUnique({
       where: {
-        userId_workerId: { userId, workerId },
+        userId_workerId: { userId, workerId: resolved },
       },
     });
 
@@ -203,6 +240,7 @@ export class FavoritesService {
   /**
    * Sync favorites (for offline-first)
    */
+  @Trace()
   async syncFavorites(userId: string, workerIds: string[]) {
     // Get current favorites
     const currentFavorites = await this.prisma.favorite.findMany({
@@ -215,13 +253,24 @@ export class FavoritesService {
     // Find new favorites to add
     const toAdd = workerIds.filter((id) => !currentIds.includes(id));
 
+    // Verify candidate worker IDs exist before creating favorites.
+    const validWorkers = await this.prisma.user.findMany({
+      where: { id: { in: toAdd }, role: 'WORKER', isActive: true, isBlocked: false, deletedAt: null },
+      select: { id: true },
+    });
+    const validIds = validWorkers.map((w) => w.id);
+
     // Add new favorites
-    if (toAdd.length > 0) {
+    if (validIds.length > 0) {
       await this.prisma.favorite.createMany({
-        data: toAdd.map((workerId) => ({ userId, workerId })),
+        data: validIds.map((workerId) => ({ userId, workerId })),
         skipDuplicates: true,
       });
     }
+
+    this.logger.log(
+      `Favorites synced for user ${userId} (added=${toAdd.length}, total=${workerIds.length})`,
+    );
 
     // Return updated favorites
     return this.getFavorites(userId, 1, 100);
@@ -237,6 +286,7 @@ export class FavoritesService {
       createdAt: favorite.createdAt,
       worker: {
         id: worker.id,
+        profileId: profile?.id ?? null,
         firstName: worker.firstName,
         lastName: worker.lastName,
         avatarUrl: worker.avatarUrl,

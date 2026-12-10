@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   Shield,
@@ -17,11 +17,24 @@ import {
   Phone,
   Mail,
   ExternalLink,
+  ShieldAlert,
+  Search,
+  ChevronLeft,
+  ChevronRight,
+  Wallet,
+  AlertTriangle,
+  RefreshCw,
+  MessageSquareWarning,
 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Card, CardContent } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
+import { Button, Input, Select, Card, CardContent, Badge } from '@/components/design/ui';
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/stores/auth';
 
@@ -37,7 +50,7 @@ interface PendingWorker {
   state?: string;
   experience?: number;
   hourlyRate?: number;
-  submittedAt: Date;
+  submittedAt: string;
   verificationStatus: string;
 }
 
@@ -45,6 +58,26 @@ interface WorkerItem extends PendingWorker {
   isActive: boolean;
   isBlocked: boolean;
   verifiedAt?: Date;
+}
+
+interface SafetyIncident {
+  id: string;
+  status: 'OPEN' | 'ACKNOWLEDGED' | 'RESOLVED';
+  createdAt: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  locationAddress?: string | null;
+  message?: string | null;
+  actions: Array<{ action: string; timestamp: string; note: string; performedById?: string }>;
+  serviceRequest: {
+    id: string;
+    requestNumber: string;
+    title: string;
+    status: string;
+    user?: { firstName: string; lastName?: string; phone?: string };
+    worker?: { firstName: string; lastName?: string; phone?: string };
+  };
+  reportedBy: { firstName: string; lastName?: string; phone?: string };
 }
 
 interface WorkerDocumentDetail {
@@ -68,6 +101,105 @@ interface AdminReview {
   workerName: string;
   requestTitle?: string;
   createdAt: string;
+}
+
+interface OperationsSummary {
+  generatedAt: string;
+  payments: { held: number; released: number; failed: number; captured: number };
+  openDisputes: number;
+  openSafetyIncidents: number;
+  failedNotifications24h: number;
+  pendingVerifications: number;
+}
+
+interface AdminDispute {
+  id: string;
+  status: 'OPEN' | 'UNDER_REVIEW' | 'RESOLVED' | 'REJECTED';
+  reason: string;
+  description: string;
+  resolution?: string | null;
+  refundAmount?: string | number | null;
+  createdAt: string;
+  serviceRequest: {
+    id: string;
+    requestNumber: string;
+    title: string;
+    status: string;
+  };
+  raisedBy: { id: string; firstName: string; lastName?: string; phone?: string };
+  against: { id: string; firstName: string; lastName?: string; phone?: string };
+}
+
+interface AdminPayment {
+  id: string;
+  orderId: string;
+  providerPaymentId?: string | null;
+  amount: number;
+  currency: string;
+  status: string;
+  method?: string | null;
+  failureReason?: string | null;
+  refundAmount?: number | null;
+  createdAt: string;
+  user?: { id: string; firstName: string; lastName?: string; phone?: string };
+  serviceRequest?: { id: string; requestNumber: string; title: string; status: string };
+}
+
+interface AdminPageMeta {
+  page: number;
+  limit: number;
+  totalItems: number;
+  totalPages: number;
+  hasNextPage: boolean;
+  hasPrevPage: boolean;
+}
+
+function AdminPager({
+  meta,
+  onPageChange,
+}: {
+  meta: AdminPageMeta | null;
+  onPageChange: (page: number) => void;
+}) {
+  if (!meta || meta.totalPages <= 1) return null;
+  return (
+    <div className="flex items-center justify-between gap-3 border-t border-border px-4 py-3">
+      <p className="text-xs text-muted-foreground">
+        Page {meta.page} of {meta.totalPages} · {meta.totalItems} results
+      </p>
+      <div className="flex gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          aria-label="Previous page"
+          disabled={!meta.hasPrevPage}
+          onClick={() => onPageChange(meta.page - 1)}
+        >
+          <ChevronLeft className="size-4" />
+          Previous
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          aria-label="Next page"
+          disabled={!meta.hasNextPage}
+          onClick={() => onPageChange(meta.page + 1)}
+        >
+          Next
+          <ChevronRight className="size-4" />
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function formatWaitingSince(value: string) {
+  const elapsedMs = Math.max(0, Date.now() - new Date(value).getTime());
+  const hours = Math.floor(elapsedMs / 3_600_000);
+  if (hours < 1) return 'Waiting less than 1 hour';
+  if (hours < 24) return `Waiting ${hours} hour${hours === 1 ? '' : 's'}`;
+  const days = Math.floor(hours / 24);
+  return `Waiting ${days} day${days === 1 ? '' : 's'}`;
 }
 
 interface WorkerDetail {
@@ -110,6 +242,7 @@ const documentLabels: Record<string, string> = {
   SELFIE: 'Live Photo',
   AADHAAR_FRONT: 'Aadhaar Front',
   AADHAAR_BACK: 'Aadhaar Back',
+  PAN_CARD: 'PAN Card',
 };
 
 const dayLabels: Record<string, string> = {
@@ -125,14 +258,26 @@ const dayLabels: Record<string, string> = {
 export default function AdminPage() {
   const router = useRouter();
   const { user, isAuthenticated, isLoading: authLoading, hydrated } = useAuthStore();
-  const [activeTab, setActiveTab] = useState<'pending' | 'all' | 'reviews'>('pending');
+  const [activeTab, setActiveTab] = useState<
+    'overview' | 'pending' | 'all' | 'reviews' | 'safety' | 'operations'
+  >('overview');
   const [pendingWorkers, setPendingWorkers] = useState<PendingWorker[]>([]);
+  const [pendingMeta, setPendingMeta] = useState<AdminPageMeta | null>(null);
+  const [pendingPage, setPendingPage] = useState(1);
+  const [pendingSearch, setPendingSearch] = useState('');
   const [allWorkers, setAllWorkers] = useState<WorkerItem[]>([]);
+  const [allWorkersMeta, setAllWorkersMeta] = useState<AdminPageMeta | null>(null);
+  const [allWorkersPage, setAllWorkersPage] = useState(1);
+  const [allWorkersSearch, setAllWorkersSearch] = useState('');
+  const [allWorkersStatus, setAllWorkersStatus] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [successMessage, setSuccessMessage] = useState('');
   const [pendingCount, setPendingCount] = useState(0);
   const [verifiedCount, setVerifiedCount] = useState(0);
   const [rejectedCount, setRejectedCount] = useState(0);
+  const [totalWorkerCount, setTotalWorkerCount] = useState(0);
+  const [reviewQueueCount, setReviewQueueCount] = useState(0);
   const [rejectNote, setRejectNote] = useState('');
   const [rejectWorkerId, setRejectWorkerId] = useState<string | null>(null);
   const [detail, setDetail] = useState<WorkerDetail | null>(null);
@@ -141,22 +286,43 @@ export default function AdminPage() {
   // Review moderation
   const [reviews, setReviews] = useState<AdminReview[]>([]);
   const [reviewStatusFilter, setReviewStatusFilter] = useState<string>('ALL');
+  const [reviewsMeta, setReviewsMeta] = useState<AdminPageMeta | null>(null);
+  const [reviewsPage, setReviewsPage] = useState(1);
+  const [reviewsSearch, setReviewsSearch] = useState('');
   const [removeReviewId, setRemoveReviewId] = useState<string | null>(null);
   const [removeReviewNote, setRemoveReviewNote] = useState('');
+  const [safetyIncidents, setSafetyIncidents] = useState<SafetyIncident[]>([]);
+  const [safetyMeta, setSafetyMeta] = useState<AdminPageMeta | null>(null);
+  const [safetyPage, setSafetyPage] = useState(1);
+  const [safetySearch, setSafetySearch] = useState('');
+  const [safetyStatusFilter, setSafetyStatusFilter] = useState('OPEN');
+  const [openSafetyCount, setOpenSafetyCount] = useState(0);
+  const [acknowledgedSafetyCount, setAcknowledgedSafetyCount] = useState(0);
+  const [queueLoading, setQueueLoading] = useState(false);
+
+  // Operations: payments, disputes and notification health
+  const [operationsSummary, setOperationsSummary] = useState<OperationsSummary | null>(null);
+  const [disputes, setDisputes] = useState<AdminDispute[]>([]);
+  const [payments, setPayments] = useState<AdminPayment[]>([]);
+  const [operationsLoading, setOperationsLoading] = useState(false);
+  const [disputeBusyId, setDisputeBusyId] = useState<string | null>(null);
 
   const isAdmin = user?.role === 'ADMIN';
 
   useEffect(() => {
     if (!hydrated) return;
-    if (!isAuthenticated || !isAdmin) {
-      router.push('/auth?return=/admin');
+    if (!isAuthenticated) {
+      router.replace('/auth?return=/admin');
+      return;
+    }
+    if (!isAdmin) {
+      router.replace(user?.role === 'WORKER' ? '/worker/dashboard' : '/');
       return;
     }
     loadStats();
-    loadPendingWorkers();
-    loadAllWorkers();
-    loadReviews();
-  }, [isAuthenticated, isAdmin, hydrated, router]);
+    loadReviewQueueCount();
+    loadSafetySummary();
+  }, [isAuthenticated, isAdmin, hydrated, router, user?.role]);
 
   const loadStats = async () => {
     try {
@@ -171,40 +337,241 @@ export default function AdminPage() {
       const response = await api.get<any>('/api/v1/admin/workers?limit=1&status=REJECTED');
       setRejectedCount(response?.meta?.totalItems || 0);
     } catch {}
+    try {
+      const response = await api.get<any>('/api/v1/admin/workers?limit=1');
+      setTotalWorkerCount(response?.meta?.totalItems || 0);
+    } catch {}
   };
 
-  const loadPendingWorkers = async () => {
-    setLoading(true);
+  const loadReviewQueueCount = async () => {
     try {
-      const response = await api.get<PendingWorker[]>(
-        '/api/v1/admin/workers/pending?limit=50',
+      const [pendingResponse, flaggedResponse] = await Promise.all([
+        api.get<any>('/api/v1/admin/reviews?status=PENDING&limit=1'),
+        api.get<any>('/api/v1/admin/reviews?status=FLAGGED&limit=1'),
+      ]);
+      setReviewQueueCount(
+        (pendingResponse?.meta?.totalItems ?? pendingResponse?.data?.length ?? 0) +
+        (flaggedResponse?.meta?.totalItems ?? flaggedResponse?.data?.length ?? 0),
       );
+    } catch {}
+  };
+
+  const loadPendingWorkers = useCallback(async (page: number, search: string) => {
+    setQueueLoading(true);
+    try {
+      const params = new URLSearchParams({ page: String(page), limit: '20' });
+      if (search.trim()) params.set('search', search.trim());
+      const response = await api.get<PendingWorker[]>(`/api/v1/admin/workers/pending?${params}`);
       setPendingWorkers(response.data || []);
+      setPendingMeta(response.meta ?? null);
     } catch (err: any) {
       setError(err.error?.message || 'Failed to load pending workers');
     } finally {
-      setLoading(false);
+      setQueueLoading(false);
     }
-  };
+  }, []);
 
-  const loadAllWorkers = async () => {
+  const loadAllWorkers = useCallback(async (page: number, status: string, search: string) => {
+    setQueueLoading(true);
     try {
-      const response = await api.get<WorkerItem[]>(
-        '/api/v1/admin/workers?limit=100',
-      );
+      const params = new URLSearchParams({ page: String(page), limit: '20' });
+      if (status) params.set('status', status);
+      if (search.trim()) params.set('search', search.trim());
+      const response = await api.get<WorkerItem[]>(`/api/v1/admin/workers?${params}`);
       setAllWorkers(response.data || []);
+      setAllWorkersMeta(response.meta ?? null);
     } catch (err: any) {
       setError(err.error?.message || 'Failed to load workers');
+    } finally {
+      setQueueLoading(false);
+    }
+  }, []);
+
+  const loadReviews = useCallback(async (status: string, page: number, search: string) => {
+    setQueueLoading(true);
+    try {
+      const params = new URLSearchParams({ page: String(page), limit: '20' });
+      if (status !== 'ALL') params.set('status', status);
+      if (search.trim()) params.set('search', search.trim());
+      const response = await api.get<AdminReview[]>(`/api/v1/admin/reviews?${params}`);
+      setReviews(response.data || []);
+      setReviewsMeta(response.meta ?? null);
+    } catch (err: any) {
+      setError(err.error?.message || 'Failed to load reviews');
+    } finally {
+      setQueueLoading(false);
+    }
+  }, []);
+
+  const loadSafetyIncidents = useCallback(async (page: number, status: string, search: string) => {
+    setQueueLoading(true);
+    try {
+      const params = new URLSearchParams({ page: String(page), limit: '20' });
+      if (status !== 'ALL') params.set('status', status);
+      if (search.trim()) params.set('search', search.trim());
+      const response = await api.get<SafetyIncident[]>(`/api/v1/service-requests/admin/safety-incidents?${params}`);
+      setSafetyIncidents(response.data || []);
+      setSafetyMeta(response.meta ?? null);
+    } catch (err: any) {
+      setError(err.error?.message || 'Failed to load safety incidents');
+    } finally {
+      setQueueLoading(false);
+    }
+  }, []);
+
+  const loadSafetySummary = async () => {
+    try {
+      const [open, acknowledged] = await Promise.all([
+        api.get<SafetyIncident[]>('/api/v1/service-requests/admin/safety-incidents?page=1&limit=1&status=OPEN'),
+        api.get<SafetyIncident[]>('/api/v1/service-requests/admin/safety-incidents?page=1&limit=1&status=ACKNOWLEDGED'),
+      ]);
+      setOpenSafetyCount(open.meta?.totalItems ?? 0);
+      setAcknowledgedSafetyCount(acknowledged.meta?.totalItems ?? 0);
+    } catch {}
+  };
+
+  const loadOperations = useCallback(async () => {
+    setOperationsLoading(true);
+    try {
+      const [summary, disputeResponse, paymentResponse] = await Promise.all([
+        api.get<OperationsSummary>('/api/v1/admin/operations/summary'),
+        api.get<AdminDispute[]>('/api/v1/service-requests/admin/disputes'),
+        api.get<AdminPayment[]>('/api/v1/admin/operations/payments?limit=50'),
+      ]);
+      setOperationsSummary(summary.data ?? null);
+      setDisputes(disputeResponse.data ?? []);
+      setPayments(paymentResponse.data ?? []);
+    } catch (err: any) {
+      setError(err.error?.message || 'Could not load the operations dashboard');
+    } finally {
+      setOperationsLoading(false);
+    }
+  }, []);
+
+  const resolveDispute = async (
+    dispute: AdminDispute,
+    action: 'UNDER_REVIEW' | 'RESOLVE' | 'REJECT',
+  ) => {
+    const resolution = window.prompt(
+      action === 'UNDER_REVIEW'
+        ? 'Add an internal note for this review:'
+        : action === 'RESOLVE'
+          ? 'Describe the resolution for both parties:'
+          : 'Why is this dispute being rejected?',
+    );
+    if (!resolution?.trim()) return;
+
+    let refundAmount: number | undefined;
+    if (action === 'RESOLVE') {
+      const input = window.prompt(
+        'Refund amount in ₹ (leave blank for no refund):',
+        '',
+      );
+      if (input === null) return;
+      if (input.trim()) {
+        const parsed = Number(input);
+        if (!Number.isFinite(parsed) || parsed < 0) {
+          setError('Enter a valid refund amount.');
+          return;
+        }
+        refundAmount = parsed;
+      }
+    }
+
+    setDisputeBusyId(dispute.id);
+    setError('');
+    setSuccessMessage('');
+    try {
+      await api.post(
+        `/api/v1/service-requests/admin/disputes/${dispute.id}/resolve`,
+        { action, resolution: resolution.trim(), refundAmount },
+      );
+      setSuccessMessage(
+        action === 'UNDER_REVIEW'
+          ? 'Dispute marked as under review.'
+          : action === 'RESOLVE'
+            ? 'Dispute resolved and participants notified.'
+            : 'Dispute rejected and participants notified.',
+      );
+      await loadOperations();
+    } catch (err: any) {
+      setError(err.error?.message || 'Could not update the dispute');
+    } finally {
+      setDisputeBusyId(null);
     }
   };
 
-  const loadReviews = async (status?: string) => {
+  useEffect(() => {
+    if (!isAdmin) return;
+    const timer = window.setTimeout(() => {
+      if (activeTab === 'pending') {
+        void loadPendingWorkers(pendingPage, pendingSearch);
+      } else if (activeTab === 'all') {
+        void loadAllWorkers(allWorkersPage, allWorkersStatus, allWorkersSearch);
+      } else if (activeTab === 'reviews') {
+        void loadReviews(reviewStatusFilter, reviewsPage, reviewsSearch);
+      } else if (activeTab === 'safety') {
+        void loadSafetyIncidents(safetyPage, safetyStatusFilter, safetySearch);
+      } else if (activeTab === 'operations') {
+        void loadOperations();
+      }
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [
+    isAdmin,
+    activeTab,
+    pendingPage,
+    pendingSearch,
+    allWorkersPage,
+    allWorkersStatus,
+    allWorkersSearch,
+    reviewStatusFilter,
+    reviewsPage,
+    reviewsSearch,
+    safetyPage,
+    safetyStatusFilter,
+    safetySearch,
+    loadPendingWorkers,
+    loadAllWorkers,
+    loadReviews,
+    loadSafetyIncidents,
+    loadOperations,
+  ]);
+
+  const updateSafetyIncident = async (
+    incidentId: string,
+    action: 'ACKNOWLEDGE' | 'RESOLVE',
+  ) => {
+    if (action === 'RESOLVE' && !window.confirm('Resolve this safety incident? Add a resolution note next.')) {
+      return;
+    }
+    const note = window.prompt(
+      action === 'ACKNOWLEDGE'
+        ? 'Add a note about your response and follow-up:'
+        : 'Add a resolution note for the incident record:',
+    );
+    if (!note?.trim()) return;
+    setLoading(true);
+    setError('');
+    setSuccessMessage('');
     try {
-      const query = status && status !== 'ALL' ? `?status=${status}&limit=100` : '?limit=100';
-      const response = await api.get<AdminReview[]>(`/api/v1/admin/reviews${query}`);
-      setReviews(response.data || []);
+      await api.post(
+        `/api/v1/service-requests/admin/safety-incidents/${incidentId}/action`,
+        { action, note: note.trim() },
+      );
+      await Promise.all([
+        loadSafetyIncidents(safetyPage, safetyStatusFilter, safetySearch),
+        loadSafetySummary(),
+      ]);
+      setSuccessMessage(
+        action === 'ACKNOWLEDGE'
+          ? 'Incident acknowledged and moved to the acknowledged queue.'
+          : 'Incident resolved and recorded.',
+      );
     } catch (err: any) {
-      setError(err.error?.message || 'Failed to load reviews');
+      setError(err.error?.message || 'Could not update the safety incident');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -214,7 +581,8 @@ export default function AdminPage() {
       await api.post(`/api/v1/admin/reviews/${reviewId}/moderate`, { action, note });
       setRemoveReviewId(null);
       setRemoveReviewNote('');
-      await loadReviews(reviewStatusFilter);
+      await loadReviews(reviewStatusFilter, reviewsPage, reviewsSearch);
+      await loadReviewQueueCount();
     } catch (err: any) {
       setError(err.error?.message || 'Failed to moderate review');
     } finally {
@@ -272,6 +640,22 @@ export default function AdminPage() {
     switch (status) {
       case 'PENDING':
         return <Badge variant="warning">Pending</Badge>;
+      case 'OPEN':
+        return <Badge variant="warning">Open</Badge>;
+      case 'UNDER_REVIEW':
+        return <Badge variant="warning">Under review</Badge>;
+      case 'RESOLVED':
+        return <Badge variant="success">Resolved</Badge>;
+      case 'CREATED':
+        return <Badge variant="secondary">Awaiting payment</Badge>;
+      case 'PAID':
+        return <Badge variant="success">Paid</Badge>;
+      case 'RELEASED':
+        return <Badge variant="success">Released</Badge>;
+      case 'REFUNDED':
+        return <Badge variant="secondary">Refunded</Badge>;
+      case 'FAILED':
+        return <Badge variant="destructive">Failed</Badge>;
       case 'VERIFIED':
         return <Badge variant="success">Verified</Badge>;
       case 'APPROVED':
@@ -312,23 +696,19 @@ export default function AdminPage() {
   }
 
   return (
-    <div className="container py-8">
-      <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-6 mb-8">
+      <div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-8 sm:py-10">
+      <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold">Admin Dashboard</h1>
-          <p className="text-muted-foreground">
-            Manage worker verifications and user accounts
+          <p className="text-sm font-medium text-primary">MistriPe operations</p>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">Admin dashboard</h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Review marketplace activity and take action where it matters.
           </p>
         </div>
-        <div className="flex gap-2">
-          <Button
-            onClick={() => router.push('/workers')}
-            variant="outline"
-          >
-            <LayoutDashboard className="w-4 h-4 mr-2" />
-            View Public Workers
-          </Button>
-        </div>
+        <Button onClick={() => router.push('/workers')} variant="outline" className="w-fit">
+          <LayoutDashboard className="mr-2 size-4" />
+          View marketplace
+        </Button>
       </div>
 
       {error && (
@@ -336,105 +716,581 @@ export default function AdminPage() {
           {error}
         </div>
       )}
+      {successMessage && (
+        <div className="mb-6 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800" role="status">
+          {successMessage}
+        </div>
+      )}
 
-      {/* Stats Overview */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-        <Card>
-          <CardContent className="flex flex-row items-center justify-between p-6">
-            <div className="flex flex-col">
-              <span className="text-xs font-medium text-muted-foreground">Pending Verification</span>
-              <span className="text-2xl font-bold">{pendingCount}</span>
-            </div>
-            <div className="w-10 h-10 rounded-full bg-amber-100 flex items-center justify-center text-amber-600">
-              <Clock className="w-5 h-5" />
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="flex flex-row items-center justify-between p-6">
-            <div className="flex flex-col">
-              <span className="text-xs font-medium text-muted-foreground">Verified Workers</span>
-              <span className="text-2xl font-bold">{verifiedCount}</span>
-            </div>
-            <div className="w-10 h-10 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-600">
-              <CheckCircle className="w-5 h-5" />
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="flex flex-row items-center justify-between p-6">
-            <div className="flex flex-col">
-              <span className="text-xs font-medium text-muted-foreground">Rejected Workers</span>
-              <span className="text-2xl font-bold">{rejectedCount}</span>
-            </div>
-            <div className="w-10 h-10 rounded-full bg-red-100 flex items-center justify-center text-red-600">
-              <X className="w-5 h-5" />
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="flex flex-row items-center justify-between p-6">
-            <div className="flex flex-col">
-              <span className="text-xs font-medium text-muted-foreground">Total Workers</span>
-              <span className="text-2xl font-bold">{allWorkers.length}</span>
-            </div>
-            <div className="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center text-blue-600">
-              <Users className="w-5 h-5" />
-            </div>
-          </CardContent>
-        </Card>
+      {/* Operational overview */}
+      <div className="mb-6 grid grid-cols-2 gap-3 sm:mb-8 sm:gap-4 lg:grid-cols-5">
+        {[
+          { label: 'Needs approval', value: pendingCount, icon: Clock, tab: 'pending' as const, highlight: true },
+          { label: 'Verified workers', value: verifiedCount, icon: CheckCircle, tab: 'all' as const },
+          { label: 'Total workers', value: totalWorkerCount, icon: Users, tab: 'all' as const },
+          { label: 'Review queue', value: reviewQueueCount, icon: Star, tab: 'reviews' as const },
+          { label: 'Unresolved safety', value: openSafetyCount + acknowledgedSafetyCount, icon: ShieldAlert, tab: 'safety' as const },
+        ].map((item) => (
+          <button
+            key={item.label}
+            type="button"
+            onClick={() => setActiveTab(item.tab)}
+            className="rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+          <Card className="h-full transition-colors hover:border-primary/40 hover:bg-muted/30">
+            <CardContent className="flex min-h-24 flex-col gap-1 p-4 sm:p-5">
+              <p className="text-xs font-medium text-muted-foreground sm:text-sm">{item.label}</p>
+              <div className="flex items-center justify-between gap-2">
+                <p
+                  className={`text-2xl font-semibold tracking-tight sm:text-3xl ${item.highlight ? 'text-primary' : ''}`}
+                >
+                  {item.value}
+                </p>
+                <item.icon className={`size-5 shrink-0 ${item.highlight ? 'text-primary' : 'text-muted-foreground'}`} />
+              </div>
+            </CardContent>
+          </Card>
+          </button>
+        ))}
       </div>
 
-      {/* Tab navigation */}
-      <div className="flex gap-4 mb-6 border-b border-slate-200">
+      {activeTab === 'overview' && (
+        <section className="mb-8 grid gap-4 lg:grid-cols-[1.3fr_1fr]">
+          <Card>
+            <CardContent className="p-5 sm:p-6">
+              <h2 className="text-base font-semibold">Priority queue</h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Work through requests that may need an administrator’s attention.
+              </p>
+              <div className="mt-5 divide-y divide-border">
+                {[
+                  { label: 'Worker applications', detail: 'Review identity documents and approve qualified professionals.', count: pendingCount, tab: 'pending' as const, icon: Clock },
+                  { label: 'Reviews to moderate', detail: 'Check pending or flagged customer reviews.', count: reviewQueueCount, tab: 'reviews' as const, icon: Star },
+                  { label: 'Safety incidents', detail: 'Follow up on incidents until they are resolved.', count: openSafetyCount + acknowledgedSafetyCount, tab: 'safety' as const, icon: ShieldAlert },
+                ].map((item) => (
+                  <button
+                    key={item.label}
+                    type="button"
+                    onClick={() => setActiveTab(item.tab)}
+                    className="flex w-full items-center gap-3 py-4 text-left first:pt-0 last:pb-0"
+                  >
+                    <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                      <item.icon className="size-5" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-medium">{item.label}</span>
+                      <span className="mt-0.5 block text-xs text-muted-foreground">{item.detail}</span>
+                    </span>
+                    <Badge variant={item.count > 0 ? 'default' : 'secondary'}>{item.count}</Badge>
+                  </button>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="p-5 sm:p-6">
+              <h2 className="text-base font-semibold">Marketplace health</h2>
+              <p className="mt-1 text-sm text-muted-foreground">Current worker verification totals.</p>
+              <div className="mt-5 space-y-4">
+                {[
+                  { label: 'Verified', value: verifiedCount, color: 'bg-emerald-500' },
+                  { label: 'Pending', value: pendingCount, color: 'bg-amber-500' },
+                  { label: 'Rejected', value: rejectedCount, color: 'bg-rose-500' },
+                ].map((item) => {
+                  const percentage = totalWorkerCount > 0 ? Math.min(100, (item.value / totalWorkerCount) * 100) : 0;
+                  return (
+                    <div key={item.label}>
+                      <div className="mb-1.5 flex justify-between text-sm">
+                        <span className="text-muted-foreground">{item.label}</span>
+                        <span className="font-medium">{item.value}</span>
+                      </div>
+                      <div className="h-2 overflow-hidden rounded-full bg-muted">
+                        <div className={`h-full rounded-full ${item.color}`} style={{ width: `${percentage}%` }} />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              <p className="mt-4 text-xs text-muted-foreground">
+                {totalWorkerCount} total professional{totalWorkerCount === 1 ? '' : 's'} in the marketplace.
+              </p>
+            </CardContent>
+          </Card>
+        </section>
+      )}
+
+      {/* Admin work areas */}
+      <div className="mb-6 flex gap-2 overflow-x-auto border-b border-border pb-2 sm:gap-4 sm:overflow-visible sm:pb-0">
+        <Button
+          onClick={() => setActiveTab('overview')}
+          variant={activeTab === 'overview' ? 'default' : 'outline'}
+          className="shrink-0 px-3 sm:px-5"
+        >
+          <LayoutDashboard className="mr-2 size-4" />
+          Overview
+        </Button>
         <Button
           onClick={() => setActiveTab('pending')}
           variant={activeTab === 'pending' ? 'default' : 'outline'}
-          className="px-6"
+          className="shrink-0 px-3 sm:px-5"
         >
           <Clock className="w-4 h-4 mr-2" />
-          Pending Verification ({pendingCount})
+          Approvals ({pendingCount})
         </Button>
         <Button
           onClick={() => setActiveTab('all')}
           variant={activeTab === 'all' ? 'default' : 'outline'}
-          className="px-6"
+          className="shrink-0 px-3 sm:px-5"
         >
           <Users className="w-4 h-4 mr-2" />
-          All Workers ({allWorkers.length})
+          All Workers ({totalWorkerCount})
         </Button>
         <Button
           onClick={() => setActiveTab('reviews')}
           variant={activeTab === 'reviews' ? 'default' : 'outline'}
-          className="px-6"
+          className="shrink-0 px-3 sm:px-5"
         >
           <Star className="w-4 h-4 mr-2" />
-          Reviews ({reviews.length})
+          Reviews ({reviewQueueCount} to review)
+        </Button>
+        <Button
+          onClick={() => setActiveTab('safety')}
+          variant={activeTab === 'safety' ? 'destructive' : 'outline'}
+          className="shrink-0 px-3 sm:px-5"
+        >
+          <ShieldAlert className="mr-2 size-4" />
+          Safety incidents ({openSafetyCount + acknowledgedSafetyCount})
+        </Button>
+        <Button
+          onClick={() => setActiveTab('operations')}
+          variant={activeTab === 'operations' ? 'default' : 'outline'}
+          className="shrink-0 px-3 sm:px-5"
+        >
+          <Wallet className="mr-2 size-4" />
+          Operations
         </Button>
       </div>
+
+      {activeTab === 'operations' && (
+        <section className="space-y-6">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="text-lg font-semibold">Payments & disputes</h2>
+              <p className="text-sm text-muted-foreground">
+                Reconcile online payments, settle disputes and check notification delivery.
+              </p>
+            </div>
+            <Button variant="outline" onClick={() => void loadOperations()} disabled={operationsLoading}>
+              {operationsLoading ? (
+                <Loader2 className="mr-2 size-4 animate-spin" />
+              ) : (
+                <RefreshCw className="mr-2 size-4" />
+              )}
+              Refresh
+            </Button>
+          </div>
+
+          {operationsSummary && (
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+              {[
+                {
+                  label: 'Held in escrow',
+                  value: operationsSummary.payments.held,
+                  icon: Wallet,
+                },
+                {
+                  label: 'Failed payments',
+                  value: operationsSummary.payments.failed,
+                  icon: AlertTriangle,
+                  highlight: operationsSummary.payments.failed > 0,
+                },
+                {
+                  label: 'Open disputes',
+                  value: operationsSummary.openDisputes,
+                  icon: MessageSquareWarning,
+                  highlight: operationsSummary.openDisputes > 0,
+                },
+                {
+                  label: 'Failed messages (24h)',
+                  value: operationsSummary.failedNotifications24h,
+                  icon: RefreshCw,
+                  highlight: operationsSummary.failedNotifications24h > 0,
+                },
+              ].map((item) => (
+                <Card key={item.label}>
+                  <CardContent className="flex min-h-24 flex-col gap-1 p-4 sm:p-5">
+                    <p className="text-xs font-medium text-muted-foreground sm:text-sm">
+                      {item.label}
+                    </p>
+                    <div className="flex items-center justify-between gap-2">
+                      <p
+                        className={`text-2xl font-semibold tracking-tight sm:text-3xl ${
+                          item.highlight ? 'text-destructive' : ''
+                        }`}
+                      >
+                        {item.value}
+                      </p>
+                      <item.icon
+                        className={`size-5 shrink-0 ${
+                          item.highlight ? 'text-destructive' : 'text-muted-foreground'
+                        }`}
+                      />
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
+
+          <div className="grid gap-6 xl:grid-cols-2">
+            <Card>
+              <CardContent className="p-5 sm:p-6">
+                <div className="mb-4 flex items-center justify-between gap-2">
+                  <h3 className="text-base font-semibold">Disputes</h3>
+                  <Badge variant={disputes.length > 0 ? 'warning' : 'secondary'}>
+                    {disputes.length}
+                  </Badge>
+                </div>
+                {operationsLoading && disputes.length === 0 ? (
+                  <div className="flex justify-center py-8">
+                    <Loader2 className="size-5 animate-spin" />
+                  </div>
+                ) : disputes.length === 0 ? (
+                  <p className="py-8 text-center text-sm text-muted-foreground">
+                    No disputes have been raised.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-border">
+                    {disputes.map((dispute) => (
+                      <div key={dispute.id} className="py-4 first:pt-0 last:pb-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          {statusBadge(dispute.status)}
+                          <span className="text-sm font-medium">{dispute.reason}</span>
+                          <span className="ml-auto text-xs text-muted-foreground">
+                            {new Date(dispute.createdAt).toLocaleDateString('en-IN')}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                          {dispute.serviceRequest.requestNumber} ·{' '}
+                          {dispute.serviceRequest.title}
+                        </p>
+                        <p className="mt-2 text-sm">{dispute.description}</p>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {dispute.raisedBy.firstName} {dispute.raisedBy.lastName ?? ''} vs{' '}
+                          {dispute.against.firstName} {dispute.against.lastName ?? ''}
+                          {dispute.raisedBy.phone ? ` · ${dispute.raisedBy.phone}` : ''}
+                        </p>
+                        {dispute.resolution && (
+                          <p className="mt-2 rounded-lg bg-muted p-2 text-xs">
+                            Resolution: {dispute.resolution}
+                            {dispute.refundAmount
+                              ? ` · Refund ₹${Number(dispute.refundAmount)}`
+                              : ''}
+                          </p>
+                        )}
+                        {['OPEN', 'UNDER_REVIEW'].includes(dispute.status) && (
+                          <div className="mt-3 flex flex-wrap gap-2">
+                            {dispute.status === 'OPEN' && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => void resolveDispute(dispute, 'UNDER_REVIEW')}
+                                disabled={disputeBusyId === dispute.id}
+                              >
+                                Mark under review
+                              </Button>
+                            )}
+                            <Button
+                              size="sm"
+                              onClick={() => void resolveDispute(dispute, 'RESOLVE')}
+                              disabled={disputeBusyId === dispute.id}
+                            >
+                              Resolve
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="destructive"
+                              onClick={() => void resolveDispute(dispute, 'REJECT')}
+                              disabled={disputeBusyId === dispute.id}
+                            >
+                              Reject
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardContent className="p-5 sm:p-6">
+                <div className="mb-4 flex items-center justify-between gap-2">
+                  <h3 className="text-base font-semibold">Payments needing attention</h3>
+                  <Badge variant={payments.length > 0 ? 'warning' : 'secondary'}>
+                    {payments.length}
+                  </Badge>
+                </div>
+                {operationsLoading && payments.length === 0 ? (
+                  <div className="flex justify-center py-8">
+                    <Loader2 className="size-5 animate-spin" />
+                  </div>
+                ) : payments.length === 0 ? (
+                  <p className="py-8 text-center text-sm text-muted-foreground">
+                    No pending or failed online payments.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-border">
+                    {payments.map((payment) => (
+                      <div key={payment.id} className="py-4 first:pt-0 last:pb-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          {statusBadge(payment.status)}
+                          <span className="text-sm font-medium">
+                            ₹{(payment.amount / 100).toFixed(2)}
+                          </span>
+                          <span className="ml-auto text-xs text-muted-foreground">
+                            {new Date(payment.createdAt).toLocaleString('en-IN')}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                          {payment.serviceRequest
+                            ? `${payment.serviceRequest.requestNumber} · ${payment.serviceRequest.title}`
+                            : payment.orderId}
+                        </p>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {payment.user
+                            ? `${payment.user.firstName} ${payment.user.lastName ?? ''}`.trim()
+                            : 'Unknown customer'}
+                          {payment.user?.phone ? ` · ${payment.user.phone}` : ''}
+                          {payment.method ? ` · ${payment.method}` : ''}
+                        </p>
+                        {payment.failureReason && (
+                          <p className="mt-2 rounded-lg bg-destructive/10 p-2 text-xs text-destructive">
+                            {payment.failureReason}
+                          </p>
+                        )}
+                        {payment.serviceRequest && payment.status === 'PAID' && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="mt-3"
+                            disabled={disputeBusyId === payment.id}
+                            onClick={async () => {
+                              setDisputeBusyId(payment.id);
+                              try {
+                                await api.post(
+                                  `/api/v1/service-requests/admin/payments/${payment.serviceRequest!.id}/refund`,
+                                );
+                                setSuccessMessage('Refund retry completed.');
+                                await loadOperations();
+                              } catch (err: any) {
+                                setError(err.error?.message || 'Could not retry the refund.');
+                              } finally {
+                                setDisputeBusyId(null);
+                              }
+                            }}
+                          >
+                            Retry refund
+                          </Button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+
+          {operationsSummary && (
+            <Card>
+              <CardContent className="p-5 sm:p-6">
+                <h3 className="text-base font-semibold">System checks</h3>
+                <div className="mt-4 grid gap-3 text-sm sm:grid-cols-3">
+                  <div className="rounded-lg border border-border p-3">
+                    <p className="text-xs text-muted-foreground">Released payments</p>
+                    <p className="mt-1 text-lg font-semibold">
+                      {operationsSummary.payments.released}
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-border p-3">
+                    <p className="text-xs text-muted-foreground">Open SOS incidents</p>
+                    <p className="mt-1 text-lg font-semibold">
+                      {operationsSummary.openSafetyIncidents}
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-border p-3">
+                    <p className="text-xs text-muted-foreground">Pending verifications</p>
+                    <p className="mt-1 text-lg font-semibold">
+                      {operationsSummary.pendingVerifications}
+                    </p>
+                  </div>
+                </div>
+                <p className="mt-4 text-xs text-muted-foreground">
+                  Snapshot generated {new Date(operationsSummary.generatedAt).toLocaleString('en-IN')}.
+                  Health endpoint: <code>/api/v1/health</code>.
+                </p>
+              </CardContent>
+            </Card>
+          )}
+        </section>
+      )}
+
+      {activeTab === 'safety' && (
+        <section className="space-y-4">
+          <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 sm:flex-row">
+            <div className="relative min-w-0 flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                aria-label="Search safety incidents"
+                placeholder="Search request, people, phone, or location"
+                value={safetySearch}
+                onChange={(event) => {
+                  setSafetySearch(event.target.value);
+                  setSafetyPage(1);
+                }}
+                className="pl-9"
+              />
+            </div>
+            <div className="sm:w-52">
+              <Select
+                aria-label="Filter safety incidents by status"
+                value={safetyStatusFilter}
+                onChange={(event) => {
+                  setSafetyStatusFilter(event.target.value);
+                  setSafetyPage(1);
+                }}
+                options={[
+                  { value: 'OPEN', label: `Open (${openSafetyCount})` },
+                  { value: 'ACKNOWLEDGED', label: `Acknowledged (${acknowledgedSafetyCount})` },
+                  { value: 'RESOLVED', label: 'Resolved' },
+                  { value: 'ALL', label: 'All statuses' },
+                ]}
+              />
+            </div>
+          </div>
+          {queueLoading ? (
+            <Card><CardContent className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Loading safety cases…</CardContent></Card>
+          ) : safetyIncidents.length === 0 ? (
+            <Card><CardContent className="py-10 text-center"><p className="font-medium">{safetyStatusFilter === 'OPEN' ? 'No open safety cases' : 'No matching safety cases'}</p><p className="mt-1 text-sm text-muted-foreground">{safetyStatusFilter === 'OPEN' ? 'New reports will appear here for immediate follow-up.' : 'Try another status or search term.'}</p></CardContent></Card>
+          ) : safetyIncidents.map((incident) => (
+            <Card key={incident.id} className={incident.status !== 'RESOLVED' ? 'border-destructive/40' : ''}>
+              <CardContent className="space-y-4 p-4 sm:p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="font-semibold">
+                      {incident.serviceRequest.requestNumber} · {incident.serviceRequest.title}
+                    </h2>
+                    <p className="text-sm text-muted-foreground">
+                      Reported {new Date(incident.createdAt).toLocaleString()} by {incident.reportedBy.firstName} {incident.reportedBy.lastName || ''}
+                    </p>
+                    {incident.status !== 'RESOLVED' && (
+                      <p className="mt-1 text-xs font-medium text-destructive">
+                        {formatWaitingSince(incident.createdAt)}
+                      </p>
+                    )}
+                  </div>
+                  <Badge variant={incident.status === 'RESOLVED' ? 'success' : 'destructive'}>
+                    {incident.status}
+                  </Badge>
+                </div>
+                <div className="grid gap-2 text-sm sm:grid-cols-2">
+                  <p>Customer: {incident.serviceRequest.user?.firstName} {incident.serviceRequest.user?.lastName || ''} · {incident.serviceRequest.user?.phone || incident.reportedBy.phone || 'No phone'}</p>
+                  <p>Worker: {incident.serviceRequest.worker?.firstName || 'Unassigned'} {incident.serviceRequest.worker?.lastName || ''} · {incident.serviceRequest.worker?.phone || 'No phone'}</p>
+                  <p>Booking status: {incident.serviceRequest.status}</p>
+                  <p>Location: {incident.locationAddress || (incident.latitude != null && incident.longitude != null ? `${incident.latitude}, ${incident.longitude}` : 'Not shared')}</p>
+                </div>
+                {incident.message && (
+                  <div className="rounded-lg border border-destructive/20 bg-destructive/5 p-3">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-destructive">Reported details</p>
+                    <p className="mt-1 whitespace-pre-wrap text-sm">{incident.message}</p>
+                  </div>
+                )}
+                {incident.latitude != null && incident.longitude != null && (
+                  <a
+                    href={`https://maps.google.com/?q=${incident.latitude},${incident.longitude}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-sm text-primary underline"
+                  >
+                    Open reported location <ExternalLink className="size-3" />
+                  </a>
+                )}
+                {incident.actions?.length > 0 && (
+                  <ol className="space-y-2 border-l-2 border-border pl-4 text-sm">
+                    {incident.actions.map((action, index) => (
+                      <li key={`${action.timestamp}-${index}`}>
+                        <span className="font-medium">{action.action}</span>
+                        <span className="ml-2 text-muted-foreground">{new Date(action.timestamp).toLocaleString()}</span>
+                        <p className="text-muted-foreground">{action.note}</p>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+                {incident.status !== 'RESOLVED' && (
+                  <div className="flex flex-wrap gap-2">
+                    {incident.status === 'OPEN' && (
+                      <Button size="sm" onClick={() => updateSafetyIncident(incident.id, 'ACKNOWLEDGE')} disabled={loading}>
+                        Acknowledge & record response
+                      </Button>
+                    )}
+                    <Button size="sm" variant="outline" onClick={() => updateSafetyIncident(incident.id, 'RESOLVE')} disabled={loading}>
+                      Resolve incident
+                    </Button>
+                  </div>
+                )}
+                <p className="text-xs font-medium text-destructive">
+                  In immediate danger: contact emergency services directly on 112. Do not rely only on internal support.
+                </p>
+              </CardContent>
+            </Card>
+          ))}
+          <AdminPager meta={safetyMeta} onPageChange={setSafetyPage} />
+        </section>
+      )}
 
       {/* Pending Workers Tab */}
       {activeTab === 'pending' && (
         <Card>
           <CardContent className="p-0">
+            <div className="border-b border-border p-4">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  aria-label="Search pending worker applications"
+                  placeholder="Search name, phone, email, or profession"
+                  value={pendingSearch}
+                  onChange={(event) => {
+                    setPendingSearch(event.target.value);
+                    setPendingPage(1);
+                  }}
+                  className="pl-9"
+                />
+              </div>
+            </div>
+            {queueLoading && <p className="px-4 py-2 text-xs text-muted-foreground">Updating applications…</p>}
             <div className="overflow-x-auto">
-              <table className="w-full text-sm text-left">
-                <thead className="bg-slate-50">
+              <table className="w-full min-w-[760px] text-sm text-left">
+                <thead className="bg-muted/60">
                   <tr>
-                    <th className="p-4 font-semibold text-slate-600">Worker</th>
-                    <th className="p-4 font-semibold text-slate-600">Profession</th>
-                    <th className="p-4 font-semibold text-slate-600">Location</th>
-                    <th className="p-4 font-semibold text-slate-600">Experience</th>
-                    <th className="p-4 font-semibold text-slate-600">Rate</th>
-                    <th className="p-4 font-semibold text-slate-600">Submitted</th>
-                    <th className="p-4 font-semibold text-slate-600 text-right">Actions</th>
+                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Worker</th>
+                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Profession</th>
+                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Location</th>
+                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Experience</th>
+                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Rate</th>
+                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Submitted</th>
+                    <th className="p-4 font-semibold text-muted-foreground text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {pendingWorkers.length === 0 ? (
                     <tr>
                       <td colSpan={7} className="p-8 text-center text-muted-foreground">
-                        No pending workers.
+                        {queueLoading
+                          ? 'Loading applications…'
+                          : pendingSearch
+                            ? 'No applications match this search.'
+                            : 'No pending workers.'}
                       </td>
                     </tr>
                   ) : (
@@ -454,6 +1310,7 @@ export default function AdminPage() {
                         </td>
                         <td className="p-4 text-muted-foreground">
                           {new Date(w.submittedAt).toLocaleDateString()}
+                          <span className="mt-1 block text-xs">{formatWaitingSince(w.submittedAt)}</span>
                         </td>
                         <td className="p-4 text-right">
                           <div className="flex justify-end gap-2">
@@ -492,6 +1349,7 @@ export default function AdminPage() {
                 </tbody>
               </table>
             </div>
+            <AdminPager meta={pendingMeta} onPageChange={setPendingPage} />
           </CardContent>
         </Card>
       )}
@@ -500,22 +1358,58 @@ export default function AdminPage() {
       {activeTab === 'all' && (
         <Card>
           <CardContent className="p-0">
+            <div className="flex flex-col gap-3 border-b border-border p-4 sm:flex-row">
+              <div className="relative min-w-0 flex-1">
+                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  aria-label="Search workers"
+                  placeholder="Search name, phone, email, or profession"
+                  value={allWorkersSearch}
+                  onChange={(event) => {
+                    setAllWorkersSearch(event.target.value);
+                    setAllWorkersPage(1);
+                  }}
+                  className="pl-9"
+                />
+              </div>
+              <div className="sm:w-52">
+                <Select
+                  aria-label="Filter workers by verification status"
+                  value={allWorkersStatus}
+                  onChange={(event) => {
+                    setAllWorkersStatus(event.target.value);
+                    setAllWorkersPage(1);
+                  }}
+                  placeholder="All verification statuses"
+                  options={[
+                    { value: 'PENDING', label: 'Pending' },
+                    { value: 'VERIFIED', label: 'Verified' },
+                    { value: 'REJECTED', label: 'Rejected' },
+                  ]}
+                />
+              </div>
+            </div>
+            {queueLoading && <p className="px-4 py-2 text-xs text-muted-foreground">Updating workers…</p>}
             <div className="overflow-x-auto">
-              <table className="w-full text-sm text-left">
-                <thead className="bg-slate-50">
+              <table className="w-full min-w-[760px] text-sm text-left">
+                <thead className="bg-muted/60">
                   <tr>
-                    <th className="p-4 font-semibold text-slate-600">Worker</th>
-                    <th className="p-4 font-semibold text-slate-600">Profession</th>
-                    <th className="p-4 font-semibold text-slate-600">Status</th>
-                    <th className="p-4 font-semibold text-slate-600">Location</th>
-                    <th className="p-4 font-semibold text-slate-600 text-right">Actions</th>
+                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Worker</th>
+                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Profession</th>
+                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Status</th>
+                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Location</th>
+                    <th className="p-4 font-semibold text-muted-foreground text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {allWorkers.length === 0 ? (
                     <tr>
                       <td colSpan={5} className="p-8 text-center text-muted-foreground">
-                        No workers found.
+                        {queueLoading
+                          ? 'Loading workers…'
+                          : allWorkersSearch || allWorkersStatus
+                            ? 'No workers match these filters.'
+                            : 'No workers found.'}
                       </td>
                     </tr>
                   ) : (
@@ -571,17 +1465,23 @@ export default function AdminPage() {
                 </tbody>
               </table>
             </div>
+            <AdminPager meta={allWorkersMeta} onPageChange={setAllWorkersPage} />
           </CardContent>
         </Card>
       )}
 
       {/* Worker review panel (full profile + uploaded images) */}
-      {detail && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-start justify-center overflow-y-auto p-4">
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-3xl my-8">
-            <div className="flex items-start justify-between gap-4 p-6 border-b">
+      <Dialog
+        open={Boolean(detail)}
+        onOpenChange={(open) => {
+          if (!open) setDetail(null);
+        }}
+      >
+        {detail && (
+          <DialogContent className="max-w-3xl">
+            <DialogHeader>
               <div className="flex items-center gap-4">
-                <div className="w-16 h-16 rounded-full bg-slate-100 overflow-hidden flex items-center justify-center text-xl font-semibold text-slate-500">
+                <div className="w-14 h-14 shrink-0 rounded-full bg-muted overflow-hidden flex items-center justify-center text-lg font-semibold text-muted-foreground">
                   {detail.user.avatarUrl ? (
                     <img
                       src={detail.user.avatarUrl}
@@ -592,10 +1492,10 @@ export default function AdminPage() {
                     detail.user.firstName?.[0] || 'W'
                   )}
                 </div>
-                <div>
-                  <h2 className="text-xl font-bold">
+                <div className="min-w-0">
+                  <DialogTitle className="text-xl font-bold">
                     {detail.user.firstName} {detail.user.lastName}
-                  </h2>
+                  </DialogTitle>
                   <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground mt-1">
                     <span className="flex items-center gap-1">
                       <Phone className="w-3.5 h-3.5" />
@@ -611,12 +1511,9 @@ export default function AdminPage() {
                   <div className="mt-2">{statusBadge(detail.verificationStatus)}</div>
                 </div>
               </div>
-              <Button variant="ghost" size="sm" onClick={() => setDetail(null)}>
-                <X className="w-4 h-4" />
-              </Button>
-            </div>
+            </DialogHeader>
 
-            <div className="p-6 space-y-6">
+            <DialogBody className="space-y-6">
               {/* Identity documents */}
               <div>
                 <h3 className="text-sm font-semibold mb-3 flex items-center gap-2">
@@ -633,7 +1530,7 @@ export default function AdminPage() {
                           href={doc.documentUrl}
                           target="_blank"
                           rel="noreferrer"
-                          className="block relative h-40 bg-slate-50 group"
+                          className="block relative h-40 bg-muted group"
                         >
                           <img
                             src={doc.documentUrl}
@@ -655,9 +1552,9 @@ export default function AdminPage() {
                         <div className="p-3">
                           <p className="text-sm font-medium flex items-center gap-1.5">
                             {doc.documentType === 'SELFIE' ? (
-                              <Camera className="w-3.5 h-3.5 text-gray-400" />
+                              <Camera className="w-3.5 h-3.5 text-muted-foreground" />
                             ) : (
-                              <FileText className="w-3.5 h-3.5 text-gray-400" />
+                              <FileText className="w-3.5 h-3.5 text-muted-foreground" />
                             )}
                             {documentLabels[doc.documentType] || doc.documentType}
                           </p>
@@ -711,7 +1608,7 @@ export default function AdminPage() {
                   <div>
                     <p className="text-xs text-muted-foreground">Location</p>
                     <p className="font-medium flex items-center gap-1">
-                      <MapPin className="w-3.5 h-3.5 text-gray-400" />
+                      <MapPin className="w-3.5 h-3.5 text-muted-foreground" />
                       {[detail.user.location?.city, detail.user.location?.state]
                         .filter(Boolean)
                         .join(', ') || 'Not set'}
@@ -751,9 +1648,9 @@ export default function AdminPage() {
                   </div>
                 )}
               </div>
-            </div>
+            </DialogBody>
 
-            <div className="flex flex-wrap justify-end gap-2 p-6 border-t bg-slate-50 rounded-b-xl">
+            <DialogFooter>
               <Button variant="outline" onClick={() => setDetail(null)}>
                 Close
               </Button>
@@ -776,16 +1673,30 @@ export default function AdminPage() {
                   Approve
                 </Button>
               )}
-            </div>
-          </div>
-        </div>
-      )}
+            </DialogFooter>
+          </DialogContent>
+        )}
+      </Dialog>
 
       {/* Reviews moderation */}
       {activeTab === 'reviews' && (
         <Card>
           <CardContent className="p-0">
-            <div className="p-4 flex flex-wrap gap-2 border-b">
+            <div className="space-y-3 border-b p-4">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  aria-label="Search reviews"
+                  placeholder="Search reviewer, worker, request, or review text"
+                  value={reviewsSearch}
+                  onChange={(event) => {
+                    setReviewsSearch(event.target.value);
+                    setReviewsPage(1);
+                  }}
+                  className="pl-9"
+                />
+              </div>
+              <div className="flex flex-wrap gap-2">
               {['ALL', 'PENDING', 'APPROVED', 'FLAGGED', 'REMOVED'].map((option) => (
                 <Button
                   key={option}
@@ -793,16 +1704,20 @@ export default function AdminPage() {
                   variant={reviewStatusFilter === option ? 'default' : 'outline'}
                   onClick={() => {
                     setReviewStatusFilter(option);
-                    loadReviews(option);
+                    setReviewsPage(1);
                   }}
                 >
                   {option}
                 </Button>
               ))}
+              </div>
             </div>
 
+            {queueLoading && <p className="px-4 py-2 text-xs text-muted-foreground">Updating reviews…</p>}
             {reviews.length === 0 ? (
-              <p className="p-8 text-center text-muted-foreground">No reviews found.</p>
+              <p className="p-8 text-center text-muted-foreground">
+                {queueLoading ? 'Loading reviews…' : reviewsSearch || reviewStatusFilter !== 'ALL' ? 'No reviews match these filters.' : 'No reviews found.'}
+              </p>
             ) : (
               <div className="divide-y">
                 {reviews.map((review) => (
@@ -869,6 +1784,7 @@ export default function AdminPage() {
                 ))}
               </div>
             )}
+            <AdminPager meta={reviewsMeta} onPageChange={setReviewsPage} />
           </CardContent>
         </Card>
       )}

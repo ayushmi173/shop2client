@@ -20,8 +20,8 @@ export interface MapSectionProps {
 
 function MapSectionSkeleton() {
   return (
-    <div className="h-full min-h-[280px] rounded-2xl bg-slate-200 animate-pulse flex items-center justify-center">
-      <span className="text-sm text-slate-500">Loading map…</span>
+    <div className="h-full min-h-[280px] rounded-2xl bg-muted animate-pulse flex items-center justify-center">
+      <span className="text-sm text-muted-foreground">Loading map…</span>
     </div>
   );
 }
@@ -45,13 +45,13 @@ function MockMapSection({
   return (
     <div
       className={cn(
-        'relative h-full min-h-[280px] rounded-2xl overflow-hidden shadow-md bg-slate-100',
+        'relative h-full min-h-[280px] rounded-2xl overflow-hidden shadow-md bg-muted',
         'bg-[linear-gradient(to_right,#e2e8f0_1px,transparent_1px),linear-gradient(to_bottom,#e2e8f0_1px,transparent_1px)] bg-[size:24px_24px]',
         className,
       )}
       aria-label="Map showing worker locations"
     >
-      <div className="absolute inset-0 bg-gradient-to-br from-slate-50 via-slate-100/80 to-indigo-50/30" />
+      <div className="absolute inset-0 bg-muted" />
       <div className="absolute inset-0 [background-image:radial-gradient(circle_at_1px_1px,rgb(148_163_184/0.15)_1px,transparent_0)] [background-size:20px_20px]" />
 
       {workers.map((worker, index) => {
@@ -86,7 +86,7 @@ function MockMapSection({
         );
       })}
 
-      <div className="absolute bottom-3 left-3 rounded-lg bg-white/90 px-2 py-1 text-xs text-slate-500 shadow-sm">
+      <div className="absolute bottom-3 left-3 rounded-lg bg-card/90 px-2 py-1 text-xs text-muted-foreground shadow-sm">
         Map · Pins show worker locations
       </div>
     </div>

@@ -1,20 +1,50 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ChangeEvent } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Loader2, AlertTriangle, CheckCircle, FileText, Camera } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { api } from '@/lib/api';
-import { useAuthStore } from '@/stores/auth';
+import {
+  AlertCircle,
+  ArrowLeft,
+  CheckCircle,
+  FileText,
+  Loader2,
+  Shield,
+  Upload,
+  X,
+} from 'lucide-react';
+import {
+  Alert,
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  Input,
+  Progress,
+} from '@/components/design/ui';
 import { CameraCapture } from '@/components/ui/camera-capture';
 import { AadhaarUpload } from '@/components/ui/aadhaar-upload';
+import { api } from '@/lib/api';
+import { compressImageFile } from '@/lib/image-compress';
+import { useAuthStore } from '@/stores/auth';
+import { cn } from '@/lib/utils';
 
 interface WorkerDocumentState {
   selfieImage: string | null;
   frontImage: string | null;
   backImage: string | null;
   aadhaarNumber: string;
+  panImage: string | null;
+  panNumber: string;
+}
+
+interface WorkerDocument {
+  documentType: 'SELFIE' | 'AADHAAR_FRONT' | 'AADHAAR_BACK' | 'PAN_CARD' | string;
+  documentUrl: string;
+  aadhaarNumber?: string | null;
+  panNumber?: string | null;
 }
 
 export default function WorkerDocumentsPage() {
@@ -24,12 +54,15 @@ export default function WorkerDocumentsPage() {
   const [submitLoading, setSubmitLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [confirmed, setConfirmed] = useState(false);
 
   const [documents, setDocuments] = useState<WorkerDocumentState>({
     selfieImage: null,
     frontImage: null,
     backImage: null,
     aadhaarNumber: '',
+    panImage: null,
+    panNumber: '',
   });
 
   useEffect(() => {
@@ -45,16 +78,33 @@ export default function WorkerDocumentsPage() {
 
   const fetchDocuments = async () => {
     try {
-      const response = await api.get<any>('/api/v1/workers/me/profile');
-      if (response.success && response.data) {
-        const worker = response.data;
-        // Map existing documents to form state
-        // The worker detail may include documents or we just show empty state
-        // letting user re-upload
-        setError('');
+      const response = await api.get<WorkerDocument[]>('/api/v1/workers/me/documents');
+      if (response.success && Array.isArray(response.data)) {
+        const next: WorkerDocumentState = {
+          selfieImage: null,
+          frontImage: null,
+          backImage: null,
+          aadhaarNumber: '',
+          panImage: null,
+          panNumber: '',
+        };
+        for (const document of response.data) {
+          if (document.documentType === 'SELFIE') next.selfieImage = document.documentUrl;
+          if (document.documentType === 'AADHAAR_FRONT') {
+            next.frontImage = document.documentUrl;
+            next.aadhaarNumber = document.aadhaarNumber ?? '';
+          }
+          if (document.documentType === 'AADHAAR_BACK') next.backImage = document.documentUrl;
+          if (document.documentType === 'PAN_CARD') {
+            next.panImage = document.documentUrl;
+            next.panNumber = document.panNumber ?? '';
+          }
+        }
+        setDocuments(next);
       }
+      setError('');
     } catch (err: any) {
-      setError(err.error?.message || 'Failed to load documents');
+      setError(err?.error?.message || 'Failed to load documents');
     } finally {
       setIsLoading(false);
     }
@@ -66,152 +116,260 @@ export default function WorkerDocumentsPage() {
     setSuccess('');
 
     try {
-      const payload = {
-        selfieImage: documents.selfieImage,
-        aadhaarFrontImage: documents.frontImage,
-        aadhaarBackImage: documents.backImage,
+      const response = await api.patch('/api/v1/workers/me/documents', {
+        selfieImage: documents.selfieImage || undefined,
+        aadhaarFrontImage: documents.frontImage || undefined,
+        aadhaarBackImage: documents.backImage || undefined,
         aadhaarNumber: documents.aadhaarNumber || undefined,
-      };
-
-      const response = await api.patch('/api/v1/workers/me/documents', payload);
+        panImage: documents.panImage || undefined,
+        panNumber: documents.panNumber.trim().toUpperCase() || undefined,
+      });
       if (response.success) {
-        setSuccess('Documents updated successfully. Re-verification required.');
-        setIsLoading(false);
+        setSuccess('Documents submitted. Re-verification usually takes 24–48 hours.');
       }
     } catch (err: any) {
-      setError(err.error?.message || 'Failed to update documents');
+      setError(err?.error?.message || 'Failed to update documents');
     } finally {
       setSubmitLoading(false);
     }
   };
 
+  const handlePanFile = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setError('Upload a PAN card image (JPG or PNG).');
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setError('PAN card image must be smaller than 10MB.');
+      return;
+    }
+    try {
+      // Compress before storing so the base64 payload sent to the API is small.
+      const imageData = await compressImageFile(file, 'document');
+      setDocuments((prev) => ({ ...prev, panImage: imageData }));
+      setError('');
+    } catch {
+      setError('Could not read that image. Please try again.');
+    }
+  };
+
   if (!hydrated || (authLoading && !documents.selfieImage)) {
     return (
-      <div className="container py-8">
-        <div className="flex items-center justify-center min-h-[400px]">
-          <Loader2 className="w-8 h-8 animate-spin text-primary" />
-        </div>
+      <div className="flex min-h-[50vh] items-center justify-center">
+        <Loader2 className="h-7 w-7 animate-spin text-primary" />
       </div>
     );
   }
 
   if (!isAuthenticated) {
     return (
-      <div className="container py-8">
-        <Card>
-          <CardContent className="text-center py-12">
-            <AlertTriangle className="w-8 h-8 mx-auto text-destructive mb-4" />
-            <h3 className="text-lg font-semibold mb-2">Authentication required</h3>
-            <Button onClick={() => router.push('/auth')}>Sign In</Button>
-          </CardContent>
-        </Card>
+      <div className="mx-auto w-full max-w-lg px-4 py-16 text-center">
+        <AlertCircle className="mx-auto mb-3 h-7 w-7 text-destructive" />
+        <h1 className="text-xl font-semibold">Sign in required</h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Sign in to upload and manage your verification documents.
+        </p>
+        <Link href="/auth?return=/worker/documents">
+          <Button className="mt-5">Sign in</Button>
+        </Link>
       </div>
     );
   }
 
+  const canSubmit = Boolean(documents.selfieImage && documents.frontImage && confirmed);
+
   return (
-    <div className="container py-8 max-w-2xl">
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold">Update Identity Documents</h1>
-        <Button variant="outline" size="sm" onClick={() => router.back()}>
-          <ArrowLeft className="mr-2 w-4 h-4" /> Back
-        </Button>
-      </div>
+    <main className="mx-auto grid w-full max-w-6xl grid-cols-1 gap-6 p-4 pb-8 sm:gap-8 sm:p-8 lg:grid-cols-[minmax(0,1.8fr)_minmax(16rem,0.8fr)]">
+      <div className="flex min-w-0 flex-col gap-6">
+        <section aria-label="Verification progress" className="flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-4 text-sm">
+            <span className="font-semibold text-primary">Step 2 of 3</span>
+            <span className="text-muted-foreground">Identity verification</span>
+          </div>
+          <Progress value={66} />
+        </section>
 
-      {error && (
-        <div className="bg-red-50 border border-red-200 text-red-800 rounded-lg p-4 mb-6">
-          {error}
-        </div>
-      )}
-
-      {success && (
-        <div className="bg-green-50 border border-green-200 text-green-800 rounded-lg p-4 mb-6">
-          <CheckCircle className="w-5 h-5 mr-2" />
-          {success}
-        </div>
-      )}
-
-      <section className="pro-card">
-        <div className="p-6">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-lg font-bold">Identity Verification</h2>
+        <div className="flex items-start justify-between gap-4">
+          <section className="flex flex-col gap-1">
+            <h1 className="text-2xl font-semibold tracking-tight">Let&apos;s verify it&apos;s you</h1>
             <p className="text-sm text-muted-foreground">
-              Update your Aadhaar details and selfie. Documents will be re-verified after submission.
+              We verify every worker to help keep bookings safe.
             </p>
-          </div>
+          </section>
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-10 shrink-0 px-3"
+            onClick={() => router.back()}
+          >
+            <ArrowLeft className="mr-1.5 h-4 w-4" /> Back
+          </Button>
+        </div>
 
-          {/* Live Selfie Capture */}
-          <div className="border rounded-xl p-4 sm:p-6">
-            <div className="flex items-center gap-2 mb-4">
-              <div className="w-8 h-8 bg-blue-100 rounded-lg flex items-center justify-center">
-                <Camera className="w-4 h-4 text-blue-600" />
+        {error && <Alert variant="destructive">{error}</Alert>}
+        {success && (
+          <Alert className="border-emerald-200 bg-emerald-50 text-emerald-800">
+            <span className="flex items-center gap-2">
+              <CheckCircle className="h-4 w-4" /> {success}
+            </span>
+          </Alert>
+        )}
+
+        <Alert className="border-accent bg-accent text-accent-foreground">
+          <span className="text-sm">
+            Your documents are encrypted and only used for verification.
+          </span>
+        </Alert>
+
+        <Card className="rounded-xl border-border p-6">
+          <CardHeader className="p-0">
+            <CardTitle className="text-lg">Selfie</CardTitle>
+            <CardDescription>Required</CardDescription>
+          </CardHeader>
+          <CameraCapture
+            onCapture={(image) => setDocuments((prev) => ({ ...prev, selfieImage: image }))}
+            capturedImage={documents.selfieImage}
+          />
+        </Card>
+
+        <Card className="rounded-xl border-border p-6">
+          <CardHeader className="p-0">
+            <CardTitle className="text-lg">Aadhaar ID</CardTitle>
+            <CardDescription>
+              Your Aadhaar number is masked after review. Save the details once both sides are ready.
+            </CardDescription>
+          </CardHeader>
+          <AadhaarUpload
+            onUpload={(data) =>
+              setDocuments((prev) => ({
+                ...prev,
+                frontImage: data.frontImage || null,
+                backImage: data.backImage ?? prev.backImage,
+                aadhaarNumber: data.aadhaarNumber ?? prev.aadhaarNumber,
+              }))
+            }
+            frontImage={documents.frontImage}
+            backImage={documents.backImage}
+            aadhaarNumber={documents.aadhaarNumber}
+          />
+        </Card>
+
+        <Card className="rounded-xl border-border p-4">
+          <CardContent className="flex flex-col gap-4 px-0">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <FileText className="h-5 w-5 text-muted-foreground" />
+                <div className="flex flex-col gap-1">
+                  <span className="text-sm font-medium">PAN card</span>
+                  <span className="text-xs text-muted-foreground">
+                    Optional · helps with payouts and tax details
+                  </span>
+                </div>
               </div>
-              <div>
-                <h4 className="font-medium">Live Photo Capture</h4>
-                <p className="text-xs text-muted-foreground">
-                  Take a real-time selfie for verification
-                </p>
-              </div>
+              {documents.panImage && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() =>
+                    setDocuments((prev) => ({ ...prev, panImage: null, panNumber: '' }))
+                  }
+                >
+                  <X className="mr-1 h-4 w-4" /> Remove
+                </Button>
+              )}
             </div>
 
-            <CameraCapture
-              onCapture={(image) => setDocuments((prev) => ({ ...prev, selfieImage: image }))}
-              capturedImage={documents.selfieImage}
-            />
-          </div>
-
-          {/* Aadhaar Upload */}
-          <div className="border rounded-xl p-4 sm:p-6">
-            <div className="flex items-center gap-2 mb-4">
-              <div className="w-8 h-8 bg-purple-100 rounded-lg flex items-center justify-center">
-                <FileText className="w-4 h-4 text-purple-600" />
+            {documents.panImage ? (
+              <div className="flex items-center gap-3 rounded-lg border border-border p-3">
+                <img
+                  src={documents.panImage}
+                  alt="PAN card preview"
+                  className="h-16 w-24 rounded object-cover"
+                />
+                <div className="flex flex-col gap-2">
+                  <span className="text-sm font-medium">PAN card uploaded</span>
+                  <span className="text-xs text-muted-foreground">
+                    It will be reviewed with your identity documents.
+                  </span>
+                </div>
               </div>
-              <div>
-                <h4 className="font-medium">Aadhaar Card Upload</h4>
-                <p className="text-xs text-muted-foreground">
-                  Upload your Aadhaar for identity proof
-                </p>
-              </div>
-            </div>
+            ) : (
+              <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-border p-6 text-center hover:border-primary hover:bg-primary/5">
+                <Upload className="h-6 w-6 text-muted-foreground" />
+                <span className="text-sm font-medium">Upload PAN card image</span>
+                <span className="text-xs text-muted-foreground">JPG or PNG up to 5MB</span>
+                <input type="file" accept="image/*" className="hidden" onChange={handlePanFile} />
+              </label>
+            )}
 
-            <AadhaarUpload
-              onUpload={(data) =>
+            <Input
+              value={documents.panNumber}
+              onChange={(event) =>
                 setDocuments((prev) => ({
                   ...prev,
-                  frontImage: data.frontImage,
-                  backImage: data.backImage,
-                  aadhaarNumber: data.aadhaarNumber ?? prev.aadhaarNumber,
+                  panNumber: event.target.value.toUpperCase().slice(0, 10),
                 }))
               }
-              frontImage={documents.frontImage}
-              backImage={documents.backImage}
-              aadhaarNumber={documents.aadhaarNumber}
+              placeholder="ABCDE1234F"
+              maxLength={10}
+              className="font-mono uppercase tracking-wider"
+              aria-label="PAN number"
             />
-          </div>
+          </CardContent>
+        </Card>
 
-          <div className="pt-4">
-            <Button
-              type="button"
-              onClick={handleSubmit}
-              className="w-full h-12 rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 hover:shadow-md transition-colors disabled:opacity-50 disabled:pointer-events-none flex items-center justify-center gap-3"
-              disabled={submitLoading || !documents.selfieImage || !documents.frontImage}
-            >
-              {submitLoading ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <>
-                  <CheckCircle className="w-4 h-4 mr-2" />
-                  Update Documents
-                </>
-              )}
-            </Button>
-          </div>
+        <label className="flex items-start gap-3 text-sm leading-5">
+          <input
+            type="checkbox"
+            checked={confirmed}
+            onChange={(event) => setConfirmed(event.target.checked)}
+            className="mt-0.5 size-5 shrink-0 rounded border-border accent-primary"
+          />
+          <span>I confirm these documents are mine and the information is accurate.</span>
+        </label>
 
-          <p className="text-xs text-muted-foreground text-center">
-            All documents are encrypted and stored securely. Re-verification takes 24-48 hours.
+        <div className="flex flex-col gap-2">
+          <Button
+            className="h-12 w-full"
+            onClick={handleSubmit}
+            disabled={!canSubmit || submitLoading}
+          >
+            {submitLoading ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              'Submit for verification'
+            )}
+          </Button>
+          <p className={cn('text-center text-sm text-muted-foreground')}>
+            Upload your selfie, both Aadhaar sides, and save the Aadhaar details to continue.
           </p>
         </div>
-      </section>
-    </div>
+      </div>
+
+      <aside className="min-w-0">
+        <Card className="sticky top-6 rounded-xl border-border p-6">
+          <CardHeader className="p-0">
+            <CardTitle className="text-lg">Your privacy matters</CardTitle>
+            <CardDescription>
+              Documents are encrypted and used only for verification.
+            </CardDescription>
+          </CardHeader>
+          <div className="mt-4 flex flex-col gap-4 text-sm">
+            <p>1. Upload documents</p>
+            <p>2. We review them</p>
+            <p>3. Your profile goes live</p>
+          </div>
+          <div className="mt-6 flex items-center gap-2 text-sm text-muted-foreground">
+            <Shield className="h-4 w-4" />
+            Secure and private
+          </div>
+          <Link href="/support" className="mt-4 inline-block text-sm font-medium text-primary">
+            Support
+          </Link>
+        </Card>
+      </aside>
+    </main>
   );
 }

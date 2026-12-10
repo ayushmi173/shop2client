@@ -8,7 +8,6 @@ import {
   Save,
   Briefcase,
   Clock,
-  DollarSign,
   MapPin,
   AlertCircle,
   CheckCircle,
@@ -16,10 +15,10 @@ import {
   Camera,
   Shield,
 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/design/ui';
+import { Input } from '@/components/design/ui';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/design/ui';
+import { Badge } from '@/components/design/ui';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/stores/auth';
 
@@ -31,6 +30,7 @@ interface WorkerProfile {
   minimumCharge: number | null;
   isAvailable: boolean;
   emergencyAvailable: boolean;
+  leaderboardOptIn: boolean;
   verificationStatus: string;
   professions?: Array<{ id: string; name: string; isPrimary: boolean }>;
 }
@@ -72,6 +72,7 @@ export default function WorkerSettingsPage() {
   const [serviceRadius, setServiceRadius] = useState('');
   const [isAvailable, setIsAvailable] = useState(true);
   const [emergencyAvailable, setEmergencyAvailable] = useState(false);
+  const [leaderboardOptIn, setLeaderboardOptIn] = useState(false);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -117,6 +118,7 @@ export default function WorkerSettingsPage() {
         setServiceRadius(toInput(profile.serviceRadius));
         setIsAvailable(profile.isAvailable);
         setEmergencyAvailable(profile.emergencyAvailable);
+        setLeaderboardOptIn(profile.leaderboardOptIn);
         setVerificationStatus(profile.verificationStatus);
       }
     } catch (err: any) {
@@ -170,6 +172,7 @@ export default function WorkerSettingsPage() {
         serviceRadius: serviceRadiusValue,
         isAvailable,
         emergencyAvailable,
+        leaderboardOptIn,
       });
       setSuccess('Profile updated successfully');
     } catch (err: any) {
@@ -191,14 +194,16 @@ export default function WorkerSettingsPage() {
 
   return (
     <div className="container py-8 max-w-3xl">
-      <div className="flex items-center justify-between mb-8">
+      <div className="mb-6 flex flex-col gap-3 sm:mb-8 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">
-          <Button variant="outline" size="sm" onClick={() => router.push('/worker/dashboard')}>
+          <Button variant="outline" size="sm" className="size-10 shrink-0" onClick={() => router.push('/worker/dashboard')}>
             <ArrowLeft className="w-4 h-4" />
           </Button>
           <div>
-            <h1 className="text-2xl font-bold">Worker Settings</h1>
-            <p className="text-muted-foreground">Manage your profile, rates and availability</p>
+            <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">Worker Settings</h1>
+            <p className="text-sm text-muted-foreground sm:text-base">
+              Manage your profile, rates and availability
+            </p>
           </div>
         </div>
         <Badge variant={verificationStatus === 'VERIFIED' ? 'default' : 'secondary'}>
@@ -228,7 +233,7 @@ export default function WorkerSettingsPage() {
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <label className="text-sm font-medium flex items-center gap-1.5">
-                  <Clock className="w-4 h-4 text-gray-400" />
+                  <Clock className="w-4 h-4 text-muted-foreground" />
                   Experience (years)
                 </label>
                 <Input
@@ -238,12 +243,12 @@ export default function WorkerSettingsPage() {
                   value={experience}
                   onChange={(e) => setExperience(e.target.value)}
                   placeholder="Years of experience"
-                  className="mt-1.5"
+                  className="mt-1.5 h-11"
                 />
               </div>
               <div>
                 <label className="text-sm font-medium flex items-center gap-1.5">
-                  <MapPin className="w-4 h-4 text-gray-400" />
+                  <MapPin className="w-4 h-4 text-muted-foreground" />
                   Service Radius (km)
                 </label>
                 <Input
@@ -253,7 +258,7 @@ export default function WorkerSettingsPage() {
                   value={serviceRadius}
                   onChange={(e) => setServiceRadius(e.target.value)}
                   placeholder="Service radius"
-                  className="mt-1.5"
+                  className="mt-1.5 h-11"
                 />
               </div>
             </div>
@@ -261,7 +266,6 @@ export default function WorkerSettingsPage() {
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <label className="text-sm font-medium flex items-center gap-1.5">
-                  <DollarSign className="w-4 h-4 text-gray-400" />
                   Hourly Rate (₹)
                 </label>
                 <Input
@@ -270,12 +274,12 @@ export default function WorkerSettingsPage() {
                   value={hourlyRate}
                   onChange={(e) => setHourlyRate(e.target.value)}
                   placeholder="Hourly rate"
-                  className="mt-1.5"
+                  className="mt-1.5 h-11"
                 />
               </div>
               <div>
                 <label className="text-sm font-medium flex items-center gap-1.5">
-                  <Briefcase className="w-4 h-4 text-gray-400" />
+                  <Briefcase className="w-4 h-4 text-muted-foreground" />
                   Minimum Charge (₹)
                 </label>
                 <Input
@@ -284,13 +288,13 @@ export default function WorkerSettingsPage() {
                   value={minimumCharge}
                   onChange={(e) => setMinimumCharge(e.target.value)}
                   placeholder="Minimum charge"
-                  className="mt-1.5"
+                  className="mt-1.5 h-11"
                 />
               </div>
             </div>
 
             <div className="space-y-3">
-              <div className="flex items-center gap-3 p-4 bg-gray-50 rounded-xl border">
+              <div className="flex items-center gap-3 rounded-xl border border-border bg-muted/50 p-4">
                 <input
                   type="checkbox"
                   id="isAvailable"
@@ -308,7 +312,7 @@ export default function WorkerSettingsPage() {
                 </div>
               </div>
 
-              <div className="flex items-center gap-3 p-4 bg-amber-50 rounded-xl border border-amber-100">
+              <div className="flex items-center gap-3 rounded-xl border border-primary/20 bg-primary/5 p-4">
                 <input
                   type="checkbox"
                   id="emergencyAvailable"
@@ -323,32 +327,49 @@ export default function WorkerSettingsPage() {
                   <p className="text-xs text-muted-foreground">You may receive urgent requests 24/7</p>
                 </div>
               </div>
+              <div className="flex items-center gap-3 rounded-xl border border-amber-200 bg-amber-50/60 p-4">
+                <input
+                  type="checkbox"
+                  id="leaderboardOptIn"
+                  checked={leaderboardOptIn}
+                  onChange={(e) => setLeaderboardOptIn(e.target.checked)}
+                  className="h-5 w-5 rounded"
+                />
+                <div>
+                  <label htmlFor="leaderboardOptIn" className="text-sm font-medium">
+                    Appear on the Great Work leaderboard
+                  </label>
+                  <p className="text-xs text-muted-foreground">
+                    If enabled, your public name, profile photo, service, city, rating and period job counts may appear. You can opt out any time.
+                  </p>
+                </div>
+              </div>
             </div>
 
             {error && (
-              <div className="bg-red-50 text-red-600 text-sm p-3 rounded-xl flex items-start gap-2">
-                <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0" />
+              <div className="flex items-start gap-2 rounded-xl bg-destructive/10 p-3 text-sm text-destructive">
+                <AlertCircle className="mt-0.5 size-4 shrink-0" />
                 {error}
               </div>
             )}
 
             {success && (
-              <div className="bg-green-50 text-green-700 text-sm p-3 rounded-xl flex items-start gap-2">
-                <CheckCircle className="w-4 h-4 mt-0.5 flex-shrink-0" />
+              <div className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
+                <CheckCircle className="mt-0.5 size-4 shrink-0" />
                 {success}
               </div>
             )}
 
-            <div className="flex gap-3 pt-2">
+            <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row">
               <Button
                 type="button"
                 variant="outline"
-                className="h-12"
+                className="h-12 sm:w-auto"
                 onClick={() => router.push('/worker/dashboard')}
               >
                 Cancel
               </Button>
-              <Button type="submit" className="flex-1 h-12" disabled={isSaving}>
+              <Button type="submit" className="h-12 flex-1" disabled={isSaving}>
                 {isSaving ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
                 ) : (
@@ -369,31 +390,33 @@ export default function WorkerSettingsPage() {
             <CardTitle>Identity Documents</CardTitle>
             <CardDescription>Your uploaded Aadhaar card and live photo</CardDescription>
           </div>
-          <Button variant="outline" size="sm" onClick={() => router.push('/worker/documents')}>
-            Update Documents
+          <Button variant="outline" size="sm" className="h-9 shrink-0" onClick={() => router.push('/worker/documents')}>
+            Update docs
           </Button>
         </CardHeader>
         <CardContent>
           {documents.length === 0 ? (
             <div className="text-center py-8">
-              <Shield className="w-8 h-8 mx-auto text-gray-400 mb-3" />
+              <Shield className="w-8 h-8 mx-auto text-muted-foreground mb-3" />
               <p className="text-sm text-muted-foreground">
-                No identity documents uploaded yet.
+                No identity documents uploaded yet. Add your Aadhaar and a live photo to get verified.
               </p>
             </div>
           ) : (
             <div className="grid gap-4 sm:grid-cols-3">
               {documents.map((doc) => (
-                <div key={doc.id} className="border rounded-xl overflow-hidden">
-                  <div className="relative h-32 bg-gray-50">
+                <div key={doc.id} className="overflow-hidden rounded-xl border border-border">
+                  <div className="relative h-32 bg-muted">
                     <img
                       src={doc.documentUrl}
                       alt={doc.documentType}
                       className="w-full h-full object-cover"
                     />
                     <span
-                      className={`absolute top-2 right-2 px-2 py-0.5 rounded-md text-xs font-medium ${
-                        doc.isVerified ? 'bg-green-500 text-white' : 'bg-amber-500 text-white'
+                      className={`absolute right-2 top-2 rounded-md px-2 py-0.5 text-xs font-medium ${
+                        doc.isVerified
+                          ? 'bg-primary text-primary-foreground'
+                          : 'bg-background/90 text-foreground'
                       }`}
                     >
                       {doc.isVerified ? 'Verified' : 'Pending'}
@@ -402,9 +425,9 @@ export default function WorkerSettingsPage() {
                   <div className="p-3">
                     <p className="text-sm font-medium flex items-center gap-1.5">
                       {doc.documentType === 'SELFIE' ? (
-                        <Camera className="w-3.5 h-3.5 text-gray-400" />
+                        <Camera className="w-3.5 h-3.5 text-muted-foreground" />
                       ) : (
-                        <FileText className="w-3.5 h-3.5 text-gray-400" />
+                        <FileText className="w-3.5 h-3.5 text-muted-foreground" />
                       )}
                       {doc.documentType === 'SELFIE'
                         ? 'Live Photo'

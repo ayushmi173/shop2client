@@ -12,8 +12,7 @@ import {
   Loader2,
   Inbox,
 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
+import { Button, Card, CardContent } from '@/components/design/ui';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/stores/auth';
 import { cn } from '@/lib/utils';
@@ -23,7 +22,7 @@ interface Notification {
   type: string;
   title: string;
   message: string;
-  data?: { requestId?: string; reviewId?: string } | null;
+  data?: { requestId?: string; reviewId?: string; conversationId?: string; action?: string } | null;
   isRead: boolean;
   createdAt: string;
 }
@@ -31,24 +30,24 @@ interface Notification {
 const typeIcon = (type: string) => {
   switch (type) {
     case 'REQUEST_ACCEPTED':
-      return <CheckCircle className="w-5 h-5 text-green-600" />;
+      return <CheckCircle className="size-4 text-chart-5" />;
     case 'REQUEST_REJECTED':
-      return <XCircle className="w-5 h-5 text-red-500" />;
+      return <XCircle className="size-4 text-destructive" />;
     case 'REQUEST_COMPLETED':
-      return <CheckCircle className="w-5 h-5 text-indigo-600" />;
+      return <CheckCircle className="size-4 text-primary" />;
     case 'NEW_REVIEW':
     case 'REVIEW_REMINDER':
-      return <Star className="w-5 h-5 text-yellow-500" />;
+      return <Star className="size-4 fill-chart-3 text-chart-3" />;
     case 'VERIFICATION_UPDATE':
-      return <ShieldCheck className="w-5 h-5 text-blue-600" />;
+      return <ShieldCheck className="size-4 text-primary" />;
     default:
-      return <Bell className="w-5 h-5 text-muted-foreground" />;
+      return <Bell className="size-4 text-muted-foreground" />;
   }
 };
 
 export default function NotificationsPage() {
   const router = useRouter();
-  const { isAuthenticated, isLoading: authLoading, hydrated } = useAuthStore();
+  const { user, isAuthenticated, isLoading: authLoading, hydrated } = useAuthStore();
 
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -95,11 +94,22 @@ export default function NotificationsPage() {
       }
     }
 
-    const requestId = notification.data?.requestId;
-    if (requestId) {
-      router.push('/requests');
+    if (notification.data?.conversationId) {
+      router.push('/messages');
+    } else if (notification.data?.requestId) {
+      if (notification.data?.action === 'live-tracking' && user?.role !== 'WORKER') {
+        router.push(`/track/${notification.data.requestId}`);
+        return;
+      }
+      const destination =
+        user?.role === 'WORKER'
+          ? '/worker/dashboard'
+          : user?.role === 'ADMIN'
+            ? '/admin'
+            : '/requests';
+      router.push(destination);
     }
-  }, [router]);
+  }, [router, user?.role]);
 
   const markAllRead = async () => {
     setIsMarkingAll(true);
@@ -114,23 +124,20 @@ export default function NotificationsPage() {
     }
   };
 
-  if (authLoading || isLoading) {
+  if (authLoading || isLoading || !hydrated) {
     return (
-      <div className="container py-8 flex justify-center">
-        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+      <div className="flex min-h-[60vh] items-center justify-center">
+        <Loader2 className="size-6 animate-spin text-primary" />
       </div>
     );
   }
 
   return (
-    <div className="container py-8 max-w-3xl">
-      <div className="flex items-center justify-between mb-6">
+    <main className="mx-auto w-full max-w-3xl px-4 pb-10 pt-4 sm:px-8 sm:py-10">
+      <header className="flex flex-wrap items-end justify-between gap-3 sm:gap-4">
         <div>
-          <h1 className="text-2xl font-bold flex items-center gap-2">
-            <Bell className="w-6 h-6" />
-            Notifications
-          </h1>
-          <p className="text-sm text-muted-foreground mt-1">
+          <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">Notifications</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
             {unreadCount > 0 ? `${unreadCount} unread` : 'All caught up'}
           </p>
         </div>
@@ -141,67 +148,87 @@ export default function NotificationsPage() {
           disabled={isMarkingAll || unreadCount === 0}
         >
           {isMarkingAll ? (
-            <Loader2 className="w-4 h-4 animate-spin" />
+            <Loader2 className="size-4 animate-spin" />
           ) : (
             <>
-              <CheckCheck className="w-4 h-4 mr-2" />
+              <CheckCheck className="size-4" />
               Mark all read
             </>
           )}
         </Button>
-      </div>
+      </header>
 
       {notifications.length === 0 ? (
-        <Card>
-          <CardContent className="p-10 text-center">
-            <Inbox className="w-10 h-10 mx-auto text-muted-foreground mb-3" />
-            <p className="text-muted-foreground">No notifications yet.</p>
+        <Card className="mt-8">
+          <CardContent className="flex flex-col items-center py-14 text-center">
+            <span className="flex size-12 items-center justify-center rounded-full bg-muted">
+              <Inbox className="size-5 text-muted-foreground" />
+            </span>
+            <h2 className="mt-4 text-lg font-semibold">No notifications yet</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Updates about your bookings will show up here.
+            </p>
           </CardContent>
         </Card>
       ) : (
-        <div className="space-y-2">
+        <div className="mt-8 flex flex-col gap-2">
           {notifications.map((notification) => (
             <button
               key={notification.id}
               type="button"
               onClick={() => markRead(notification)}
               className={cn(
-                'w-full text-left p-4 rounded-xl border transition-colors flex gap-3',
+                'flex w-full gap-3 rounded-xl p-4 text-left ring-1 transition-colors',
                 notification.isRead
-                  ? 'bg-white hover:bg-gray-50'
-                  : 'bg-primary/5 border-primary/20 hover:bg-primary/10',
+                  ? 'bg-card ring-foreground/10 hover:bg-muted/50'
+                  : 'bg-accent/40 ring-accent hover:bg-accent/60',
               )}
             >
               <div className="mt-0.5">{typeIcon(notification.type)}</div>
-              <div className="flex-1 min-w-0">
+              <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-2">
                   <p
                     className={cn(
-                      'text-sm',
+                      'min-w-0 flex-1 break-words text-sm [overflow-wrap:anywhere]',
                       notification.isRead ? 'font-medium' : 'font-semibold',
                     )}
                   >
                     {notification.title}
                   </p>
-                  <span className="text-xs text-muted-foreground whitespace-nowrap">
+                  <span className="whitespace-nowrap text-xs text-muted-foreground">
                     {new Date(notification.createdAt).toLocaleDateString()}
                   </span>
                 </div>
-                <p className="text-sm text-muted-foreground mt-1">{notification.message}</p>
+                <p className="mt-1 whitespace-pre-wrap break-words text-sm text-muted-foreground [overflow-wrap:anywhere]">
+                  {notification.message}
+                </p>
+                {notification.data?.conversationId ? (
+                  <span className="mt-2 inline-flex text-xs font-medium text-primary">
+                    Open conversation
+                  </span>
+                ) : notification.data?.action === 'live-tracking' ? (
+                  <span className="mt-2 inline-flex text-xs font-medium text-primary">
+                    View live tracking
+                  </span>
+                ) : notification.data?.action === 'review-estimate' ? (
+                  <span className="mt-2 inline-flex text-xs font-medium text-primary">
+                    Review digital estimate
+                  </span>
+                ) : null}
               </div>
               {!notification.isRead && (
-                <span className="w-2 h-2 rounded-full bg-primary mt-2 flex-shrink-0" />
+                <span className="mt-2 size-2 shrink-0 rounded-full bg-primary" />
               )}
             </button>
           ))}
 
           {meta?.hasNextPage && (
-            <Button variant="outline" className="w-full" onClick={() => load(meta.page + 1)}>
+            <Button variant="outline" className="mt-2 w-full" onClick={() => load(meta.page + 1)}>
               Load more
             </Button>
           )}
         </div>
       )}
-    </div>
+    </main>
   );
 }

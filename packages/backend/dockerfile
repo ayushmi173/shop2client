@@ -1,9 +1,37 @@
-FROM node:10.16.0-alpine
-RUN mkdir -p /app/config /app/src
+FROM node:20-alpine AS builder
 WORKDIR /app
-COPY tsconfig.json /app/tsconfig.json
-COPY tslint.json /app/tslint.json
-COPY package.json /app/package.json
-COPY package-lock.json /app/package-lock.json
-RUN npm install
-CMD ["npm", "run", "dev"]
+
+COPY package.json yarn.lock ./
+COPY packages/backend/package.json packages/backend/package.json
+COPY packages/entities/package.json packages/entities/package.json
+COPY packages/config/package.json packages/config/package.json
+
+RUN yarn install --frozen-lockfile --ignore-scripts
+
+COPY packages/backend packages/backend
+COPY packages/entities packages/entities
+COPY packages/config packages/config
+COPY tsconfig.json ./
+
+RUN ./node_modules/.bin/prisma generate --schema=packages/backend/prisma/schema.prisma \
+  && ./node_modules/.bin/tsc -p packages/backend/tsconfig.build.json
+
+FROM node:20-alpine AS runner
+WORKDIR /app
+ENV NODE_ENV=production
+
+RUN addgroup -S mistripe && adduser -S mistripe -G mistripe
+
+COPY --from=builder /app/node_modules ./node_modules
+COPY --from=builder /app/packages/backend/dist ./packages/backend/dist
+COPY --from=builder /app/packages/backend/prisma ./packages/backend/prisma
+COPY --from=builder /app/packages/backend/src/service-requests/assets ./packages/backend/src/service-requests/assets
+COPY --from=builder /app/packages/backend/package.json ./packages/backend/package.json
+
+USER mistripe
+EXPOSE 3001
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+  CMD wget -qO- http://localhost:3001/api/v1/health >/dev/null 2>&1 || exit 1
+
+CMD ["node", "packages/backend/dist/src/main.js"]

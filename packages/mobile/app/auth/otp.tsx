@@ -3,6 +3,7 @@ import {
   View,
   Text,
   StyleSheet,
+  ScrollView,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -12,6 +13,8 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { OTPIllustration, AuthButton } from '../../src/components/auth';
+import { BrandMark } from '../../src/components/layout/BrandMark';
+import { api } from '../../src/lib/api';
 import { useAuthStore } from '../../src/stores/auth';
 import { colors } from '../../src/theme/colors';
 import { spacing, fontSize, fontWeight, borderRadius } from '../../src/theme/spacing';
@@ -19,13 +22,24 @@ import { spacing, fontSize, fontWeight, borderRadius } from '../../src/theme/spa
 const OTP_LENGTH = 6;
 
 export default function OTPScreen() {
-  const params = useLocalSearchParams<{ phone?: string; name?: string; email?: string }>();
+  const params = useLocalSearchParams<{
+    phone?: string;
+    name?: string;
+    email?: string;
+    devOtp?: string;
+  }>();
   const [otp, setOtp] = useState<string[]>(new Array(OTP_LENGTH).fill(''));
   const [isLoading, setIsLoading] = useState(false);
   const [resendTimer, setResendTimer] = useState(30);
   const [focusedIndex, setFocusedIndex] = useState(0);
+  // Text from the API, shown under the code boxes when a verify fails.
+  const [error, setError] = useState('');
+  // Shown only when the API sends the code back (no live SMS provider).
+  const [devOtp, setDevOtp] = useState(params.devOtp ?? '');
   
-  const inputRefs = useRef<(TextInput | null)[]>([]);
+  // React Native 0.88 exposes different web/native TextInput instance types;
+  // the shared ref only needs the imperative focus method.
+  const inputRefs = useRef<any[]>([]);
   const { verifyOTP, sendOTP } = useAuthStore();
 
   useEffect(() => {
@@ -41,6 +55,7 @@ export default function OTPScreen() {
   }, []);
 
   const handleOtpChange = (value: string, index: number) => {
+    if (error) setError('');
     if (value.length > 1) {
       // Handle paste
       const pastedOtp = value.slice(0, OTP_LENGTH).split('');
@@ -72,18 +87,40 @@ export default function OTPScreen() {
   const handleVerify = async () => {
     const otpCode = otp.join('');
     if (otpCode.length !== OTP_LENGTH) {
+      setError(`Please enter the ${OTP_LENGTH}-digit verification code.`);
       return;
     }
 
+    setError('');
     setIsLoading(true);
     try {
       const phone = params.phone ? `+91${params.phone.replace(/\D/g, '')}` : '';
       const result = await verifyOTP(phone, otpCode);
       if (result.success) {
+        if (params.name?.trim()) {
+          const parts = params.name.trim().split(/\s+/);
+          const firstName = parts[0];
+          const lastName = parts.slice(1).join(' ') || undefined;
+          try {
+            const completeRes = await api.post<{ user: any; tokens: any }>('/auth/register/complete', {
+              firstName,
+              lastName,
+              email: params.email?.trim() || undefined,
+              role: 'USER',
+            });
+            if (completeRes.data?.user) {
+              useAuthStore.getState().setUser(completeRes.data.user);
+            }
+          } catch {
+            // Non-fatal: user is already signed in and can edit profile later.
+          }
+        }
         router.replace('/(tabs)');
+      } else {
+        setError(result.message || 'Invalid or expired OTP. Please check the code and try again.');
       }
-    } catch (error) {
-      console.error(error);
+    } catch (err: any) {
+      setError(err?.error?.message || 'Could not verify the code. Please try again.');
     } finally {
       setIsLoading(false);
     }
@@ -94,13 +131,24 @@ export default function OTPScreen() {
     
     try {
       const phone = params.phone ? `+91${params.phone.replace(/\D/g, '')}` : '';
-      await sendOTP(phone);
-      setResendTimer(30);
-      setOtp(new Array(OTP_LENGTH).fill(''));
-      inputRefs.current[0]?.focus();
+      const result = await sendOTP(phone);
+      if (result.success) {
+        setDevOtp(result.devOtp ?? '');
+        setResendTimer(30);
+        setOtp(new Array(OTP_LENGTH).fill(''));
+        setError('');
+        inputRefs.current[0]?.focus();
+      }
     } catch (error) {
       console.error(error);
     }
+  };
+
+  const fillDevOtp = () => {
+    if (devOtp.length !== OTP_LENGTH) return;
+    setError('');
+    setOtp(devOtp.split(''));
+    inputRefs.current[OTP_LENGTH - 1]?.focus();
   };
 
   const maskedPhone = params.phone 
@@ -113,69 +161,102 @@ export default function OTPScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.keyboardView}
       >
-        {/* Back button */}
-        <Pressable style={styles.backButton} onPress={() => router.back()}>
-          <Ionicons name="chevron-back" size={24} color={colors.text.primary} />
-        </Pressable>
+        <View style={styles.topBar}>
+          <Pressable
+            style={styles.backButton}
+            onPress={() => (router.canGoBack() ? router.back() : router.replace('/auth/login'))}
+            hitSlop={8}
+          >
+            <Ionicons name="chevron-back" size={24} color={colors.text.primary} />
+          </Pressable>
+          <View style={styles.secureLabel}>
+            <Ionicons name="lock-closed-outline" size={14} color={colors.text.secondary} />
+            <Text style={styles.secureText}>Secure verification</Text>
+          </View>
+        </View>
 
-        <View style={styles.content}>
-          {/* Illustration */}
-          <View style={styles.illustrationContainer}>
-            <OTPIllustration size={180} />
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={styles.brand}>
+            <BrandMark />
+            <Text style={styles.brandText}>MistriPe</Text>
           </View>
 
-          {/* Title */}
-          <Text style={styles.title}>Enter OTP</Text>
-          <Text style={styles.subtitle}>
-            A {OTP_LENGTH} digit code has been sent to{'\n'}
-            <Text style={styles.phoneNumber}>{maskedPhone}</Text>
-          </Text>
+          <View style={styles.content}>
+            <View style={styles.illustrationContainer}>
+              <OTPIllustration size={180} />
+            </View>
+            <Text style={styles.title}>Verify your number</Text>
+            <Text style={styles.subtitle}>
+              Enter the {OTP_LENGTH}-digit code sent to{'\n'}
+              <Text style={styles.phoneNumber}>{maskedPhone}</Text>
+            </Text>
 
-          {/* OTP Inputs */}
-          <View style={styles.otpContainer}>
-            {otp.map((digit, index) => (
-              <TextInput
-                key={index}
-                ref={(ref) => (inputRefs.current[index] = ref)}
-                style={[
-                  styles.otpInput,
-                  focusedIndex === index && styles.otpInputFocused,
-                  digit && styles.otpInputFilled,
-                ]}
-                value={digit}
-                onChangeText={(value) => handleOtpChange(value, index)}
-                onKeyPress={(e) => handleKeyPress(e, index)}
-                onFocus={() => setFocusedIndex(index)}
-                keyboardType="number-pad"
-                maxLength={1}
-                selectTextOnFocus
-              />
-            ))}
-          </View>
-
-          {/* Resend */}
-          <View style={styles.resendContainer}>
-            {resendTimer > 0 ? (
-              <Text style={styles.resendTimerText}>
-                Resend code in <Text style={styles.timerValue}>{resendTimer}s</Text>
-              </Text>
-            ) : (
-              <Pressable onPress={handleResend}>
-                <Text style={styles.resendLink}>Resend OTP</Text>
+            {/* Test code, only when the API returns one (no live SMS provider) */}
+            {devOtp ? (
+              <Pressable style={styles.devBanner} onPress={fillDevOtp}>
+                <Text style={styles.devBannerText}>
+                  Test mode · code <Text style={styles.devCode}>{devOtp}</Text>
+                </Text>
+                <Text style={styles.devHint}>Tap to fill</Text>
               </Pressable>
-            )}
-          </View>
-        </View>
+            ) : null}
 
-        {/* Bottom section */}
-        <View style={styles.bottomSection}>
-          <AuthButton
-            title="Verify"
-            onPress={handleVerify}
-            loading={isLoading}
-            disabled={otp.some((d) => !d)}
-          />
-        </View>
+            <View style={styles.otpContainer}>
+              {otp.map((digit, index) => (
+                <TextInput
+                  key={index}
+                  ref={(ref) => {
+                    inputRefs.current[index] = ref;
+                  }}
+                  style={[
+                    styles.otpInput,
+                    focusedIndex === index && styles.otpInputFocused,
+                    digit && styles.otpInputFilled,
+                  ]}
+                  value={digit}
+                  onChangeText={(value) => handleOtpChange(value, index)}
+                  onKeyPress={(e) => handleKeyPress(e, index)}
+                  onFocus={() => setFocusedIndex(index)}
+                  keyboardType="number-pad"
+                  maxLength={index === 0 ? OTP_LENGTH : 1}
+                  selectTextOnFocus
+                  accessibilityLabel={`OTP digit ${index + 1}`}
+                />
+              ))}
+            </View>
+
+            {error ? (
+              <Text style={styles.errorText} accessibilityRole="alert">
+                {error}
+              </Text>
+            ) : null}
+
+            <View style={styles.resendContainer}>
+              {resendTimer > 0 ? (
+                <Text style={styles.resendTimerText}>
+                  Didn’t receive it? Resend in <Text style={styles.timerValue}>{resendTimer}s</Text>
+                </Text>
+              ) : (
+                <Pressable onPress={handleResend} hitSlop={8}>
+                  <Text style={styles.resendLink}>Resend verification code</Text>
+                </Pressable>
+              )}
+            </View>
+          </View>
+
+          <View style={styles.bottomSection}>
+            <AuthButton
+              title="Verify and continue"
+              onPress={handleVerify}
+              loading={isLoading}
+            />
+            <Text style={styles.helperText}>Your number is only used to secure your account.</Text>
+          </View>
+        </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -189,28 +270,62 @@ const styles = StyleSheet.create({
   keyboardView: {
     flex: 1,
   },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.sm,
+  },
   backButton: {
-    position: 'absolute',
-    top: Platform.OS === 'ios' ? 10 : 20,
-    left: spacing.lg,
-    zIndex: 10,
-    width: 40,
-    height: 40,
+    width: 36,
+    height: 36,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  content: {
-    flex: 1,
-    paddingHorizontal: spacing.xl,
-    paddingTop: spacing['3xl'],
+  secureLabel: {
+    flexDirection: 'row',
     alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  secureText: {
+    fontSize: fontSize.xs,
+    color: colors.text.secondary,
+  },
+  scrollContent: {
+    flexGrow: 1,
+    paddingBottom: spacing.lg,
+  },
+  brand: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+    paddingVertical: spacing.lg,
+  },
+  brandText: {
+    fontSize: fontSize.lg,
+    fontWeight: fontWeight.semibold,
+    color: colors.text.primary,
+    letterSpacing: -0.4,
+  },
+  content: {
+    paddingHorizontal: spacing.xl,
+    alignItems: 'center',
+    paddingTop: spacing['2xl'],
   },
   illustrationContainer: {
-    marginBottom: spacing.xl,
+    width: 180,
+    height: 180,
+    marginBottom: spacing.md,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   title: {
-    fontSize: 32,
-    fontWeight: fontWeight.bold,
+    fontSize: 28,
+    fontWeight: fontWeight.semibold,
     color: colors.text.primary,
     marginBottom: spacing.md,
     textAlign: 'center',
@@ -220,20 +335,53 @@ const styles = StyleSheet.create({
     color: colors.text.secondary,
     textAlign: 'center',
     lineHeight: 24,
-    marginBottom: spacing['2xl'],
+    marginBottom: spacing.xl,
   },
   phoneNumber: {
     color: colors.primary[600],
     fontWeight: fontWeight.semibold,
   },
+  devBanner: {
+    alignSelf: 'stretch',
+    alignItems: 'center',
+    borderRadius: borderRadius.lg,
+    borderWidth: 1,
+    borderColor: colors.primary[200],
+    backgroundColor: colors.primary[50],
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.lg,
+    marginBottom: spacing.lg,
+  },
+  devBannerText: {
+    fontSize: fontSize.sm,
+    color: colors.text.secondary,
+  },
+  devCode: {
+    fontSize: fontSize.base,
+    fontWeight: fontWeight.bold,
+    letterSpacing: 2,
+    color: colors.primary[700],
+  },
+  devHint: {
+    fontSize: fontSize.xs,
+    color: colors.text.tertiary,
+    marginTop: 2,
+  },
   otpContainer: {
     flexDirection: 'row',
     gap: spacing.sm,
-    marginBottom: spacing.xl,
+    marginBottom: spacing.lg,
+  },
+  errorText: {
+    fontSize: fontSize.sm,
+    color: colors.error[600],
+    textAlign: 'center',
+    marginTop: -spacing.sm,
+    marginBottom: spacing.md,
   },
   otpInput: {
-    width: 48,
-    height: 54,
+    width: 45,
+    height: 52,
     borderRadius: borderRadius.lg,
     borderWidth: 2,
     borderColor: colors.secondary[200],
@@ -257,6 +405,7 @@ const styles = StyleSheet.create({
   resendTimerText: {
     fontSize: fontSize.sm,
     color: colors.text.secondary,
+    textAlign: 'center',
   },
   timerValue: {
     color: colors.primary[600],
@@ -269,6 +418,13 @@ const styles = StyleSheet.create({
   },
   bottomSection: {
     paddingHorizontal: spacing.xl,
-    paddingBottom: spacing.xl,
+    paddingTop: spacing.xl,
+    paddingBottom: spacing.md,
+  },
+  helperText: {
+    marginTop: spacing.md,
+    color: colors.text.tertiary,
+    fontSize: fontSize.xs,
+    textAlign: 'center',
   },
 });

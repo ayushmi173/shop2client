@@ -4,6 +4,7 @@ import { useState, useRef, useEffect } from 'react';
 import { Search, MapPin } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import { Select } from '@/components/design/ui';
 import { cn } from '@/lib/utils';
 import { useLocationSuggestions } from '@/lib/hooks/use-location-suggestions';
 import type { Profession } from '@/types';
@@ -98,7 +99,7 @@ export function FilterBar({
   return (
     <div
       className={cn(
-        'sticky top-16 z-30 border-b border-slate-200 bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/80',
+        'sticky top-16 z-30 border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80',
         className,
       )}
     >
@@ -118,7 +119,7 @@ export function FilterBar({
                   setSuggestionsOpen(false);
                 }
               }}
-              className="h-10 rounded-lg border-slate-300 bg-white pl-9 pr-3 text-slate-900 placeholder:text-slate-400 hover:border-slate-400"
+              className="h-10 rounded-lg border-input bg-background pl-9 pr-3 text-foreground placeholder:text-muted-foreground hover:border-ring/40"
               aria-label="Search workers by city"
               aria-expanded={suggestionsOpen && hasSuggestions}
               aria-haspopup="listbox"
@@ -128,12 +129,12 @@ export function FilterBar({
             {/* Location suggestions dropdown – real-time addresses & places */}
             {suggestionsOpen && hasSuggestions && (
               <div
-                className="absolute top-full left-0 right-0 mt-1 rounded-xl border border-slate-200 bg-white shadow-lg z-20 max-h-[320px] overflow-y-auto py-1"
+                className="absolute top-full left-0 right-0 mt-1 rounded-xl border border-border bg-background shadow-md z-20 max-h-[320px] overflow-y-auto py-1"
                 role="listbox"
               >
                 {resultCitiesFiltered.length > 0 && (
                   <div className="px-3 py-1.5">
-                    <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">
+                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">
                       In your results
                     </p>
                     {resultCitiesFiltered.map(({ city, workerCount }) => (
@@ -141,12 +142,12 @@ export function FilterBar({
                         key={city}
                         type="button"
                         role="option"
-                        className="w-full flex items-center gap-2 px-2 py-2 text-left text-sm rounded-lg hover:bg-slate-50 focus:bg-slate-50 focus:outline-none"
+                        className="w-full flex items-center gap-2 px-2 py-2 text-left text-sm rounded-lg hover:bg-muted focus:bg-muted focus:outline-none"
                         onClick={() => selectLocation(city)}
                       >
-                        <MapPin className="w-4 h-4 text-slate-400 flex-shrink-0" />
-                        <span className="font-medium text-slate-800">{city}</span>
-                        <span className="text-slate-500 text-xs ml-auto">
+                        <MapPin className="w-4 h-4 text-muted-foreground flex-shrink-0" />
+                        <span className="font-medium text-foreground">{city}</span>
+                        <span className="text-muted-foreground text-xs ml-auto">
                           {workerCount} worker{workerCount !== 1 ? 's' : ''}
                         </span>
                       </button>
@@ -154,14 +155,14 @@ export function FilterBar({
                   </div>
                 )}
                 {(resultCitiesFiltered.length > 0 && (apiSuggestions.length > 0 || isLoading || staticSuggestions.length > 0)) && (
-                  <div className="border-t border-slate-100 my-1" />
+                  <div className="border-t border-border my-1" />
                 )}
                 {isLoading && (
-                  <div className="px-3 py-2 text-sm text-slate-500">Searching addresses…</div>
+                  <div className="px-3 py-2 text-sm text-muted-foreground">Searching addresses…</div>
                 )}
                 {!isLoading && apiSuggestions.length > 0 && (
                   <div className="px-3 py-1.5">
-                    <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">
+                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">
                       Addresses & places
                     </p>
                     {apiSuggestions.map((item, idx) => (
@@ -169,7 +170,7 @@ export function FilterBar({
                         key={`${item.displayName}-${idx}`}
                         type="button"
                         role="option"
-                        className="w-full flex items-center gap-2 px-2 py-2 text-left text-sm rounded-lg hover:bg-slate-50 focus:bg-slate-50 focus:outline-none"
+                        className="w-full flex items-center gap-2 px-2 py-2 text-left text-sm rounded-lg hover:bg-muted focus:bg-muted focus:outline-none"
                         onClick={() =>
                           selectLocation(
                             item.displayName,
@@ -179,15 +180,15 @@ export function FilterBar({
                           )
                         }
                       >
-                        <MapPin className="w-4 h-4 text-slate-400 flex-shrink-0" />
-                        <span className="font-medium text-slate-800">{item.displayName}</span>
+                        <MapPin className="w-4 h-4 text-muted-foreground flex-shrink-0" />
+                        <span className="font-medium text-foreground">{item.displayName}</span>
                       </button>
                     ))}
                   </div>
                 )}
                 {!isLoading && apiSuggestions.length === 0 && staticSuggestions.length > 0 && (
                   <div className="px-3 py-1.5">
-                    <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">
+                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">
                       {filters.search.trim() ? 'Popular cities' : 'Suggestions'}
                     </p>
                     {staticSuggestions.map((city) => (
@@ -195,11 +196,11 @@ export function FilterBar({
                         key={city}
                         type="button"
                         role="option"
-                        className="w-full flex items-center gap-2 px-2 py-2 text-left text-sm rounded-lg hover:bg-slate-50 focus:bg-slate-50 focus:outline-none"
+                        className="w-full flex items-center gap-2 px-2 py-2 text-left text-sm rounded-lg hover:bg-muted focus:bg-muted focus:outline-none"
                         onClick={() => selectLocation(city)}
                       >
-                        <MapPin className="w-4 h-4 text-slate-400 flex-shrink-0" />
-                        <span className="font-medium text-slate-800">{city}</span>
+                        <MapPin className="w-4 h-4 text-muted-foreground flex-shrink-0" />
+                        <span className="font-medium text-foreground">{city}</span>
                       </button>
                     ))}
                   </div>
@@ -209,67 +210,65 @@ export function FilterBar({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <select
-              value={filters.professionSlug}
-              onChange={(e) => update({ professionSlug: e.target.value })}
-              aria-label="Filter by profession"
-              className="h-10 min-w-[150px] rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 hover:border-slate-400"
-            >
-              <option value="">All services</option>
-              {professions.map((p) => (
-                <option key={p.slug} value={p.slug}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
+            <div className="min-w-[160px]">
+              <Select
+                value={filters.professionSlug}
+                onChange={(e) => update({ professionSlug: e.target.value })}
+                aria-label="Filter by profession"
+                placeholder="All services"
+                className="font-medium hover:border-ring/50"
+                options={professions.map((p) => ({ value: p.slug, label: p.name }))}
+              />
+            </div>
 
-            <select
-              value={filters.minRating}
-              onChange={(e) => update({ minRating: e.target.value })}
-              aria-label="Filter by minimum rating"
-              className="h-10 min-w-[120px] rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 hover:border-slate-400"
-            >
-              <option value="">Any rating</option>
-              <option value="4.5">4.5+</option>
-              <option value="4">4+</option>
-              <option value="3.5">3.5+</option>
-              <option value="3">3+</option>
-            </select>
+            <div className="min-w-[130px]">
+              <Select
+                value={filters.minRating}
+                onChange={(e) => update({ minRating: e.target.value })}
+                aria-label="Filter by minimum rating"
+                placeholder="Any rating"
+                className="font-medium hover:border-ring/50"
+                options={[
+                  { value: '4.5', label: '4.5+' },
+                  { value: '4', label: '4+' },
+                  { value: '3.5', label: '3.5+' },
+                  { value: '3', label: '3+' },
+                ]}
+              />
+            </div>
 
-            <label className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 hover:border-slate-400">
+            <label className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-lg border border-input bg-background px-3 shadow-sm transition-colors hover:border-ring/50">
               <input
                 type="checkbox"
                 checked={filters.availableNow}
                 onChange={(e) => update({ availableNow: e.target.checked })}
-                className="h-4 w-4 rounded border-slate-300 text-primary focus:ring-primary"
+                className="h-4 w-4 rounded border-input text-primary focus:ring-primary"
               />
-              <span className="whitespace-nowrap text-sm font-medium text-slate-700">
+              <span className="whitespace-nowrap text-sm font-medium text-foreground">
                 Available now
               </span>
             </label>
 
-            <select
-              value={filters.isVerified}
-              onChange={(e) => update({ isVerified: e.target.value })}
-              aria-label="Filter by verification status"
-              className="h-10 min-w-[130px] rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 hover:border-slate-400"
-            >
-              <option value="">All workers</option>
-              <option value="true">Verified only</option>
-            </select>
+            <div className="min-w-[140px]">
+              <Select
+                value={filters.isVerified}
+                onChange={(e) => update({ isVerified: e.target.value })}
+                aria-label="Filter by verification status"
+                placeholder="All workers"
+                className="font-medium hover:border-ring/50"
+                options={[{ value: 'true', label: 'Verified only' }]}
+              />
+            </div>
 
-            <select
-              value={filters.sortBy}
-              onChange={(e) => update({ sortBy: e.target.value })}
-              aria-label="Sort results"
-              className="h-10 min-w-[140px] rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 hover:border-slate-400"
-            >
-              {SORT_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
+            <div className="min-w-[145px]">
+              <Select
+                value={filters.sortBy}
+                onChange={(e) => update({ sortBy: e.target.value })}
+                aria-label="Sort results"
+                className="font-medium hover:border-ring/50"
+                options={SORT_OPTIONS}
+              />
+            </div>
 
             {activeFilterCount > 0 && onClearFilters && (
               <Button

@@ -6,247 +6,482 @@ import {
   StyleSheet,
   Pressable,
   Alert,
+  TextInput,
 } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Card, Avatar, Badge, Button } from '../../src/components/ui';
+import { Card, Avatar, Badge, Button, VerifiedBadge } from '../../src/components/ui';
+import { BrandHeader } from '../../src/components/layout/BrandHeader';
+import { api } from '../../src/lib/api';
 import { useAuthStore } from '../../src/stores/auth';
 import { colors } from '../../src/theme/colors';
 import { spacing, fontSize, fontWeight, borderRadius } from '../../src/theme/spacing';
 
-interface MenuItemProps {
+interface RowProps {
   icon: keyof typeof Ionicons.glyphMap;
   label: string;
+  hint?: string;
   onPress: () => void;
-  rightLabel?: string;
-  showArrow?: boolean;
-  color?: string;
+  tone?: 'default' | 'danger';
 }
 
-function MenuItem({
+function ListRow({ icon, label, hint, onPress, tone = 'default' }: RowProps) {
+  const danger = tone === 'danger';
+  return (
+    <Pressable style={styles.row} onPress={onPress}>
+      <View style={[styles.rowIcon, danger && styles.rowIconDanger]}>
+        <Ionicons
+          name={icon}
+          size={18}
+          color={danger ? colors.error[500] : colors.primary[600]}
+        />
+      </View>
+      <View style={styles.rowBody}>
+        <Text style={[styles.rowLabel, danger && { color: colors.error[500] }]}>
+          {label}
+        </Text>
+        {hint ? <Text style={styles.rowHint}>{hint}</Text> : null}
+      </View>
+      <Ionicons name="chevron-forward" size={18} color={colors.text.tertiary} />
+    </Pressable>
+  );
+}
+
+function QuickAction({
   icon,
   label,
   onPress,
-  rightLabel,
-  showArrow = true,
-  color = colors.text.primary,
-}: MenuItemProps) {
+  tint,
+  fg,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  onPress: () => void;
+  tint: string;
+  fg: string;
+}) {
   return (
-    <Pressable style={styles.menuItem} onPress={onPress}>
-      <Ionicons name={icon} size={22} color={color} />
-      <Text style={[styles.menuLabel, { color }]}>{label}</Text>
-      {rightLabel && <Text style={styles.menuRightLabel}>{rightLabel}</Text>}
-      {showArrow && (
-        <Ionicons name="chevron-forward" size={20} color={colors.text.tertiary} />
-      )}
+    <Pressable style={styles.quickAction} onPress={onPress}>
+      <View style={[styles.quickActionIcon, { backgroundColor: tint }]}>
+        <Ionicons name={icon} size={20} color={fg} />
+      </View>
+      <Text style={styles.quickActionLabel}>{label}</Text>
     </Pressable>
   );
 }
 
 export default function ProfileScreen() {
-  const { user, isAuthenticated, logout } = useAuthStore();
+  const { user, isAuthenticated, logout, appMode, setAppMode } = useAuthStore();
+  const [savedAddresses, setSavedAddresses] = React.useState<Array<{
+    id: string;
+    label: string;
+    address: string;
+    latitude?: number | null;
+    longitude?: number | null;
+  }>>([]);
+  const [addrLabel, setAddrLabel] = React.useState('Home');
+  const [addrText, setAddrText] = React.useState('');
+  const [addrBusy, setAddrBusy] = React.useState(false);
+
+  const loadAddresses = React.useCallback(async () => {
+    if (!isAuthenticated) return;
+    try {
+      const res = await api.get<typeof savedAddresses>('/auth/addresses');
+      if (Array.isArray(res.data)) setSavedAddresses(res.data);
+    } catch {
+      // Non-critical
+    }
+  }, [isAuthenticated]);
+
+  React.useEffect(() => {
+    void loadAddresses();
+  }, [loadAddresses]);
+
+  const handleAddAddress = async () => {
+    if (!addrLabel.trim() || !addrText.trim()) return;
+    setAddrBusy(true);
+    try {
+      await api.post('/auth/addresses', {
+        label: addrLabel.trim(),
+        address: addrText.trim(),
+      });
+      setAddrText('');
+      await loadAddresses();
+    } catch {
+      Alert.alert('Could not save', 'Please try again.');
+    } finally {
+      setAddrBusy(false);
+    }
+  };
+
+  const handleDeleteAddress = async (id: string) => {
+    setAddrBusy(true);
+    try {
+      await api.delete(`/auth/addresses/${id}`);
+      await loadAddresses();
+    } finally {
+      setAddrBusy(false);
+    }
+  };
 
   const handleLogout = () => {
-    Alert.alert(
-      'Logout',
-      'Are you sure you want to logout?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Logout',
-          style: 'destructive',
-          onPress: async () => {
-            await logout();
-          },
+    Alert.alert('Log out', 'Are you sure you want to log out?', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Log out',
+        style: 'destructive',
+        onPress: async () => {
+          await logout();
         },
-      ]
-    );
+      },
+    ]);
   };
 
   if (!isAuthenticated) {
     return (
       <SafeAreaView style={styles.container} edges={['top']}>
-        <View style={styles.authPrompt}>
-          <Ionicons name="person-circle-outline" size={80} color={colors.secondary[300]} />
-          <Text style={styles.authTitle}>Welcome to LocalConnect</Text>
-          <Text style={styles.authSubtitle}>
-            Login to access your profile, favorites, and service requests
-          </Text>
-          <Button
-            title="Login / Sign Up"
-            variant="primary"
-            onPress={() => router.push('/auth')}
-            style={styles.authButton}
-            fullWidth
-          />
-        </View>
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.signedOutContent}
+        >
+          <BrandHeader hideAction />
+
+          <View style={styles.signedOutHero}>
+            <View style={styles.signedOutAvatar}>
+              <Ionicons name="person" size={38} color={colors.primary[600]} />
+            </View>
+            <Text style={styles.signedOutTitle}>Your MistriPe account</Text>
+            <Text style={styles.signedOutSubtitle}>
+              Sign in to save professionals, track your bookings and message
+              them directly.
+            </Text>
+          </View>
+
+          <View style={styles.authActions}>
+            <Button
+              title="Continue with mobile number"
+              variant="primary"
+              size="lg"
+              onPress={() => router.push('/auth/login')}
+              fullWidth
+            />
+            <Button
+              title="Create an account"
+              variant="outline"
+              size="lg"
+              onPress={() => router.push('/auth/signup')}
+              fullWidth
+            />
+          </View>
+
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>With an account</Text>
+            <Card variant="outlined" padding="none">
+              <View style={styles.benefitRow}>
+                <View style={styles.benefitIcon}>
+                  <Ionicons name="heart-outline" size={18} color={colors.primary[600]} />
+                </View>
+                <View style={styles.benefitBody}>
+                  <Text style={styles.benefitTitle}>Save trusted pros</Text>
+                  <Text style={styles.benefitText}>
+                    Keep your favourite professionals one tap away.
+                  </Text>
+                </View>
+              </View>
+              <View style={styles.divider} />
+              <View style={styles.benefitRow}>
+                <View style={styles.benefitIcon}>
+                  <Ionicons name="calendar-outline" size={18} color={colors.primary[600]} />
+                </View>
+                <View style={styles.benefitBody}>
+                  <Text style={styles.benefitTitle}>Track your bookings</Text>
+                  <Text style={styles.benefitText}>
+                    See upcoming visits and past jobs in one place.
+                  </Text>
+                </View>
+              </View>
+              <View style={styles.divider} />
+              <View style={styles.benefitRow}>
+                <View style={styles.benefitIcon}>
+                  <Ionicons name="chatbubbles-outline" size={18} color={colors.primary[600]} />
+                </View>
+                <View style={styles.benefitBody}>
+                  <Text style={styles.benefitTitle}>Message or call directly</Text>
+                  <Text style={styles.benefitText}>
+                    Agree the job and the price before work starts.
+                  </Text>
+                </View>
+              </View>
+            </Card>
+          </View>
+
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Explore</Text>
+            <Card variant="outlined" padding="none">
+              <ListRow
+                icon="checkmark-done-outline"
+                label="How it works"
+                onPress={() => router.push('/how-it-works')}
+              />
+              <View style={styles.divider} />
+              <ListRow
+                icon="briefcase-outline"
+                label="Become a pro"
+                onPress={() => router.push('/become-a-pro')}
+              />
+              <View style={styles.divider} />
+              <ListRow
+                icon="headset-outline"
+                label="Support"
+                onPress={() => router.push('/support')}
+              />
+            </Card>
+          </View>
+
+          <Text style={styles.version}>MistriPe · Version 1.0.0</Text>
+        </ScrollView>
       </SafeAreaView>
     );
   }
 
+  const isWorker = appMode === 'WORKER';
+
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <ScrollView showsVerticalScrollIndicator={false}>
-        {/* Profile Header */}
-        <View style={styles.header}>
-          <Avatar
-            imageUrl={user?.avatarUrl}
-            firstName={user?.firstName || 'U'}
-            lastName={user?.lastName}
-            size="xl"
-          />
-          <Text style={styles.userName}>
-            {user?.firstName} {user?.lastName}
-          </Text>
-          <Text style={styles.userPhone}>{user?.phone}</Text>
-          
-          <View style={styles.badgeRow}>
-            <Badge
-              label={user?.role === 'WORKER' ? 'Worker' : 'Customer'}
-              variant={user?.role === 'WORKER' ? 'success' : 'info'}
-            />
-            {user?.isVerified && (
-              <Badge label="Verified" variant="success" />
-            )}
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.scrollContent}
+      >
+        <BrandHeader
+          signedIn
+          avatarUrl={user?.avatarUrl}
+          initial={user?.firstName?.charAt(0)?.toUpperCase()}
+          onPressProfile={() => {}}
+        />
+
+        {/* Identity hero */}
+        <View style={styles.hero}>
+          <View style={styles.heroTop}>
+            <View style={styles.avatarWrap}>
+              <Avatar
+                imageUrl={user?.avatarUrl}
+                firstName={user?.firstName || 'U'}
+                lastName={user?.lastName}
+                size="xl"
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Change profile"
+                hitSlop={8}
+                style={styles.avatarEditButton}
+                onPress={() => router.push('/edit-profile')}
+              >
+                <Ionicons name="pencil" size={14} color={colors.white} />
+              </Pressable>
+            </View>
+            <View style={styles.heroInfo}>
+              <View style={styles.heroNameRow}>
+                <Text style={styles.heroName} numberOfLines={1}>
+                  {user?.firstName} {user?.lastName}
+                </Text>
+                {user?.isVerified && <VerifiedBadge size={16} />}
+              </View>
+              {user?.phone ? (
+                <View style={styles.heroPhoneRow}>
+                  <Ionicons name="call-outline" size={13} color={colors.text.secondary} />
+                  <Text style={styles.heroPhone}>{user.phone}</Text>
+                </View>
+              ) : null}
+              <View style={styles.heroBadges}>
+                <Badge
+                  label={isWorker ? 'Professional' : 'Customer'}
+                  variant={isWorker ? 'success' : 'info'}
+                />
+                {user?.isVerified && <VerifiedBadge size={16} />}
+              </View>
+            </View>
+          </View>
+
+          <View style={styles.heroFooter}>
+            <Ionicons name="shield-checkmark-outline" size={14} color={colors.primary[700]} />
+            <Text style={styles.heroFooterText}>
+              Your number stays private — pros never see it until you call.
+            </Text>
           </View>
         </View>
 
-        {/* Quick Actions for Workers */}
+        {/* Quick actions */}
+        <View style={styles.quickRow}>
+          {isWorker ? (
+            <>
+              <QuickAction
+                icon="grid-outline"
+                label="Dashboard"
+                tint={colors.primary[50]}
+                fg={colors.primary[600]}
+                onPress={() => router.push('/(tabs)/dashboard')}
+              />
+              <QuickAction
+                icon="card-outline"
+                label="Plans"
+                tint={colors.success[50]}
+                fg={colors.success[600]}
+                onPress={() => router.push('/subscribe')}
+              />
+              <QuickAction
+                icon="document-text-outline"
+                label="Verification"
+                tint={colors.warning[50]}
+                fg={colors.warning[600]}
+                onPress={() => router.push('/document-upload')}
+              />
+            </>
+          ) : (
+            <>
+              <QuickAction
+                icon="heart-outline"
+                label="Saved pros"
+                tint={colors.primary[50]}
+                fg={colors.primary[600]}
+                onPress={() => router.push('/favorites')}
+              />
+              <QuickAction
+                icon="checkmark-done-outline"
+                label="How it works"
+                tint={colors.success[50]}
+                fg={colors.success[600]}
+                onPress={() => router.push('/how-it-works')}
+              />
+              <QuickAction
+                icon="headset-outline"
+                label="Support"
+                tint={colors.warning[50]}
+                fg={colors.warning[600]}
+                onPress={() => router.push('/support')}
+              />
+            </>
+          )}
+        </View>
+
         {user?.role === 'WORKER' && (
-          <Card style={styles.quickActionsCard}>
-            <View style={styles.quickActionsRow}>
-              <Pressable
-                style={styles.quickAction}
-                onPress={() => router.push('/dashboard')}
-              >
-                <View style={[styles.quickActionIcon, { backgroundColor: colors.primary[50] }]}>
-                  <Ionicons name="grid-outline" size={24} color={colors.primary[600]} />
-                </View>
-                <Text style={styles.quickActionLabel}>Dashboard</Text>
-              </Pressable>
-              
-              <Pressable style={styles.quickAction}>
-                <View style={[styles.quickActionIcon, { backgroundColor: colors.success[50] }]}>
-                  <Ionicons name="wallet-outline" size={24} color={colors.success[600]} />
-                </View>
-                <Text style={styles.quickActionLabel}>Earnings</Text>
-              </Pressable>
-              
-              <Pressable style={styles.quickAction}>
-                <View style={[styles.quickActionIcon, { backgroundColor: colors.warning[50] }]}>
-                  <Ionicons name="star-outline" size={24} color={colors.warning[600]} />
-                </View>
-                <Text style={styles.quickActionLabel}>Reviews</Text>
-              </Pressable>
-            </View>
-          </Card>
-        )}
-
-        {/* Menu Sections */}
-        <View style={styles.menuSection}>
-          <Text style={styles.menuSectionTitle}>Account</Text>
-          <Card variant="outlined" padding="none">
-            <MenuItem
-              icon="person-outline"
-              label="Edit Profile"
-              onPress={() => {}}
-            />
-            <View style={styles.menuDivider} />
-            <MenuItem
-              icon="location-outline"
-              label="My Addresses"
-              onPress={() => {}}
-            />
-            <View style={styles.menuDivider} />
-            <MenuItem
-              icon="notifications-outline"
-              label="Notifications"
-              onPress={() => {}}
-            />
-          </Card>
-        </View>
-
-        <View style={styles.menuSection}>
-          <Text style={styles.menuSectionTitle}>Activity</Text>
-          <Card variant="outlined" padding="none">
-            <MenuItem
-              icon="clipboard-outline"
-              label="My Requests"
-              onPress={() => router.push('/requests')}
-            />
-            <View style={styles.menuDivider} />
-            <MenuItem
-              icon="heart-outline"
-              label="Saved Workers"
-              onPress={() => router.push('/favorites')}
-            />
-            <View style={styles.menuDivider} />
-            <MenuItem
-              icon="time-outline"
-              label="Request History"
-              onPress={() => {}}
-            />
-          </Card>
-        </View>
-
-        {user?.role === 'USER' && (
-          <View style={styles.menuSection}>
-            <Card style={styles.workerCta}>
-              <View style={styles.workerCtaContent}>
-                <View>
-                  <Text style={styles.workerCtaTitle}>Become a Worker</Text>
-                  <Text style={styles.workerCtaSubtitle}>
-                    Earn money by providing services
-                  </Text>
-                </View>
-                <Button
-                  title="Register"
-                  variant="primary"
-                  size="sm"
-                  onPress={() => router.push('/worker/register')}
-                />
-              </View>
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>App mode</Text>
+            <Card variant="outlined" padding="none">
+              <ListRow
+                icon={isWorker ? 'person-outline' : 'briefcase-outline'}
+                label={isWorker ? 'Switch to customer view' : 'Switch to worker view'}
+                hint={
+                  isWorker
+                    ? 'Browse and book services with this same account.'
+                    : 'Return to your worker requests and schedule.'
+                }
+                onPress={() => {
+                  const nextMode = isWorker ? 'USER' : 'WORKER';
+                  void setAppMode(nextMode).then(() =>
+                    router.replace(nextMode === 'WORKER' ? '/(tabs)/dashboard' : '/(tabs)'),
+                  );
+                }}
+              />
             </Card>
           </View>
         )}
 
-        <View style={styles.menuSection}>
-          <Text style={styles.menuSectionTitle}>Support</Text>
+        {!isWorker && user?.role !== 'WORKER' && (
+          <Pressable style={styles.proCta} onPress={() => router.push('/become-a-pro')}>
+            <View style={styles.proIcon}>
+              <Ionicons name="briefcase-outline" size={20} color={colors.primary[700]} />
+            </View>
+            <View style={styles.proBody}>
+              <Text style={styles.proTitle}>Earn with MistriPe</Text>
+              <Text style={styles.proText}>
+                List your services and get local customers.
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.primary[600]} />
+          </Pressable>
+        )}
+
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Saved addresses</Text>
+          <Card variant="outlined" padding="md">
+            {savedAddresses.map((item) => (
+              <View key={item.id} style={styles.savedAddrRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.savedAddrLabel}>{item.label}</Text>
+                  <Text style={styles.savedAddrText}>{item.address}</Text>
+                </View>
+                <Pressable onPress={() => void handleDeleteAddress(item.id)} disabled={addrBusy}>
+                  <Ionicons name="trash-outline" size={18} color={colors.text.tertiary} />
+                </Pressable>
+              </View>
+            ))}
+            <View style={styles.presetRow}>
+              {['Home', 'Office', "Parents' Home"].map((preset) => (
+                <Pressable
+                  key={preset}
+                  onPress={() => setAddrLabel(preset)}
+                  style={[
+                    styles.presetChip,
+                    addrLabel === preset && styles.presetChipActive,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.presetChipText,
+                      addrLabel === preset && styles.presetChipTextActive,
+                    ]}
+                  >
+                    {preset}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+            <TextInput
+              value={addrText}
+              onChangeText={setAddrText}
+              placeholder="Flat, street, area, city"
+              placeholderTextColor={colors.text.tertiary}
+              style={styles.addrInput}
+            />
+            <Button
+              title="Save address"
+              size="sm"
+              loading={addrBusy}
+              disabled={!addrText.trim()}
+              onPress={() => void handleAddAddress()}
+            />
+          </Card>
+        </View>
+
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Help</Text>
           <Card variant="outlined" padding="none">
-            <MenuItem
+            <ListRow
               icon="help-circle-outline"
-              label="Help Center"
-              onPress={() => {}}
+              label="Help centre"
+              hint="FAQs and support requests"
+              onPress={() => router.push('/support')}
             />
-            <View style={styles.menuDivider} />
-            <MenuItem
-              icon="chatbubble-outline"
-              label="Contact Us"
-              onPress={() => {}}
-            />
-            <View style={styles.menuDivider} />
-            <MenuItem
-              icon="document-text-outline"
-              label="Terms & Conditions"
-              onPress={() => {}}
+            <View style={styles.divider} />
+            <ListRow
+              icon="checkmark-done-outline"
+              label="How booking works"
+              onPress={() => router.push('/how-it-works')}
             />
           </Card>
         </View>
 
-        <View style={styles.menuSection}>
-          <Card variant="outlined" padding="none">
-            <MenuItem
-              icon="log-out-outline"
-              label="Logout"
-              onPress={handleLogout}
-              showArrow={false}
-              color={colors.error[500]}
-            />
-          </Card>
-        </View>
+        <Button
+          title="Log out"
+          variant="outline"
+          size="lg"
+          onPress={handleLogout}
+          fullWidth
+          style={styles.logoutButton}
+        />
 
-        <Text style={styles.version}>Version 1.0.0</Text>
+        <Text style={styles.version}>MistriPe · Version 1.0.0</Text>
       </ScrollView>
     </SafeAreaView>
   );
@@ -255,130 +490,333 @@ export default function ProfileScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: colors.background.secondary,
+    backgroundColor: colors.background.primary,
   },
-  header: {
+  scrollContent: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+    paddingBottom: 120,
+  },
+
+  /* Signed out */
+  signedOutContent: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+    paddingBottom: 120,
+  },
+  signedOutHero: {
     alignItems: 'center',
-    paddingVertical: spacing['2xl'],
-    backgroundColor: colors.white,
+    marginTop: spacing['3xl'],
+    paddingHorizontal: spacing.md,
   },
-  userName: {
-    fontSize: fontSize.xl,
+  signedOutAvatar: {
+    width: 88,
+    height: 88,
+    borderRadius: 44,
+    backgroundColor: colors.primary[50],
+    borderWidth: 1,
+    borderColor: colors.primary[100],
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  signedOutTitle: {
+    fontSize: 26,
+    lineHeight: 32,
     fontWeight: fontWeight.bold,
     color: colors.text.primary,
-    marginTop: spacing.md,
+    marginTop: spacing.lg,
+    textAlign: 'center',
+    letterSpacing: -0.4,
   },
-  userPhone: {
+  signedOutSubtitle: {
+    fontSize: fontSize.base,
+    color: colors.text.secondary,
+    marginTop: spacing.sm,
+    textAlign: 'center',
+    lineHeight: 23,
+  },
+  authActions: {
+    gap: spacing.md,
+    marginTop: spacing['2xl'],
+  },
+  benefitRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.lg,
+  },
+  benefitIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: borderRadius.lg,
+    backgroundColor: colors.primary[50],
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  benefitBody: {
+    flex: 1,
+  },
+  benefitTitle: {
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.semibold,
+    color: colors.text.primary,
+  },
+  benefitText: {
+    fontSize: fontSize.xs,
+    color: colors.text.secondary,
+    marginTop: 2,
+    lineHeight: 17,
+  },
+
+  /* Signed in */
+  hero: {
+    marginTop: spacing.xl,
+    borderRadius: borderRadius['2xl'],
+    backgroundColor: colors.primary[50],
+    borderWidth: 1,
+    borderColor: colors.primary[100],
+    padding: spacing.lg,
+    gap: spacing.lg,
+  },
+  heroTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+  },
+  avatarWrap: {
+    position: 'relative',
+  },
+  avatarEditButton: {
+    position: 'absolute',
+    right: 0,
+    bottom: 0,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.primary[600],
+    borderWidth: 2,
+    borderColor: colors.white,
+  },
+  heroInfo: {
+    flex: 1,
+    gap: 4,
+  },
+  heroNameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  heroName: {
+    flexShrink: 1,
+    fontSize: fontSize.xl,
+    fontWeight: fontWeight.semibold,
+    color: colors.text.primary,
+    letterSpacing: -0.3,
+  },
+  heroPhoneRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  heroPhone: {
     fontSize: fontSize.sm,
     color: colors.text.secondary,
-    marginTop: spacing.xs,
   },
-  badgeRow: {
+  heroBadges: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+    marginTop: 4,
+  },
+  heroFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.primary[100],
+    paddingTop: spacing.md,
+  },
+  heroFooterText: {
+    flex: 1,
+    fontSize: fontSize.xs,
+    color: colors.primary[700],
+    lineHeight: 16,
+  },
+  quickRow: {
     flexDirection: 'row',
     gap: spacing.sm,
-    marginTop: spacing.md,
-  },
-  quickActionsCard: {
-    marginHorizontal: spacing.lg,
-    marginTop: -spacing.lg,
-  },
-  quickActionsRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
+    marginTop: spacing.lg,
   },
   quickAction: {
+    flex: 1,
     alignItems: 'center',
     gap: spacing.sm,
+    paddingVertical: spacing.md,
+    borderRadius: borderRadius.xl,
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: colors.border.light,
   },
   quickActionIcon: {
-    width: 48,
-    height: 48,
+    width: 40,
+    height: 40,
     borderRadius: borderRadius.lg,
     alignItems: 'center',
     justifyContent: 'center',
   },
   quickActionLabel: {
+    fontSize: fontSize.xs,
+    fontWeight: fontWeight.medium,
+    color: colors.text.primary,
+    textAlign: 'center',
+  },
+  proCta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    marginTop: spacing.lg,
+    padding: spacing.md,
+    borderRadius: borderRadius.xl,
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: colors.border.light,
+  },
+  proIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: borderRadius.lg,
+    backgroundColor: colors.primary[50],
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  proBody: {
+    flex: 1,
+  },
+  proTitle: {
     fontSize: fontSize.sm,
+    fontWeight: fontWeight.semibold,
+    color: colors.text.primary,
+  },
+  proText: {
+    fontSize: fontSize.xs,
     color: colors.text.secondary,
+    marginTop: 2,
   },
-  menuSection: {
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.xl,
+
+  /* Shared sections */
+  section: {
+    marginTop: spacing.xl,
   },
-  menuSectionTitle: {
-    fontSize: fontSize.sm,
+  sectionTitle: {
+    fontSize: 11,
     fontWeight: fontWeight.semibold,
     color: colors.text.tertiary,
     textTransform: 'uppercase',
+    letterSpacing: 0.6,
     marginBottom: spacing.sm,
   },
-  menuItem: {
+  row: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: spacing.lg,
-    paddingHorizontal: spacing.lg,
     gap: spacing.md,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.lg,
   },
-  menuLabel: {
+  rowIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: borderRadius.md,
+    backgroundColor: colors.primary[50],
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rowIconDanger: {
+    backgroundColor: colors.error[50],
+  },
+  rowBody: {
     flex: 1,
+  },
+  rowLabel: {
     fontSize: fontSize.base,
+    color: colors.text.primary,
   },
-  menuRightLabel: {
-    fontSize: fontSize.sm,
-    color: colors.text.tertiary,
+  rowHint: {
+    fontSize: fontSize.xs,
+    color: colors.text.secondary,
+    marginTop: 2,
   },
-  menuDivider: {
-    height: 1,
+  divider: {
+    height: StyleSheet.hairlineWidth,
     backgroundColor: colors.border.light,
     marginLeft: spacing['4xl'],
   },
-  workerCta: {
-    backgroundColor: colors.primary[50],
-    borderWidth: 1,
-    borderColor: colors.primary[100],
+  logoutButton: {
+    marginTop: spacing['2xl'],
   },
-  workerCtaContent: {
+  savedAddrRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: spacing.md,
+    paddingVertical: spacing.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border.light,
   },
-  workerCtaTitle: {
-    fontSize: fontSize.base,
+  savedAddrLabel: {
+    fontSize: fontSize.xs,
     fontWeight: fontWeight.semibold,
     color: colors.primary[700],
   },
-  workerCtaSubtitle: {
+  savedAddrText: {
     fontSize: fontSize.sm,
-    color: colors.primary[600],
-    marginTop: spacing.xs,
+    color: colors.text.primary,
+    marginTop: 2,
+  },
+  presetRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+    marginTop: spacing.md,
+    marginBottom: spacing.sm,
+  },
+  presetChip: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    borderRadius: borderRadius.full,
+    borderWidth: 1,
+    borderColor: colors.border.medium,
+    backgroundColor: colors.background.primary,
+  },
+  presetChipActive: {
+    borderColor: colors.primary[600],
+    backgroundColor: colors.primary[50],
+  },
+  presetChipText: {
+    fontSize: fontSize.xs,
+    color: colors.text.secondary,
+    fontWeight: fontWeight.medium,
+  },
+  presetChipTextActive: {
+    color: colors.primary[700],
+    fontWeight: fontWeight.semibold,
+  },
+  addrInput: {
+    borderWidth: 1,
+    borderColor: colors.border.medium,
+    borderRadius: borderRadius.lg,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    fontSize: fontSize.sm,
+    color: colors.text.primary,
+    marginBottom: spacing.md,
   },
   version: {
     textAlign: 'center',
-    fontSize: fontSize.sm,
+    fontSize: fontSize.xs,
     color: colors.text.tertiary,
     paddingVertical: spacing.xl,
-  },
-  authPrompt: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: spacing.xl,
-  },
-  authTitle: {
-    fontSize: fontSize['2xl'],
-    fontWeight: fontWeight.bold,
-    color: colors.text.primary,
-    marginTop: spacing.lg,
-    textAlign: 'center',
-  },
-  authSubtitle: {
-    fontSize: fontSize.base,
-    color: colors.text.secondary,
-    marginTop: spacing.sm,
-    textAlign: 'center',
-    lineHeight: 24,
-  },
-  authButton: {
-    marginTop: spacing.xl,
   },
 });

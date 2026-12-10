@@ -12,7 +12,18 @@ import {
   HttpStatus,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
+import { z } from 'zod';
 import { FavoritesService, AddFavoriteSchema, UpdateFavoriteSchema, AddFavoriteDto, UpdateFavoriteDto } from './favorites.service';
+
+const SyncFavoritesSchema = z.object({
+  workerIds: z.array(z.string().uuid()).max(100),
+});
+
+function safePositiveInt(raw: string | undefined, fallback: number): number {
+  if (!raw) return fallback;
+  const parsed = parseInt(raw, 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
 import { ZodValidate } from '../common/pipes';
 import { CurrentUser, Roles } from '../common/decorators';
 import { JwtAuthGuard, RolesGuard } from '../common/guards';
@@ -21,7 +32,7 @@ import { User, UserRole } from '@prisma/client';
 @ApiTags('favorites')
 @Controller('api/v1/favorites')
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(UserRole.USER)
+@Roles(UserRole.USER, UserRole.WORKER)
 @ApiBearerAuth()
 export class FavoritesController {
   constructor(private readonly favoritesService: FavoritesService) {}
@@ -51,8 +62,8 @@ export class FavoritesController {
   ) {
     const result = await this.favoritesService.getFavorites(
       user.id,
-      page ? parseInt(page, 10) : 1,
-      limit ? parseInt(limit, 10) : 20,
+      safePositiveInt(page, 1),
+      Math.min(50, safePositiveInt(limit, 20)),
     );
     return {
       success: true,
@@ -111,7 +122,7 @@ export class FavoritesController {
   @ApiResponse({ status: 200, description: 'Favorites synced' })
   async syncFavorites(
     @CurrentUser() user: User,
-    @Body() body: { workerIds: string[] },
+    @Body(ZodValidate(SyncFavoritesSchema)) body: { workerIds: string[] },
   ) {
     const result = await this.favoritesService.syncFavorites(user.id, body.workerIds);
     return {

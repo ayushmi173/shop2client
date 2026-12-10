@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { Suspense, useEffect, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useForm, type FieldErrors } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -19,10 +19,10 @@ import {
   FileText,
   User,
 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
+import { Alert, Button } from '@/components/design/ui';
+import { Input } from '@/components/design/ui';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/design/ui';
+import { Badge } from '@/components/design/ui';
 import { CameraCapture } from '@/components/ui/camera-capture';
 import { AadhaarUpload } from '@/components/ui/aadhaar-upload';
 import { api } from '@/lib/api';
@@ -39,7 +39,7 @@ interface Profession {
 const workerSchema = z.object({
   bio: z.string().min(20, 'Bio must be at least 20 characters').max(500),
   experience: z.number().min(0).max(50),
-  serviceRadius: z.number().min(1).max(100),
+  serviceRadius: z.number().min(1).max(50, 'Service radius must be at most 50 km'),
   hourlyRate: z.number().min(0),
   city: z.string().min(2, 'City is required'),
   state: z.string().min(2, 'State is required'),
@@ -60,10 +60,16 @@ const stepInfo = [
   { number: 4, title: 'Verify', icon: Shield, description: 'Identity proof' },
 ];
 
-export default function WorkerRegisterPage() {
+function WorkerRegisterPageInner() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  // Onboarding links carry the number and the service, e.g.
+  // /worker/register?phone=7860414242&profession=Plumber
+  const requestedPhone = searchParams.get('phone')?.trim() ?? '';
+  const requestedProfession = searchParams.get('profession')?.trim() ?? '';
   const { user, isAuthenticated, isLoading: authLoading, hydrated } = useAuthStore();
   const [step, setStep] = useState(1);
+  const [matchedProfession, setMatchedProfession] = useState<string | null>(null);
   const [professions, setProfessions] = useState<Profession[]>([]);
   const [selectedProfessions, setSelectedProfessions] = useState<string[]>([]);
   const [primaryProfession, setPrimaryProfession] = useState<string>('');
@@ -96,7 +102,17 @@ export default function WorkerRegisterPage() {
     if (!hydrated) return;
 
     if (!authLoading && !isAuthenticated) {
-      router.push('/auth?return=/worker/register');
+      // Keep the onboarding context across sign-in: the return URL carries the
+      // same query string and the auth screen prefills the phone number.
+      const registerParams = new URLSearchParams();
+      if (requestedPhone) registerParams.set('phone', requestedPhone);
+      if (requestedProfession) registerParams.set('profession', requestedProfession);
+      const returnUrl = `/worker/register${
+        registerParams.size ? `?${registerParams.toString()}` : ''
+      }`;
+      const authParams = new URLSearchParams({ return: returnUrl });
+      if (requestedPhone) authParams.set('phone', requestedPhone);
+      router.push(`/auth?${authParams.toString()}`);
       return;
     }
 
@@ -128,13 +144,37 @@ export default function WorkerRegisterPage() {
     return () => {
       cancelled = true;
     };
-  }, [isAuthenticated, authLoading, hydrated, user, router]);
+  }, [isAuthenticated, authLoading, hydrated, user, router, requestedPhone, requestedProfession]);
+
+  // Preselect the profession from the onboarding link so the worker does not
+  // have to search for the service they were invited for.
+  const applyRequestedProfession = (list: Profession[]) => {
+    if (!requestedProfession || list.length === 0) return;
+
+    const wanted = requestedProfession.toLowerCase();
+    const match =
+      list.find((item) => item.slug.toLowerCase() === wanted) ??
+      list.find((item) => item.name.toLowerCase() === wanted) ??
+      list.find(
+        (item) =>
+          item.name.toLowerCase().includes(wanted) || wanted.includes(item.name.toLowerCase()),
+      );
+
+    if (!match) return;
+
+    setSelectedProfessions((prev) => (prev.includes(match.id) ? prev : [...prev, match.id]));
+    setPrimaryProfession(match.id);
+    setMatchedProfession(match.id);
+    // The service is already chosen, so start on the profile step.
+    setStep((current) => (current === 1 ? 2 : current));
+  };
 
   const fetchProfessions = async () => {
     try {
       const response = await api.get<Profession[]>('/api/v1/professions');
       if (response.success && response.data) {
         setProfessions(response.data);
+        applyRequestedProfession(response.data);
       }
     } catch (error) {
       console.error('Failed to fetch professions:', error);
@@ -157,7 +197,6 @@ export default function WorkerRegisterPage() {
   };
 
   const handleSubmit = async (data: WorkerFormData) => {
-    console.log('data', data);
     if (selectedProfessions.length === 0) {
       setError('Please select at least one profession');
       return;
@@ -184,13 +223,15 @@ export default function WorkerRegisterPage() {
     setError('');
 
     try {
+      const orderedProfessions = primaryProfession
+        ? [primaryProfession, ...selectedProfessions.filter((id) => id !== primaryProfession)]
+        : selectedProfessions;
       const payload = {
         ...data,
         firstName: user?.firstName || 'Worker',
         lastName: user?.lastName,
         role: 'WORKER' as const,
-        professionIds: selectedProfessions,
-        primaryProfessionId: primaryProfession,
+        professionIds: orderedProfessions,
         latitude: data.latitude ?? 28.6139,
         longitude: data.longitude ?? 77.2090,
         verification: {
@@ -200,7 +241,6 @@ export default function WorkerRegisterPage() {
           aadhaarNumber: aadhaarData.aadhaarNumber,
         },
       };
-      console.log('payload', payload);
       const response = await api.post<AuthResponse>(
         '/api/v1/auth/register/worker',
         payload,
@@ -285,33 +325,37 @@ export default function WorkerRegisterPage() {
     }
   };
 
-  if (authLoading) {
+  if (authLoading || !hydrated) {
     return (
-      <div className="container py-8">
-        <div className="flex items-center justify-center min-h-[400px]">
-          <Loader2 className="w-8 h-8 animate-spin text-primary" />
-        </div>
+      <div className="flex min-h-[60vh] items-center justify-center">
+        <Loader2 className="size-6 animate-spin text-primary" />
       </div>
     );
   }
 
   return (
-    <div className="container py-8 max-w-3xl">
-      <Card className="border-0 shadow-xl">
-        <CardHeader className="text-center pb-2">
-          <div className="w-14 h-14 bg-gradient-to-br from-indigo-400 to-purple-400 rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg">
-            <Briefcase className="w-7 h-7 text-white" />
-          </div>
-          <CardTitle className="text-2xl sm:text-3xl">Become a Service Provider</CardTitle>
-          <CardDescription className="text-base">
-            Register as a worker and start earning by providing services
+    <main className="mx-auto w-full max-w-3xl px-4 pb-10 pt-4 sm:px-8 sm:py-10">
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-2xl">Become a service provider</CardTitle>
+          <CardDescription>
+            Register as a worker and start earning by providing services.
           </CardDescription>
         </CardHeader>
 
-        <CardContent className="pt-6">
-          {error && (
-            <div className="mb-6 bg-red-50 text-red-600 text-sm p-4 rounded-xl">
-              {error}
+        <CardContent className="flex flex-col gap-6">
+          {error && <Alert variant="destructive">{error}</Alert>}
+
+          {(matchedProfession || requestedPhone) && (
+            <div className="rounded-lg bg-accent/50 px-4 py-3 text-sm text-accent-foreground">
+              <span className="font-medium">Onboarding link</span>
+              {matchedProfession && (
+                <>
+                  {' · '}
+                  Service: {professions.find((p) => p.id === matchedProfession)?.name}
+                </>
+              )}
+              {requestedPhone && <> · Mobile: +91 {requestedPhone.replace(/^\+?91/, '')}</>}
             </div>
           )}
 
@@ -323,10 +367,10 @@ export default function WorkerRegisterPage() {
                 <div key={s.number} className="flex items-center flex-1">
                   <div className="flex flex-col items-center">
                     <div
-                      className={`w-12 h-12 rounded-xl flex items-center justify-center text-sm font-medium transition-all ${
+                      className={`flex size-10 items-center justify-center rounded-lg text-sm font-medium transition-colors ${
                         step >= s.number
-                          ? 'bg-gradient-to-br from-indigo-400 to-purple-400 text-white shadow-lg'
-                          : 'bg-gray-100 text-gray-400'
+                          ? 'bg-primary text-primary-foreground'
+                          : 'bg-muted text-muted-foreground'
                       }`}
                     >
                       {step > s.number ? (
@@ -335,14 +379,14 @@ export default function WorkerRegisterPage() {
                         <s.icon className="w-5 h-5" />
                       )}
                     </div>
-                    <span className={`text-xs font-medium mt-2 ${step >= s.number ? 'text-gray-900' : 'text-gray-400'}`}>
+                    <span className={`text-xs font-medium mt-2 ${step >= s.number ? 'text-foreground' : 'text-muted-foreground'}`}>
                       {s.title}
                     </span>
                   </div>
                   {index < stepInfo.length - 1 && (
                     <div
-                      className={`flex-1 h-1 mx-3 rounded ${
-                        step > s.number ? 'bg-gradient-to-r from-indigo-400 to-purple-400' : 'bg-gray-100'
+                      className={`mx-3 h-1 flex-1 rounded ${
+                        step > s.number ? 'bg-primary' : 'bg-muted'
                       }`}
                     />
                   )}
@@ -353,16 +397,16 @@ export default function WorkerRegisterPage() {
             {/* Mobile Progress */}
             <div className="sm:hidden">
               <div className="flex items-center justify-between mb-2">
-                <span className="text-sm font-medium text-gray-600">
+                <span className="text-sm font-medium text-muted-foreground">
                   Step {step} of {TOTAL_STEPS}
                 </span>
                 <span className="text-sm font-medium text-primary">
                   {stepInfo[step - 1]?.title}
                 </span>
               </div>
-              <div className="h-2 bg-gray-100 rounded-full overflow-hidden">
+              <div className="h-2 overflow-hidden rounded-full bg-muted">
                 <div
-                  className="h-full bg-gradient-to-r from-indigo-400 to-purple-400 transition-all duration-300"
+                  className="h-full bg-primary transition-all duration-300"
                   style={{ width: `${(step / TOTAL_STEPS) * 100}%` }}
                 />
               </div>
@@ -405,7 +449,7 @@ export default function WorkerRegisterPage() {
               ))}
 
               {selectedProfessions.length > 1 && (
-                <div className="bg-indigo-50 rounded-xl p-4">
+                <div className="rounded-xl bg-accent/50 p-4">
                   <p className="text-sm font-medium mb-2">Select Primary Profession</p>
                   <div className="flex flex-wrap gap-2">
                     {selectedProfessions.map((id) => {
@@ -450,7 +494,7 @@ export default function WorkerRegisterPage() {
                 <label className="text-sm font-medium">Bio / Description *</label>
                 <textarea
                   {...form.register('bio')}
-                  className="w-full mt-1.5 p-3 border rounded-xl min-h-[120px] focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+                  className="mt-1.5 min-h-[120px] w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground shadow-xs transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
                   placeholder="Describe your experience, skills, and what makes you stand out..."
                 />
                 {form.formState.errors.bio && (
@@ -463,7 +507,7 @@ export default function WorkerRegisterPage() {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="text-sm font-medium flex items-center gap-1.5">
-                    <Clock className="w-4 h-4 text-gray-400" />
+                    <Clock className="w-4 h-4 text-muted-foreground" />
                     Experience (years)
                   </label>
                   <Input
@@ -482,7 +526,7 @@ export default function WorkerRegisterPage() {
                 </div>
                 <div>
                   <label className="text-sm font-medium flex items-center gap-1.5">
-                    <DollarSign className="w-4 h-4 text-gray-400" />
+                    <DollarSign className="w-4 h-4 text-muted-foreground" />
                     Hourly Rate (₹)
                   </label>
                   <Input
@@ -502,7 +546,7 @@ export default function WorkerRegisterPage() {
 
               <div>
                 <label className="text-sm font-medium flex items-center gap-1.5">
-                  <MapPin className="w-4 h-4 text-gray-400" />
+                  <MapPin className="w-4 h-4 text-muted-foreground" />
                   Service Radius (km)
                 </label>
                   <Input
@@ -523,7 +567,7 @@ export default function WorkerRegisterPage() {
                 </p>
               </div>
 
-              <div className="flex items-center gap-3 p-4 bg-amber-50 rounded-xl border border-amber-100">
+              <div className="flex items-center gap-3 rounded-xl bg-accent/50 p-4">
                 <input
                   type="checkbox"
                   {...form.register('emergencyAvailable')}
@@ -639,22 +683,22 @@ export default function WorkerRegisterPage() {
 
               {/* Verification Status */}
               <div className="grid grid-cols-2 gap-3">
-                <div className={`p-4 rounded-xl border-2 ${selfieImage ? 'border-green-200 bg-green-50' : 'border-gray-200 bg-gray-50'}`}>
+                <div className={`rounded-xl p-4 ring-1 ${selfieImage ? 'bg-chart-5/10 ring-chart-5/40' : 'bg-muted ring-foreground/10'}`}>
                   <div className="flex items-center gap-2">
-                    <Camera className={`w-5 h-5 ${selfieImage ? 'text-green-600' : 'text-gray-400'}`} />
-                    <span className={`text-sm font-medium ${selfieImage ? 'text-green-700' : 'text-gray-600'}`}>
-                      Live Photo
+                    <Camera className={`size-5 ${selfieImage ? 'text-chart-5' : 'text-muted-foreground'}`} />
+                    <span className="text-sm font-medium">
+                      Live photo
                     </span>
                   </div>
                   <p className="text-xs text-muted-foreground mt-1">
                     {selfieImage ? 'Captured ✓' : 'Required'}
                   </p>
                 </div>
-                <div className={`p-4 rounded-xl border-2 ${aadhaarData?.frontImage ? 'border-green-200 bg-green-50' : 'border-gray-200 bg-gray-50'}`}>
+                <div className={`rounded-xl p-4 ring-1 ${aadhaarData?.frontImage ? 'bg-chart-5/10 ring-chart-5/40' : 'bg-muted ring-foreground/10'}`}>
                   <div className="flex items-center gap-2">
-                    <FileText className={`w-5 h-5 ${aadhaarData?.frontImage ? 'text-green-600' : 'text-gray-400'}`} />
-                    <span className={`text-sm font-medium ${aadhaarData?.frontImage ? 'text-green-700' : 'text-gray-600'}`}>
-                      Aadhaar Card
+                    <FileText className={`size-5 ${aadhaarData?.frontImage ? 'text-chart-5' : 'text-muted-foreground'}`} />
+                    <span className="text-sm font-medium">
+                      Aadhaar card
                     </span>
                   </div>
                   <p className="text-xs text-muted-foreground mt-1">
@@ -664,13 +708,13 @@ export default function WorkerRegisterPage() {
               </div>
 
               {/* Live Selfie Capture */}
-              <div className="border rounded-xl p-4 sm:p-6">
-                <div className="flex items-center gap-2 mb-4">
-                  <div className="w-8 h-8 bg-blue-100 rounded-lg flex items-center justify-center">
-                    <Camera className="w-4 h-4 text-blue-600" />
+              <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10 sm:p-6">
+                <div className="mb-4 flex items-center gap-2">
+                  <div className="flex size-8 items-center justify-center rounded-lg bg-accent text-accent-foreground">
+                    <Camera className="size-4" />
                   </div>
                   <div>
-                    <h4 className="font-medium">Live Photo Capture</h4>
+                    <h4 className="font-medium">Live photo capture</h4>
                     <p className="text-xs text-muted-foreground">Take a real-time selfie for verification</p>
                   </div>
                 </div>
@@ -682,13 +726,13 @@ export default function WorkerRegisterPage() {
               </div>
 
               {/* Aadhaar Upload */}
-              <div className="border rounded-xl p-4 sm:p-6">
-                <div className="flex items-center gap-2 mb-4">
-                  <div className="w-8 h-8 bg-purple-100 rounded-lg flex items-center justify-center">
-                    <FileText className="w-4 h-4 text-purple-600" />
+              <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10 sm:p-6">
+                <div className="mb-4 flex items-center gap-2">
+                  <div className="flex size-8 items-center justify-center rounded-lg bg-accent text-accent-foreground">
+                    <FileText className="size-4" />
                   </div>
                   <div>
-                    <h4 className="font-medium">Aadhaar Card Upload</h4>
+                    <h4 className="font-medium">Aadhaar card upload</h4>
                     <p className="text-xs text-muted-foreground">Upload your Aadhaar for identity proof</p>
                   </div>
                 </div>
@@ -723,11 +767,11 @@ export default function WorkerRegisterPage() {
               </div>
 
               {/* Trust Banner */}
-              <div className="bg-gradient-to-r from-indigo-50 to-purple-50 rounded-xl p-4 flex items-start gap-3">
-                <Shield className="w-5 h-5 text-indigo-500 flex-shrink-0 mt-0.5" />
+              <div className="flex items-start gap-3 rounded-xl bg-accent/50 p-4">
+                <Shield className="mt-0.5 size-5 shrink-0 text-accent-foreground" />
                 <div>
-                  <p className="text-sm font-medium text-indigo-900">Your data is secure</p>
-                  <p className="text-xs text-indigo-700 mt-0.5">
+                  <p className="text-sm font-medium text-accent-foreground">Your data is secure</p>
+                  <p className="mt-0.5 text-xs text-accent-foreground/80">
                     All documents are encrypted and stored securely. We never share your personal information.
                   </p>
                 </div>
@@ -736,6 +780,20 @@ export default function WorkerRegisterPage() {
           )}
         </CardContent>
       </Card>
-    </div>
+    </main>
+  );
+}
+
+export default function WorkerRegisterPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-[60vh] items-center justify-center">
+          <Loader2 className="size-6 animate-spin text-primary" />
+        </div>
+      }
+    >
+      <WorkerRegisterPageInner />
+    </Suspense>
   );
 }

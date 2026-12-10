@@ -2,39 +2,61 @@
 @tailwind components;
 @tailwind utilities;
 
+.route-transition {
+  animation: route-enter 180ms cubic-bezier(0.2, 0.75, 0.25, 1);
+}
+
+@keyframes route-enter {
+  from {
+    opacity: 0.82;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .route-transition {
+    animation: none;
+  }
+}
+
 /* ============================================
    DESIGN TOKENS & CSS VARIABLES
    ============================================ */
 
 @layer base {
   :root {
-    /* Brand Colors - Light & Soft Palette */
-    --background: 0 0% 100%;
-    --foreground: 222 47% 11%;
+    /* Brand Colors - from the LocalConnect design system (oklch -> hsl) */
+    --background: 214 81% 99%;
+    --foreground: 217 30% 9%;
     
     --card: 0 0% 100%;
-    --card-foreground: 222 47% 11%;
+    --card-foreground: 217 30% 9%;
     
     --popover: 0 0% 100%;
-    --popover-foreground: 222 47% 11%;
+    --popover-foreground: 217 30% 9%;
     
-    /* Primary - Indigo 600 (designer-tuned for contrast) */
-    --primary: 243 75% 59%;
+    /* Primary - deep indigo (design token: oklch(0.48 0.17 277)) */
+    --primary: 239 45% 51%;
     --primary-foreground: 0 0% 100%;
-    --primary-soft: 243 100% 97%;
+    --primary-soft: 229 100% 95%;
     
-    /* Secondary - Light Slate */
-    --secondary: 220 14% 96%;
-    --secondary-foreground: 215 16% 47%;
+    /* Secondary - cool slate */
+    --secondary: 214 45% 94%;
+    --secondary-foreground: 217 23% 17%;
     
-    --muted: 220 14% 96%;
-    --muted-foreground: 215 16% 47%;
+    --muted: 214 47% 95%;
+    --muted-foreground: 217 11% 33%;
     
-    --accent: 240 5% 96%;
-    --accent-foreground: 222 47% 11%;
+    /* Accent - light indigo tint with deep indigo text */
+    --accent: 229 100% 95%;
+    --accent-foreground: 237 44% 24%;
     
-    /* Semantic Colors - Softer Tones */
-    --destructive: 0 72% 63%;
+    /* Semantic Colors */
+    --destructive: 357 87% 37%;
     --destructive-foreground: 0 0% 100%;
     
     --success: 152 69% 45%;
@@ -46,11 +68,28 @@
     --info: 199 80% 55%;
     --info-foreground: 0 0% 100%;
     
+    /* Chart colors used by ratings and highlights */
+    --chart-1: 238 57% 58%;
+    --chart-2: 170 100% 31%;
+    --chart-3: 39 100% 39%;
+    --chart-4: 360 66% 54%;
+    --chart-5: 126 46% 40%;
+    
     /* UI Elements */
-    --border: 220 13% 91%;
-    --input: 220 13% 91%;
-    --ring: 243 75% 59%;
-    --radius: 0.75rem;
+    --border: 214 25% 88%;
+    --input: 214 26% 87%;
+    --ring: 237 51% 57%;
+    --radius: 0.5rem;
+
+    /* Sidebar (admin console) */
+    --sidebar: 214 50% 96%;
+    --sidebar-foreground: 217 26% 11%;
+    --sidebar-primary: 239 45% 51%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 230 84% 94%;
+    --sidebar-accent-foreground: 237 44% 24%;
+    --sidebar-border: 214 25% 88%;
+    --sidebar-ring: 237 51% 57%;
     
     /* Shadows - Softer */
     --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.03);
@@ -61,33 +100,42 @@
   }
 
   .dark {
-    --background: 224 71% 4%;
-    --foreground: 213 31% 91%;
+    --background: 217 37% 6%;
+    --foreground: 214 37% 95%;
     
-    --card: 224 71% 4%;
-    --card-foreground: 213 31% 91%;
+    --card: 217 27% 9%;
+    --card-foreground: 214 37% 95%;
     
-    --popover: 224 71% 4%;
-    --popover-foreground: 213 31% 91%;
+    --popover: 217 27% 9%;
+    --popover-foreground: 214 37% 95%;
     
-    --primary: 243 75% 59%;
-    --primary-foreground: 0 0% 100%;
+    --primary: 234 83% 75%;
+    --primary-foreground: 233 31% 22%;
     
-    --secondary: 215 28% 17%;
-    --secondary-foreground: 213 31% 91%;
+    --secondary: 233 31% 22%;
+    --secondary-foreground: 214 37% 95%;
     
-    --muted: 215 28% 17%;
-    --muted-foreground: 215 20% 65%;
+    --muted: 233 31% 22%;
+    --muted-foreground: 217 15% 70%;
     
-    --accent: 215 28% 17%;
-    --accent-foreground: 213 31% 91%;
+    --accent: 233 31% 22%;
+    --accent-foreground: 214 37% 95%;
     
-    --destructive: 0 63% 31%;
+    --destructive: 357 60% 40%;
     --destructive-foreground: 0 0% 100%;
     
-    --border: 215 28% 17%;
-    --input: 215 28% 17%;
-    --ring: 239 84% 67%;
+    --border: 233 31% 22%;
+    --input: 233 31% 22%;
+    --ring: 234 83% 75%;
+
+    --sidebar: 217 27% 9%;
+    --sidebar-foreground: 214 37% 95%;
+    --sidebar-primary: 234 83% 75%;
+    --sidebar-primary-foreground: 233 31% 22%;
+    --sidebar-accent: 233 31% 22%;
+    --sidebar-accent-foreground: 214 37% 95%;
+    --sidebar-border: 233 31% 22%;
+    --sidebar-ring: 234 83% 75%;
   }
 }
 
@@ -111,25 +159,10 @@
     font-feature-settings: "rlig" 1, "calt" 1;
   }
   
-  /* Typography Scale */
+  /* Headings inherit size/weight from each template, as in the design system.
+     A global size scale would override small card headings like "Availability". */
   h1, h2, h3, h4, h5, h6 {
-    @apply font-bold tracking-tight font-display;
-  }
-  
-  h1 {
-    @apply text-3xl sm:text-4xl lg:text-5xl;
-  }
-  
-  h2 {
-    @apply text-2xl sm:text-3xl lg:text-4xl;
-  }
-  
-  h3 {
-    @apply text-xl sm:text-2xl;
-  }
-  
-  h4 {
-    @apply text-lg sm:text-xl;
+    @apply font-display tracking-tight;
   }
   
   /* Focus styles */
@@ -240,6 +273,21 @@
   .input-icon-right {
     @apply pr-10;
   }
+}
+
+@keyframes ripple {
+  0% {
+    transform: scale(0);
+    opacity: 0.5;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 0;
+  }
+}
+
+.animate-ripple {
+  animation: ripple 0.7s ease-out forwards;
 }
 
 /* ============================================
@@ -516,11 +564,22 @@
 @layer base {
   /* Input defaults live in the base layer so component utilities can override them */
   input, select, textarea {
-    @apply border-border text-sm transition-colors;
+    @apply border-input text-sm transition-colors;
   }
 
-  button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible {
+  select {
+    -webkit-appearance: none !important;
+    -moz-appearance: none !important;
+    appearance: none !important;
+    background-image: none !important;
+  }
+
+  button:focus-visible, a:focus-visible {
     @apply outline-none ring-2 ring-primary ring-offset-2;
+  }
+
+  input:focus-visible, select:focus-visible, textarea:focus-visible {
+    @apply outline-none border-ring ring-2 ring-ring/30;
   }
 }
 /* Reduced motion */

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 export const WorkerVerificationActionSchema = z.object({
-  workerId: z.string().uuid(),
+  workerId: z.string().uuid().optional(),
   action: z.enum(['approve', 'reject']),
   note: z.string().max(500).optional(),
 });

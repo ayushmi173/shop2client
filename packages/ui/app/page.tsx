@@ -1,703 +1,500 @@
 'use client';
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useEffect } from 'react';
 import Link from 'next/link';
-import {
-  Search,
-  MapPin,
-  Shield,
-  Star,
-  Clock,
-  ArrowRight,
-  CheckCircle,
-  Users,
-  Briefcase,
-  Phone,
-  Zap,
-  Award,
-  TrendingUp,
-  Download,
-  Apple,
-  Play,
-  Wrench,
-  Hammer,
-  Sparkles,
-  Car,
-  Paintbrush,
-  Snowflake,
-  ChefHat,
-} from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { Carousel, TestimonialCarousel } from '@/components/ui/carousel';
-import {
-  HeroIllustration,
-  BookingIllustration,
-  GrowthIllustration,
-  MobileAppIllustration,
-} from '@/components/ui/illustrations';
-import { api } from '@/lib/api';
+import { useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-import type { Profession } from '@/types';
-
-const heroSlides = [
-  {
-    title: 'Find Trusted Local Workers',
-    subtitle: 'Near You',
-    description:
-      'Connect with verified plumbers, electricians, maids, and other service professionals in your neighborhood.',
-    illustration: HeroIllustration,
-    gradient: 'from-indigo-400 via-indigo-500 to-purple-500',
-  },
-  {
-    title: 'Book Services',
-    subtitle: 'Instantly',
-    description:
-      'Compare ratings, read reviews, and book the best professionals with just a few taps.',
-    illustration: BookingIllustration,
-    gradient: 'from-purple-400 via-pink-400 to-rose-400',
-  },
-  {
-    title: 'Grow Your Business',
-    subtitle: 'As a Worker',
-    description:
-      'Join thousands of professionals earning on LocalConnect. Set your rates, manage bookings, get paid.',
-    illustration: GrowthIllustration,
-    gradient: 'from-emerald-400 via-teal-400 to-cyan-400',
-  },
-];
+import {
+  BadgeIndianRupee,
+  ArrowUpRight,
+  CheckCircle2,
+  LockKeyhole,
+  MapPin,
+  Search,
+  ShieldCheck,
+  Star,
+  Wrench,
+  Zap,
+  Sparkles,
+  Paintbrush,
+  Hammer,
+  Loader2,
+} from 'lucide-react';
+import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/design/ui';
+import { api } from '@/lib/api';
+import { useAuthStore } from '@/stores/auth';
+import type { WorkerDetail, WorkerListItem } from '@/types';
 
 const popularServices = [
-  { slug: 'plumber', name: 'Plumber', icon: Wrench, color: 'bg-blue-100 text-blue-600 group-hover:bg-blue-200', count: '500+' },
-  { slug: 'electrician', name: 'Electrician', icon: Zap, color: 'bg-amber-100 text-amber-600 group-hover:bg-amber-200', count: '450+' },
-  { slug: 'carpenter', name: 'Carpenter', icon: Hammer, color: 'bg-orange-100 text-orange-600 group-hover:bg-orange-200', count: '320+' },
-  { slug: 'maid', name: 'Maid', icon: Sparkles, color: 'bg-emerald-100 text-emerald-600 group-hover:bg-emerald-200', count: '680+' },
-  { slug: 'mechanic', name: 'Mechanic', icon: Car, color: 'bg-slate-100 text-slate-600 group-hover:bg-slate-200', count: '290+' },
-  { slug: 'painter', name: 'Painter', icon: Paintbrush, color: 'bg-purple-100 text-purple-600 group-hover:bg-purple-200', count: '210+' },
-  { slug: 'ac-technician', name: 'AC Technician', icon: Snowflake, color: 'bg-cyan-100 text-cyan-600 group-hover:bg-cyan-200', count: '180+' },
-  { slug: 'cook', name: 'Cook', icon: ChefHat, color: 'bg-rose-100 text-rose-600 group-hover:bg-rose-200', count: '150+' },
+  { problem: 'Leaking tap?', mobileLabel: 'Leaking tap', service: 'Plumbing', search: 'Plumber', icon: Wrench },
+  { problem: 'Power issue?', mobileLabel: 'Power issue', service: 'Electrical', search: 'Electrician', icon: Zap },
+  { problem: 'Need a deep clean?', mobileLabel: 'Deep clean', service: 'Home cleaning', search: 'Cleaning', icon: Sparkles },
+  { problem: 'Walls need a refresh?', mobileLabel: 'Painting', service: 'Painting', search: 'Painter', icon: Paintbrush },
+  { problem: 'Furniture needs fixing?', mobileLabel: 'Furniture fix', service: 'Carpentry', search: 'Carpenter', icon: Hammer },
 ];
 
-const testimonials = [
+interface HomeTestimonial {
+  id: string;
+  rating: number;
+  comment: string;
+  authorName: string;
+  professionName: string;
+}
+
+const cards = [
   {
-    id: '1',
-    name: 'Priya Sharma',
-    role: 'Homeowner',
-    rating: 5,
-    comment:
-      'Found an amazing electrician within minutes. He was professional, on time, and fixed my issue quickly. The trust score feature really helped me choose the right person!',
-    location: 'Mumbai',
+    title: 'How it works',
+    description: 'Find trusted help, connect directly, and book with confidence.',
+    href: '/how-it-works',
+    cta: 'See how it works',
   },
   {
-    id: '2',
-    name: 'Rajesh Kumar',
-    role: 'Business Owner',
-    rating: 5,
-    comment:
-      'I use LocalConnect for all my office maintenance needs. The workers are verified, and I love that I can see their reviews before booking. Highly recommended!',
-    location: 'Delhi',
+    title: 'Become a pro',
+    description: 'Grow your local business by connecting with nearby customers.',
+    href: '/become-a-pro',
+    cta: 'Get started',
   },
   {
-    id: '3',
-    name: 'Anita Patel',
-    role: 'Working Professional',
-    rating: 5,
-    comment:
-      "As a busy professional, I don't have time to search for reliable help. LocalConnect made it super easy to find a trusted maid who now works with us regularly.",
-    location: 'Bangalore',
-  },
-  {
-    id: '4',
-    name: 'Suresh Reddy',
-    role: 'Plumber on LocalConnect',
-    rating: 5,
-    comment:
-      'Joining LocalConnect as a worker was the best decision. I get regular jobs, manage my schedule, and have built a great reputation with 200+ completed jobs!',
-    location: 'Hyderabad',
+    title: 'Support',
+    description: 'Get help with bookings and using MistriPe.',
+    href: '/support',
+    cta: 'Get support',
   },
 ];
 
-const stats = [
-  { value: '50K+', label: 'Active Users', icon: Users },
-  { value: '10K+', label: 'Verified Workers', icon: Briefcase },
-  { value: '100K+', label: 'Jobs Completed', icon: CheckCircle },
-  { value: '4.8', label: 'Average Rating', icon: Star },
+const howItWorksSteps = [
+  ['Choose a service', 'Tell us what you need and where you need it.'],
+  ['Compare local pros', 'Review profiles, experience, and customer feedback.'],
+  ['Connect with confidence', 'Discuss the job directly and agree on the details.'],
 ];
 
-const howItWorks = [
+const trustPoints = [
   {
-    step: 1,
-    title: 'Search',
-    description: 'Find workers by profession or service type in your area',
-    icon: Search,
-    color: 'from-blue-400 to-indigo-400',
+    title: 'Verified professionals',
+    description: 'Every pro is checked before joining.',
+    icon: ShieldCheck,
   },
   {
-    step: 2,
-    title: 'Compare',
-    description: 'View ratings, reviews, pricing and trust scores',
-    icon: TrendingUp,
-    color: 'from-purple-400 to-pink-400',
+    title: 'Upfront pricing',
+    description: 'Know the cost before work begins.',
+    icon: BadgeIndianRupee,
   },
   {
-    step: 3,
-    title: 'Book',
-    description: 'Send a request and get instant confirmation',
-    icon: Phone,
-    color: 'from-orange-400 to-rose-400',
-  },
-  {
-    step: 4,
-    title: 'Done',
-    description: 'Get the job done and leave a review',
-    icon: CheckCircle,
-    color: 'from-emerald-400 to-teal-400',
+    title: 'Your number stays private',
+    description: 'Share your contact only when you choose.',
+    icon: LockKeyhole,
   },
 ];
 
 export default function HomePage() {
   const router = useRouter();
-  const [selectedProfession, setSelectedProfession] = useState<string>('');
-  const [location, setLocation] = useState('');
+  const { user, isAuthenticated, hydrated } = useAuthStore();
+  const isAdmin = user?.role === 'ADMIN';
 
-  const { data: professions = [] } = useQuery({
-    queryKey: ['professions'],
+  useEffect(() => {
+    if (hydrated && isAuthenticated && isAdmin) router.replace('/admin');
+  }, [hydrated, isAuthenticated, isAdmin, router]);
+
+  const { data: testimonials = [] } = useQuery({
+    queryKey: ['home-testimonials'],
+    enabled: !isAdmin,
     queryFn: async () => {
-      const response = await api.get<Profession[]>('/api/v1/professions');
-      return response.data || [];
+      const response = await api.get<HomeTestimonial[]>('/api/v1/reviews/featured');
+      return response.data ?? [];
     },
+    staleTime: 5 * 60 * 1000,
   });
 
-  const popularCities = [
-    'Mumbai',
-    'Delhi',
-    'Bangalore',
-    'Hyderabad',
-    'Chennai',
-    'Kolkata',
-    'Pune',
-    'Ahmedabad',
-    'Jaipur',
-    'Lucknow',
-    'Kanpur',
-    'Nagpur',
-  ];
+  if (hydrated && isAuthenticated && isAdmin) {
+    return (
+      <div className="flex min-h-[60vh] items-center justify-center gap-2 text-sm text-muted-foreground">
+        <Loader2 className="size-4 animate-spin" />
+        Opening admin console…
+      </div>
+    );
+  }
 
-  const handleSearch = (e?: React.FormEvent) => {
-    e?.preventDefault();
-
-    const params = new URLSearchParams();
-    if (selectedProfession) params.set('profession', selectedProfession);
-    if (location.trim()) params.set('city', location.trim());
-
-    router.push(`/workers${params.toString() ? `?${params.toString()}` : ''}`);
-  };
+  const searchForm = (compact = false) => (
+    <form
+      action="/workers"
+      method="get"
+      className={`grid gap-1.5 rounded-2xl border border-border bg-card p-2 shadow-sm ${
+        compact
+          ? 'grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,1fr)_auto]'
+          : 'w-full max-w-2xl sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]'
+      }`}
+    >
+      <label className={`flex min-w-0 items-center gap-2 rounded-xl px-3 py-2 focus-within:bg-muted ${compact ? 'col-span-2' : ''}`}>
+        <Search className="size-4 shrink-0 text-primary" aria-hidden="true" />
+        <input
+          type="search"
+          name="search"
+          placeholder="Service, e.g. plumber"
+          aria-label="Service"
+          className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+        />
+      </label>
+      <label className={`flex min-w-0 items-center gap-2 rounded-xl px-3 py-2 focus-within:bg-muted ${compact ? 'col-span-1' : ''}`}>
+        <MapPin className="size-4 shrink-0 text-primary" aria-hidden="true" />
+        <input
+          type="text"
+          name="city"
+          placeholder="Your city"
+          aria-label="City"
+          className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+        />
+      </label>
+      <Button
+        type="submit"
+        size={compact ? 'default' : 'lg'}
+        className={compact ? 'w-auto px-4' : 'w-full sm:w-auto'}
+      >
+        <Search className="size-4" />
+        Find help
+      </Button>
+    </form>
+  );
 
   return (
-    <div className="flex flex-col">
-      {/* Hero Carousel Section */}
-      <Carousel autoPlay interval={6000} showDots showArrows>
-        {heroSlides.map((slide, index) => (
-          <section
-            key={index}
-            className={`bg-gradient-to-br ${slide.gradient} py-16 lg:py-24 relative overflow-hidden`}
-          >
-            {/* Background Pattern */}
-            <div className="absolute inset-0 bg-hero-pattern opacity-10" />
-            <div className="absolute top-0 right-0 w-[600px] h-[600px] bg-white/5 rounded-full -translate-y-1/2 translate-x-1/3" />
-            <div className="absolute bottom-0 left-0 w-[400px] h-[400px] bg-white/5 rounded-full translate-y-1/2 -translate-x-1/3" />
-
-            <div className="container relative z-10">
-              <div className="grid lg:grid-cols-2 gap-8 lg:gap-12 items-center">
-                <div className="text-white order-2 lg:order-1">
-                  <Badge className="bg-white/20 text-white hover:bg-white/30 mb-4 backdrop-blur-sm">
-                    #1 Service Marketplace in India
-                  </Badge>
-                  <h1 className="text-3xl sm:text-4xl lg:text-5xl xl:text-6xl font-bold tracking-tight mb-2">
-                    {slide.title}
-                  </h1>
-                  <h2 className="text-3xl sm:text-4xl lg:text-5xl xl:text-6xl font-bold tracking-tight text-white/90 mb-6">
-                    {slide.subtitle}
-                  </h2>
-                  <p className="text-base sm:text-lg text-white/80 mb-8 max-w-lg">
-                    {slide.description}
-                  </p>
-
-                  {/* Search Box */}
-                  <form
-                    onSubmit={handleSearch}
-                    className="bg-white rounded-2xl p-2 shadow-2xl max-w-xl"
-                  >
-                    <div className="flex flex-col sm:flex-row gap-2">
-                      {/* Service Category Select */}
-                      <div className="flex-1 relative">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-                        <select
-                          value={selectedProfession}
-                          onChange={(e) => setSelectedProfession(e.target.value)}
-                          className="pl-10 h-11 border-0 focus-visible:ring-0 text-gray-900 w-full bg-transparent appearance-none"
-                        >
-                          <option value="">What service do you need?</option>
-                          {professions.map((p) => (
-                            <option key={p.slug} value={p.slug}>
-                              {p.name}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      {/* Location Select */}
-                      <div className="relative sm:w-40">
-                        <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-                        <select
-                          value={location}
-                          onChange={(e) => setLocation(e.target.value)}
-                          className="pl-10 h-11 border-0 focus-visible:ring-0 text-gray-900 w-full bg-transparent appearance-none"
-                        >
-                          <option value="">Location</option>
-                          {popularCities.map((city) => (
-                            <option key={city} value={city}>
-                              {city}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <Button
-                        type="submit"
-                        size="lg"
-                        className="h-11 px-6 w-full sm:w-auto shadow-lg"
-                      >
-                        Search
-                        <ArrowRight className="w-4 h-4 ml-2" />
-                      </Button>
-                    </div>
-                  </form>
-
-                  {/* Trust Indicators */}
-                  <div className="flex flex-wrap items-center gap-4 mt-6">
-                    <div className="flex items-center gap-2 text-white/80 text-sm">
-                      <Shield className="w-4 h-4" />
-                      <span>Verified Professionals</span>
-                    </div>
-                    <div className="flex items-center gap-2 text-white/80 text-sm">
-                      <Star className="w-4 h-4 fill-yellow-400 text-yellow-400" />
-                      <span>4.8/5 Average Rating</span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Illustration */}
-                <div className="order-1 lg:order-2 flex justify-center">
-                  <div className="w-full max-w-md lg:max-w-lg animate-float">
-                    <slide.illustration className="drop-shadow-2xl" />
-                  </div>
-                </div>
-              </div>
-            </div>
-          </section>
-        ))}
-      </Carousel>
-
-      {/* Stats Section */}
-      <section className="py-6 sm:py-8 bg-slate-800 text-white">
-        <div className="container">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-6 sm:gap-8">
-            {stats.map((stat) => (
-              <div key={stat.label} className="text-center">
-                <div className="flex items-center justify-center gap-2 mb-2">
-                  <stat.icon className="w-5 h-5 sm:w-6 sm:h-6 text-primary" />
-                  <span className="text-2xl sm:text-3xl font-bold">{stat.value}</span>
-                </div>
-                <p className="text-gray-400 text-sm">{stat.label}</p>
-              </div>
-            ))}
+    <div className="bg-background text-foreground">
+      {/* Mobile / phone layout */}
+        <main className="flex flex-col gap-4 px-4 pb-6 lg:hidden">
+        <section className="relative flex min-h-72 flex-col justify-end overflow-hidden rounded-3xl bg-slate-900 p-6 text-white shadow-md">
+          <img
+            src="/assets/generated/344d55cd-4d24-4a7e-a1bb-39e37681af07.jpg"
+            alt="A welcoming homeowner meeting local professionals outside an apartment"
+            className="absolute inset-0 z-0 size-full object-cover object-center"
+          />
+          <div className="absolute inset-0 z-10 bg-gradient-to-t from-slate-950/90 via-slate-950/25 to-transparent" />
+          <div className="relative z-20">
+            <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/85">
+              Local help, made simple
+            </p>
+            <h1 className="max-w-[16ch] text-4xl font-bold leading-[1.08] tracking-tight">
+              Home problems? Meet your local pro.
+            </h1>
+            <p className="mt-2 max-w-xs text-sm leading-5 text-white/85">
+              Find trusted help and connect directly.
+            </p>
           </div>
-        </div>
-      </section>
+        </section>
 
-      {/* Popular Services */}
-      <section className="py-12 sm:py-16 lg:py-20">
-        <div className="container">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8">
-            <div>
-              <Badge variant="purple" className="mb-2">Popular</Badge>
-              <h2 className="text-2xl sm:text-3xl font-bold">Browse Services</h2>
-              <p className="text-muted-foreground mt-1">
-                Choose from our wide range of professional services
-              </p>
-            </div>
-            <Link href="/workers">
-              <Button variant="outline" size="lg" className="group w-full sm:w-auto">
-                View All Services
-                <ArrowRight className="w-4 h-4 ml-2 group-hover:translate-x-1 transition-transform" />
-              </Button>
+        {searchForm(true)}
+
+        <Link
+          href="/ai"
+          className="flex items-center gap-3 rounded-2xl border border-primary/20 bg-primary/[0.04] p-4 transition-colors hover:bg-primary/[0.08]"
+        >
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+            <Sparkles className="size-5" aria-hidden="true" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-semibold">Not sure which service you need?</span>
+            <span className="mt-0.5 block text-xs text-muted-foreground">Describe the problem in your own words</span>
+          </span>
+          <ArrowUpRight className="size-4 shrink-0 text-primary" aria-hidden="true" />
+        </Link>
+
+        <section aria-labelledby="mobile-popular-services">
+          <h2 id="mobile-popular-services" className="mb-3 text-base font-semibold">
+            What needs fixing today?
+          </h2>
+          <div className="grid grid-cols-2 gap-2.5">
+            {popularServices.map(({ problem, mobileLabel, service, search, icon: Icon }) => (
+              <Link
+                key={problem}
+                href={`/workers?search=${encodeURIComponent(search)}`}
+                className="flex min-h-[76px] items-center gap-3 rounded-2xl border border-border bg-card px-3 py-3 shadow-sm transition-all hover:border-primary/40 hover:shadow-md"
+              >
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                  <Icon className="size-5" aria-hidden="true" />
+                </span>
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-semibold">{mobileLabel}</span>
+                  <span className="mt-0.5 block text-xs text-muted-foreground">{service}</span>
+                </span>
+              </Link>
+            ))}
+            <Link
+              href="/workers"
+              className="flex min-h-[76px] items-center gap-3 rounded-2xl border border-dashed border-primary/30 bg-primary/[0.03] px-3 py-3 transition-colors hover:bg-primary/[0.07]"
+            >
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                <Search className="size-5" aria-hidden="true" />
+              </span>
+              <span>
+                <span className="block text-sm font-semibold">Something else?</span>
+                <span className="mt-0.5 block text-xs text-muted-foreground">Browse all services</span>
+              </span>
             </Link>
           </div>
+        </section>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3 sm:gap-4">
-            {popularServices.map((service) => (
-              <Link key={service.slug} href={`/workers?profession=${service.slug}`}>
-                <Card className="card-interactive h-full group border-0 shadow-sm hover:shadow-xl">
-                  <CardContent className="p-4 text-center">
-                    <div
-                      className={`w-14 h-14 ${service.color} rounded-2xl flex items-center justify-center mx-auto mb-3 transition-all group-hover:scale-110`}
-                    >
-                      <service.icon className="w-7 h-7" />
-                    </div>
-                    <p className="font-semibold text-sm mb-1">{service.name}</p>
-                    <p className="text-xs text-muted-foreground">{service.count} pros</p>
-                  </CardContent>
-                </Card>
+        {!isAuthenticated && (
+          <div className="flex items-center justify-between border-b border-border pb-3 text-sm">
+            <Link href="/auth?mode=signup" className="font-medium text-primary">
+              Join MistriPe
+            </Link>
+            <Link href="/auth" className="text-muted-foreground">
+              Already a member? Sign in
+            </Link>
+          </div>
+        )}
+
+        <nav aria-label="More information" className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-muted-foreground">
+          <Link href="/how-it-works" className="hover:text-primary">How it works</Link>
+          <Link href="/become-a-pro" className="hover:text-primary">Become a pro</Link>
+          <Link href="/support" className="hover:text-primary">Support</Link>
+        </nav>
+
+        <section className="rounded-2xl border border-border bg-card p-4" aria-labelledby="mobile-how-it-works">
+          <h2 id="mobile-how-it-works" className="text-base font-semibold">
+            A simple way to get it done
+          </h2>
+          <ol className="mt-4 flex flex-col gap-4">
+            {howItWorksSteps.map(([title, description], index) => (
+              <li key={title} className="flex items-start gap-3">
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary">
+                  {index + 1}
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-sm font-semibold">{title}</span>
+                  <span className="mt-0.5 block text-xs leading-5 text-muted-foreground">
+                    {description}
+                  </span>
+                </span>
+              </li>
+            ))}
+          </ol>
+        </section>
+
+        <section className="rounded-2xl bg-primary/5 p-4" aria-label="Why choose MistriPe">
+          <div className="flex flex-col divide-y divide-primary/10">
+            {trustPoints.map(({ title, description, icon: Icon }) => (
+              <div key={title} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
+                <Icon className="size-5 shrink-0 text-primary" aria-hidden="true" />
+                <span className="min-w-0">
+                  <span className="block text-sm font-semibold">{title}</span>
+                  <span className="mt-0.5 block text-xs text-muted-foreground">{description}</span>
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {testimonials.length > 0 && (
+          <section aria-labelledby="mobile-testimonials">
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <h2 id="mobile-testimonials" className="text-base font-semibold">
+                What customers say
+              </h2>
+              <span className="text-xs text-muted-foreground">Real customer reviews</span>
+            </div>
+            <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2">
+              {testimonials.map((review) => (
+                <blockquote
+                  key={review.id}
+                  className="min-w-full snap-center rounded-2xl border border-border bg-card p-4"
+                >
+                  <div className="flex items-center gap-1 text-sm font-semibold">
+                    <Star className="size-4 fill-chart-3 text-chart-3" aria-hidden="true" />
+                    {review.rating.toFixed(1)}
+                    <span className="ml-auto text-xs font-normal text-muted-foreground">
+                      {review.professionName}
+                    </span>
+                  </div>
+                  <p className="mt-3 text-sm leading-6 text-muted-foreground">
+                    “{review.comment}”
+                  </p>
+                  <footer className="mt-3 border-t border-border pt-3 text-xs font-semibold">
+                    {review.authorName}
+                  </footer>
+                </blockquote>
+              ))}
+            </div>
+          </section>
+        )}
+      </main>
+
+      {/* Desktop / web layout */}
+      <main className="mx-auto hidden w-full max-w-7xl px-8 pb-12 lg:block">
+        <section className="grid items-center gap-16 py-14 lg:grid-cols-2 lg:py-16">
+          <div className="flex flex-col items-start gap-6">
+            <p className="text-sm font-semibold tracking-wide text-primary">
+              LOCAL HELP, MADE SIMPLE
+            </p>
+            <h1 className="text-5xl font-bold leading-tight tracking-tight text-foreground">
+              Home problems? Meet your local pro.
+            </h1>
+            <p className="max-w-xl text-lg leading-relaxed text-muted-foreground">
+              Book verified local professionals, message or call directly, and know what to
+              expect.
+            </p>
+            {searchForm()}
+            <Link href="/ai" className="inline-flex items-center gap-2 text-sm font-medium text-primary hover:underline">
+              <Sparkles className="size-4" aria-hidden="true" />
+              Not sure which service you need? Describe the problem
+            </Link>
+            <div className="flex flex-wrap items-center gap-3">
+              {!isAuthenticated && (
+                <Button asChild size="lg" variant="outline" className="hover:bg-accent">
+                  <Link href="/auth?mode=signup">Create an account</Link>
+                </Button>
+              )}
+            </div>
+            {!isAuthenticated && (
+              <Link
+                href="/auth"
+                className="text-sm font-normal text-muted-foreground hover:text-primary"
+              >
+                Already have an account? Sign in
+              </Link>
+            )}
+          </div>
+
+          <div className="relative h-96 overflow-hidden rounded-xl border border-border bg-muted">
+            <img
+              src="/assets/generated/344d55cd-4d24-4a7e-a1bb-39e37681af07.jpg"
+              alt="A friendly Indian homeowner meeting verified local professionals outside an apartment"
+              className="size-full object-cover"
+            />
+          </div>
+        </section>
+
+        <section className="mt-10" aria-labelledby="popular-services">
+          <div className="mb-4 flex items-end justify-between gap-4">
+            <div>
+              <h2 id="popular-services" className="text-2xl font-semibold tracking-tight">
+                What needs fixing today?
+              </h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Pick a problem and find the right kind of local professional.
+              </p>
+            </div>
+            <Link href="/workers" className="text-sm font-medium text-primary hover:underline">
+              Browse all services
+            </Link>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-6 xl:grid-cols-5">
+            {popularServices.map(({ problem, service, search, icon: Icon }, index) => (
+              <Link
+                key={problem}
+                href={`/workers?search=${encodeURIComponent(search)}`}
+                className={`group flex min-h-0 items-center gap-3 rounded-xl border border-border bg-card p-3 transition-all hover:border-primary/40 hover:bg-primary/[0.02] hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:col-span-2 xl:col-span-1 ${
+                  index === 3 ? 'md:col-start-2 xl:col-start-auto' : ''
+                }`}
+              >
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
+                  <Icon className="size-4" aria-hidden="true" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <span className="line-clamp-2 text-sm font-semibold leading-snug">
+                    {problem}
+                  </span>
+                  <span className="mt-0.5 block text-xs text-muted-foreground">{service}</span>
+                </div>
+                <ArrowUpRight className="size-4 shrink-0 text-primary transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" aria-hidden="true" />
               </Link>
             ))}
           </div>
-        </div>
-      </section>
+        </section>
 
-      {/* How It Works */}
-      <section className="py-16 sm:py-20 lg:py-24 bg-white relative overflow-hidden">
-        {/* Background decoration */}
-        <div className="absolute inset-0 bg-[linear-gradient(to_right,#f1f5f9_1px,transparent_1px),linear-gradient(to_bottom,#f1f5f9_1px,transparent_1px)] bg-[size:4rem_4rem] opacity-50" />
-        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[400px] bg-gradient-to-b from-indigo-50/50 to-transparent rounded-full blur-3xl" />
-        
-        <div className="container relative">
-          <div className="text-center mb-12 sm:mb-16">
-            <div className="inline-flex items-center gap-2 bg-indigo-50 text-indigo-600 px-4 py-2 rounded-full text-sm font-medium mb-4">
-              <span className="w-2 h-2 bg-indigo-400 rounded-full animate-pulse" />
-              Simple 4-Step Process
-            </div>
-            <h2 className="text-3xl sm:text-4xl lg:text-5xl font-bold mb-4 text-gray-900">
-              How It Works
-            </h2>
-            <p className="text-gray-500 max-w-xl mx-auto text-lg">
-              Get any task done in minutes with our streamlined booking process
-            </p>
-          </div>
-
-          {/* Steps Container */}
-          <div className="relative">
-            {/* Connection Line - Desktop */}
-            <div className="hidden lg:block absolute top-[72px] left-[12%] right-[12%] h-[2px]">
-              <div className="w-full h-full bg-gradient-to-r from-indigo-200 via-purple-200 via-pink-200 to-emerald-200 rounded-full" />
-              <div className="absolute top-0 left-0 w-1/3 h-full bg-gradient-to-r from-indigo-300 to-transparent rounded-full animate-pulse" />
-            </div>
-
-            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-8 lg:gap-6">
-              {howItWorks.map((item, index) => (
-                <div key={item.step} className="relative group">
-                  {/* Card */}
-                  <div className="bg-white rounded-2xl p-6 sm:p-8 border border-gray-100 shadow-sm hover:shadow-xl hover:border-gray-200 transition-all duration-300 h-full">
-                    {/* Step Number & Icon Row */}
-                    <div className="flex items-center justify-between mb-6">
-                      {/* Icon */}
-                      <div className={`w-14 h-14 bg-gradient-to-br ${item.color} rounded-2xl flex items-center justify-center shadow-lg group-hover:scale-110 group-hover:rotate-3 transition-all duration-300`}>
-                        <item.icon className="w-7 h-7 text-white" />
-                      </div>
-                      {/* Step Number */}
-                      <div className="flex items-center justify-center w-10 h-10 rounded-full bg-gray-50 border-2 border-gray-100 group-hover:border-indigo-200 group-hover:bg-indigo-50 transition-colors">
-                        <span className="text-lg font-bold text-gray-400 group-hover:text-indigo-500 transition-colors">
-                          {item.step}
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Content */}
-                    <h3 className="font-bold text-xl text-gray-900 mb-2">{item.title}</h3>
-                    <p className="text-gray-500 text-sm leading-relaxed">{item.description}</p>
-
-                    {/* Hover Arrow */}
-                    <div className="mt-4 flex items-center text-indigo-500 text-sm font-medium opacity-0 group-hover:opacity-100 transition-opacity">
-                      {index < howItWorks.length - 1 ? (
-                        <>
-                          Next Step
-                          <ArrowRight className="w-4 h-4 ml-1 group-hover:translate-x-1 transition-transform" />
-                        </>
-                      ) : (
-                        <>
-                          All Done!
-                          <CheckCircle className="w-4 h-4 ml-1" />
-                        </>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Mobile Connection Arrow */}
-                  {index < howItWorks.length - 1 && (
-                    <div className="sm:hidden flex justify-center my-4">
-                      <div className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center">
-                        <ArrowRight className="w-4 h-4 text-gray-400 rotate-90" />
-                      </div>
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Bottom CTA */}
-          <div className="mt-12 sm:mt-16 text-center">
-            <div className="inline-flex flex-col sm:flex-row items-center gap-4 bg-gradient-to-r from-gray-50 to-indigo-50/50 rounded-2xl p-6 sm:p-8 border border-gray-100">
-              <div className="text-center sm:text-left">
-                <p className="font-semibold text-gray-900">Ready to get started?</p>
-                <p className="text-sm text-gray-500">Find the perfect professional for your needs</p>
-              </div>
-              <Link href="/workers">
-                <Button size="lg" className="shadow-md">
-                  Browse Services
-                  <ArrowRight className="w-4 h-4 ml-2" />
+        <section className="mt-12 grid gap-5 md:grid-cols-3">
+          {cards.map((card) => (
+            <Card
+              key={card.title}
+              className="flex h-full flex-col transition-colors hover:border-primary/40 hover:shadow-sm"
+            >
+              <CardHeader className="gap-3">
+                <CardTitle className="text-xl">{card.title}</CardTitle>
+                <CardDescription>{card.description}</CardDescription>
+              </CardHeader>
+              <CardContent className="mt-auto">
+                <Button asChild variant="outline" className="hover:bg-accent">
+                  <Link href={card.href}>{card.cta}</Link>
                 </Button>
+              </CardContent>
+            </Card>
+          ))}
+        </section>
+
+        <section className="mt-12 rounded-3xl bg-primary/5 px-6 py-8 sm:px-10">
+          <div className="mx-auto max-w-4xl">
+            <div className="text-center">
+              <p className="text-sm font-semibold text-primary">SIMPLE FROM START TO FINISH</p>
+              <h2 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">
+                A better way to get things done
+              </h2>
+            </div>
+            <ol className="mt-8 grid gap-6 md:grid-cols-3">
+              {howItWorksSteps.map(([title, description], index) => (
+                <li key={title} className="flex gap-4">
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground">
+                    {index + 1}
+                  </span>
+                  <div>
+                    <h3 className="font-semibold">{title}</h3>
+                    <p className="mt-1 text-sm leading-6 text-muted-foreground">{description}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </section>
+
+        <section className="mt-10 divide-y divide-border overflow-hidden rounded-xl border border-border bg-muted/60 md:grid md:grid-cols-3 md:divide-x md:divide-y-0">
+          {trustPoints.map(({ title, description, icon: Icon }) => (
+            <div key={title} className="flex items-center gap-3 px-5 py-4 md:justify-center md:px-6 md:py-6">
+              <Icon className="size-5 shrink-0 text-primary" aria-hidden="true" />
+              <div>
+                <p className="text-sm font-semibold text-foreground">{title}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{description}</p>
+              </div>
+            </div>
+          ))}
+        </section>
+
+        {testimonials.length > 0 && (
+          <section className="mt-12" aria-labelledby="customer-testimonials">
+            <div className="mb-5 flex items-end justify-between gap-4">
+              <div>
+                <p className="text-sm font-semibold text-primary">REAL CUSTOMER FEEDBACK</p>
+                <h2 id="customer-testimonials" className="mt-1 text-2xl font-semibold tracking-tight">
+                  Good work speaks for itself
+                </h2>
+              </div>
+              <Link href="/workers" className="text-sm font-medium text-primary hover:underline">
+                Find a professional
               </Link>
             </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Features Section */}
-      <section className="py-12 sm:py-16 lg:py-20">
-        <div className="container">
-          <div className="grid lg:grid-cols-2 gap-8 lg:gap-12 items-center">
-            <div className="order-2 lg:order-1">
-              <Badge variant="success" className="mb-3">Why Choose Us</Badge>
-              <h2 className="text-2xl sm:text-3xl lg:text-4xl font-bold mb-6">
-                Features That Make Us <span className="text-gradient">Stand Out</span>
-              </h2>
-              <div className="space-y-5">
-                {[
-                  {
-                    icon: Shield,
-                    title: 'Verified & Trusted Workers',
-                    description:
-                      'All workers undergo thorough background checks and verification process.',
-                    color: 'from-emerald-400 to-teal-400',
-                  },
-                  {
-                    icon: Zap,
-                    title: 'Instant Booking',
-                    description:
-                      'Book services instantly with real-time availability and confirmation.',
-                    color: 'from-amber-400 to-orange-400',
-                  },
-                  {
-                    icon: Award,
-                    title: 'Trust Score Algorithm',
-                    description:
-                      'Our unique algorithm rates workers based on reviews, completion rate, and more.',
-                    color: 'from-purple-400 to-pink-400',
-                  },
-                  {
-                    icon: Clock,
-                    title: '24/7 Emergency Services',
-                    description:
-                      'Some workers are available round the clock for urgent requirements.',
-                    color: 'from-blue-400 to-indigo-400',
-                  },
-                ].map((feature) => (
-                  <div key={feature.title} className="flex gap-4 group">
-                    <div className={`w-12 h-12 bg-gradient-to-br ${feature.color} rounded-xl flex items-center justify-center flex-shrink-0 shadow-lg group-hover:scale-110 transition-transform`}>
-                      <feature.icon className="w-6 h-6 text-white" />
+            <div className="grid gap-4 md:grid-cols-3">
+              {testimonials.map((review) => (
+                <Card key={review.id} className="flex h-full flex-col">
+                  <CardContent className="flex h-full flex-col p-6">
+                    <div className="flex items-center gap-1 text-sm font-semibold">
+                      <Star className="size-4 fill-chart-3 text-chart-3" aria-hidden="true" />
+                      {review.rating.toFixed(1)}
+                      <CheckCircle2
+                        className="ml-auto size-4 text-primary"
+                        aria-label="Customer review"
+                      />
                     </div>
-                    <div>
-                      <h3 className="font-semibold text-lg mb-1">{feature.title}</h3>
-                      <p className="text-sm text-muted-foreground">
-                        {feature.description}
+                    <blockquote className="mt-4 flex-1 text-sm leading-6 text-muted-foreground">
+                      “{review.comment}”
+                    </blockquote>
+                    <footer className="mt-5 border-t border-border pt-4">
+                      <p className="font-semibold">{review.authorName}</p>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Customer · {review.professionName}
                       </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
+                    </footer>
+                  </CardContent>
+                </Card>
+              ))}
             </div>
-
-            <div className="order-1 lg:order-2 relative">
-              <div className="bg-gradient-to-br from-indigo-100 via-purple-50 to-pink-100 rounded-3xl p-6 sm:p-8">
-                <HeroIllustration />
-              </div>
-              {/* Floating elements */}
-              <div className="absolute -top-4 -left-4 bg-white rounded-2xl p-4 shadow-lg animate-bounce-slow">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 bg-gradient-to-br from-emerald-400 to-teal-400 rounded-xl flex items-center justify-center">
-                    <Shield className="w-5 h-5 text-white" />
-                  </div>
-                  <div>
-                    <p className="font-bold text-lg">100%</p>
-                    <p className="text-xs text-gray-500">Verified</p>
-                  </div>
-                </div>
-              </div>
-              <div className="absolute -bottom-4 -right-4 bg-white rounded-2xl p-4 shadow-lg">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 bg-gradient-to-br from-blue-400 to-indigo-400 rounded-xl flex items-center justify-center">
-                    <Clock className="w-5 h-5 text-white" />
-                  </div>
-                  <div>
-                    <p className="font-bold text-lg">&lt;30min</p>
-                    <p className="text-xs text-gray-500">Response</p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Testimonials */}
-      <section className="py-12 sm:py-16 lg:py-20 bg-gradient-to-br from-slate-50 via-indigo-50/30 to-purple-50/30">
-        <div className="container">
-          <div className="text-center mb-10 sm:mb-12">
-            <Badge variant="gradient" className="mb-3">Testimonials</Badge>
-            <h2 className="text-2xl sm:text-3xl lg:text-4xl font-bold mb-4">Loved by Thousands</h2>
-            <p className="text-muted-foreground max-w-2xl mx-auto">
-              Join thousands of satisfied customers and service providers
-            </p>
-          </div>
-
-          <TestimonialCarousel testimonials={testimonials} />
-        </div>
-      </section>
-
-      {/* Become a Worker CTA */}
-      <section className="py-12 sm:py-16 lg:py-20">
-        <div className="container">
-          <Card className="bg-gradient-to-br from-emerald-400 via-teal-400 to-cyan-400 text-white overflow-hidden border-0 shadow-xl">
-            <CardContent className="p-6 sm:p-8 lg:p-12 relative">
-              {/* Background decorations */}
-              <div className="absolute right-0 top-0 w-64 h-64 bg-white/10 rounded-full -translate-y-1/2 translate-x-1/2" />
-              <div className="absolute left-20 bottom-0 w-32 h-32 bg-white/10 rounded-full translate-y-1/2" />
-              <div className="absolute right-1/4 bottom-1/4 w-20 h-20 bg-white/5 rounded-full" />
-
-              <div className="grid lg:grid-cols-2 gap-8 items-center relative z-10">
-                <div>
-                  <Badge className="bg-white/20 text-white border-0 mb-4">
-                    For Service Providers
-                  </Badge>
-                  <h2 className="text-2xl sm:text-3xl lg:text-4xl font-bold mb-4">
-                    Ready to Grow Your Business?
-                  </h2>
-                  <p className="text-white/90 mb-6 text-base sm:text-lg">
-                    Join thousands of professionals earning on LocalConnect. Set your rates, manage bookings, 
-                    build your reputation, and get paid on time.
-                  </p>
-                  <div className="flex flex-col sm:flex-row gap-3">
-                    <Link href="/worker/register">
-                      <Button 
-                        size="lg" 
-                        className="w-full sm:w-auto bg-white text-teal-600 hover:bg-gray-50 shadow-lg font-semibold"
-                      >
-                        <Briefcase className="w-5 h-5 mr-2" />
-                        Start Earning Today
-                        <ArrowRight className="w-4 h-4 ml-2" />
-                      </Button>
-                    </Link>
-                    <Link href="/workers">
-                      <Button 
-                        size="lg" 
-                        variant="outline" 
-                        className="w-full sm:w-auto bg-white text-teal-600 hover:bg-gray-50 shadow-lg font-semibold"
-                      >
-                        Learn More
-                      </Button>
-                    </Link>
-                  </div>
-                  
-                  {/* Stats */}
-                  <div className="flex flex-wrap gap-6 mt-8">
-                    <div>
-                      <p className="text-2xl sm:text-3xl font-bold">₹50K+</p>
-                      <p className="text-white/70 text-sm">Avg. Monthly Earnings</p>
-                    </div>
-                    <div>
-                      <p className="text-2xl sm:text-3xl font-bold">0%</p>
-                      <p className="text-white/70 text-sm">Commission (First 3 months)</p>
-                    </div>
-                    <div>
-                      <p className="text-2xl sm:text-3xl font-bold">10K+</p>
-                      <p className="text-white/70 text-sm">Active Workers</p>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="hidden lg:flex justify-center">
-                  <GrowthIllustration className="w-full max-w-md" />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-      </section>
-
-      {/* Mobile App Section */}
-      <section className="py-12 sm:py-16 lg:py-20 bg-slate-800 text-white overflow-hidden">
-        <div className="container">
-          <div className="grid lg:grid-cols-2 gap-8 lg:gap-12 items-center">
-            <div>
-              <Badge className="bg-primary/20 text-primary border-0 mb-4">Coming Soon</Badge>
-              <h2 className="text-2xl sm:text-3xl lg:text-4xl font-bold mb-4">
-                LocalConnect Mobile App
-              </h2>
-              <p className="text-gray-400 mb-6 text-base sm:text-lg">
-                Get notified when we launch our mobile app for iOS and Android. 
-                Book services on the go, track workers in real-time, and manage everything from your pocket.
-              </p>
-
-              <ul className="space-y-3 mb-8">
-                {[
-                  'Book services with one tap',
-                  'Real-time worker tracking',
-                  'In-app chat & calling',
-                  'Secure payments',
-                  'Push notifications',
-                ].map((feature) => (
-                  <li key={feature} className="flex items-center gap-3">
-                    <div className="w-6 h-6 rounded-full bg-primary/20 flex items-center justify-center">
-                      <CheckCircle className="w-4 h-4 text-primary" />
-                    </div>
-                    <span className="text-gray-300">{feature}</span>
-                  </li>
-                ))}
-              </ul>
-
-              <div className="flex flex-col sm:flex-row gap-3">
-                <Button 
-                  size="lg" 
-                  className="bg-white text-gray-900 hover:bg-gray-100 font-semibold"
-                  disabled
-                >
-                  <Apple className="w-5 h-5 mr-2" />
-                  <div className="text-left">
-                    <span className="text-xs block opacity-70">Download on</span>
-                    <span className="text-sm font-semibold">App Store</span>
-                  </div>
-                </Button>
-                <Button 
-                  size="lg"
-                  className="bg-white text-gray-900 hover:bg-gray-100 font-semibold"
-                  disabled
-                >
-                  <Play className="w-5 h-5 mr-2 fill-current" />
-                  <div className="text-left">
-                    <span className="text-xs block opacity-70">Get it on</span>
-                    <span className="text-sm font-semibold">Google Play</span>
-                  </div>
-                </Button>
-              </div>
-
-              <p className="text-sm text-gray-500 mt-4">
-                * App launching Q2 2026. Sign up for early access.
-              </p>
-            </div>
-
-            <div className="relative flex justify-center">
-              <div className="relative">
-                <MobileAppIllustration className="w-64 sm:w-72 lg:w-80 drop-shadow-2xl" />
-                
-                {/* Glow effect */}
-                <div className="absolute inset-0 bg-gradient-to-t from-primary/20 via-transparent to-transparent rounded-3xl blur-3xl -z-10" />
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
+          </section>
+        )}
+      </main>
     </div>
   );
 }

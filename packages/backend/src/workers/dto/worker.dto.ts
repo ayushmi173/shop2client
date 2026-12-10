@@ -47,6 +47,7 @@ export const UpdateWorkerProfileSchema = z.object({
   minimumCharge: z.number().min(0).optional(),
   isAvailable: z.boolean().optional(),
   emergencyAvailable: z.boolean().optional(),
+  leaderboardOptIn: z.boolean().optional(),
 });
 
 export type UpdateWorkerProfileDto = z.infer<typeof UpdateWorkerProfileSchema>;
@@ -55,14 +56,19 @@ export type UpdateWorkerProfileDto = z.infer<typeof UpdateWorkerProfileSchema>;
 // Worker Availability
 // ============================================
 
-export const AvailabilitySlotSchema = z.object({
-  dayOfWeek: z.enum([
-    'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'
-  ]),
-  startTime: z.string().regex(/^\d{2}:\d{2}$/, 'Time must be in HH:mm format'),
-  endTime: z.string().regex(/^\d{2}:\d{2}$/, 'Time must be in HH:mm format'),
-  isActive: z.boolean().default(true),
-});
+export const AvailabilitySlotSchema = z
+  .object({
+    dayOfWeek: z.enum([
+      'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'
+    ]),
+    startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Time must be in HH:mm format (00:00-23:59)'),
+    endTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Time must be in HH:mm format (00:00-23:59)'),
+    isActive: z.boolean().default(true),
+  })
+  .refine((slot) => slot.startTime < slot.endTime, {
+    message: 'End time must be after start time',
+    path: ['endTime'],
+  });
 
 export const UpdateAvailabilitySchema = z.object({
   slots: z.array(AvailabilitySlotSchema).min(1),
@@ -70,6 +76,12 @@ export const UpdateAvailabilitySchema = z.object({
 
 export type AvailabilitySlotDto = z.infer<typeof AvailabilitySlotSchema>;
 export type UpdateAvailabilityDto = z.infer<typeof UpdateAvailabilitySchema>;
+
+export const RecordWorkerCallSchema = z.object({
+  requestId: z.string().uuid(),
+});
+
+export type RecordWorkerCallDto = z.infer<typeof RecordWorkerCallSchema>;
 
 // ============================================
 // Worker Profession Management
@@ -88,10 +100,18 @@ export type AddProfessionDto = z.infer<typeof AddProfessionSchema>;
 // ============================================
 
 export const UpdateWorkerDocumentsSchema = z.object({
-  selfieImage: z.string().url().max(2048).optional(),
-  aadhaarFrontImage: z.string().url().max(2048).optional(),
-  aadhaarBackImage: z.string().url().max(2048).optional(),
+  // Base64 data URLs from the camera/upload flow (or hosted URLs). Images are
+  // re-encoded server-side before they reach Postgres, so the cap matches the
+  // registration schema rather than a short URL length.
+  selfieImage: z.string().max(200_000_000).optional(),
+  aadhaarFrontImage: z.string().max(200_000_000).optional(),
+  aadhaarBackImage: z.string().max(200_000_000).optional(),
   aadhaarNumber: z.string().optional(),
+  panImage: z.string().max(200_000_000).optional(),
+  panNumber: z
+    .string()
+    .regex(/^[A-Z]{5}[0-9]{4}[A-Z]$/, 'Enter a valid PAN number')
+    .optional(),
 });
 
 export type UpdateWorkerDocumentsDto = z.infer<typeof UpdateWorkerDocumentsSchema>;
@@ -107,7 +127,7 @@ export interface WorkerListItem {
     firstName: string;
     lastName?: string;
     avatarUrl?: string;
-    phone: string;
+    phone?: string;
   };
   professions: {
     id: string;
@@ -128,6 +148,7 @@ export interface WorkerListItem {
   emergencyAvailable: boolean;
   distance?: number;
   tags: string[];
+  subscriptionTier?: 'BASIC' | 'STANDARD' | 'PREMIUM' | null;
   location?: {
     city: string;
     state: string;

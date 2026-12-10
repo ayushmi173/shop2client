@@ -1,37 +1,47 @@
-import { Injectable, Logger, BadRequestException } from '@nestjs/common';
+import {
+  Injectable,
+  BadRequestException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { randomInt } from 'crypto';
 import { PrismaService } from '../../prisma';
 import { RedisService } from '../../redis';
 import { ErrorCodes } from '../../common';
+import { NotificationChannelService } from '../../notifications';
+import { createLogger } from '../../common/logger/app-logger';
+import { Trace } from '../../common/logger/trace.decorator';
 
 @Injectable()
 export class OtpService {
-  private readonly logger = new Logger(OtpService.name);
+  private readonly logger = createLogger(OtpService.name);
   private readonly otpExpiry: number;
   private readonly maxAttempts: number;
-  private readonly provider: string;
 
   constructor(
     private prisma: PrismaService,
     private redis: RedisService,
     private config: ConfigService,
+    private notificationChannel: NotificationChannelService,
   ) {
-    this.otpExpiry = this.config.get('OTP_EXPIRY_MINUTES', 5);
-    this.maxAttempts = this.config.get('OTP_MAX_ATTEMPTS', 3);
-    this.provider = this.config.get('OTP_PROVIDER', 'mock');
+    const expiry = Number(this.config.get('OTP_EXPIRY_MINUTES', 5));
+    const attempts = Number(this.config.get('OTP_MAX_ATTEMPTS', 3));
+    this.otpExpiry = Number.isFinite(expiry) && expiry > 0 ? expiry : 5;
+    this.maxAttempts = Number.isFinite(attempts) && attempts > 0 ? Math.floor(attempts) : 3;
   }
 
   /**
-   * Generate a 6-digit OTP
+   * Generate a cryptographically random 6-digit OTP
    */
   private generateOtp(): string {
-    return Math.floor(100000 + Math.random() * 900000).toString();
+    return String(randomInt(100000, 1000000));
   }
 
   /**
    * Send OTP to phone number
    */
-  async sendOtp(phone: string): Promise<{ expiresIn: number; otp?: string }> {
+  @Trace()
+  async sendOtp(phone: string, channel: 'sms' | 'whatsapp' = 'sms'): Promise<{ expiresIn: number; otp?: string }> {
     // Check rate limit
     const rateLimitKey = `otp:ratelimit:${phone}`;
     const { allowed, resetIn } = await this.redis.checkRateLimit(
@@ -51,26 +61,61 @@ export class OtpService {
     const otp = this.generateOtp();
     const expiresAt = new Date(Date.now() + this.otpExpiry * 60 * 1000);
 
-    // Store OTP in database
-    await this.prisma.otpVerification.create({
-      data: {
-        phone,
-        otp,
-        expiresAt,
-      },
-    });
+    // Store OTP in database. Only the most recently requested code may be
+    // valid, so any earlier unused code for this number is invalidated in the
+    // same transaction. Without this a resend could leave two live codes and
+    // verifyOtp (which reads the latest row) could reject the one shown to the
+    // user if the two requests race.
+    await this.prisma.$transaction([
+      this.prisma.otpVerification.deleteMany({
+        where: { phone, verified: false },
+      }),
+      this.prisma.otpVerification.create({
+        data: {
+          phone,
+          otp,
+          expiresAt,
+        },
+      }),
+    ]);
 
-    // Send OTP via provider
-    await this.sendViaProvider(phone, otp);
+    // Send OTP via specified channel. If the provider rejected the message we
+    // must not tell the user an OTP was sent (production mock fallbacks return a
+    // failure result rather than throwing).
+    const delivery =
+      channel === 'whatsapp'
+        ? await this.notificationChannel.sendWhatsApp({
+            phone,
+            templateName: this.config.get('WHATSAPP_TEMPLATE_OTP', 'otp_code'),
+            params: [otp, String(this.otpExpiry)],
+            type: 'OTP',
+          })
+        : await this.notificationChannel.sendSms({
+            phone,
+            message: `Your MistriPe OTP is: ${otp}. Valid for ${this.otpExpiry} minutes.`,
+            type: 'OTP',
+          });
+
+    if (!delivery.success) {
+      this.logger.error(
+        `OTP delivery failed for ${phone} via ${channel}: ${delivery.error ?? 'unknown error'}`,
+      );
+      throw new ServiceUnavailableException(
+        'We could not send the verification code. Please try again in a moment.',
+      );
+    }
 
     const response: { expiresIn: number; otp?: string } = {
       expiresIn: this.otpExpiry * 60,
     };
 
-    // Return OTP in development mode for testing
-    if (this.config.get('NODE_ENV') === 'development' || this.provider === 'mock') {
+    // Return OTP in development mode or mock provider for testing
+    if (
+      this.config.get('NODE_ENV') !== 'production' &&
+      (this.config.get('NODE_ENV') === 'development' || this.config.get('SMS_PROVIDER') === 'mock')
+    ) {
       response.otp = otp;
-      this.logger.debug(`OTP for ${phone}: ${otp}`);
+      this.logger.debug(`OTP for ${phone} (${channel}): ${otp}`);
     }
 
     return response;
@@ -79,6 +124,7 @@ export class OtpService {
   /**
    * Verify OTP
    */
+  @Trace()
   async verifyOtp(phone: string, otp: string): Promise<boolean> {
     // Find the latest OTP for this phone
     const otpRecord = await this.prisma.otpVerification.findFirst({
@@ -97,34 +143,44 @@ export class OtpService {
       });
     }
 
-    // Check max attempts
-    if (otpRecord.attempts >= this.maxAttempts) {
+    // Atomically increment attempts while still below maxAttempts so
+    // concurrent brute-force requests cannot bypass the retry cap.
+    const attemptUpdate = await this.prisma.otpVerification.updateMany({
+      where: {
+        id: otpRecord.id,
+        verified: false,
+        attempts: { lt: this.maxAttempts },
+      },
+      data: { attempts: { increment: 1 } },
+    });
+
+    if (attemptUpdate.count === 0) {
       throw new BadRequestException({
         code: ErrorCodes.OTP_MAX_ATTEMPTS,
         message: 'Maximum attempts exceeded. Please request a new OTP.',
       });
     }
 
-    // Increment attempts
-    await this.prisma.otpVerification.update({
-      where: { id: otpRecord.id },
-      data: { attempts: { increment: 1 } },
-    });
-
     // Verify OTP
     if (otpRecord.otp !== otp) {
-      const remainingAttempts = this.maxAttempts - otpRecord.attempts - 1;
+      const remainingAttempts = Math.max(0, this.maxAttempts - otpRecord.attempts - 1);
       throw new BadRequestException({
         code: ErrorCodes.OTP_INVALID,
         message: `Invalid OTP. ${remainingAttempts} attempts remaining.`,
       });
     }
 
-    // Mark as verified
-    await this.prisma.otpVerification.update({
-      where: { id: otpRecord.id },
+    // Atomically mark as verified so concurrent requests cannot reuse the same OTP.
+    const claimed = await this.prisma.otpVerification.updateMany({
+      where: { id: otpRecord.id, verified: false },
       data: { verified: true },
     });
+    if (claimed.count === 0) {
+      throw new BadRequestException({
+        code: ErrorCodes.OTP_EXPIRED,
+        message: 'OTP already used. Please request a new OTP.',
+      });
+    }
 
     // Cleanup old OTPs for this phone
     await this.prisma.otpVerification.deleteMany({
@@ -135,40 +191,5 @@ export class OtpService {
     });
 
     return true;
-  }
-
-  /**
-   * Send OTP via configured provider
-   */
-  private async sendViaProvider(phone: string, otp: string): Promise<void> {
-    switch (this.provider) {
-      case 'twilio':
-        await this.sendViaTwilio(phone, otp);
-        break;
-      case 'msg91':
-        await this.sendViaMsg91(phone, otp);
-        break;
-      case 'mock':
-      default:
-        this.logger.log(`[MOCK] OTP ${otp} sent to ${phone}`);
-        break;
-    }
-  }
-
-  private async sendViaTwilio(phone: string, otp: string): Promise<void> {
-    // Twilio integration placeholder
-    // const twilio = require('twilio');
-    // const client = twilio(accountSid, authToken);
-    // await client.messages.create({
-    //   body: `Your LocalConnect OTP is: ${otp}`,
-    //   from: this.config.get('TWILIO_PHONE_NUMBER'),
-    //   to: phone,
-    // });
-    this.logger.log(`[TWILIO] Would send OTP ${otp} to ${phone}`);
-  }
-
-  private async sendViaMsg91(phone: string, otp: string): Promise<void> {
-    // MSG91 integration placeholder
-    this.logger.log(`[MSG91] Would send OTP ${otp} to ${phone}`);
   }
 }

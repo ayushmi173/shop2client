@@ -19,6 +19,7 @@ interface InputProps extends TextInputProps {
   error?: string;
   hint?: string;
   leftIcon?: keyof typeof Ionicons.glyphMap;
+  leftAdornment?: React.ReactNode;
   rightIcon?: keyof typeof Ionicons.glyphMap;
   onRightIconPress?: () => void;
   containerStyle?: ViewStyle;
@@ -31,6 +32,7 @@ export function Input({
   error,
   hint,
   leftIcon,
+  leftAdornment,
   rightIcon,
   onRightIconPress,
   containerStyle,
@@ -141,7 +143,9 @@ export function Input({
         ]}
       >
         {/* Left icon */}
-        {leftIcon && (
+        {leftAdornment ? (
+          <View style={styles.leftAdornment}>{leftAdornment}</View>
+        ) : leftIcon ? (
           <View style={[styles.iconContainer, styles.leftIcon]}>
             <View style={[
               styles.iconBackground,
@@ -154,7 +158,7 @@ export function Input({
               />
             </View>
           </View>
-        )}
+        ) : null}
         
         {/* Text input */}
         <TextInput
@@ -162,7 +166,7 @@ export function Input({
             styles.input,
             { 
               paddingVertical: sizeStyles.paddingVertical,
-              paddingLeft: leftIcon ? spacing.xs : sizeStyles.paddingHorizontal,
+              paddingLeft: leftAdornment || leftIcon ? spacing.xs : sizeStyles.paddingHorizontal,
               paddingRight: (isPassword || rightIcon) ? spacing.xs : sizeStyles.paddingHorizontal,
               fontSize: sizeStyles.fontSize,
             },
@@ -288,6 +292,13 @@ const styles = StyleSheet.create({
     paddingLeft: spacing.md,
     paddingRight: 0,
   },
+  leftAdornment: {
+    marginLeft: spacing.md,
+    paddingRight: spacing.sm,
+    borderRightWidth: 1,
+    borderRightColor: colors.border.light,
+    justifyContent: 'center',
+  },
   iconBackground: {
     width: 32,
     height: 32,
@@ -301,8 +312,11 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
+    // Without this the browser keeps an <input>'s intrinsic width as its
+    // minimum and it overflows side-by-side inputs on web.
+    minWidth: 0,
     color: colors.text.primary,
-    fontWeight: fontWeight.regular,
+    fontWeight: fontWeight.normal,
     lineHeight: Platform.OS === 'ios' ? undefined : 22,
   },
   multilineInput: {

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { api } from '../lib/api';
+import { DEFAULT_RADIUS_KM } from '../lib/location';
 import { 
   WorkerListItem, 
   WorkerDetail, 
@@ -11,6 +12,10 @@ import {
 interface WorkerFilters {
   profession?: string;
   city?: string;
+  /** When set, the search runs around these coordinates instead of by city. */
+  latitude?: number;
+  longitude?: number;
+  radiusKm?: number;
   minRating?: number;
   verified?: boolean;
   available?: boolean;
@@ -51,6 +56,8 @@ interface WorkerState {
   updateAvailability: (isAvailable: boolean) => Promise<boolean>;
   acceptRequest: (requestId: string) => Promise<boolean>;
   rejectRequest: (requestId: string, reason?: string) => Promise<boolean>;
+  startWork: (requestId: string, otp?: string) => Promise<boolean>;
+  completeWork: (requestId: string, finalPrice: number, otp?: string) => Promise<boolean>;
 }
 
 export const useWorkerStore = create<WorkerState>((set, get) => ({
@@ -85,11 +92,16 @@ export const useWorkerStore = create<WorkerState>((set, get) => ({
         limit: '10',
       });
       
-      if (filters.profession) params.append('profession', filters.profession);
+      if (filters.profession) params.append('professionSlug', filters.profession);
       if (filters.city) params.append('city', filters.city);
+      if (filters.latitude != null && filters.longitude != null) {
+        params.append('latitude', String(filters.latitude));
+        params.append('longitude', String(filters.longitude));
+        params.append('radiusKm', String(filters.radiusKm ?? DEFAULT_RADIUS_KM));
+      }
       if (filters.minRating) params.append('minRating', filters.minRating.toString());
-      if (filters.verified) params.append('verified', 'true');
-      if (filters.available) params.append('available', 'true');
+      if (filters.verified) params.append('isVerified', 'true');
+      if (filters.available) params.append('isAvailable', 'true');
       if (filters.sortBy) params.append('sortBy', filters.sortBy);
       if (filters.search) params.append('search', filters.search);
       
@@ -166,14 +178,39 @@ export const useWorkerStore = create<WorkerState>((set, get) => ({
     set({ isLoadingDashboard: true });
     
     try {
-      const response = await api.get<WorkerDashboardData>('/workers/me/dashboard');
-      
-      if (response.success && response.data) {
-        set({ 
-          dashboardData: response.data,
-          pendingRequests: response.data.pendingRequests || [],
-        });
-      }
+      const [profileResponse, requestsResponse] = await Promise.all([
+        api.get<WorkerDetail>('/workers/me/profile'),
+        api.get<ServiceRequest[]>('/service-requests/worker-requests?page=1&limit=50'),
+      ]);
+      const profile = profileResponse.data;
+      if (!profile) throw new Error('Worker profile was not returned');
+
+      const requests = requestsResponse.data ?? [];
+      const pendingRequests = requests.filter((request) => request.status === 'PENDING');
+      const activeJobs = requests.filter(
+        (request) => request.status === 'ACCEPTED' || request.status === 'IN_PROGRESS',
+      );
+      const today = new Date().toISOString().slice(0, 10);
+
+      const dashboardData: WorkerDashboardData = {
+        stats: {
+          todayJobs: requests.filter(
+            (request) =>
+              request.preferredDate?.slice(0, 10) === today &&
+              (request.status === 'ACCEPTED' || request.status === 'IN_PROGRESS'),
+          ).length,
+          totalEarnings: 0,
+          completedJobs: profile.completedJobs,
+          pendingRequests: pendingRequests.length,
+          averageRating: profile.averageRating,
+          totalReviews: profile.totalReviews,
+        },
+        pendingRequests,
+        activeJobs,
+        isAvailable: profile.isAvailable,
+      };
+
+      set({ dashboardData, pendingRequests });
     } catch (error) {
       console.error('Error fetching dashboard:', error);
     } finally {
@@ -183,10 +220,7 @@ export const useWorkerStore = create<WorkerState>((set, get) => ({
 
   updateAvailability: async (isAvailable: boolean) => {
     try {
-      const response = await api.patch<{ isAvailable: boolean }>(
-        '/workers/me/availability', 
-        { isAvailable }
-      );
+      const response = await api.put('/workers/me/profile', { isAvailable });
       
       if (response.success) {
         set((state) => ({
@@ -211,6 +245,7 @@ export const useWorkerStore = create<WorkerState>((set, get) => ({
         set((state) => ({
           pendingRequests: state.pendingRequests.filter((r) => r.id !== requestId),
         }));
+        void get().fetchDashboard();
         return true;
       }
       return false;
@@ -227,10 +262,38 @@ export const useWorkerStore = create<WorkerState>((set, get) => ({
         set((state) => ({
           pendingRequests: state.pendingRequests.filter((r) => r.id !== requestId),
         }));
+        void get().fetchDashboard();
         return true;
       }
       return false;
     } catch {
+      return false;
+    }
+  },
+
+  startWork: async (requestId: string, otp?: string) => {
+    try {
+      const response = await api.post(`/service-requests/${requestId}/start`, otp ? { otp } : {});
+      if (!response.success) return false;
+      void get().fetchDashboard();
+      return true;
+    } catch (error) {
+      console.error('Could not check in to service request:', error);
+      return false;
+    }
+  },
+
+  completeWork: async (requestId: string, finalPrice: number, otp?: string) => {
+    try {
+      const response = await api.post(`/service-requests/${requestId}/complete`, {
+        finalPrice,
+        ...(otp ? { otp } : {}),
+      });
+      if (!response.success) return false;
+      void get().fetchDashboard();
+      return true;
+    } catch (error) {
+      console.error('Could not check out of service request:', error);
       return false;
     }
   },

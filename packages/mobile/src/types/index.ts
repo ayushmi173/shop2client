@@ -72,6 +72,7 @@ export interface WorkerListItem {
   emergencyAvailable: boolean;
   distance?: number;
   tags: string[];
+  subscriptionTier?: 'BASIC' | 'STANDARD' | 'PREMIUM' | null;
   location?: {
     city: string;
     state: string;
@@ -120,7 +121,7 @@ export interface ServiceRequest {
     id: string;
     firstName: string;
     lastName?: string;
-    phone: string;
+    phone?: string;
     avatarUrl?: string;
     location?: {
       address: string;
@@ -135,8 +136,39 @@ export interface ServiceRequest {
   };
   estimatedPrice?: number;
   finalPrice?: number;
+  labourCharges?: number;
+  materialCharges?: number;
+  visitingCharges?: number;
+  additionalCharges?: number;
+  warrantyMonths?: number;
+  estimateApprovedByWorker?: boolean;
+  estimateApprovedByCustomer?: boolean;
+  enRouteAt?: string | null;
+  etaMinutes?: number | null;
+  estimatedArrivalAt?: string | null;
+  workerLatitude?: number | null;
+  workerLongitude?: number | null;
+  workerLocationUpdatedAt?: string | null;
+  workerIdentity?: string | null;
+  vehicleDetails?: string | null;
+  arrivalNotifiedAt?: string | null;
+  trackingSharedWith?: string[];
+  sitePhotos?: string[];
   preferredDate?: string;
-  preferredTime?: string;
+  preferredTimeSlot?: string;
+  serviceDurationMinutes?: number | null;
+  serviceAddress?: string;
+  verificationMode?: 'VERIFIED' | 'QUICK';
+  checkInOtp?: string;
+  checkOutOtp?: string;
+  checkInOtpVerified?: boolean;
+  checkOutOtpVerified?: boolean;
+  checkedInAt?: string | null;
+  checkedOutAt?: string | null;
+  acceptedAt?: string | null;
+  startedAt?: string | null;
+  completedAt?: string | null;
+  statusHistory?: Array<{ status?: string; timestamp?: string; note?: string; event?: string }>;
   createdAt: string;
   updatedAt: string;
 }

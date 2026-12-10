@@ -25,6 +25,8 @@ import {
   UpdateWorkerDocumentsDto,
   UpdateAvailabilityDto,
   AddProfessionDto,
+  RecordWorkerCallSchema,
+  RecordWorkerCallDto,
 } from './dto';
 import { ZodValidate } from '../common/pipes';
 import { Public, CurrentUser, Roles } from '../common/decorators';
@@ -62,6 +64,40 @@ export class WorkersController {
   }
 
   @Public()
+  @Get('leaderboard')
+  @ApiOperation({ summary: 'Get opt-in top professionals for a time period' })
+  @ApiQuery({ name: 'period', required: false, enum: ['week', 'month', 'year'] })
+  @ApiQuery({ name: 'profession', required: false })
+  @ApiQuery({ name: 'city', required: false })
+  async getLeaderboard(
+    @Query('period') period?: string,
+    @Query('profession') profession?: string,
+    @Query('city') city?: string,
+  ) {
+    const safePeriod = period === 'week' || period === 'year' ? period : 'month';
+    return {
+      success: true,
+      data: await this.workersService.getLeaderboard(
+        safePeriod,
+        profession?.trim().slice(0, 80) || undefined,
+        city?.trim().slice(0, 80) || undefined,
+      ),
+    };
+  }
+
+  @Get(':id/contact')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Get worker contact number for signed-in users' })
+  async getWorkerContact(@Param('id') id: string) {
+    const contact = await this.workersService.getWorkerContact(id);
+    return {
+      success: true,
+      data: contact,
+    };
+  }
+
+  @Public()
   @Get(':id')
   @ApiOperation({ summary: 'Get worker details by ID' })
   @ApiResponse({ status: 200, description: 'Worker details' })
@@ -90,6 +126,42 @@ export class WorkersController {
       success: true,
       data: worker,
     };
+  }
+
+  @Get('me/analytics')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.WORKER)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Get profile views, calls, acceptance rate, and earnings analytics' })
+  async getMyAnalytics(@CurrentUser() user: User) {
+    const analytics = await this.workersService.getWorkerAnalytics(user.id);
+    return {
+      success: true,
+      data: analytics,
+    };
+  }
+
+  @Post('me/call-events')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.WORKER)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Record a call started from an accepted job' })
+  async recordCallEvent(
+    @CurrentUser() user: User,
+    @Body(ZodValidate(RecordWorkerCallSchema)) dto: RecordWorkerCallDto,
+  ) {
+    const event = await this.workersService.recordCallEvent(user.id, dto);
+    return { success: true, data: event };
+  }
+
+  @Get('me/call-events')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.WORKER)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Get call activity for the current worker' })
+  async getCallStats(@CurrentUser() user: User) {
+    const stats = await this.workersService.getCallStats(user.id);
+    return { success: true, data: stats };
   }
 
   @Get('me/documents')

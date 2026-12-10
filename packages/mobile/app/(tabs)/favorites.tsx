@@ -10,7 +10,8 @@ import {
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Card, Avatar, Badge, Rating, CallButton, Button } from '../../src/components/ui';
+import { Card, Avatar, Badge, Rating, CallButton, Button, Spinner, VerifiedBadge } from '../../src/components/ui';
+import { BrandHeader } from '../../src/components/layout/BrandHeader';
 import { api } from '../../src/lib/api';
 import { useAuthStore } from '../../src/stores/auth';
 import { colors } from '../../src/theme/colors';
@@ -19,7 +20,7 @@ import { Favorite } from '../../src/types';
 import { getFullName } from '../../src/lib/utils';
 
 export default function FavoritesScreen() {
-  const { isAuthenticated } = useAuthStore();
+  const { user, isAuthenticated } = useAuthStore();
   const [favorites, setFavorites] = useState<Favorite[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -51,7 +52,7 @@ export default function FavoritesScreen() {
     setRefreshing(false);
   };
 
-  const handleRemoveFavorite = async (id: string) => {
+  const handleRemoveFavorite = async (workerId: string) => {
     Alert.alert(
       'Remove Favorite',
       'Are you sure you want to remove this worker from your favorites?',
@@ -62,8 +63,8 @@ export default function FavoritesScreen() {
           style: 'destructive',
           onPress: async () => {
             try {
-              await api.delete(`/favorites/${id}`);
-              setFavorites(favorites.filter((f) => f.id !== id));
+              await api.delete(`/favorites/${workerId}`);
+              setFavorites((prev) => prev.filter((f) => f.worker.id !== workerId));
             } catch (error) {
               Alert.alert('Error', 'Failed to remove favorite');
             }
@@ -73,13 +74,27 @@ export default function FavoritesScreen() {
     );
   };
 
+  const renderHeader = () => (
+    <View>
+      <BrandHeader
+        signedIn={isAuthenticated}
+        avatarUrl={user?.avatarUrl}
+        initial={user?.firstName?.charAt(0)?.toUpperCase()}
+        onPressProfile={() => router.push(isAuthenticated ? '/profile' : '/auth')}
+        onPressLogin={() => router.push('/auth')}
+      />
+      <Text style={styles.title}>Saved workers</Text>
+      <Text style={styles.subtitle}>The pros you want to come back to.</Text>
+    </View>
+  );
+
   const renderItem = ({ item }: { item: Favorite }) => {
     const { worker } = item;
     const fullName = getFullName(worker.firstName, worker.lastName);
     const primaryProfession = worker.professions[0];
 
     return (
-      <Card style={styles.card}>
+      <Card variant="outlined" style={styles.card}>
         <View style={styles.cardHeader}>
           <Avatar
             imageUrl={worker.avatarUrl}
@@ -89,55 +104,40 @@ export default function FavoritesScreen() {
             showOnlineIndicator
             isOnline={worker.isAvailable}
           />
-          
+
           <View style={styles.cardInfo}>
             <View style={styles.nameRow}>
               <Text style={styles.name} numberOfLines={1}>
                 {fullName}
               </Text>
-              {worker.verificationStatus === 'VERIFIED' && (
-                <Ionicons
-                  name="shield-checkmark"
-                  size={16}
-                  color={colors.primary[600]}
-                />
-              )}
+              {worker.verificationStatus === 'VERIFIED' && <VerifiedBadge size={15} />}
             </View>
-            
-            <Text style={styles.profession}>
+
+            <Text style={styles.profession} numberOfLines={1}>
               {primaryProfession?.name || 'Service Provider'}
             </Text>
-            
+
             {worker.location && (
               <View style={styles.locationRow}>
-                <Ionicons name="location-outline" size={14} color={colors.text.tertiary} />
-                <Text style={styles.location}>
+                <Ionicons name="location" size={13} color={colors.text.tertiary} />
+                <Text style={styles.location} numberOfLines={1}>
                   {worker.location.city}, {worker.location.state}
                 </Text>
               </View>
             )}
           </View>
-          
+
           <Ionicons
             name="heart"
-            size={24}
+            size={22}
             color={colors.error[500]}
-            onPress={() => handleRemoveFavorite(item.id)}
+            onPress={() => handleRemoveFavorite(worker.id)}
           />
         </View>
 
         <View style={styles.statsRow}>
-          <Rating
-            rating={worker.averageRating}
-            totalReviews={worker.totalReviews}
-            size="sm"
-          />
-          {worker.isAvailable && (
-            <>
-              <View style={styles.statDivider} />
-              <Badge label="Available" variant="success" size="sm" />
-            </>
-          )}
+          <Rating rating={worker.averageRating} totalReviews={worker.totalReviews} size="sm" />
+          {worker.isAvailable && <Badge label="Available today" variant="success" size="sm" />}
         </View>
 
         <View style={styles.cardFooter}>
@@ -145,7 +145,7 @@ export default function FavoritesScreen() {
             phone={worker.phone}
             variant="primary"
             size="md"
-            label="Call Now"
+            label="Call now"
             showPhone
           />
         </View>
@@ -153,55 +153,59 @@ export default function FavoritesScreen() {
     );
   };
 
-  if (!isAuthenticated) {
-    return (
-      <SafeAreaView style={styles.container} edges={['top']}>
-        <View style={styles.authPrompt}>
-          <Ionicons name="heart-outline" size={64} color={colors.secondary[300]} />
-          <Text style={styles.authTitle}>Save Your Favorite Workers</Text>
-          <Text style={styles.authSubtitle}>
-            Login to save workers and access them quickly
-          </Text>
-          <Button
-            title="Login"
-            variant="primary"
-            onPress={() => router.push('/auth')}
-            style={styles.authButton}
-          />
-        </View>
-      </SafeAreaView>
-    );
-  }
-
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <FlatList
-        data={favorites}
-        keyExtractor={(item) => item.id}
-        renderItem={renderItem}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
-        }
-        contentContainerStyle={styles.listContent}
-        showsVerticalScrollIndicator={false}
-        ListEmptyComponent={
-          !isLoading ? (
-            <View style={styles.emptyContainer}>
-              <Ionicons name="heart-outline" size={64} color={colors.secondary[300]} />
-              <Text style={styles.emptyTitle}>No favorites yet</Text>
-              <Text style={styles.emptySubtitle}>
-                Save workers you like for quick access
-              </Text>
-              <Button
-                title="Browse Workers"
-                variant="primary"
-                onPress={() => router.push('/workers')}
-                style={styles.browseButton}
-              />
-            </View>
-          ) : null
-        }
-      />
+      {!isAuthenticated ? (
+        <View style={styles.sheet}>
+          <BrandHeader onPressLogin={() => router.push('/auth')} />
+          <View style={styles.authPrompt}>
+            <Ionicons name="heart-outline" size={44} color={colors.secondary[300]} />
+            <Text style={styles.authTitle}>Save your favourite workers</Text>
+            <Text style={styles.authSubtitle}>
+              Login to keep the pros you like one tap away.
+            </Text>
+            <Button
+              title="Login"
+              variant="primary"
+              onPress={() => router.push('/auth')}
+              style={styles.authButton}
+              fullWidth
+            />
+          </View>
+        </View>
+      ) : (
+        <FlatList
+          data={favorites}
+          keyExtractor={(item) => item.id}
+          renderItem={renderItem}
+          ListHeaderComponent={renderHeader}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+          contentContainerStyle={styles.listContent}
+          showsVerticalScrollIndicator={false}
+          ListEmptyComponent={
+            isLoading ? (
+              <View style={styles.loadingEmpty}>
+                <Spinner size="md" text="Loading your favorites…" />
+              </View>
+            ) : (
+              <Card variant="outlined" style={styles.emptyCard}>
+                <Ionicons name="heart-outline" size={40} color={colors.secondary[300]} />
+                <Text style={styles.emptyTitle}>No saved workers yet</Text>
+                <Text style={styles.emptySubtitle}>
+                  Tap into a profile and save the pros you like for quick access.
+                </Text>
+                <Button
+                  title="Browse pros"
+                  variant="outline"
+                  size="sm"
+                  onPress={() => router.push('/workers')}
+                  style={styles.browseButton}
+                />
+              </Card>
+            )
+          }
+        />
+      )}
     </SafeAreaView>
   );
 }
@@ -209,14 +213,36 @@ export default function FavoritesScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: colors.background.secondary,
+    backgroundColor: colors.background.primary,
+  },
+  sheet: {
+    flex: 1,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
   },
   listContent: {
-    padding: spacing.lg,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+    paddingBottom: spacing['3xl'],
     flexGrow: 1,
+  },
+  title: {
+    marginTop: spacing.xl,
+    fontSize: 28,
+    lineHeight: 34,
+    fontWeight: fontWeight.bold,
+    color: colors.text.primary,
+    letterSpacing: -0.5,
+  },
+  subtitle: {
+    marginTop: spacing.sm,
+    marginBottom: spacing.lg,
+    fontSize: fontSize.sm,
+    color: colors.text.secondary,
   },
   card: {
     marginBottom: spacing.md,
+    padding: spacing.md,
   },
   cardHeader: {
     flexDirection: 'row',
@@ -232,61 +258,58 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   name: {
-    fontSize: fontSize.lg,
+    fontSize: fontSize.base,
     fontWeight: fontWeight.semibold,
     color: colors.text.primary,
-    flex: 1,
+    flexShrink: 1,
   },
   profession: {
     fontSize: fontSize.sm,
-    color: colors.primary[600],
-    fontWeight: fontWeight.medium,
-    marginTop: spacing.xs,
+    color: colors.text.secondary,
+    marginTop: 2,
   },
   locationRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs,
-    marginTop: spacing.xs,
+    marginTop: 4,
   },
   location: {
-    fontSize: fontSize.sm,
+    fontSize: fontSize.xs,
     color: colors.text.tertiary,
   },
   statsRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     marginTop: spacing.md,
     paddingTop: spacing.md,
     borderTopWidth: 1,
     borderTopColor: colors.border.light,
   },
-  statDivider: {
-    width: 1,
-    height: 16,
-    backgroundColor: colors.border.light,
-    marginHorizontal: spacing.md,
-  },
   cardFooter: {
     marginTop: spacing.md,
   },
-  emptyContainer: {
-    flex: 1,
+  emptyCard: {
     alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: spacing['5xl'],
+    paddingVertical: spacing['2xl'],
+  },
+  loadingEmpty: {
+    paddingVertical: spacing['2xl'],
+    alignItems: 'center',
   },
   emptyTitle: {
-    fontSize: fontSize.lg,
+    fontSize: fontSize.base,
     fontWeight: fontWeight.semibold,
     color: colors.text.primary,
-    marginTop: spacing.lg,
+    marginTop: spacing.md,
   },
   emptySubtitle: {
     fontSize: fontSize.sm,
     color: colors.text.tertiary,
-    marginTop: spacing.sm,
+    marginTop: spacing.xs,
     textAlign: 'center',
+    paddingHorizontal: spacing.md,
   },
   browseButton: {
     marginTop: spacing.lg,
@@ -295,7 +318,6 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    padding: spacing.xl,
   },
   authTitle: {
     fontSize: fontSize.xl,
@@ -305,13 +327,13 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   authSubtitle: {
-    fontSize: fontSize.base,
+    fontSize: fontSize.sm,
     color: colors.text.secondary,
     marginTop: spacing.sm,
     textAlign: 'center',
   },
   authButton: {
     marginTop: spacing.xl,
-    minWidth: 200,
+    maxWidth: 240,
   },
 });

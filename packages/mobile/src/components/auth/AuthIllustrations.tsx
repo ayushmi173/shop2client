@@ -297,7 +297,7 @@ const styles = StyleSheet.create({
     height: 16,
     backgroundColor: colors.warning[100],
     borderWidth: 2,
-    borderColor: colors.warning[400],
+    borderColor: colors.warning[500],
     top: 40,
     left: 0,
   },

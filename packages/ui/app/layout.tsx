@@ -20,33 +20,33 @@ const jakarta = Plus_Jakarta_Sans({
 
 export const metadata: Metadata = {
   title: {
-    default: 'LocalConnect - Find Trusted Local Service Workers',
-    template: '%s | LocalConnect',
+    default: 'MistriPe - Find Trusted Local Service Workers',
+    template: '%s | MistriPe',
   },
   description: 'Connect with verified plumbers, electricians, maids, and other service professionals in your neighborhood. Book instantly, pay securely.',
   keywords: ['local services', 'plumber', 'electrician', 'maid', 'home services', 'service marketplace'],
-  authors: [{ name: 'LocalConnect' }],
-  creator: 'LocalConnect',
-  metadataBase: new URL('https://localconnect.com'),
+  authors: [{ name: 'MistriPe' }],
+  creator: 'MistriPe',
+  metadataBase: new URL('https://mistripe.com'),
   openGraph: {
     type: 'website',
     locale: 'en_IN',
-    url: 'https://localconnect.com',
-    siteName: 'LocalConnect',
-    title: 'LocalConnect - Find Trusted Local Service Workers',
+    url: 'https://mistripe.com',
+    siteName: 'MistriPe',
+    title: 'MistriPe - Find Trusted Local Service Workers',
     description: 'Connect with verified service professionals in your neighborhood.',
     images: [
       {
         url: '/og-image.png',
         width: 1200,
         height: 630,
-        alt: 'LocalConnect',
+        alt: 'MistriPe',
       },
     ],
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'LocalConnect - Find Trusted Local Service Workers',
+    title: 'MistriPe - Find Trusted Local Service Workers',
     description: 'Connect with verified service professionals in your neighborhood.',
     images: ['/og-image.png'],
   },
@@ -55,11 +55,23 @@ export const metadata: Metadata = {
     follow: true,
   },
   icons: {
-    icon: '/favicon.ico',
-    shortcut: '/favicon-16x16.png',
+    icon: '/favicon-32x32.svg',
+    shortcut: '/favicon-16x16.svg',
     apple: '/apple-touch-icon.png',
+    other: [
+      { rel: 'icon', type: 'image/png', sizes: '32x32', url: '/favicon-32x32.png' },
+      { rel: 'icon', type: 'image/png', sizes: '48x48', url: '/favicon-48x48.png' },
+      { rel: 'icon', type: 'image/svg+xml', url: '/favicon-16x16.svg' },
+      { rel: 'icon', type: 'image/svg+xml', url: '/favicon-32x32.svg' },
+      { rel: 'apple-touch-icon', sizes: '180x180', url: '/apple-touch-icon.png' },
+      { rel: 'apple-touch-icon', sizes: '180x180', url: '/apple-touch-icon.svg' },
+    ],
   },
   manifest: '/site.webmanifest',
+  category: 'services',
+  alternates: {
+    canonical: 'https://mistripe.com',
+  },
 };
 
 export const viewport: Viewport = {

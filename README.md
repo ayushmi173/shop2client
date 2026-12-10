@@ -1,8 +1,8 @@
-# LocalConnect
+# MistriPe
 
 > Smart Contact Dictionary & Service Marketplace for Local Workers
 
-LocalConnect is a production-ready full-stack web application that connects users with local service providers like plumbers, electricians, mechanics, maids, and more.
+MistriPe is a production-ready full-stack web application that connects users with local service providers like plumbers, electricians, mechanics, maids, and more.
 
 ## 🚀 Features
 
@@ -162,7 +162,46 @@ The API documentation is available via Swagger UI at `/api/docs` when the backen
 
 1. **Request OTP**: `POST /api/v1/auth/otp/send`
 2. **Verify OTP**: `POST /api/v1/auth/otp/verify`
-3. **Refresh Token**: `POST /api/v1/auth/refresh`
+3. **Refresh Token**: `POST /api/v1/auth/refresh` (rotates the refresh token)
+4. **Social sign-in**: `GET /api/v1/auth/oauth/:provider` → provider → `GET /api/v1/auth/oauth/:provider/callback` → `POST /api/v1/auth/oauth/exchange`
+
+### Social sign-in (Google / Facebook)
+
+The web app shows a **Continue with Google** / **Continue with Facebook**
+button when the backend has credentials for that provider. The flow is:
+
+1. The browser goes to `GET /api/v1/auth/oauth/google` (or `facebook`) with the
+   frontend callback URL and an optional internal `returnTo` path.
+2. The backend stores a signed/random `state` in Redis and redirects to the
+   provider.
+3. The provider returns to
+   `GET /api/v1/auth/oauth/:provider/callback`; the backend verifies `state`,
+   fetches the profile, and finds/creates/links the MistriPe user.
+4. The backend redirects to the web app's `/auth/callback` with a **one-time
+   code** (never the tokens).
+5. The web app exchanges the code at `POST /api/v1/auth/oauth/exchange`, stores
+   the returned user + token pair, and sends new users to
+   `/profile/complete`.
+
+Configure credentials in `.env` (see `.env.example`):
+
+```bash
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+GOOGLE_CALLBACK_URL=http://localhost:3001/api/v1/auth/oauth/google/callback
+
+FACEBOOK_APP_ID=
+FACEBOOK_APP_SECRET=
+FACEBOOK_GRAPH_VERSION=v24.0
+FACEBOOK_CALLBACK_URL=http://localhost:3001/api/v1/auth/oauth/facebook/callback
+
+# Extra frontend origins allowed as post-sign-in redirects (production).
+OAUTH_ALLOWED_ORIGINS=
+```
+
+Register the exact callback URLs in Google Cloud Console / Meta for Developers.
+Social accounts may not have a phone number, so `User.phone` is optional; phone
+OTP remains available for every account.
 
 ### Main Endpoints
 
@@ -177,12 +216,16 @@ The API documentation is available via Swagger UI at `/api/docs` when the backen
 
 ## 🔐 Authentication
 
-LocalConnect uses phone OTP-based authentication:
+MistriPe supports phone OTP and social sign-in:
 
-1. User enters phone number
-2. OTP is sent (mock in development)
-3. User verifies OTP
+1. User enters phone number (or chooses Google/Facebook)
+2. OTP is sent (mock in development) / provider returns a profile
+3. User verifies OTP / the provider identity is linked
 4. Access + Refresh tokens are issued
+
+Access tokens are short-lived. Refresh tokens are single-use and rotate on every
+refresh; the web client automatically refreshes before expiry or on a `401` and
+persists the new pair.
 
 In development mode, OTP is returned in the response for testing.
 

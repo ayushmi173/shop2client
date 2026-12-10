@@ -1,4 +1,12 @@
-import { PrismaClient, UserRole, VerificationStatus, DayOfWeek } from '@prisma/client';
+import {
+  PrismaClient,
+  UserRole,
+  VerificationStatus,
+  DayOfWeek,
+  SubscriptionTier,
+  ServiceRequestStatus,
+  ReviewStatus,
+} from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import Redis from 'ioredis';
 
@@ -208,7 +216,7 @@ async function main() {
     create: {
       phone: '+911234567890',
       phoneVerified: true,
-      email: 'admin@localconnect.com',
+      email: 'admin@mistripe.com',
       emailVerified: true,
       passwordHash,
       firstName: 'Admin',
@@ -308,93 +316,55 @@ async function main() {
   // ============================================
   // SAMPLE WORKERS
   // ============================================
-  const workerData = [
-    {
-      phone: '+919111111111',
-      firstName: 'Ramesh',
-      lastName: 'Kumar',
-      avatarUrl: 'https://i.pravatar.cc/300?img=33',
-      bio: 'Experienced plumber with 10+ years in residential and commercial plumbing',
-      experience: 10,
-      serviceRadius: 8,
-      hourlyRate: 300,
-      professionSlugs: ['plumber'],
-      latitude: 28.6280,
-      longitude: 77.2183,
-      city: 'New Delhi',
-      rating: 4.7,
-      completedJobs: 156,
-    },
-    {
-      phone: '+919111111112',
-      firstName: 'Suresh',
-      lastName: 'Electricals',
-      avatarUrl: 'https://i.pravatar.cc/300?img=52',
-      bio: 'Certified electrician specializing in home wiring and appliance repair',
-      experience: 8,
-      serviceRadius: 10,
-      hourlyRate: 350,
-      professionSlugs: ['electrician', 'ac-technician'],
-      latitude: 28.5672,
-      longitude: 77.2100,
-      city: 'New Delhi',
-      rating: 4.8,
-      completedJobs: 234,
-    },
-    {
-      phone: '+919111111113',
-      firstName: 'Lakshmi',
-      lastName: 'Devi',
-      avatarUrl: 'https://i.pravatar.cc/300?img=45',
-      bio: 'Reliable house helper with experience in cooking and cleaning',
-      experience: 5,
-      serviceRadius: 5,
-      hourlyRate: 200,
-      professionSlugs: ['maid', 'cook'],
-      latitude: 28.6350,
-      longitude: 77.2250,
-      city: 'New Delhi',
-      rating: 4.9,
-      completedJobs: 89,
-    },
-    {
-      phone: '+919111111114',
-      firstName: 'Mohammed',
-      lastName: 'Salim',
-      avatarUrl: 'https://i.pravatar.cc/300?img=14',
-      bio: 'Expert mechanic for all types of two-wheelers and four-wheelers',
-      experience: 15,
-      serviceRadius: 12,
-      hourlyRate: 400,
-      professionSlugs: ['mechanic'],
-      latitude: 19.0820,
-      longitude: 72.8810,
-      city: 'Mumbai',
-      rating: 4.6,
-      completedJobs: 312,
-    },
-    {
-      phone: '+919111111115',
-      firstName: 'Sunita',
-      lastName: 'Verma',
-      avatarUrl: 'https://i.pravatar.cc/300?img=49',
-      bio: 'Professional painter with expertise in interior and exterior painting',
-      experience: 7,
-      serviceRadius: 15,
-      hourlyRate: 350,
-      professionSlugs: ['painter'],
-      latitude: 19.0720,
-      longitude: 72.8650,
-      city: 'Mumbai',
-      rating: 4.5,
-      completedJobs: 78,
-    },
+  const firstNames = ['Ramesh','Suresh','Lakshmi','Mohammed','Sunita','Amit','Priya','Rahul','Neha','Vikram','Anjali','Rohit','Deepa','Sanjay','Kavita','Arjun','Meena','Imran','Fatima','Rajesh','Pooja','Manoj','Seema','Ajay','Nisha','Vivek','Rekha','Ashok','Divya','Karan','Sneha','Tarun','Pallavi','Nitin','Bhavna','Gaurav','Swati','Ravi','Anita','Sachin','Komal','Pradeep','Ritu','Varun','Shweta','Mohit','Isha','Deepak','Neha','Yogesh'];
+  const lastNames = ['Kumar','Sharma','Devi','Salim','Verma','Singh','Patel','Iyer','Nair','Gupta','Reddy','Joshi','Khan','Das','Mehta','Chopra','Bose','Rao','Pillai','Yadav','Malhotra','Kapoor','Agarwal','Bansal','Chauhan','Thakur','Mishra','Pandey','Tiwari','Saxena','Khanna','Arora','Bhatia','Grover','Sethi','Ahuja','Bajaj','Chawla','Dua','Goyal','Jain','Khandelwal','Luthra','Mahajan','Nanda','Oberoi','Puri','Rastogi','Sabharwal','Tandon'];
+  const cities = [
+    { city: 'New Delhi', state: 'Delhi', lat: 28.6139, lng: 77.2090 },
+    { city: 'Mumbai', state: 'Maharashtra', lat: 19.0760, lng: 72.8777 },
+    { city: 'Bangalore', state: 'Karnataka', lat: 12.9716, lng: 77.5946 },
+    { city: 'Hyderabad', state: 'Telangana', lat: 17.3850, lng: 78.4867 },
+    { city: 'Chennai', state: 'Tamil Nadu', lat: 13.0827, lng: 80.2707 },
+    { city: 'Kolkata', state: 'West Bengal', lat: 22.5726, lng: 88.3639 },
+    { city: 'Pune', state: 'Maharashtra', lat: 18.5204, lng: 73.8567 },
+    { city: 'Ahmedabad', state: 'Gujarat', lat: 23.0225, lng: 72.5714 },
+    { city: 'Jaipur', state: 'Rajasthan', lat: 26.9124, lng: 75.7873 },
+    { city: 'Lucknow', state: 'Uttar Pradesh', lat: 26.8467, lng: 80.9462 },
+    { city: 'Kanpur', state: 'Uttar Pradesh', lat: 26.4499, lng: 80.3319 },
   ];
+  const professionSlugs = professions.map((p) => p.slug);
+  const workerData = Array.from({ length: 5000 }, (_, i) => {
+    const city = cities[i % cities.length];
+    const first = firstNames[i % firstNames.length];
+    const last = lastNames[Math.floor(i / firstNames.length) % lastNames.length];
+    const slugs = [professionSlugs[i % professionSlugs.length]];
+    if (i % 3 === 0 && professionSlugs.length > 1) slugs.push(professionSlugs[(i + 1) % professionSlugs.length]);
+    const rating = Math.round((3.5 + ((i * 13) % 16) / 10) * 10) / 10;
+    const completedJobs = 5 + ((i * 37) % 396);
+    return {
+      phone: `+9192${String(10000000 + i).slice(-8)}`,
+      firstName: first,
+      lastName: last,
+      avatarUrl: `https://i.pravatar.cc/300?img=${(i % 70) + 1}`,
+      bio: `Experienced ${slugs[0]} professional serving ${city.city} and nearby areas.`,
+      experience: 1 + (i % 20),
+      serviceRadius: 5 + (i % 16),
+      hourlyRate: 200 + (i % 21) * 25,
+      professionSlugs: slugs,
+      latitude: city.lat + ((i % 200) - 100) / 10000,
+      longitude: city.lng + ((i * 3 % 200) - 100) / 10000,
+      city: city.city,
+      rating: Math.min(5, rating),
+      completedJobs,
+      leaderboardOptIn: i < 5,
+    };
+  });
 
   for (const data of workerData) {
     const worker = await prisma.user.upsert({
       where: { phone: data.phone },
       update: {
+        firstName: data.firstName,
+        lastName: data.lastName,
         avatarUrl: data.avatarUrl,
       },
       create: {
@@ -429,20 +399,21 @@ async function main() {
     // Create worker profile
     const workerProfile = await prisma.workerProfile.upsert({
       where: { userId: worker.id },
-      update: {},
+      update: { leaderboardOptIn: data.leaderboardOptIn },
       create: {
         userId: worker.id,
         bio: data.bio,
         experience: data.experience,
         serviceRadius: data.serviceRadius,
         hourlyRate: data.hourlyRate,
-        verificationStatus: VerificationStatus.VERIFIED,
-        verifiedAt: new Date(),
+        verificationStatus: data.phone.charCodeAt(data.phone.length - 1) % 5 === 0 ? VerificationStatus.PENDING : VerificationStatus.VERIFIED,
+        verifiedAt: data.phone.charCodeAt(data.phone.length - 1) % 5 === 0 ? null : new Date(),
         totalJobs: data.completedJobs + Math.floor(Math.random() * 20),
         completedJobs: data.completedJobs,
         averageRating: data.rating,
         totalReviews: Math.floor(data.completedJobs * 0.7),
         trustScore: parseFloat(trustScore.toFixed(2)),
+        leaderboardOptIn: data.leaderboardOptIn,
         isAvailable: true,
         profileComplete: true,
       },
@@ -511,6 +482,29 @@ async function main() {
       });
     }
 
+    // Add worker identity documents
+    await prisma.workerDocument.deleteMany({ where: { workerId: workerProfile.id } });
+    await prisma.workerDocument.createMany({
+      data: [
+        {
+          workerId: workerProfile.id,
+          documentType: 'AADHAAR_FRONT' as any,
+          documentCategory: 'IDENTITY' as any,
+          documentUrl: `https://example.com/docs/${worker.id}/aadhaar-front.jpg`,
+          isVerified: data.phone.charCodeAt(data.phone.length - 1) % 5 !== 0,
+          verifiedAt: data.phone.charCodeAt(data.phone.length - 1) % 5 !== 0 ? new Date() : null,
+        },
+        {
+          workerId: workerProfile.id,
+          documentType: 'SELFIE' as any,
+          documentCategory: 'IDENTITY' as any,
+          documentUrl: `https://example.com/docs/${worker.id}/selfie.jpg`,
+          isVerified: data.phone.charCodeAt(data.phone.length - 1) % 5 !== 0,
+          verifiedAt: data.phone.charCodeAt(data.phone.length - 1) % 5 !== 0 ? new Date() : null,
+        },
+      ],
+    });
+
     // Keep the Redis geo index in sync so distance/location search works.
     if (redis) {
       try {
@@ -522,6 +516,72 @@ async function main() {
   }
 
   console.log(`✅ Created ${workerData.length} sample workers with profiles`);
+
+  // ============================================
+  // LEADERBOARD DEMO ACTIVITY
+  // ============================================
+  // The normal development seed opts in only five clearly synthetic workers.
+  // Their completed jobs and approved reviews make all three period boards
+  // usable immediately without changing real worker accounts.
+  const leaderboardWorkers = workerData.slice(0, 5);
+  for (const [workerIndex, data] of leaderboardWorkers.entries()) {
+    const worker = await prisma.user.findUniqueOrThrow({ where: { phone: data.phone } });
+    const profession = professions.find((item) => item.slug === data.professionSlugs[0]);
+    if (!profession) continue;
+
+    for (let jobIndex = 0; jobIndex < 3; jobIndex += 1) {
+      const requestNumber = `SEED-LB-${workerIndex + 1}-${jobIndex + 1}`;
+      const author = jobIndex % 2 === 0 ? user1 : user2;
+      const completedAt = new Date();
+      const serviceRequest = await prisma.serviceRequest.upsert({
+        where: { requestNumber },
+        update: {
+          userId: author.id,
+          workerId: worker.id,
+          professionId: profession.id,
+          status: ServiceRequestStatus.COMPLETED,
+          completedAt,
+        },
+        create: {
+          requestNumber,
+          userId: author.id,
+          workerId: worker.id,
+          professionId: profession.id,
+          title: `Demo ${profession.name.toLowerCase()} service`,
+          description: 'Synthetic development fixture for leaderboard preview.',
+          status: ServiceRequestStatus.COMPLETED,
+          createdAt: new Date(completedAt.getTime() - 60 * 60_000),
+          completedAt,
+          customerConfirmedAt: completedAt,
+        },
+      });
+
+      if (jobIndex < 2) {
+        await prisma.review.upsert({
+          where: { serviceRequestId: serviceRequest.id },
+          update: {
+            authorId: author.id,
+            targetId: worker.id,
+            rating: Math.max(1, Math.min(5, Math.round(data.rating) - jobIndex)),
+            status: ReviewStatus.APPROVED,
+            deletedAt: null,
+          },
+          create: {
+            serviceRequestId: serviceRequest.id,
+            authorId: author.id,
+            targetId: worker.id,
+            rating: Math.max(1, Math.min(5, Math.round(data.rating) - jobIndex)),
+            title: 'Demo customer review',
+            comment: 'Synthetic development fixture; not a real customer review.',
+            status: ReviewStatus.APPROVED,
+            isVerifiedPurchase: true,
+            moderatedAt: completedAt,
+          },
+        });
+      }
+    }
+  }
+  console.log('✅ Added demo leaderboard bookings and reviews for 5 opted-in sample workers');
 
   // ============================================
   // FEATURE FLAGS
@@ -563,6 +623,71 @@ async function main() {
   });
 
   console.log(`✅ Created feature flags`);
+
+  // ============================================
+  // SUBSCRIPTION PLANS
+  // ============================================
+  const subscriptionPlans = await Promise.all([
+    prisma.subscriptionPlan.upsert({
+      where: { tier: SubscriptionTier.BASIC },
+      update: {},
+      create: {
+        tier: SubscriptionTier.BASIC,
+        name: 'Basic',
+        price: 1000, // ₹10/month in paise
+        currency: 'INR',
+        interval: 'month',
+        description: 'Verified badge emphasis and slight search priority',
+        features: [
+          'Verified badge emphasis',
+          'Slight search priority boost',
+          'Profile view analytics',
+        ],
+        isActive: true,
+      },
+    }),
+    prisma.subscriptionPlan.upsert({
+      where: { tier: SubscriptionTier.STANDARD },
+      update: {},
+      create: {
+        tier: SubscriptionTier.STANDARD,
+        name: 'Standard',
+        price: 2000, // ₹20/month in paise
+        currency: 'INR',
+        interval: 'month',
+        description: 'Highlighted card border and featured category placement',
+        features: [
+          'All Basic benefits',
+          'Highlighted card border in listings',
+          'Featured category placement',
+          'Recently active emphasis label',
+        ],
+        isActive: true,
+      },
+    }),
+    prisma.subscriptionPlan.upsert({
+      where: { tier: SubscriptionTier.PREMIUM },
+      update: {},
+      create: {
+        tier: SubscriptionTier.PREMIUM,
+        name: 'Premium',
+        price: 5000, // ₹50/month in paise
+        currency: 'INR',
+        interval: 'month',
+        description: 'Top search slots and home screen banner',
+        features: [
+          'All Standard benefits',
+          'Top 3 search result slots',
+          'Home screen featured banner',
+          'Emphasized WhatsApp call button',
+          'Instant job-request notifications',
+        ],
+        isActive: true,
+      },
+    }),
+  ]);
+
+  console.log(`✅ Created ${subscriptionPlans.length} subscription plans`);
 
   if (redis) {
     await redis.quit();

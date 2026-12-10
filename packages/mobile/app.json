@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "LocalConnect",
+    "name": "MistriPe",
     "slug": "localconnect",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -9,13 +9,15 @@
     "splash": {
       "backgroundColor": "#4F46E5"
     },
-    "assetBundlePatterns": ["**/*"],
+    "assetBundlePatterns": [
+      "**/*"
+    ],
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.localconnect.app",
       "infoPlist": {
-        "NSCameraUsageDescription": "LocalConnect needs camera access for profile photo and document verification.",
-        "NSLocationWhenInUseUsageDescription": "LocalConnect needs location to find workers near you."
+        "NSCameraUsageDescription": "MistriPe needs camera access for profile photo and document verification.",
+        "NSLocationWhenInUseUsageDescription": "MistriPe needs location to find workers near you."
       }
     },
     "android": {
@@ -34,7 +36,10 @@
       "output": "single"
     },
     "plugins": [
-      "expo-router"
+      "expo-router",
+      "expo-web-browser",
+      "expo-font",
+      "expo-status-bar"
     ],
     "experiments": {
       "typedRoutes": true

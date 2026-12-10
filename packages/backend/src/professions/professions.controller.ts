@@ -37,9 +37,10 @@ export class ProfessionsController {
   @ApiOperation({ summary: 'Get popular professions' })
   @ApiResponse({ status: 200, description: 'Popular professions' })
   async getPopularProfessions(@Query('limit') limit?: string) {
-    const professions = await this.professionsService.getPopularProfessions(
-      limit ? parseInt(limit, 10) : 10,
-    );
+    const parsedLimit = limit ? parseInt(limit, 10) : 10;
+    const safeLimit =
+      Number.isFinite(parsedLimit) && parsedLimit > 0 ? Math.min(50, parsedLimit) : 10;
+    const professions = await this.professionsService.getPopularProfessions(safeLimit);
     return {
       success: true,
       data: professions,

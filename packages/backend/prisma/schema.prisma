@@ -1,4 +1,4 @@
-// LocalConnect - Smart Contact Dictionary & Service Marketplace
+// MistriPe - Smart Contact Dictionary & Service Marketplace
 // Prisma Schema
 
 generator client {
@@ -7,8 +7,9 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DATABASE_URL_UNPOOLED")
 }
 
 // ============================================
@@ -33,6 +34,32 @@ enum ServiceRequestStatus {
   IN_PROGRESS
   COMPLETED
   CANCELLED
+  REJECTED
+}
+
+enum SafetyVerificationMode {
+  VERIFIED
+  QUICK
+}
+
+enum PaymentStatus {
+  UNPAID
+  PAID
+}
+
+enum ServicePaymentStatus {
+  CREATED
+  PAID
+  FAILED
+  REFUNDED
+  RELEASED
+  CANCELLED
+}
+
+enum DisputeStatus {
+  OPEN
+  UNDER_REVIEW
+  RESOLVED
   REJECTED
 }
 
@@ -61,7 +88,16 @@ enum NotificationType {
   NEW_REVIEW
   REVIEW_REMINDER
   VERIFICATION_UPDATE
+  NEW_MESSAGE
   SYSTEM
+}
+
+enum NotificationChannel {
+  SMS
+  WHATSAPP
+  PUSH
+  EMAIL
+  IN_APP
 }
 
 enum DocumentType {
@@ -95,13 +131,28 @@ enum AuditAction {
   UNBLOCK
 }
 
+enum SubscriptionTier {
+  BASIC
+  STANDARD
+  PREMIUM
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  PAST_DUE
+  CANCELED
+  EXPIRED
+}
+
 // ============================================
 // USER & AUTHENTICATION
 // ============================================
 
 model User {
   id                String    @id @default(uuid())
-  phone             String    @unique
+  // Phone is the primary identifier for OTP accounts. Social (Google/Facebook)
+  // accounts may sign up without one, so it is optional.
+  phone             String?   @unique
   phoneVerified     Boolean   @default(false)
   email             String?   @unique
   emailVerified     Boolean   @default(false)
@@ -127,15 +178,31 @@ model User {
   favoritedBy       Favorite[]       @relation("FavoritedWorker")
   serviceRequests   ServiceRequest[] @relation("UserRequests")
   workerRequests    ServiceRequest[] @relation("WorkerRequests")
+  serviceQuotes     ServiceQuote[]
+  savedAddresses    SavedAddress[]
+  workerCallEvents  WorkerCallEvent[]
   reviewsGiven      Review[]         @relation("ReviewAuthor")
   reviewsReceived   Review[]         @relation("ReviewTarget")
   reviewReports     ReviewReport[]   @relation("ReviewReports")
   reviewHelpfuls    ReviewHelpful[]  @relation("ReviewHelpful")
   refreshTokens     RefreshToken[]
+  oauthAccounts     OAuthAccount[]
   notifications     Notification[]
+  conversationsAsCustomer Conversation[] @relation("ConversationCustomer")
+  conversationsAsWorker   Conversation[] @relation("ConversationWorker")
+  messagesSent      Message[]        @relation("MessageSender")
   auditLogs         AuditLog[]       @relation("AuditUser")
   auditLogsBy       AuditLog[]       @relation("AuditPerformedBy")
+  whatsappOptIn     Boolean      @default(true)
   featureFlags      UserFeatureFlag[]
+  subscriptions     Subscription[]
+  notificationPreference NotificationPreference?
+  pushTokens        PushToken[]
+  reportedSafetyIncidents ServiceSafetyIncident[]
+  servicePayments   ServicePayment[] @relation("UserServicePayments")
+  disputesRaised    Dispute[]        @relation("DisputesRaised")
+  disputesAgainst   Dispute[]        @relation("DisputesAgainst")
+  disputesResolved  Dispute[]        @relation("DisputesResolved")
 
   @@index([phone])
   @@index([email])
@@ -158,6 +225,27 @@ model RefreshToken {
   @@index([token])
   @@index([expiresAt])
   @@map("refresh_tokens")
+}
+
+// A social identity (Google/Facebook) linked to a MistriPe user. A user can
+// link several providers; each provider/account pair is unique.
+model OAuthAccount {
+  id                String    @id @default(uuid())
+  userId            String
+  provider          String    // "google" | "facebook"
+  providerAccountId String
+  email             String?
+  displayName       String?
+  avatarUrl         String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+  @@index([email])
+  @@map("oauth_accounts")
 }
 
 model OtpVerification {
@@ -250,6 +338,7 @@ model WorkerProfile {
   averageRating       Float               @default(0)
   totalReviews        Int                 @default(0)
   trustScore          Float               @default(0)
+  leaderboardOptIn    Boolean             @default(false)
   
   // Availability
   isAvailable         Boolean             @default(true)
@@ -321,6 +410,7 @@ model WorkerDocument {
   documentCategory    DocumentCategory @default(IDENTITY)
   documentUrl         String
   aadhaarNumber       String?         // Encrypted Aadhaar number (for Aadhaar documents)
+  panNumber           String?         // PAN number (for PAN_CARD documents)
   isVerified          Boolean         @default(false)
   verifiedAt          DateTime?
   verifiedById        String?
@@ -391,15 +481,55 @@ model ServiceRequest {
   finalPrice          Decimal?              @db.Decimal(10, 2)
   priceConfirmedAt    DateTime?             // Customer accepted the quoted price
 
-  // Completion proof
+  // Payment
+  paymentStatus       PaymentStatus         @default(UNPAID)
+  paymentMethod       String?               // ONLINE | CASH | LATER
+  paidAt              DateTime?
+  paymentReference    String?               // Transaction reference (e.g. Razorpay payment id)
+
+  // Site & completion photos
+  sitePhotos          String[]              @default([])
   completionPhotos    String[]              @default([])
   customerConfirmedAt DateTime?             // Customer confirmed the job was done
+
+  // Live tracking
+  workerLatitude         Float?
+  workerLongitude        Float?
+  workerLocationUpdatedAt DateTime?
+  estimatedArrivalAt     DateTime?
+  workerIdentity         String?
+  vehicleDetails         String?
+  arrivalNotifiedAt      DateTime?
+  trackingSharedWith     String[]              @default([])
+  
+  // Transparent digital estimate
+  labourCharges          Decimal?              @db.Decimal(10, 2)
+  materialCharges        Decimal?              @db.Decimal(10, 2)
+  visitingCharges        Decimal?              @db.Decimal(10, 2)
+  additionalCharges      Decimal?              @db.Decimal(10, 2)
+  warrantyMonths         Int?
+  estimateApprovedByWorker Boolean              @default(false)
+  estimateApprovedByCustomer Boolean           @default(false)
+
+  // Verified arrival/completion and customer-selected verification mode.
+  verificationMode      SafetyVerificationMode @default(VERIFIED)
+  checkInOtpCiphertext  String?
+  checkOutOtpCiphertext String?
+  checkInOtpVerified    Boolean                @default(false)
+  checkOutOtpVerified   Boolean                @default(false)
+  checkInOtpAttempts   Int                    @default(0)
+  checkOutOtpAttempts  Int                    @default(0)
+  checkedInAt           DateTime?
+  checkedOutAt          DateTime?
+  serviceDurationMinutes Int?
 
   // Cancellation
   cancellationFee     Decimal?              @db.Decimal(10, 2)
   
   // Timestamps
   acceptedAt          DateTime?
+  enRouteAt           DateTime?
+  etaMinutes          Int?
   startedAt           DateTime?
   completedAt         DateTime?
   cancelledAt         DateTime?
@@ -415,6 +545,11 @@ model ServiceRequest {
   worker              User?                 @relation("WorkerRequests", fields: [workerId], references: [id])
   profession          Profession            @relation(fields: [professionId], references: [id])
   review              Review?
+  safetyIncidents     ServiceSafetyIncident[]
+  workerCallEvents    WorkerCallEvent[]
+  payments            ServicePayment[]
+  quotes              ServiceQuote[]
+  disputes            Dispute[]
 
   @@index([userId])
   @@index([workerId])
@@ -423,6 +558,146 @@ model ServiceRequest {
   @@index([createdAt])
   @@index([requestNumber])
   @@map("service_requests")
+}
+
+model ServiceQuote {
+  id             String         @id @default(uuid())
+  requestId      String
+  workerId       String
+  amount         Decimal        @db.Decimal(10, 2)
+  estimatedHours Int            @default(2)
+  // How the pro prices the job: FIXED (one price), HOURLY (rate × hours),
+  // VISIT (visit/inspection fee, final price agreed on site).
+  bidType        String         @default("FIXED")
+  note           String?
+  status         String         @default("PENDING") // PENDING, ACCEPTED, REJECTED
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  request        ServiceRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  worker         User           @relation(fields: [workerId], references: [id], onDelete: Cascade)
+
+  @@unique([requestId, workerId])
+  @@index([requestId])
+  @@index([workerId])
+  @@map("service_quotes")
+}
+
+model SavedAddress {
+  id        String   @id @default(uuid())
+  userId    String
+  label     String   // Home, Office, Parents' Home, etc.
+  address   String
+  latitude  Float?
+  longitude Float?
+  isDefault Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("saved_addresses")
+}
+
+model WorkerCallEvent {
+  id          String         @id @default(uuid())
+  workerId    String
+  requestId   String
+  createdAt   DateTime       @default(now())
+  worker      User           @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  request     ServiceRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+
+  @@index([workerId, createdAt])
+  @@index([requestId])
+  @@map("worker_call_events")
+}
+
+model ServiceSafetyIncident {
+  id                   String   @id @default(uuid())
+  serviceRequestId     String
+  reportedByUserId     String
+  latitude             Float?
+  longitude            Float?
+  locationAccuracy     Float?
+  locationAddress      String?
+  message              String?
+  status               String   @default("OPEN") // OPEN, ACKNOWLEDGED, RESOLVED
+  actions              Json     @default("[]")
+  acknowledgedById     String?
+  acknowledgedAt       DateTime?
+  resolvedById         String?
+  resolvedAt           DateTime?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  serviceRequest       ServiceRequest @relation(fields: [serviceRequestId], references: [id], onDelete: Cascade)
+  reportedBy           User           @relation(fields: [reportedByUserId], references: [id])
+
+  @@index([status, createdAt])
+  @@index([serviceRequestId])
+  @@map("service_safety_incidents")
+}
+
+// Ledger for online booking payments. An order is persisted before Razorpay
+// checkout opens so verification and webhooks can always find it, even when
+// the app closes before the callback arrives.
+model ServicePayment {
+  id                String               @id @default(uuid())
+  requestId         String
+  userId            String
+  provider          String               @default("razorpay")
+  orderId           String               @unique
+  providerPaymentId String?              @unique
+  providerSignature String?
+  amount            Int                  // in paise
+  currency          String               @default("INR")
+  status            ServicePaymentStatus @default(CREATED)
+  method            String?
+  failureReason     String?
+  refundId          String?
+  refundAmount      Int?
+  refundedAt        DateTime?
+  releasedAt        DateTime?
+  metadata          Json?
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+
+  serviceRequest ServiceRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  user           User           @relation("UserServicePayments", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([requestId])
+  @@index([userId])
+  @@index([status])
+  @@index([createdAt])
+  @@map("service_payments")
+}
+
+model Dispute {
+  id              String        @id @default(uuid())
+  requestId       String
+  raisedByUserId  String
+  againstUserId   String
+  reason          String
+  description     String
+  status          DisputeStatus @default(OPEN)
+  resolution      String?
+  refundAmount    Decimal?      @db.Decimal(10, 2)
+  resolvedById    String?
+  resolvedAt      DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  serviceRequest ServiceRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  raisedBy       User           @relation("DisputesRaised", fields: [raisedByUserId], references: [id])
+  against        User           @relation("DisputesAgainst", fields: [againstUserId], references: [id])
+  resolvedBy     User?          @relation("DisputesResolved", fields: [resolvedById], references: [id])
+
+  @@index([requestId])
+  @@index([raisedByUserId])
+  @@index([againstUserId])
+  @@index([status, createdAt])
+  @@map("disputes")
 }
 
 // ============================================
@@ -597,8 +872,109 @@ model Notification {
 }
 
 // ============================================
+// NOTIFICATION PREFERENCES & CHANNELS
+// ============================================
+
+model NotificationPreference {
+  id              String       @id @default(uuid())
+  userId          String       @unique
+  sms             Boolean      @default(true)
+  whatsapp        Boolean      @default(true)
+  push            Boolean      @default(true)
+  inApp           Boolean      @default(true)
+  marketing       Boolean      @default(false)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("notification_preferences")
+}
+
+model PushToken {
+  id        String   @id @default(uuid())
+  userId    String
+  token     String   @unique
+  platform  String   // "ios" | "android" | "expo"
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([token])
+  @@map("push_tokens")
+}
+
+model WhatsAppTemplate {
+  id          String   @id @default(uuid())
+  name        String   @unique // e.g., "booking_confirmed", "otp_code"
+  category    String   // UTILITY, AUTHENTICATION, MARKETING
+  language    String   @default("en")
+  status      String   @default("APPROVED") // PENDING, APPROVED, REJECTED
+  createdAt   DateTime @default(now())
+
+  @@index([name])
+  @@map("whatsapp_templates")
+}
+
+model OutboundMessage {
+  id          String   @id @default(uuid())
+  userId      String?
+  phone       String?
+  channel     String   // SMS | WHATSAPP | PUSH
+  type        String   // OTP | BOOKING | REMINDER | ALERT
+  status      String   @default("PENDING") // PENDING, SENT, DELIVERED, FAILED
+  provider    String?  // MSG91, META, EXPO
+  providerMsgId String?
+  error       String?
+  createdAt   DateTime @default(now())
+
+  @@index([userId])
+  @@index([phone])
+  @@index([status])
+  @@index([createdAt])
+  @@map("outbound_messages")
+}
+
+// ============================================
 // FEATURE FLAGS & CONFIGURATION
 // ============================================
+
+/// One thread per customer/worker pair, created on first contact.
+model Conversation {
+  id            String   @id @default(uuid())
+  customerId    String
+  workerUserId  String
+  lastMessageAt DateTime @default(now())
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  customer User      @relation("ConversationCustomer", fields: [customerId], references: [id], onDelete: Cascade)
+  worker   User      @relation("ConversationWorker", fields: [workerUserId], references: [id], onDelete: Cascade)
+  messages Message[]
+
+  @@unique([customerId, workerUserId])
+  @@index([workerUserId, lastMessageAt])
+  @@map("conversations")
+}
+
+model Message {
+  id             String    @id @default(uuid())
+  conversationId String
+  senderId       String
+  body           String
+  readAt         DateTime?
+  createdAt      DateTime  @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User         @relation("MessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+  @@map("messages")
+}
 
 model FeatureFlag {
   id              String    @id @default(uuid())
@@ -670,4 +1046,52 @@ model CacheInvalidation {
   @@index([cacheKey])
   @@index([invalidatedAt])
   @@map("cache_invalidations")
+}
+
+// ============================================
+// SUBSCRIPTIONS & MONETIZATION
+// ============================================
+
+model SubscriptionPlan {
+  id          String           @id @default(uuid())
+  tier        SubscriptionTier @unique
+  name        String
+  price       Int              // in paise (₹10 = 1000)
+  currency    String           @default("INR")
+  interval    String           @default("month")
+  features    Json             // array of feature strings
+  description String?
+  isActive    Boolean          @default(true)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  subscriptions Subscription[]
+
+  @@index([tier])
+  @@index([isActive])
+  @@map("subscription_plans")
+}
+
+model Subscription {
+  id                    String           @id @default(uuid())
+  userId                String
+  user                  User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  planId                String
+  plan                  SubscriptionPlan @relation(fields: [planId], references: [id])
+  razorpaySubscriptionId String?
+  razorpayOrderId       String?
+  status                SubscriptionStatus @default(EXPIRED)
+  tier                  SubscriptionTier
+  startsAt              DateTime
+  endsAt                DateTime
+  trialEndsAt           DateTime?
+  canceledAt            DateTime?
+  autoRenew             Boolean          @default(true)
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
+
+  @@index([userId])
+  @@index([status])
+  @@index([endsAt])
+  @@index([tier])
+  @@map("subscriptions")
 }

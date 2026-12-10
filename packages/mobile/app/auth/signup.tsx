@@ -8,40 +8,61 @@ import {
   Platform,
   Pressable,
   TextInput,
+  Image,
+  Alert,
 } from 'react-native';
 import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { SignUpIllustration, AuthButton } from '../../src/components/auth';
+import { AuthButton } from '../../src/components/auth';
 import { useAuthStore } from '../../src/stores/auth';
+import { useTranslation } from '../../src/hooks/useTranslation';
+import { BrandMark } from '../../src/components/layout/BrandMark';
 import { colors } from '../../src/theme/colors';
-import { spacing, fontSize, fontWeight } from '../../src/theme/spacing';
+import { spacing, fontSize, fontWeight, borderRadius } from '../../src/theme/spacing';
 
 export default function SignUpScreen() {
-  const [email, setEmail] = useState('');
   const [fullName, setFullName] = useState('');
-  const [mobile, setMobile] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
+  const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
+  const [agreed, setAgreed] = useState(false);
   const [focusedField, setFocusedField] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const { t, language, setLanguage } = useTranslation();
 
   const { sendOTP } = useAuthStore();
 
+  const toggleLanguage = () => {
+    setLanguage(language === 'en' ? 'hi' : 'en');
+  };
+
+  const digits = phone.replace(/\D/g, '');
+  const canContinue = fullName.trim().length > 1 && digits.length === 10 && agreed;
+
   const handleContinue = async () => {
-    if (!mobile.trim()) {
+    if (!canContinue) {
       return;
     }
 
     setIsLoading(true);
     try {
-      const result = await sendOTP(`+91${mobile.replace(/\D/g, '')}`);
+      const result = await sendOTP(`+91${digits}`);
       if (result.success) {
         router.push({
           pathname: '/auth/otp',
-          params: { phone: mobile, name: fullName, email },
+          params: {
+            phone: digits,
+            name: fullName.trim(),
+            email: email.trim(),
+            ...(result.devOtp ? { devOtp: result.devOtp } : {}),
+          },
         });
+      } else {
+        Alert.alert(t('common.error'), result.message ?? t('common.tryAgain'));
       }
     } catch (error) {
       console.error(error);
+      Alert.alert(t('common.error'), t('auth.checkConnection'));
     } finally {
       setIsLoading(false);
     }
@@ -53,118 +74,116 @@ export default function SignUpScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.keyboardView}
       >
-        {/* Back button */}
-        <Pressable style={styles.backButton} onPress={() => router.back()}>
-          <Ionicons name="chevron-back" size={24} color={colors.text.primary} />
-        </Pressable>
+        <View style={styles.topBar}>
+          <Pressable
+            style={styles.backButton}
+            onPress={() => (router.canGoBack() ? router.back() : router.replace('/welcome'))}
+            hitSlop={8}
+          >
+            <Ionicons name="chevron-back" size={24} color={colors.text.primary} />
+          </Pressable>
+          <Pressable style={styles.languageButton} onPress={toggleLanguage}>
+            <Ionicons name="globe-outline" size={16} color={colors.text.primary} />
+            <Text style={styles.languageText}>{t('auth.language')}</Text>
+          </Pressable>
+        </View>
 
         <ScrollView
           contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {/* Illustration */}
-          <View style={styles.illustrationContainer}>
-            <SignUpIllustration size={220} />
+          <View style={styles.brand}>
+            <BrandMark />
+            <Text style={styles.brandText}>MistriPe</Text>
           </View>
 
-          {/* Title */}
-          <Text style={styles.title}>Sign up</Text>
-
-          {/* Form */}
-          <View style={styles.form}>
-            {/* Email Input */}
-            <View style={[
-              styles.inputContainer,
-              focusedField === 'email' && styles.inputFocused,
-            ]}>
-              <Ionicons 
-                name="mail-outline" 
-                size={20} 
-                color={focusedField === 'email' ? colors.primary[500] : colors.secondary[400]} 
-              />
-              <TextInput
-                style={styles.textInput}
-                placeholder="alex.pinto@gmail.com"
-                placeholderTextColor={colors.secondary[400]}
-                value={email}
-                onChangeText={setEmail}
-                onFocus={() => setFocusedField('email')}
-                onBlur={() => setFocusedField(null)}
-                keyboardType="email-address"
-                autoCapitalize="none"
-              />
-            </View>
-
-            {/* Full Name Input */}
-            <View style={[
-              styles.inputContainer,
-              focusedField === 'name' && styles.inputFocused,
-            ]}>
-              <Ionicons 
-                name="person-outline" 
-                size={20} 
-                color={focusedField === 'name' ? colors.primary[500] : colors.secondary[400]} 
-              />
-              <TextInput
-                style={styles.textInput}
-                placeholder="Full name"
-                placeholderTextColor={colors.secondary[400]}
-                value={fullName}
-                onChangeText={setFullName}
-                onFocus={() => setFocusedField('name')}
-                onBlur={() => setFocusedField(null)}
-                autoCapitalize="words"
-              />
-            </View>
-
-            {/* Mobile Input */}
-            <View style={[
-              styles.inputContainer,
-              focusedField === 'mobile' && styles.inputFocused,
-            ]}>
-              <Ionicons 
-                name="call-outline" 
-                size={20} 
-                color={focusedField === 'mobile' ? colors.primary[500] : colors.secondary[400]} 
-              />
-              <TextInput
-                style={styles.textInput}
-                placeholder="Mobile"
-                placeholderTextColor={colors.secondary[400]}
-                value={mobile}
-                onChangeText={setMobile}
-                onFocus={() => setFocusedField('mobile')}
-                onBlur={() => setFocusedField(null)}
-                keyboardType="phone-pad"
-              />
-            </View>
-
-            {/* Terms */}
-            <Text style={styles.termsText}>
-              By signing up, you're agree to our{' '}
-              <Text style={styles.termsLink}>Terms & Conditions</Text>
-              {'\n'}and{' '}
-              <Text style={styles.termsLink}>Privacy Policy</Text>
-            </Text>
+          <View style={styles.hero}>
+            <Image source={require('../../assets/hero.jpg')} style={styles.heroImage} />
           </View>
-        </ScrollView>
 
-        {/* Bottom section */}
-        <View style={styles.bottomSection}>
-          <AuthButton
-            title="Continue"
-            onPress={handleContinue}
-            loading={isLoading}
+          <Text style={styles.title}>{t('auth.createAccount')}</Text>
+          <Text style={styles.subtitle}>
+            {t('auth.createAccountSubtitle')}
+          </Text>
+
+          <Text style={styles.label}>{t('auth.fullName')}</Text>
+          <TextInput
+            style={[styles.input, focusedField === 'name' && styles.inputFocused]}
+            placeholder={t('auth.placeholderName')}
+            placeholderTextColor={colors.secondary[400]}
+            value={fullName}
+            onChangeText={setFullName}
+            onFocus={() => setFocusedField('name')}
+            onBlur={() => setFocusedField(null)}
+            autoCapitalize="words"
+            returnKeyType="next"
           />
 
-          <View style={styles.loginPrompt}>
-            <Text style={styles.loginText}>Joined us before? </Text>
-            <Pressable onPress={() => router.push('/auth/login')}>
-              <Text style={styles.loginLink}>Login</Text>
-            </Pressable>
+          <Text style={styles.label}>{t('auth.mobileNumber')}</Text>
+          <View style={[styles.inputGroup, focusedField === 'phone' && styles.inputFocused]}>
+            <Text style={styles.prefix}>+91</Text>
+            <TextInput
+              style={styles.groupInput}
+              placeholder={t('auth.placeholderPhone')}
+              placeholderTextColor={colors.secondary[400]}
+              value={phone}
+              onChangeText={setPhone}
+              onFocus={() => setFocusedField('phone')}
+              onBlur={() => setFocusedField(null)}
+              keyboardType="phone-pad"
+              maxLength={10}
+            />
           </View>
-        </View>
+
+          <Text style={styles.label}>{t('auth.emailOptional')}</Text>
+          <TextInput
+            style={[styles.input, focusedField === 'email' && styles.inputFocused]}
+            placeholder={t('auth.placeholderEmail')}
+            placeholderTextColor={colors.secondary[400]}
+            value={email}
+            onChangeText={setEmail}
+            onFocus={() => setFocusedField('email')}
+            onBlur={() => setFocusedField(null)}
+            keyboardType="email-address"
+            autoCapitalize="none"
+          />
+
+          <Pressable style={styles.agreeRow} onPress={() => setAgreed(!agreed)}>
+            <View style={[styles.checkbox, agreed && styles.checkboxChecked]}>
+              {agreed && <Ionicons name="checkmark" size={14} color={colors.white} />}
+            </View>
+            <Text style={styles.agreeText}>
+              {t('auth.agreeTerms')} <Text style={styles.link}>{t('auth.termsOfService')}</Text> {t('auth.and')}{' '}
+              <Text style={styles.link}>{t('auth.privacyPolicy')}</Text>
+            </Text>
+          </Pressable>
+
+          <View style={styles.ctaGroup}>
+            <AuthButton
+              title={t('auth.sendVerificationCode')}
+              onPress={handleContinue}
+              loading={isLoading}
+              disabled={!canContinue}
+            />
+            <Text style={styles.note}>
+              {t('auth.verifyNote')}
+            </Text>
+          </View>
+
+          <View style={styles.footer}>
+            <Ionicons name="lock-closed-outline" size={14} color={colors.text.tertiary} />
+            <Text style={styles.footerText}>
+              {t('auth.detailsProtected')}
+            </Text>
+          </View>
+
+          <Pressable style={styles.signInRow} onPress={() => router.push('/auth/login')}>
+            <Text style={styles.signInText}>
+              {t('auth.joinedBefore')} <Text style={styles.link}>{t('auth.signIn')}</Text>
+            </Text>
+          </Pressable>
+        </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -178,79 +197,173 @@ const styles = StyleSheet.create({
   keyboardView: {
     flex: 1,
   },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.sm,
+  },
   backButton: {
-    position: 'absolute',
-    top: Platform.OS === 'ios' ? 10 : 20,
-    left: spacing.lg,
-    zIndex: 10,
-    width: 40,
-    height: 40,
+    width: 36,
+    height: 36,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  languageButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  languageText: {
+    fontSize: fontSize.sm,
+    color: colors.text.primary,
   },
   scrollContent: {
     flexGrow: 1,
     paddingHorizontal: spacing.xl,
-    paddingTop: spacing['3xl'],
+    paddingBottom: spacing.xl,
   },
-  illustrationContainer: {
-    alignItems: 'center',
-    marginBottom: spacing.xl,
-  },
-  title: {
-    fontSize: 32,
-    fontWeight: fontWeight.bold,
-    color: colors.text.primary,
-    marginBottom: spacing.xl,
-  },
-  form: {
-    gap: spacing.md,
-  },
-  inputContainer: {
+  brand: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.secondary[200],
-    gap: spacing.md,
+    justifyContent: 'center',
+    gap: spacing.sm,
+    paddingTop: spacing['3xl'],
+    paddingBottom: spacing.xl,
+  },
+  brandText: {
+    fontSize: fontSize.lg,
+    fontWeight: fontWeight.semibold,
+    color: colors.text.primary,
+    letterSpacing: -0.4,
+  },
+  hero: {
+    marginBottom: spacing.xl,
+  },
+  heroImage: {
+    width: '100%',
+    height: 160,
+    borderRadius: borderRadius['2xl'],
+    backgroundColor: colors.background.secondary,
+  },
+  title: {
+    fontSize: 30,
+    fontWeight: fontWeight.semibold,
+    color: colors.text.primary,
+    letterSpacing: -0.5,
+  },
+  subtitle: {
+    fontSize: fontSize.base,
+    color: colors.text.secondary,
+    lineHeight: 22,
+    marginTop: spacing.sm,
+    marginBottom: spacing.xl,
+  },
+  label: {
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.medium,
+    color: colors.text.primary,
+    marginBottom: spacing.sm,
+    marginTop: spacing.md,
+  },
+  input: {
+    height: 48,
+    borderRadius: borderRadius.lg,
+    borderWidth: 1,
+    borderColor: colors.border.light,
+    paddingHorizontal: spacing.md,
+    fontSize: fontSize.base,
+    color: colors.text.primary,
+    backgroundColor: colors.white,
   },
   inputFocused: {
-    borderBottomColor: colors.primary[500],
+    borderColor: colors.primary[500],
   },
-  textInput: {
+  inputGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 48,
+    borderRadius: borderRadius.lg,
+    borderWidth: 1,
+    borderColor: colors.border.light,
+    paddingHorizontal: spacing.md,
+    backgroundColor: colors.white,
+    gap: spacing.sm,
+  },
+  prefix: {
+    fontSize: fontSize.base,
+    color: colors.text.secondary,
+  },
+  groupInput: {
     flex: 1,
     fontSize: fontSize.base,
     color: colors.text.primary,
-    paddingVertical: spacing.sm,
+    paddingVertical: 0,
   },
-  termsText: {
+  agreeRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.md,
+    marginTop: spacing.xl,
+  },
+  checkbox: {
+    width: 20,
+    height: 20,
+    borderRadius: 5,
+    borderWidth: 1.5,
+    borderColor: colors.border.medium,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 1,
+  },
+  checkboxChecked: {
+    backgroundColor: colors.primary[600],
+    borderColor: colors.primary[600],
+  },
+  agreeText: {
+    flex: 1,
     fontSize: fontSize.sm,
-    color: colors.text.secondary,
-    lineHeight: 22,
-    marginTop: spacing.md,
+    lineHeight: 20,
+    color: colors.text.primary,
   },
-  termsLink: {
+  link: {
     color: colors.primary[600],
     fontWeight: fontWeight.medium,
   },
-  bottomSection: {
-    paddingHorizontal: spacing.xl,
-    paddingBottom: spacing.xl,
-    gap: spacing.lg,
+  ctaGroup: {
+    marginTop: spacing.xl,
+    gap: spacing.md,
   },
-  loginPrompt: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  loginText: {
-    fontSize: fontSize.base,
+  note: {
+    fontSize: fontSize.sm,
     color: colors.text.secondary,
+    textAlign: 'center',
+    lineHeight: 20,
   },
-  loginLink: {
-    fontSize: fontSize.base,
-    color: colors.primary[600],
-    fontWeight: fontWeight.semibold,
+  footer: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border.light,
+    marginTop: spacing['2xl'],
+    paddingTop: spacing.lg,
+  },
+  footerText: {
+    flex: 1,
+    fontSize: 11,
+    lineHeight: 16,
+    color: colors.text.tertiary,
+  },
+  signInRow: {
+    alignItems: 'center',
+    paddingTop: spacing.xl,
+  },
+  signInText: {
+    fontSize: fontSize.sm,
+    color: colors.text.secondary,
   },
 });

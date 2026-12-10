@@ -1,22 +1,41 @@
-import { Injectable, Logger, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma';
 import { RedisService } from '../redis';
-import { Prisma, VerificationStatus, DayOfWeek, ReviewStatus } from '@prisma/client';
+import {
+  Prisma,
+  VerificationStatus,
+  DayOfWeek,
+  ReviewStatus,
+  SubscriptionStatus,
+  SubscriptionTier,
+  ServiceRequestStatus,
+} from '@prisma/client';
 import {
   WorkerSearchDto,
   UpdateWorkerProfileDto,
   UpdateWorkerDocumentsDto,
   UpdateAvailabilityDto,
   AddProfessionDto,
+  RecordWorkerCallDto,
   WorkerListItem,
   WorkerDetail,
 } from './dto';
 import { createPaginatedResponse, PaginatedResponse } from '../common';
 import { optimizeDataUrlImages } from '../common/images/image-optimizer';
+import { SubscriptionService } from '../subscription/subscription.service';
+import {
+  calculateLeaderboardQualityScore,
+  getLeaderboardPeriodBounds,
+  LEADERBOARD_MIN_COMPLETED_JOBS,
+  LEADERBOARD_MIN_REVIEWS,
+  LeaderboardPeriod,
+} from './leaderboard.utils';
+import { createLogger } from '../common/logger/app-logger';
+import { Trace } from '../common/logger/trace.decorator';
 
 @Injectable()
 export class WorkersService {
-  private readonly logger = new Logger(WorkersService.name);
+  private readonly logger = createLogger(WorkersService.name);
 
   // Trust Score Weights
   private readonly RATING_WEIGHT = 0.6;
@@ -27,15 +46,181 @@ export class WorkersService {
   constructor(
     private prisma: PrismaService,
     private redis: RedisService,
+    private subscription: SubscriptionService,
   ) {}
 
   // ============================================
   // WORKER DISCOVERY
   // ============================================
 
+  @Trace()
+  async recordCallEvent(workerId: string, dto: RecordWorkerCallDto) {
+    const request = await this.prisma.serviceRequest.findFirst({
+      where: {
+        id: dto.requestId,
+        workerId,
+        status: { in: [ServiceRequestStatus.ACCEPTED, ServiceRequestStatus.IN_PROGRESS] },
+      },
+      select: { id: true },
+    });
+    if (!request) {
+      throw new BadRequestException('Calls can only be logged for your accepted jobs');
+    }
+
+    return this.prisma.workerCallEvent.create({
+      data: { workerId, requestId: request.id },
+      select: { id: true, requestId: true, createdAt: true },
+    });
+  }
+
+  @Trace()
+  async getCallStats(workerId: string) {
+    const since = new Date();
+    since.setDate(since.getDate() - 7);
+    const [totalCalls, callsLast7Days] = await Promise.all([
+      this.prisma.workerCallEvent.count({ where: { workerId } }),
+      this.prisma.workerCallEvent.count({
+        where: { workerId, createdAt: { gte: since } },
+      }),
+    ]);
+    return { totalCalls, callsLast7Days };
+  }
+
+  @Trace()
+  async getLeaderboard(
+    period: LeaderboardPeriod,
+    professionSlug?: string,
+    city?: string,
+  ) {
+    const { start, endExclusive, end: periodEnd } = getLeaderboardPeriodBounds(period);
+
+    const profiles = await this.prisma.workerProfile.findMany({
+      where: {
+        leaderboardOptIn: true,
+        deletedAt: null,
+        verificationStatus: VerificationStatus.VERIFIED,
+        user: {
+          isActive: true,
+          isBlocked: false,
+          deletedAt: null,
+          ...(city
+            ? { location: { is: { city: { contains: city.trim(), mode: 'insensitive' } } } }
+            : {}),
+        },
+        ...(professionSlug
+          ? { professions: { some: { profession: { slug: professionSlug, isActive: true } } } }
+          : {}),
+      },
+      select: {
+        id: true,
+        userId: true,
+        user: {
+          select: {
+            firstName: true,
+            lastName: true,
+            avatarUrl: true,
+            location: { select: { city: true, state: true } },
+          },
+        },
+        professions: {
+          where: { profession: { isActive: true } },
+          select: { isPrimary: true, profession: { select: { name: true, slug: true } } },
+        },
+      },
+    });
+    const userIds = profiles.map((profile) => profile.userId);
+    if (!userIds.length) {
+      return {
+        period,
+        start: start.toISOString(),
+        end: periodEnd.toISOString(),
+        minimumCompletedJobs: LEADERBOARD_MIN_COMPLETED_JOBS,
+        minimumReviews: LEADERBOARD_MIN_REVIEWS,
+        entries: [],
+      };
+    }
+
+    const [jobCounts, reviewStats] = await Promise.all([
+      this.prisma.serviceRequest.groupBy({
+        by: ['workerId'],
+        where: {
+          workerId: { in: userIds },
+          status: ServiceRequestStatus.COMPLETED,
+          deletedAt: null,
+          completedAt: { gte: start, lt: endExclusive },
+        },
+        _count: { _all: true },
+      }),
+      this.prisma.review.groupBy({
+        by: ['targetId'],
+        where: {
+          targetId: { in: userIds },
+          status: ReviewStatus.APPROVED,
+          deletedAt: null,
+          serviceRequest: {
+            status: ServiceRequestStatus.COMPLETED,
+            completedAt: { gte: start, lt: endExclusive },
+            deletedAt: null,
+          },
+        },
+        _avg: { rating: true },
+        _count: { _all: true },
+      }),
+    ]);
+    const jobsByUser = new Map(
+      jobCounts.filter((row) => row.workerId).map((row) => [row.workerId!, row._count._all]),
+    );
+    const reviewsByUser = new Map(reviewStats.map((row) => [row.targetId, row]));
+    const entries = profiles
+      .map((profile) => {
+        const completedJobs = jobsByUser.get(profile.userId) ?? 0;
+        const stats = reviewsByUser.get(profile.userId);
+        const reviewCount = stats?._count._all ?? 0;
+        if (
+          completedJobs < LEADERBOARD_MIN_COMPLETED_JOBS ||
+          reviewCount < LEADERBOARD_MIN_REVIEWS
+        ) return null;
+        const averageRating = Number((stats?._avg.rating ?? 0).toFixed(2));
+        const qualityScore = calculateLeaderboardQualityScore(averageRating, reviewCount);
+        const profession =
+          profile.professions.find((item) => item.isPrimary) ?? profile.professions[0];
+        return {
+          workerId: profile.id,
+          name: [profile.user.firstName, profile.user.lastName].filter(Boolean).join(' '),
+          avatarUrl: profile.user.avatarUrl,
+          profession: profession?.profession ?? null,
+          location: profile.user.location,
+          completedJobs,
+          averageRating,
+          reviewCount,
+          qualityScore,
+        };
+      })
+      .filter((entry): entry is NonNullable<typeof entry> => entry !== null)
+      .sort(
+        (a, b) =>
+          b.qualityScore - a.qualityScore ||
+          b.averageRating - a.averageRating ||
+          b.completedJobs - a.completedJobs ||
+          b.reviewCount - a.reviewCount,
+      )
+      .slice(0, 100)
+      .map((entry, index) => ({ ...entry, rank: index + 1 }));
+
+    return {
+      period,
+      start: start.toISOString(),
+      end: periodEnd.toISOString(),
+      minimumCompletedJobs: LEADERBOARD_MIN_COMPLETED_JOBS,
+      minimumReviews: LEADERBOARD_MIN_REVIEWS,
+      entries,
+    };
+  }
+
   /**
    * Search workers with geo-based filtering
    */
+  @Trace()
   async searchWorkers(dto: WorkerSearchDto): Promise<PaginatedResponse<WorkerListItem>> {
     const { page, limit, sortBy, sortOrder, radiusKm } = dto;
     const skip = (page - 1) * limit;
@@ -44,7 +229,7 @@ export class WorkersService {
     const cacheKey = `workers:search:${JSON.stringify(dto)}`;
     
     // Try cache for popular searches
-    if (dto.city && !dto.latitude) {
+    if (dto.city && dto.latitude === undefined) {
       const cached = await this.redis.getJson<PaginatedResponse<WorkerListItem>>(cacheKey);
       if (cached) {
         this.logger.debug('Cache hit for worker search');
@@ -130,7 +315,7 @@ export class WorkersService {
     }
 
     // Filter by city (if no geo-coordinates provided)
-    if (dto.city && !dto.latitude) {
+    if (dto.city && (dto.latitude === undefined || dto.longitude === undefined)) {
       where.user = {
         ...where.user as object,
         location: { city: { contains: dto.city, mode: 'insensitive' } },
@@ -138,13 +323,14 @@ export class WorkersService {
     }
 
     // Get worker IDs within radius if geo-coordinates provided
+    const hasCoords = dto.latitude !== undefined && dto.longitude !== undefined;
     let nearbyWorkerIds: string[] | null = null;
     let useInMemoryDistanceFilter = false;
-    if (dto.latitude && dto.longitude) {
+    if (hasCoords) {
       nearbyWorkerIds = await this.redis.geoRadius(
         'workers:geo',
-        dto.longitude,
-        dto.latitude,
+        dto.longitude!,
+        dto.latitude!,
         radiusKm,
         500, // Max 500 workers
       );
@@ -174,7 +360,6 @@ export class WorkersService {
         orderBy = { experience: sortOrder };
         break;
       case 'distance':
-        // Distance sorting handled in-memory for geo queries
         orderBy = { trustScore: 'desc' };
         break;
       default:
@@ -184,12 +369,12 @@ export class WorkersService {
     // Get total count
     let totalItems = await this.prisma.workerProfile.count({ where });
 
-    // Get workers
+    // Get workers with subscription info for tier-based highlighting
     const workers = await this.prisma.workerProfile.findMany({
       where,
       orderBy,
-      skip: useInMemoryDistanceFilter ? 0 : skip,
-      take: useInMemoryDistanceFilter ? 500 : limit,
+      skip: useInMemoryDistanceFilter || sortBy === 'trustScore' ? 0 : skip,
+      take: useInMemoryDistanceFilter || sortBy === 'trustScore' ? 500 : limit,
       include: {
         user: {
           select: {
@@ -197,7 +382,17 @@ export class WorkersService {
             firstName: true,
             lastName: true,
             avatarUrl: true,
-            phone: true,
+            subscriptions: {
+              where: { status: SubscriptionStatus.ACTIVE },
+              orderBy: { createdAt: 'desc' },
+              take: 1,
+              select: {
+                id: true,
+                tier: true,
+                status: true,
+                endsAt: true,
+              },
+            },
             location: {
               select: {
                 latitude: true,
@@ -222,23 +417,23 @@ export class WorkersService {
         workerTags: {
           select: { tag: true },
         },
-      },
+      } as any,
     });
 
     // Calculate distances if geo-coordinates provided
-    let workersWithDistance = workers.map((worker) => {
+    let workersWithDistance = workers.map((worker: any) => {
       let distance: number | undefined;
-      
-      if (dto.latitude && dto.longitude && worker.user.location) {
+
+      if (hasCoords && worker.user?.location) {
         distance = this.calculateDistance(
-          dto.latitude,
-          dto.longitude,
+          dto.latitude!,
+          dto.longitude!,
           worker.user.location.latitude,
           worker.user.location.longitude,
         );
       }
 
-      return this.mapToWorkerListItem(worker, distance);
+      return this.mapToWorkerListItem(worker, distance, false);
     });
 
     // If the Redis geo index had no matches, apply the radius filter from
@@ -251,7 +446,7 @@ export class WorkersService {
     }
 
     // Sort by distance if requested
-    if (sortBy === 'distance' && dto.latitude) {
+    if (sortBy === 'distance' && hasCoords) {
       workersWithDistance.sort((a, b) => {
         const distA = a.distance ?? Infinity;
         const distB = b.distance ?? Infinity;
@@ -259,15 +454,36 @@ export class WorkersService {
       });
     }
 
-    // In-memory filtering invalidates DB pagination, so paginate manually.
-    const pagedWorkers = useInMemoryDistanceFilter
+    // Only prioritize paid subscription tiers when sorting by default relevance
+    // (`trustScore`) so explicit sorts (`distance`, `price`, `rating`, `experience`)
+    // remain accurate.
+    if (sortBy === 'trustScore') {
+      workersWithDistance.sort((a, b) => {
+        const tierA = (a.subscriptionTier ?? null) as SubscriptionTier | null;
+        const tierB = (b.subscriptionTier ?? null) as SubscriptionTier | null;
+        const priorityA = this.subscription.getTierPriority(tierA);
+        const priorityB = this.subscription.getTierPriority(tierB);
+        if (priorityA !== priorityB) {
+          return priorityB - priorityA;
+        }
+        return 0;
+      });
+    }
+
+    const manualPagination = useInMemoryDistanceFilter || sortBy === 'trustScore';
+    const pagedWorkers = manualPagination
       ? workersWithDistance.slice(skip, skip + limit)
       : workersWithDistance;
 
     const result = createPaginatedResponse(pagedWorkers, page, limit, totalItems);
 
+    this.logger.debug(
+      `Worker search returned ${pagedWorkers.length}/${totalItems} results ` +
+        `(page=${page}, limit=${limit}, sort=${sortBy ?? 'trustScore'})`,
+    );
+
     // Cache popular city searches for 5 minutes
-    if (dto.city && !dto.latitude && totalItems > 0) {
+    if (dto.city && !hasCoords && totalItems > 0) {
       await this.redis.setJson(cacheKey, result, 300);
     }
 
@@ -277,16 +493,24 @@ export class WorkersService {
   /**
    * Get worker by ID
    */
-  async getWorkerById(workerId: string): Promise<WorkerDetail> {
+  @Trace()
+  async getWorkerById(workerId: string, includePrivateContact = false): Promise<WorkerDetail> {
     // Try cache first
     const cacheKey = `worker:detail:${workerId}`;
     const cached = await this.redis.getJson<WorkerDetail>(cacheKey);
     if (cached) {
-      return cached;
+      await this.recordProfileView(workerId);
+      return includePrivateContact
+        ? cached
+        : { ...cached, user: { ...cached.user, phone: undefined } };
     }
 
-    const worker = await this.prisma.workerProfile.findUnique({
-      where: { id: workerId },
+    const worker = await this.prisma.workerProfile.findFirst({
+      where: {
+        id: workerId,
+        deletedAt: null,
+        user: { isActive: true, isBlocked: false, deletedAt: null },
+      },
       include: {
         user: {
           select: {
@@ -295,6 +519,17 @@ export class WorkersService {
             lastName: true,
             avatarUrl: true,
             phone: true,
+            subscriptions: {
+              where: { status: SubscriptionStatus.ACTIVE },
+              orderBy: { createdAt: 'desc' },
+              take: 1,
+              select: {
+                id: true,
+                tier: true,
+                status: true,
+                endsAt: true,
+              },
+            },
             location: {
               select: {
                 city: true,
@@ -323,7 +558,7 @@ export class WorkersService {
         workerTags: {
           select: { tag: true },
         },
-      },
+      } as any,
     });
 
     if (!worker) {
@@ -358,13 +593,132 @@ export class WorkersService {
     // Cache for 10 minutes
     await this.redis.setJson(cacheKey, result, 600);
 
-    return result;
+    await Promise.all([
+      this.recordProfileView(workerId),
+    ]);
+
+    return includePrivateContact
+      ? result
+      : { ...result, user: { ...result.user, phone: undefined } };
+  }
+
+  /**
+   * Return a worker's phone number only for signed-in users so unauthenticated
+   * crawlers cannot scrape worker numbers from public pages.
+   */
+  @Trace()
+  async getWorkerContact(workerId: string) {
+    const worker = await this.prisma.workerProfile.findFirst({
+      where: {
+        OR: [{ id: workerId }, { userId: workerId }],
+        deletedAt: null,
+        user: { isActive: true, isBlocked: false, deletedAt: null },
+      },
+      select: {
+        id: true,
+        user: { select: { phone: true, firstName: true, lastName: true } },
+      },
+    });
+    if (!worker) {
+      throw new NotFoundException('Worker not found');
+    }
+    return {
+      workerId: worker.id,
+      phone: worker.user.phone,
+      name: [worker.user.firstName, worker.user.lastName].filter(Boolean).join(' '),
+    };
+  }
+
+  private async recordProfileView(workerId: string) {
+    try {
+      const client = this.redis.getClient();
+      const dayKey = new Date().toISOString().slice(0, 10);
+      await Promise.all([
+        client.incr(`worker:views:total:${workerId}`),
+        client.incr(`worker:views:day:${workerId}:${dayKey}`),
+        client.expire(`worker:views:day:${workerId}:${dayKey}`, 60 * 60 * 24 * 14),
+      ]);
+    } catch {
+      // View tracking is non-critical.
+    }
+  }
+
+  @Trace()
+  async getWorkerAnalytics(userId: string) {
+    const profile = await this.prisma.workerProfile.findUnique({
+      where: { userId },
+      select: { id: true, completedJobs: true, totalJobs: true, cancelledJobs: true, trustScore: true },
+    });
+    if (!profile) {
+      throw new NotFoundException('Worker profile not found');
+    }
+
+    const client = this.redis.getClient();
+    const dayKeys = Array.from({ length: 7 }, (_, i) => {
+      const d = new Date();
+      d.setDate(d.getDate() - i);
+      return `worker:views:day:${profile.id}:${d.toISOString().slice(0, 10)}`;
+    });
+
+    const [totalViewsRaw, dailyViewsRaw, callStats, requests, earningsAgg] = await Promise.all([
+      client.get(`worker:views:total:${profile.id}`).catch(() => null),
+      client.mget(...dayKeys).catch(() => [] as Array<string | null>),
+      this.getCallStats(userId),
+      this.prisma.serviceRequest.groupBy({
+        by: ['status'],
+        where: { workerId: userId, deletedAt: null },
+        _count: { _all: true },
+      }),
+      this.prisma.serviceRequest.aggregate({
+        where: {
+          workerId: userId,
+          status: ServiceRequestStatus.COMPLETED,
+          deletedAt: null,
+        },
+        _sum: { finalPrice: true, estimatedPrice: true },
+      }),
+    ]);
+
+    const profileViewsTotal = Number(totalViewsRaw ?? 0) || 0;
+    const profileViewsLast7Days = (dailyViewsRaw ?? []).reduce(
+      (sum, val) => sum + (Number(val ?? 0) || 0),
+      0,
+    );
+
+    const statusCounts = new Map(requests.map((r) => [r.status, r._count._all]));
+    const pendingCount = statusCounts.get(ServiceRequestStatus.PENDING) ?? 0;
+    const acceptedCount =
+      (statusCounts.get(ServiceRequestStatus.ACCEPTED) ?? 0) +
+      (statusCounts.get(ServiceRequestStatus.IN_PROGRESS) ?? 0) +
+      (statusCounts.get(ServiceRequestStatus.COMPLETED) ?? 0);
+    const totalReceived = Array.from(statusCounts.values()).reduce((a, b) => a + b, 0);
+    const acceptanceRate =
+      totalReceived > 0 ? Math.round((acceptedCount / totalReceived) * 100) : 0;
+
+    const estimatedEarnings = Number(
+      earningsAgg._sum.finalPrice ?? earningsAgg._sum.estimatedPrice ?? 0,
+    );
+
+    return {
+      profileViewsTotal,
+      profileViewsLast7Days,
+      callsTotal: callStats.totalCalls,
+      callsLast7Days: callStats.callsLast7Days,
+      requestsTotal: totalReceived,
+      requestsPending: pendingCount,
+      requestsAccepted: acceptedCount,
+      requestsCompleted: profile.completedJobs,
+      acceptanceRate,
+      estimatedEarnings,
+      trustScore: profile.trustScore,
+    };
   }
 
   /**
    * Get worker by user ID
    */
-  async getWorkerByUserId(userId: string): Promise<WorkerDetail> {
+  @Trace()
+  async getWorkerByUserId(userId: string): Promise<WorkerDetail & { leaderboardOptIn: boolean }> {
     const worker = await this.prisma.workerProfile.findUnique({
       where: { userId },
     });
@@ -373,7 +727,8 @@ export class WorkersService {
       throw new NotFoundException('Worker profile not found');
     }
 
-    return this.getWorkerById(worker.id);
+    const details = await this.getWorkerById(worker.id, true);
+    return { ...details, leaderboardOptIn: worker.leaderboardOptIn };
   }
 
   // ============================================
@@ -383,6 +738,7 @@ export class WorkersService {
   /**
    * Update worker profile
    */
+  @Trace()
   async updateProfile(userId: string, dto: UpdateWorkerProfileDto) {
     const worker = await this.prisma.workerProfile.findUnique({
       where: { userId },
@@ -403,12 +759,15 @@ export class WorkersService {
     // Invalidate cache
     await this.invalidateWorkerCache(worker.id, userId);
 
+    this.logger.log(`Worker profile ${worker.id} updated by user ${userId}`);
+
     return updated;
   }
 
   /**
    * Get the worker's own identity documents (Aadhaar, selfie)
    */
+  @Trace()
   async getWorkerDocuments(userId: string) {
     const worker = await this.prisma.workerProfile.findUnique({
       where: { userId },
@@ -427,6 +786,7 @@ export class WorkersService {
         documentCategory: true,
         documentUrl: true,
         aadhaarNumber: true,
+        panNumber: true,
         isVerified: true,
         verifiedAt: true,
         rejectionReason: true,
@@ -439,6 +799,7 @@ export class WorkersService {
   /**
    * Update worker identity documents (Aadhaar, selfie)
    */
+  @Trace()
   async updateWorkerDocuments(userId: string, dto: UpdateWorkerDocumentsDto) {
     const worker = await this.prisma.workerProfile.findUnique({
       where: { userId },
@@ -449,17 +810,41 @@ export class WorkersService {
     }
 
     // Re-encode images before they reach Postgres (cameras produce multi-MB base64).
-    const [selfieImage, aadhaarFrontImage, aadhaarBackImage] = await optimizeDataUrlImages([
-      { value: dto.selfieImage, kind: 'avatar' },
-      { value: dto.aadhaarFrontImage, kind: 'document' },
-      { value: dto.aadhaarBackImage, kind: 'document' },
-    ]);
+    const [selfieImage, aadhaarFrontImage, aadhaarBackImage, panImage] =
+      await optimizeDataUrlImages([
+        { value: dto.selfieImage, kind: 'avatar' },
+        { value: dto.aadhaarFrontImage, kind: 'document' },
+        { value: dto.aadhaarBackImage, kind: 'document' },
+        { value: dto.panImage, kind: 'document' },
+      ]);
 
-    const documents = [
-      { type: 'SELFIE', category: 'IDENTITY', url: selfieImage },
-      { type: 'AADHAAR_FRONT', category: 'IDENTITY', url: aadhaarFrontImage, aadhaarNumber: dto.aadhaarNumber },
-      { type: 'AADHAAR_BACK', category: 'IDENTITY', url: aadhaarBackImage },
-    ].filter((doc): doc is { type: string; category: string; url: string; aadhaarNumber?: string } => Boolean(doc.url));
+    type DocumentInput = {
+      type: string;
+      category: string;
+      url: string | null;
+      aadhaarNumber?: string;
+      panNumber?: string;
+    };
+
+    const documentInputs: DocumentInput[] = [
+      { type: 'SELFIE', category: 'IDENTITY', url: selfieImage ?? null },
+      {
+        type: 'AADHAAR_FRONT',
+        category: 'IDENTITY',
+        url: aadhaarFrontImage ?? null,
+        aadhaarNumber: dto.aadhaarNumber,
+      },
+      { type: 'AADHAAR_BACK', category: 'IDENTITY', url: aadhaarBackImage ?? null },
+      {
+        type: 'PAN_CARD',
+        category: 'IDENTITY',
+        url: panImage ?? null,
+        panNumber: dto.panNumber,
+      },
+    ];
+    const documents = documentInputs.filter(
+      (doc): doc is DocumentInput & { url: string } => Boolean(doc.url),
+    );
 
     if (documents.length > 0) {
       // Delete existing documents of these types, then recreate
@@ -478,6 +863,7 @@ export class WorkersService {
           documentCategory: doc.category as any,
           documentUrl: doc.url,
           aadhaarNumber: doc.aadhaarNumber,
+          panNumber: doc.panNumber,
           isVerified: false, // Re-submitted documents need re-verification
           verificationAttempts: 0,
         })),
@@ -506,12 +892,17 @@ export class WorkersService {
     // Invalidate cache
     await this.invalidateWorkerCache(worker.id, userId);
 
+    this.logger.log(
+      `Worker ${worker.id} submitted ${documents.length} verification document(s); status reset to PENDING`,
+    );
+
     return { workerId: worker.id, verificationStatus: VerificationStatus.PENDING };
   }
 
   /**
    * Update availability slots
    */
+  @Trace()
   async updateAvailability(userId: string, dto: UpdateAvailabilityDto) {
     const worker = await this.prisma.workerProfile.findUnique({
       where: { userId },
@@ -540,12 +931,17 @@ export class WorkersService {
     // Invalidate cache
     await this.invalidateWorkerCache(worker.id, userId);
 
+    this.logger.log(
+      `Availability updated for worker ${worker.id} (${dto.slots.length} slots)`,
+    );
+
     return { success: true, slotsCount: dto.slots.length };
   }
 
   /**
    * Add profession to worker
    */
+  @Trace()
   async addProfession(userId: string, dto: AddProfessionDto) {
     const worker = await this.prisma.workerProfile.findUnique({
       where: { userId },
@@ -601,12 +997,18 @@ export class WorkersService {
     // Invalidate cache
     await this.invalidateWorkerCache(worker.id, userId);
 
+    this.logger.log(
+      `Profession ${profession.name} added to worker ${worker.id}` +
+        `${dto.isPrimary ? ' as primary' : ''}`,
+    );
+
     return result;
   }
 
   /**
    * Remove profession from worker
    */
+  @Trace()
   async removeProfession(userId: string, professionId: string) {
     const worker = await this.prisma.workerProfile.findUnique({
       where: { userId },
@@ -632,6 +1034,8 @@ export class WorkersService {
 
     // Invalidate cache
     await this.invalidateWorkerCache(worker.id, userId);
+
+    this.logger.log(`Profession ${professionId} removed from worker ${worker.id}`);
 
     return { success: true };
   }
@@ -670,6 +1074,7 @@ export class WorkersService {
   /**
    * Update trust score for a worker
    */
+  @Trace()
   async updateTrustScore(workerId: string): Promise<number> {
     const worker = await this.prisma.workerProfile.findUnique({
       where: { id: workerId },
@@ -701,6 +1106,7 @@ export class WorkersService {
    * service-request lifecycle only; ratings are derived from reviews by
    * recomputeRatingAggregates.
    */
+  @Trace()
   async updateWorkerStats(workerId: string) {
     const worker = await this.prisma.workerProfile.findUnique({
       where: { id: workerId },
@@ -727,6 +1133,7 @@ export class WorkersService {
    * reviews that are actually visible. `userId` is the worker's user id, which
    * is what reviews store in `targetId`.
    */
+  @Trace()
   async recomputeRatingAggregates(userId: string) {
     const worker = await this.prisma.workerProfile.findUnique({
       where: { userId },
@@ -753,6 +1160,8 @@ export class WorkersService {
       },
     });
 
+    await this.updateTrustScore(worker.id);
+    await this.updateWorkerTags(worker.id);
     await this.invalidateWorkerCache(worker.id, userId);
 
     return updated;
@@ -765,6 +1174,7 @@ export class WorkersService {
   /**
    * Auto-generate tags for worker based on performance
    */
+  @Trace()
   async updateWorkerTags(workerId: string) {
     const worker = await this.prisma.workerProfile.findUnique({
       where: { id: workerId },
@@ -867,7 +1277,11 @@ export class WorkersService {
     ]);
   }
 
-  private mapToWorkerListItem(worker: any, distance?: number): WorkerListItem {
+  private mapToWorkerListItem(
+    worker: any,
+    distance?: number,
+    includePrivateContact = true,
+  ): WorkerListItem {
     return {
       id: worker.id,
       userId: worker.userId,
@@ -875,7 +1289,7 @@ export class WorkersService {
         firstName: worker.user.firstName,
         lastName: worker.user.lastName,
         avatarUrl: worker.user.avatarUrl,
-        phone: worker.user.phone,
+        ...(includePrivateContact && worker.user.phone ? { phone: worker.user.phone } : {}),
       },
       professions: worker.professions.map((wp: any) => ({
         id: wp.profession.id,
@@ -896,13 +1310,35 @@ export class WorkersService {
       emergencyAvailable: worker.emergencyAvailable,
       distance,
       tags: worker.workerTags?.map((t: any) => t.tag) || [],
+      subscriptionTier: this.getEffectiveTier(worker.user?.subscriptions?.[0]),
       location: worker.user.location ? {
         city: worker.user.location.city,
         state: worker.user.location.state,
-        latitude: worker.user.location.latitude,
-        longitude: worker.user.location.longitude,
+        ...(includePrivateContact
+          ? {
+              latitude: worker.user.location.latitude,
+              longitude: worker.user.location.longitude,
+            }
+          : {}),
       } : undefined,
     };
+  }
+
+  private getEffectiveTier(subscription: any): 'BASIC' | 'STANDARD' | 'PREMIUM' | null {
+    if (!subscription) {
+      return null;
+    }
+    const now = new Date();
+    if (subscription.status !== SubscriptionStatus.ACTIVE) {
+      return null;
+    }
+    const graceEndsAt = new Date(
+      subscription.endsAt.getTime() + 3 * 24 * 60 * 60 * 1000,
+    );
+    if (now > graceEndsAt) {
+      return null;
+    }
+    return subscription.tier as 'BASIC' | 'STANDARD' | 'PREMIUM';
   }
 
   private mapToWorkerDetail(worker: any, recentReviews: any[]): WorkerDetail {
