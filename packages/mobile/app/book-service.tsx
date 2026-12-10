@@ -25,19 +25,58 @@ import { WorkerDetail } from '../src/types';
 import { spacing, fontSize, fontWeight, borderRadius } from '../src/theme/spacing';
 
 export default function BookServiceScreen() {
-  const params = useLocalSearchParams<{ workerId?: string; name?: string; aiDraft?: string }>();
+  const params = useLocalSearchParams<{
+    workerId?: string;
+    name?: string;
+    aiDraft?: string;
+    date?: string;
+    time?: string;
+  }>();
   const aiDraft = useAiIntakeStore((state) => state.draft);
   const clearAiDraft = useAiIntakeStore((state) => state.clearDraft);
   const [selectedTime, setSelectedTime] = React.useState(() => {
     const time = new Date();
+    if (params.time) {
+      const match = params.time.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+      if (match) {
+        const rawH = parseInt(match[1], 10);
+        const m = parseInt(match[2], 10);
+        const period = match[3].toUpperCase();
+        const h = (rawH % 12) + (period === 'PM' ? 12 : 0);
+        time.setHours(h, m, 0, 0);
+        return time;
+      }
+    }
     time.setHours(9, 0, 0, 0);
     return time;
   });
   const [showTimePicker, setShowTimePicker] = React.useState(false);
+  const [showDatePicker, setShowDatePicker] = React.useState(false);
   const [messageForWorker, setMessageForWorker] = React.useState(
     params.aiDraft === '1' ? aiDraft ?? '' : '',
   );
-  const [selectedDate] = React.useState(() => {
+  const [serviceAddress, setServiceAddress] = React.useState('');
+  const [addressCoords, setAddressCoords] = React.useState<{ latitude: number; longitude: number } | null>(null);
+  const [savedAddresses, setSavedAddresses] = React.useState<Array<{
+    id: string;
+    label: string;
+    address: string;
+    latitude?: number | null;
+    longitude?: number | null;
+  }>>([]);
+
+  React.useEffect(() => {
+    api.get<typeof savedAddresses>('/auth/addresses')
+      .then((res) => {
+        if (Array.isArray(res.data)) setSavedAddresses(res.data);
+      })
+      .catch(() => {});
+  }, []);
+  const [selectedDate, setSelectedDate] = React.useState(() => {
+    if (params.date) {
+      const parsed = new Date(`${params.date}T00:00:00`);
+      if (!Number.isNaN(parsed.getTime())) return parsed;
+    }
     const date = new Date();
     date.setDate(date.getDate() + 1);
     return date;
@@ -45,10 +84,27 @@ export default function BookServiceScreen() {
   const [durationHours, setDurationHours] = React.useState(2);
   const [payOnline, setPayOnline] = React.useState(false);
   const [worker, setWorker] = React.useState<WorkerDetail | null>(null);
+  const [professions, setProfessions] = React.useState<Array<{ id: string; name: string }>>([]);
+  const [selectedProfessionId, setSelectedProfessionId] = React.useState('');
+  const [workerPhone, setWorkerPhone] = React.useState('');
+
+  React.useEffect(() => {
+    if (params.workerId) return;
+    api.get<Array<{ id: string; name: string }>>('/professions')
+      .then((res) => {
+        if (Array.isArray(res.data) && res.data.length > 0) {
+          setProfessions(res.data);
+          setSelectedProfessionId(res.data[0].id);
+        }
+      })
+      .catch(() => {});
+  }, [params.workerId]);
   const [isLoadingWorker, setIsLoadingWorker] = React.useState(false);
   const [booking, setBooking] = React.useState(false);
 
-  const workerName = params.name || 'Aarav Singh';
+  const workerName =
+    params.name ||
+    (worker ? `${worker.user.firstName} ${worker.user.lastName ?? ''}`.trim() : 'Professional');
   const hourlyRate = worker?.hourlyRate ?? 0;
   const hasHourlyRate = worker?.hourlyRate != null;
   const total = hourlyRate * durationHours;
@@ -91,6 +147,14 @@ export default function BookServiceScreen() {
         console.error('Failed to load worker details', error);
         setIsLoadingWorker(false);
       });
+    if (isAuthenticated) {
+      api
+        .get<{ phone?: string }>(`/workers/${params.workerId}/contact`)
+        .then((res) => {
+          if (!cancelled && res.data?.phone) setWorkerPhone(res.data.phone);
+        })
+        .catch(() => {});
+    }
     return () => {
       cancelled = true;
       setIsLoadingWorker(false);
@@ -102,12 +166,21 @@ export default function BookServiceScreen() {
       Alert.alert('Login required', 'Please log in to book this service.');
       return;
     }
-    if (!params.workerId) {
-      Alert.alert('Unable to book', 'No worker selected for this booking.');
+    const isBroadcast = !params.workerId;
+    const professionId = isBroadcast ? selectedProfessionId : primaryProfession?.id;
+    const professionName = isBroadcast
+      ? professions.find((p) => p.id === selectedProfessionId)?.name
+      : primaryProfession?.name;
+    if (!isBroadcast && (!worker || !primaryProfession)) {
+      Alert.alert('Unable to book', 'Worker details could not be loaded. Please try again.');
       return;
     }
-    if (!worker || !primaryProfession) {
-      Alert.alert('Unable to book', 'Worker details could not be loaded. Please try again.');
+    if (!professionId || !professionName) {
+      Alert.alert('Service required', 'Please select a service category.');
+      return;
+    }
+    if (!serviceAddress.trim()) {
+      Alert.alert('Address required', 'Please enter the service address for this visit.');
       return;
     }
     const normalizedTime = selectedTimeLabel;
@@ -119,19 +192,56 @@ export default function BookServiceScreen() {
         .filter(Boolean)
         .join('\n\n');
       // The mobile API client base URL already includes `/api/v1`.
-      await api.post('/service-requests', {
-        // The route uses the worker profile ID to load the profile; service
-        // requests are assigned using the worker's user ID.
-        workerId: worker.userId,
-        professionId: primaryProfession.id,
-        title: `Service booking for ${primaryProfession.name}`,
+      const created = await api.post<{ id: string }>('/service-requests', {
+        ...(worker ? { workerId: worker.userId } : {}),
+        professionId,
+        title: `Service request for ${professionName}`,
         description,
         preferredDate,
         preferredTimeSlot: normalizedTime,
+        serviceAddress: serviceAddress.trim(),
+        ...(addressCoords ? { serviceLatitude: addressCoords.latitude, serviceLongitude: addressCoords.longitude } : {}),
         urgency: 'NORMAL',
-        paymentMethod: payOnline ? 'ONLINE' : 'LATER',
+        paymentMethod: !isBroadcast && payOnline ? 'ONLINE' : 'LATER',
       });
       if (params.aiDraft === '1') clearAiDraft();
+
+      const bookingId = created.data?.id;
+      if (!bookingId) {
+        throw { error: { message: 'The booking was created but its ID was missing.' } };
+      }
+
+      if (!isBroadcast && payOnline) {
+        // The server calculates the amount; the client only passes duration.
+        const order = await api.post<{
+          requestId: string;
+          orderId: string;
+          amount: number;
+          currency: string;
+          keyId: string;
+          description: string;
+        }>(`/service-requests/${bookingId}/payment/order`, {
+          durationHours,
+        });
+
+        if (!order.data?.orderId) {
+          throw { error: { message: 'The payment window could not be started.' } };
+        }
+
+        router.replace({
+          pathname: '/payment',
+          params: {
+            requestId: bookingId,
+            orderId: order.data.orderId,
+            amount: String(order.data.amount),
+            currency: order.data.currency,
+            keyId: order.data.keyId,
+            description: order.data.description,
+          },
+        });
+        return;
+      }
+
       Alert.alert(
         'Request sent',
         `${workerName.split(' ')[0]} has been notified. We’ll let you know when they respond.`,
@@ -170,13 +280,54 @@ export default function BookServiceScreen() {
               onPress={() => (router.canGoBack() ? router.back() : router.replace('/workers'))}
             >
               <Ionicons name="chevron-back-outline" size={20} color={colors.primary[600]} />
-              <Text style={styles.backText}>{workerName.split(' ')[0]}’s profile</Text>
+              <Text style={styles.backText}>
+                {params.workerId ? `${workerName.split(' ')[0]}’s profile` : 'Back'}
+              </Text>
             </Pressable>
-            <Text style={styles.headerTitle}>Book service</Text>
+            <Text style={styles.headerTitle}>
+              {params.workerId ? 'Book service' : 'Post open job'}
+            </Text>
             <View style={styles.spacer} />
           </View>
 
-          {isLoadingWorker ? (
+          {!params.workerId ? (
+            <View style={styles.section}>
+              <Text style={styles.sectionTitle}>Select service</Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={{ gap: spacing.sm }}
+              >
+                {professions.map((p) => {
+                  const active = selectedProfessionId === p.id;
+                  return (
+                    <Pressable
+                      key={p.id}
+                      onPress={() => setSelectedProfessionId(p.id)}
+                      style={{
+                        paddingHorizontal: spacing.md,
+                        paddingVertical: spacing.xs,
+                        borderRadius: borderRadius.full,
+                        borderWidth: 1,
+                        borderColor: active ? colors.primary[600] : colors.border.medium,
+                        backgroundColor: active ? colors.primary[50] : colors.background.primary,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          fontSize: fontSize.xs,
+                          fontWeight: fontWeight.semibold,
+                          color: active ? colors.primary[700] : colors.text.secondary,
+                        }}
+                      >
+                        {p.name}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            </View>
+          ) : isLoadingWorker ? (
             <PageLoader text="Loading worker details…" />
           ) : (
             <Card variant="outlined" padding="none" style={styles.workerCard}>
@@ -190,7 +341,7 @@ export default function BookServiceScreen() {
                 <View style={styles.workerInfo}>
                   <View style={styles.nameRow}>
                     <Text style={styles.workerName}>{workerName}</Text>
-                    <VerifiedBadge size={16} />
+                    {worker?.verificationStatus === 'VERIFIED' && <VerifiedBadge size={16} />}
                   </View>
                   <View style={styles.ratingRow}>
                     <Ionicons name="star" size={16} color={colors.warning[500]} />
@@ -214,13 +365,26 @@ export default function BookServiceScreen() {
 
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Choose a date</Text>
-            <Card variant="outlined" padding="none" style={styles.dateCard}>
-              <View style={styles.datePicker}>
-                <Ionicons name="calendar-outline" size={24} color={colors.primary[600]} />
-                <Text style={styles.dateText}>{preferredDateLabel}</Text>
-                <Ionicons name="chevron-forward-outline" size={18} color={colors.text.tertiary} />
-              </View>
-            </Card>
+            <Pressable onPress={() => setShowDatePicker(true)}>
+              <Card variant="outlined" padding="none" style={styles.dateCard}>
+                <View style={styles.datePicker}>
+                  <Ionicons name="calendar-outline" size={24} color={colors.primary[600]} />
+                  <Text style={styles.dateText}>{preferredDateLabel}</Text>
+                  <Ionicons name="chevron-forward-outline" size={18} color={colors.text.tertiary} />
+                </View>
+              </Card>
+            </Pressable>
+            {showDatePicker && Platform.OS !== 'web' && (
+              <DateTimePicker
+                value={selectedDate}
+                mode="date"
+                minimumDate={new Date()}
+                onChange={(_e, value) => {
+                  setShowDatePicker(false);
+                  if (value) setSelectedDate(value);
+                }}
+              />
+            )}
           </View>
 
           <View style={styles.section}>
@@ -366,19 +530,62 @@ export default function BookServiceScreen() {
               </Pressable>
             </View>
           </Card>
-          <Card variant="filled" padding="none" style={styles.addressCard}>
-            <View style={styles.addressContent}>
-              <View style={styles.addressInfo}>
-                <Ionicons name="location-outline" size={16} color={colors.text.secondary} />
-                <Text style={styles.addressText}>
-                  12, 5th Main Road, Indiranagar, Bengaluru
-                </Text>
-              </View>
-              <Pressable style={styles.changeButton} onPress={() => {}}>
-                <Text style={styles.changeText}>Change</Text>
-              </Pressable>
-            </View>
-          </Card>
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Service address</Text>
+            {savedAddresses.length > 0 && (
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={{ gap: spacing.sm, marginBottom: spacing.sm }}
+              >
+                {savedAddresses.map((saved) => {
+                  const selected = serviceAddress === saved.address;
+                  return (
+                    <Pressable
+                      key={saved.id}
+                      onPress={() => {
+                        setServiceAddress(saved.address);
+                        if (typeof saved.latitude === 'number' && typeof saved.longitude === 'number') {
+                          setAddressCoords({ latitude: saved.latitude, longitude: saved.longitude });
+                        } else {
+                          setAddressCoords(null);
+                        }
+                      }}
+                      style={{
+                        paddingHorizontal: spacing.md,
+                        paddingVertical: spacing.xs,
+                        borderRadius: borderRadius.full,
+                        borderWidth: 1,
+                        borderColor: selected ? colors.primary[600] : colors.border.medium,
+                        backgroundColor: selected ? colors.primary[50] : colors.background.primary,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          fontSize: fontSize.xs,
+                          fontWeight: fontWeight.semibold,
+                          color: selected ? colors.primary[700] : colors.text.secondary,
+                        }}
+                      >
+                        {saved.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            )}
+            <TextInput
+              accessibilityLabel="Service address"
+              value={serviceAddress}
+              onChangeText={(text) => {
+                setServiceAddress(text);
+                if (addressCoords) setAddressCoords(null);
+              }}
+              placeholder="Flat, building, street, area, city"
+              placeholderTextColor={colors.text.tertiary}
+              style={styles.messageInput}
+            />
+          </View>
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Message for the worker</Text>
             <TextInput
@@ -438,13 +645,18 @@ export default function BookServiceScreen() {
           </Modal>
         )}
         <View style={styles.bottomBar}>
-          <Pressable style={styles.callRow} onPress={() => Linking.openURL('tel:+919876543210')}>
-            <Ionicons name="call-outline" size={18} color={colors.primary[600]} />
-            <View style={styles.callTextContainer}>
-              <Text style={styles.callTitle}>Call {workerName.split(' ')[0]} directly</Text>
-              <Text style={styles.callSubtitle}>+91 98765 43210</Text>
-            </View>
-          </Pressable>
+          {(workerPhone || worker?.user?.phone) ? (
+            <Pressable
+              style={styles.callRow}
+              onPress={() => void Linking.openURL(`tel:${workerPhone || worker?.user?.phone}`)}
+            >
+              <Ionicons name="call-outline" size={18} color={colors.primary[600]} />
+              <View style={styles.callTextContainer}>
+                <Text style={styles.callTitle}>Call {workerName.split(' ')[0]} directly</Text>
+                <Text style={styles.callSubtitle}>{workerPhone || worker?.user?.phone}</Text>
+              </View>
+            </Pressable>
+          ) : null}
           <Text style={styles.callNote}>
             Speak directly — no booking payment needed
           </Text>

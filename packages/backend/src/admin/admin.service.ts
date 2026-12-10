@@ -6,7 +6,13 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma';
 import { RedisService } from '../redis';
-import { NotificationType, VerificationStatus, UserRole } from '@prisma/client';
+import {
+  NotificationType,
+  VerificationStatus,
+  UserRole,
+  ServicePaymentStatus,
+  DisputeStatus,
+} from '@prisma/client';
 import {
   WorkerVerificationActionDto,
   PendingWorkerItem,
@@ -24,6 +30,112 @@ export class AdminService {
     private redis: RedisService,
     private notifications: NotificationsService,
   ) {}
+
+  /**
+   * Operational snapshot for support: money that failed or is awaiting
+   * settlement, open disputes, unresolved SOS incidents and notification
+   * delivery failures.
+   */
+  @Trace()
+  async getOperationsSummary() {
+    const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+
+    const [
+      paymentsCaptured,
+      paymentsFailed,
+      paymentsHeld,
+      paymentsReleased,
+      openDisputes,
+      openSafetyIncidents,
+      failedNotifications24h,
+      pendingVerifications,
+    ] = await Promise.all([
+      this.prisma.servicePayment.count({
+        where: { status: { in: [ServicePaymentStatus.PAID, ServicePaymentStatus.RELEASED] } },
+      }),
+      this.prisma.servicePayment.count({ where: { status: ServicePaymentStatus.FAILED } }),
+      this.prisma.servicePayment.count({ where: { status: ServicePaymentStatus.PAID } }),
+      this.prisma.servicePayment.count({ where: { status: ServicePaymentStatus.RELEASED } }),
+      this.prisma.dispute.count({
+        where: { status: { in: [DisputeStatus.OPEN, DisputeStatus.UNDER_REVIEW] } },
+      }),
+      this.prisma.serviceSafetyIncident.count({
+        where: { status: { in: ['OPEN', 'ACKNOWLEDGED'] } },
+      }),
+      this.prisma.outboundMessage.count({
+        where: { status: 'FAILED', createdAt: { gte: since } },
+      }),
+      this.prisma.workerProfile.count({
+        where: { verificationStatus: VerificationStatus.PENDING, deletedAt: null },
+      }),
+    ]);
+
+    return {
+      success: true,
+      data: {
+        generatedAt: new Date().toISOString(),
+        payments: {
+          held: paymentsHeld,
+          released: paymentsReleased,
+          failed: paymentsFailed,
+          captured: paymentsCaptured,
+        },
+        openDisputes,
+        openSafetyIncidents,
+        failedNotifications24h,
+        pendingVerifications,
+      },
+    };
+  }
+
+  /** Failed or stuck online payments for the operations queue. */
+  @Trace()
+  async listPayments(status?: string, page = 1, limit = 20) {
+    const safePage = Number.isFinite(page) ? Math.max(1, Math.floor(page)) : 1;
+    const safeLimit = Number.isFinite(limit) ? Math.min(100, Math.max(1, Math.floor(limit))) : 20;
+    const validStatuses = Object.values(ServicePaymentStatus) as string[];
+
+    const where =
+      status && validStatuses.includes(status)
+        ? { status: status as ServicePaymentStatus }
+        : {
+            status: {
+              in: [
+                ServicePaymentStatus.CREATED,
+                ServicePaymentStatus.FAILED,
+                ServicePaymentStatus.PAID,
+                ServicePaymentStatus.REFUNDED,
+              ],
+            },
+          };
+
+    const [payments, total] = await Promise.all([
+      this.prisma.servicePayment.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        skip: (safePage - 1) * safeLimit,
+        take: safeLimit,
+        include: {
+          user: { select: { id: true, firstName: true, lastName: true, phone: true } },
+          serviceRequest: {
+            select: { id: true, requestNumber: true, title: true, status: true },
+          },
+        },
+      }),
+      this.prisma.servicePayment.count({ where }),
+    ]);
+
+    return {
+      success: true,
+      data: payments,
+      meta: {
+        page: safePage,
+        limit: safeLimit,
+        totalItems: total,
+        totalPages: Math.ceil(total / safeLimit),
+      },
+    };
+  }
 
   @Trace()
   async listPendingWorkers(page = 1, limit = 20, search?: string) {
@@ -124,7 +236,8 @@ export class AdminService {
       deletedAt: null,
     };
 
-    if (status) {
+    const validStatuses = Object.values(VerificationStatus) as string[];
+    if (status && validStatuses.includes(status)) {
       where.verificationStatus = status;
     }
     if (normalizedSearch) {
@@ -287,6 +400,7 @@ export class AdminService {
         documentCategory: d.documentCategory,
         documentUrl: d.documentUrl,
         aadhaarNumber: d.aadhaarNumber,
+        panNumber: d.panNumber,
         isVerified: d.isVerified,
         rejectionReason: d.rejectionReason,
         createdAt: d.createdAt,
@@ -333,6 +447,22 @@ export class AdminService {
           verifiedAt: new Date(),
           verifiedById: adminId,
         },
+      });
+
+      // Recompute trust score immediately so verified badge boosts search rank.
+      const updatedRating = workerProfile.averageRating;
+      const normalizedJobs = Math.min(workerProfile.completedJobs / 100, 1) * 5;
+      const newTrustScore = parseFloat(
+        (updatedRating * 0.6 + normalizedJobs * 0.3 + 5 * 0.1).toFixed(2),
+      );
+      await this.prisma.workerProfile.update({
+        where: { id: workerId },
+        data: { trustScore: newTrustScore },
+      });
+      await this.prisma.workerTag.upsert({
+        where: { workerId_tag: { workerId, tag: 'Verified' } },
+        update: { score: 5, isAutomatic: true },
+        create: { workerId, tag: 'Verified', score: 5, isAutomatic: true },
       });
 
       // Approving the worker approves the documents that were reviewed with it.
@@ -463,6 +593,14 @@ export class AdminService {
     });
 
     await this.redis.del(`user:${userId}`);
+    const workerProfile = await this.prisma.workerProfile.findUnique({
+      where: { userId },
+      select: { id: true },
+    });
+    if (workerProfile) {
+      await this.redis.del(`worker:detail:${workerProfile.id}`);
+    }
+    await this.redis.invalidatePattern('workers:search:*');
 
     this.logger.warn(`User ${userId} blocked by admin ${adminId}: ${reason}`);
 
@@ -499,6 +637,14 @@ export class AdminService {
     });
 
     await this.redis.del(`user:${userId}`);
+    const workerProfile = await this.prisma.workerProfile.findUnique({
+      where: { userId },
+      select: { id: true },
+    });
+    if (workerProfile) {
+      await this.redis.del(`worker:detail:${workerProfile.id}`);
+    }
+    await this.redis.invalidatePattern('workers:search:*');
 
     this.logger.log(`User ${userId} unblocked by admin ${adminId}`);
 

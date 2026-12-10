@@ -9,9 +9,11 @@ import {
   Headers,
   Res,
   Query,
+  Req,
 } from '@nestjs/common';
-import { Response } from 'express';
+import { Response, Request } from 'express';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
+import { ConfigService } from '@nestjs/config';
 import { SubscriptionService } from './subscription.service';
 import {
   CreateOrderSchema,
@@ -30,7 +32,10 @@ import { UserRole } from '@prisma/client';
 @ApiTags('subscription')
 @Controller('api/v1/subscription')
 export class SubscriptionController {
-  constructor(private readonly subscriptionService: SubscriptionService) {}
+  constructor(
+    private readonly subscriptionService: SubscriptionService,
+    private readonly configService: ConfigService,
+  ) {}
 
   // ============================================
   // PLANS (Public)
@@ -146,14 +151,72 @@ export class SubscriptionController {
   @ApiResponse({ status: 200, description: 'Webhook processed' })
   async webhook(
     @Headers('x-razorpay-signature') signature: string,
+    @Req() req: Request & { rawBody?: Buffer },
     @Body() body: Record<string, unknown>,
   ): Promise<{ success: boolean }> {
-    return this.subscriptionService.handleWebhook(body, signature ?? '');
+    const rawBody = req.rawBody
+      ? req.rawBody.toString('utf8')
+      : JSON.stringify(body ?? {});
+    return this.subscriptionService.handleWebhook(rawBody, signature ?? '');
   }
 
   // ============================================
   // RAZORPAY CHECKOUT PAGE (Public)
   // ============================================
+
+  private resolveSafeCallbackUrl(redirectUrl?: string): string {
+    const fallback = 'https://mistripe.com/subscription/callback';
+    if (!redirectUrl) return fallback;
+
+    const trimmed = redirectUrl.trim();
+    if (
+      trimmed.startsWith('mistripe://') ||
+      trimmed.startsWith('localconnect://') ||
+      trimmed.startsWith('exp://')
+    ) {
+      return trimmed;
+    }
+
+    try {
+      const parsed = new URL(trimmed);
+      const allowedOrigins = new Set<string>([
+        'https://mistripe.com',
+        'https://www.mistripe.com',
+      ]);
+      const frontendUrl = this.configService.get<string>('FRONTEND_URL');
+      if (frontendUrl) {
+        try {
+          allowedOrigins.add(new URL(frontendUrl).origin);
+        } catch {
+          // ignore invalid env
+        }
+      }
+      const extra = this.configService.get<string>('OAUTH_ALLOWED_ORIGINS', '');
+      for (const item of extra.split(',')) {
+        const candidate = item.trim();
+        if (!candidate) continue;
+        try {
+          allowedOrigins.add(new URL(candidate).origin);
+        } catch {
+          // ignore invalid origin
+        }
+      }
+      if (this.configService.get('NODE_ENV') !== 'production') {
+        allowedOrigins.add('http://localhost:3000');
+        allowedOrigins.add('http://127.0.0.1:3000');
+      }
+      if (allowedOrigins.has(parsed.origin)) {
+        return parsed.toString();
+      }
+    } catch {
+      // Fall back to safe default below.
+    }
+    return fallback;
+  }
+
+  private safeJsonForScript(value: unknown): string {
+    return JSON.stringify(value).replace(/</g, '\\u003c');
+  }
 
   @Public()
   @Get('checkout')
@@ -173,7 +236,21 @@ export class SubscriptionController {
     @Query('redirect_url') redirectUrl: string,
     @Res() res: Response,
   ) {
-    const callbackUrl = redirectUrl || 'https://mistripe.com/subscription/callback';
+    const callbackUrl = this.resolveSafeCallbackUrl(redirectUrl);
+    const parsedAmount = Number(amount);
+    const safeAmount =
+      Number.isFinite(parsedAmount) && parsedAmount > 0 ? Math.round(parsedAmount) : 0;
+    const safeCurrency = /^[A-Z]{3}$/.test(currency ?? '') ? currency : 'INR';
+    const optionsPayload = this.safeJsonForScript({
+      key: keyId ?? '',
+      amount: safeAmount,
+      currency: safeCurrency,
+      name: 'MistriPe',
+      description: planName || 'MistriPe Checkout',
+      order_id: orderId ?? '',
+    });
+    const safeCallbackLiteral = this.safeJsonForScript(callbackUrl);
+
     const html = `
 <!DOCTYPE html>
 <html>
@@ -195,22 +272,22 @@ export class SubscriptionController {
     <p style="color: #475569;">Processing payment&hellip;</p>
   </div>
   <script>
-    const options = {
-      key: "${keyId}",
-      amount: ${amount},
-      currency: "${currency}",
-      name: "MistriPe",
-      description: "${planName ?? 'Worker Subscription'}",
-      order_id: "${orderId}",
+    const baseOptions = ${optionsPayload};
+    const callbackUrl = ${safeCallbackLiteral};
+    const separator = callbackUrl.includes('?') ? '&' : '?';
+    const options = Object.assign({}, baseOptions, {
       handler: function (response) {
-        window.location.href = "${callbackUrl}" + "?razorpay_payment_id=" + encodeURIComponent(response.razorpay_payment_id) + "&razorpay_order_id=" + encodeURIComponent(response.razorpay_order_id) + "&razorpay_signature=" + encodeURIComponent(response.razorpay_signature);
+        window.location.href = callbackUrl + separator +
+          "razorpay_payment_id=" + encodeURIComponent(response.razorpay_payment_id) +
+          "&razorpay_order_id=" + encodeURIComponent(response.razorpay_order_id) +
+          "&razorpay_signature=" + encodeURIComponent(response.razorpay_signature);
       },
       modal: {
         ondismiss: function() {
-          window.location.href = "${callbackUrl}" + "?error=cancelled";
+          window.location.href = callbackUrl + separator + "error=cancelled";
         }
       }
-    };
+    });
     const rzp = new Razorpay(options);
     rzp.open();
   </script>

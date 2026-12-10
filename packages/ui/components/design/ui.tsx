@@ -172,11 +172,12 @@ export const FieldDescription = React.forwardRef<
 FieldDescription.displayName = 'FieldDescription';
 
 export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(
-  ({ className, ...props }, ref) => (
+  ({ className, type, ...props }, ref) => (
     <input
       ref={ref}
+      type={type}
       className={cn(
-        'flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm text-foreground shadow-xs transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50',
+        'flex h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50',
         className,
       )}
       {...props}
@@ -192,7 +193,7 @@ export const Textarea = React.forwardRef<
   <textarea
     ref={ref}
     className={cn(
-      'flex min-h-[80px] w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground shadow-xs transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50',
+      'flex min-h-[80px] w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50',
       className,
     )}
     {...props}
@@ -213,12 +214,13 @@ export interface SelectProps
 
 /** A native, accessible select styled to match the design system. */
 export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
-  ({ className, options, placeholder, ...props }, ref) => (
+  ({ className, options, placeholder, style, ...props }, ref) => (
     <div className="relative w-full">
       <select
         ref={ref}
+        style={{ WebkitAppearance: 'none', MozAppearance: 'none', appearance: 'none', ...style }}
         className={cn(
-          'flex h-9 w-full appearance-none rounded-lg border border-input bg-background px-3 py-1 pr-8 text-sm text-foreground shadow-xs transition-colors focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50',
+          'flex h-10 w-full appearance-none rounded-lg border border-input bg-background bg-none px-3 py-2 pr-9 text-sm text-foreground shadow-sm transition-colors focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50',
           className,
         )}
         {...props}
@@ -230,7 +232,7 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
           </option>
         ))}
       </select>
-      <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+      <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
     </div>
   ),
 );
@@ -361,12 +363,14 @@ export function Calendar({
   onSelect,
   month,
   onMonthChange,
+  minDate,
   className,
 }: {
   selected?: Date;
   onSelect?: (date: Date) => void;
   month?: Date;
   onMonthChange?: (date: Date) => void;
+  minDate?: Date;
   className?: string;
 }) {
   const [internalMonth, setInternalMonth] = React.useState(month ?? selected ?? new Date());
@@ -393,6 +397,13 @@ export function Calendar({
     a.getFullYear() === b!.getFullYear() &&
     a.getMonth() === b!.getMonth() &&
     a.getDate() === b!.getDate();
+
+  const minDayStart = minDate
+    ? new Date(minDate.getFullYear(), minDate.getMonth(), minDate.getDate()).getTime()
+    : null;
+  const isDisabled = (date: Date) =>
+    minDayStart !== null &&
+    new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime() < minDayStart;
 
   return (
     <div className={cn('w-full select-none', className)}>
@@ -423,24 +434,26 @@ export function Calendar({
             {day}
           </span>
         ))}
-        {cells.map((date, index) =>
-          date ? (
+        {cells.map((date, index) => {
+          if (!date) return <span key={`empty-${index}`} />;
+          const disabled = isDisabled(date);
+          return (
             <button
               key={date.toISOString()}
               type="button"
-              onClick={() => onSelect?.(date)}
+              disabled={disabled}
+              onClick={() => !disabled && onSelect?.(date)}
               className={cn(
-                'mx-auto flex h-8 w-8 items-center justify-center rounded-md text-sm transition-colors hover:bg-muted',
-                isSameDay(date, selected) && 'bg-primary text-primary-foreground hover:bg-primary',
-                isSameDay(date, today) && !isSameDay(date, selected) && 'font-semibold text-primary',
+                'mx-auto flex h-8 w-8 items-center justify-center rounded-md text-sm transition-colors',
+                disabled ? 'cursor-not-allowed text-muted-foreground/40' : 'hover:bg-muted',
+                isSameDay(date, selected) && !disabled && 'bg-primary text-primary-foreground hover:bg-primary',
+                isSameDay(date, today) && !isSameDay(date, selected) && !disabled && 'font-semibold text-primary',
               )}
             >
               {date.getDate()}
             </button>
-          ) : (
-            <span key={`empty-${index}`} />
-          ),
-        )}
+          );
+        })}
       </div>
     </div>
   );

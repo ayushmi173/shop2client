@@ -4,6 +4,8 @@ import { APP_GUARD, APP_FILTER, APP_INTERCEPTOR } from '@nestjs/core';
 import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
 
 // Core modules
+import { AppController } from './app.controller';
+import { AppService } from './app.service';
 import { PrismaModule } from './prisma';
 import { RedisModule } from './redis';
 import { UploadsModule } from './uploads/uploads.module';
@@ -63,7 +65,9 @@ import { RequestContextMiddleware } from './common/middleware';
     NotificationPreferencesModule,
     AdminModule,
   ],
+  controllers: [AppController],
   providers: [
+    AppService,
     // Global exception filter
     {
       provide: APP_FILTER,

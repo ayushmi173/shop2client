@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
+  ArrowRight,
   LayoutDashboard,
   ClipboardList,
   Clock,
@@ -19,6 +20,10 @@ import {
   MessageCircle,
   Pencil,
   ShieldCheck,
+  Sparkles,
+  Crown,
+  Eye,
+  Zap,
 } from 'lucide-react';
 import { Button } from '@/components/design/ui';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/design/ui';
@@ -37,6 +42,28 @@ interface WorkerStats {
   trustScore: number;
 }
 
+interface WorkerAnalytics {
+  profileViewsTotal: number;
+  profileViewsLast7Days: number;
+  callsTotal: number;
+  callsLast7Days: number;
+  acceptanceRate: number;
+  estimatedEarnings: number;
+}
+
+interface OpenLead {
+  id: string;
+  requestNumber: string;
+  title: string;
+  description: string;
+  urgency: string;
+  profession: { id: string; name: string; slug: string };
+  distanceKm?: number;
+  preferredDate?: string;
+  preferredTimeSlot?: string;
+  createdAt: string;
+}
+
 interface ServiceRequest {
   id: string;
   requestNumber?: string;
@@ -46,12 +73,14 @@ interface ServiceRequest {
   scheduledDate?: string;
   serviceAddress?: string;
   createdAt: string;
+  enRouteAt?: string | null;
+  etaMinutes?: number | null;
   estimatedPrice?: number;
   verificationMode?: 'VERIFIED' | 'QUICK';
-  user: {
+  user?: {
     firstName: string;
     lastName?: string;
-    phone: string;
+    phone?: string;
   };
 }
 
@@ -72,6 +101,8 @@ export default function WorkerDashboardPage() {
   const { user, isAuthenticated, isLoading: authLoading, hydrated } = useAuthStore();
   const [profile, setProfile] = useState<WorkerProfile | null>(null);
   const [requests, setRequests] = useState<ServiceRequest[]>([]);
+  const [openLeads, setOpenLeads] = useState<OpenLead[]>([]);
+  const [analytics, setAnalytics] = useState<WorkerAnalytics | null>(null);
   const [stats, setStats] = useState<WorkerStats | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
@@ -82,9 +113,70 @@ export default function WorkerDashboardPage() {
   const [stageOtp, setStageOtp] = useState('');
   const [finalPrice, setFinalPrice] = useState('');
   const [stageError, setStageError] = useState('');
+  const [quotingLeadId, setQuotingLeadId] = useState<string | null>(null);
+  const [quoteAmount, setQuoteAmount] = useState('');
+  const [quoteHours, setQuoteHours] = useState('2');
+  const [quoteNote, setQuoteNote] = useState('');
+  const [quoteSentIds, setQuoteSentIds] = useState<Record<string, number>>({});
+  const [quoteError, setQuoteError] = useState('');
+
+  const handleSendQuote = async (leadId: string) => {
+    const amount = Number(quoteAmount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      setQuoteError('Enter a valid quote amount.');
+      return;
+    }
+    setActionLoading(leadId);
+    setQuoteError('');
+    try {
+      await api.post(`/api/v1/service-requests/${leadId}/quotes`, {
+        amount,
+        estimatedHours: Number(quoteHours) || 2,
+        note: quoteNote.trim() || undefined,
+      });
+      setQuoteSentIds((prev) => ({ ...prev, [leadId]: amount }));
+      setQuotingLeadId(null);
+      setQuoteAmount('');
+      setQuoteNote('');
+    } catch (err: any) {
+      setQuoteError(err?.error?.message || 'Could not submit quote.');
+    } finally {
+      setActionLoading(null);
+    }
+  };
 
   // Reviews received from customers
   const [reviews, setReviews] = useState<any[]>([]);
+  const [subStatus, setSubStatus] = useState<{
+    planName: string;
+    tier: string;
+    status: string;
+    daysRemaining: number;
+    endsAt: string;
+  } | null>(null);
+
+  const sendOnMyWay = async (requestId: string, etaMinutes: number) => {
+    setActionLoading(requestId);
+    try {
+      const res = await api.post<{ enRouteAt: string; etaMinutes: number }>(
+        `/api/v1/service-requests/${requestId}/on-my-way`,
+        { etaMinutes },
+      );
+      setRequests((prev) =>
+        prev.map((item) =>
+          item.id === requestId
+            ? {
+                ...item,
+                enRouteAt: res.data?.enRouteAt ?? new Date().toISOString(),
+                etaMinutes: res.data?.etaMinutes ?? etaMinutes,
+              }
+            : item,
+        ),
+      );
+    } finally {
+      setActionLoading(null);
+    }
+  };
   const [respondTarget, setRespondTarget] = useState<string | null>(null);
   const [respondText, setRespondText] = useState('');
   const [respondError, setRespondError] = useState('');
@@ -121,13 +213,31 @@ export default function WorkerDashboardPage() {
     try {
       // Fetch independently so a failure in one (e.g. requests are not
       // available yet for a PENDING worker) doesn't hide the worker profile.
-      const [profileOutcome, requestsOutcome] = await Promise.allSettled([
+      const [profileOutcome, requestsOutcome, openLeadsOutcome, analyticsOutcome, subStatusOutcome] = await Promise.allSettled([
         api.get<WorkerProfile>('/api/v1/workers/me/profile'),
-        api.get<{ items: ServiceRequest[] }>('/api/v1/service-requests/worker-requests'),
+        api.get<ServiceRequest[] | { items: ServiceRequest[] }>('/api/v1/service-requests/worker-requests'),
+        api.get<OpenLead[]>('/api/v1/service-requests/open-leads?limit=10'),
+        api.get<WorkerAnalytics>('/api/v1/workers/me/analytics'),
+        api.get<any>('/api/v1/subscription/status'),
       ]);
 
       const profileRes = profileOutcome.status === 'fulfilled' ? profileOutcome.value : null;
       const requestsRes = requestsOutcome.status === 'fulfilled' ? requestsOutcome.value : null;
+      const openLeadsRes = openLeadsOutcome.status === 'fulfilled' ? openLeadsOutcome.value : null;
+      const analyticsRes = analyticsOutcome.status === 'fulfilled' ? analyticsOutcome.value : null;
+      const subStatusRes = subStatusOutcome.status === 'fulfilled' ? subStatusOutcome.value : null;
+
+      if (subStatusRes?.success && subStatusRes.data) {
+        setSubStatus(subStatusRes.data);
+      }
+
+      if (openLeadsRes?.success && Array.isArray(openLeadsRes.data)) {
+        setOpenLeads(openLeadsRes.data);
+      }
+
+      if (analyticsRes?.success && analyticsRes.data) {
+        setAnalytics(analyticsRes.data);
+      }
 
       if (profileRes?.success && profileRes.data) {
         setProfile(profileRes.data);
@@ -138,18 +248,21 @@ export default function WorkerDashboardPage() {
           completedJobs: (profileRes.data as any).completedJobs || 0,
           averageRating: (profileRes.data as any).averageRating || 0,
           totalReviews: (profileRes.data as any).totalReviews || 0,
-          totalEarnings: 0,
+          totalEarnings: analyticsRes?.data?.estimatedEarnings ?? 0,
           trustScore: (profileRes.data as any).trustScore || 0,
         });
       }
 
       if (requestsRes?.success && requestsRes.data) {
-        setRequests(requestsRes.data.items || []);
+        const items = Array.isArray(requestsRes.data)
+          ? requestsRes.data
+          : requestsRes.data.items || [];
+        setRequests(items);
         // Update stats with request counts
-        const pending = requestsRes.data.items?.filter((r) => r.status === 'PENDING').length || 0;
-        const active = requestsRes.data.items?.filter((r) =>
+        const pending = items.filter((r) => r.status === 'PENDING').length;
+        const active = items.filter((r) =>
           ['ACCEPTED', 'IN_PROGRESS'].includes(r.status)
-        ).length || 0;
+        ).length;
         setStats((prev) =>
           prev ? { ...prev, pendingRequests: pending, activeRequests: active } : null
         );
@@ -210,9 +323,26 @@ export default function WorkerDashboardPage() {
     setActionLoading(requestId);
     try {
       await api.post(`/api/v1/service-requests/${requestId}/${action}`, {});
+      if (action === 'accept') {
+        const request = requests.find((item) => item.id === requestId);
+        const quote = window.prompt(
+          'Set your quote in ₹ (optional; the customer can confirm it before work starts):',
+          request?.estimatedPrice ? String(request.estimatedPrice) : '',
+        );
+        if (quote?.trim()) {
+          const amount = Number(quote);
+          if (!Number.isFinite(amount) || amount <= 0) {
+            throw new Error('Enter a valid quote amount.');
+          }
+          await api.post(`/api/v1/service-requests/${requestId}/quote`, {
+            amount,
+          });
+        }
+      }
       fetchDashboardData();
-    } catch (error) {
+    } catch (error: any) {
       console.error(`Failed to ${action} request:`, error);
+      window.alert(error?.error?.message || error?.message || `Could not ${action} request.`);
     } finally {
       setActionLoading(null);
     }
@@ -244,6 +374,28 @@ export default function WorkerDashboardPage() {
       fetchDashboardData();
     } catch (error: any) {
       setStageError(error?.error?.message || `Could not ${stageAction === 'start' ? 'check in' : 'check out'}.`);
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const updateQuote = async (request: ServiceRequest) => {
+    const value = window.prompt(
+      'Update your quote in ₹:',
+      request.estimatedPrice ? String(request.estimatedPrice) : '',
+    );
+    if (!value?.trim()) return;
+    const amount = Number(value);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      window.alert('Enter a valid quote amount.');
+      return;
+    }
+    setActionLoading(request.id);
+    try {
+      await api.post(`/api/v1/service-requests/${request.id}/quote`, { amount });
+      await fetchDashboardData();
+    } catch (error: any) {
+      window.alert(error?.error?.message || 'Could not update the quote.');
     } finally {
       setActionLoading(null);
     }
@@ -290,15 +442,15 @@ export default function WorkerDashboardPage() {
   const activeRequests = requests.filter((r) => ['ACCEPTED', 'IN_PROGRESS'].includes(r.status));
 
   return (
-    <div className="container py-8">
+    <div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-8 sm:py-8">
       {showRegisteredNotice && (
-        <div className="mb-6 bg-green-50 border border-green-100 rounded-xl p-4 flex items-start gap-3">
-          <CheckCircle className="w-5 h-5 text-green-600 mt-0.5 flex-shrink-0" />
+        <div className="mb-6 flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+          <CheckCircle className="mt-0.5 h-5 w-5 flex-shrink-0 text-emerald-600" />
           <div className="flex-1">
-            <p className="text-sm font-medium text-green-800">
+            <p className="text-sm font-medium text-emerald-900">
               Aadhaar details submitted
             </p>
-            <p className="text-xs text-green-700 mt-0.5">
+            <p className="mt-0.5 text-xs text-emerald-700">
               Your documents will be verified within 24-48 hours.
             </p>
           </div>
@@ -306,405 +458,692 @@ export default function WorkerDashboardPage() {
             type="button"
             aria-label="Dismiss"
             onClick={() => setShowRegisteredNotice(false)}
-            className="text-green-700 hover:text-green-900"
+            className="text-emerald-700 hover:text-emerald-900"
           >
-            <X className="w-4 h-4" />
+            <X className="h-4 w-4" />
           </button>
         </div>
       )}
 
-      {/* Header */}
-      <div className="mb-6 flex flex-col gap-3 sm:mb-8 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-3">
-          <LayoutDashboard className="h-7 w-7 shrink-0 text-primary sm:h-8 sm:w-8" />
+      {/* Header Hero */}
+      <div className="mb-6 flex flex-col gap-4 rounded-2xl border border-border/70 bg-gradient-to-r from-primary/[0.06] via-card to-amber-500/[0.05] p-5 shadow-sm sm:mb-8 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+        <div className="flex items-center gap-3.5">
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+            <LayoutDashboard className="size-6" />
+          </div>
           <div>
-            <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
-              Worker Dashboard
-            </h1>
-            <p className="text-muted-foreground">
-              Welcome back, {user?.firstName}
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-xl font-bold tracking-tight sm:text-2xl">
+                Welcome back, {user?.firstName}
+              </h1>
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                  profile.isAvailable
+                    ? 'bg-emerald-500/15 text-emerald-700'
+                    : 'bg-muted text-muted-foreground'
+                }`}
+              >
+                <span
+                  className={`size-1.5 rounded-full ${
+                    profile.isAvailable ? 'bg-emerald-500' : 'bg-muted-foreground/50'
+                  }`}
+                />
+                {profile.isAvailable ? 'Online for jobs' : 'Paused'}
+              </span>
+            </div>
+            <p className="mt-0.5 text-sm text-muted-foreground">
+              Manage incoming requests, open leads, and your active schedule.
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+          <Button variant="outline" onClick={() => router.push('/worker/subscription')}>
+            <Crown className="mr-1.5 h-4 w-4 text-amber-500" />
+            Pro Plans
+          </Button>
           <Button
             variant={profile.isAvailable ? 'default' : 'outline'}
             onClick={toggleAvailability}
           >
             {profile.isAvailable ? 'Available' : 'Unavailable'}
           </Button>
-          <Button variant="outline" onClick={() => router.push('/worker/dashboard/settings')}>
-            <Settings className="w-4 h-4" />
+          <Button
+            variant="outline"
+            size="icon"
+            aria-label="Settings"
+            onClick={() => router.push('/worker/dashboard/settings')}
+          >
+            <Settings className="h-4 w-4" />
           </Button>
         </div>
       </div>
 
-      {/* Stats Grid */}
-      <div className="mb-6 grid grid-cols-2 gap-3 sm:mb-8 sm:gap-4 lg:grid-cols-4">
+      {/* Primary KPI Grid */}
+      <div className="mb-4 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         {[
-          { label: 'Pending requests', value: stats?.pendingRequests ?? 0, icon: Clock },
-          { label: 'Active jobs', value: stats?.activeRequests ?? 0, icon: ClipboardList },
-          { label: 'Completed', value: stats?.completedJobs ?? 0, icon: CheckCircle },
+          { label: 'Pending requests', value: stats?.pendingRequests ?? 0, icon: Clock, tone: 'bg-amber-500/10 text-amber-600' },
+          { label: 'Active jobs', value: stats?.activeRequests ?? 0, icon: ClipboardList, tone: 'bg-primary/10 text-primary' },
+          { label: 'Completed jobs', value: stats?.completedJobs ?? 0, icon: CheckCircle, tone: 'bg-emerald-500/10 text-emerald-600' },
           {
-            label: 'Rating',
+            label: 'Average rating',
             value: (stats?.averageRating ?? 0).toFixed(1),
             icon: TrendingUp,
+            tone: 'bg-indigo-500/10 text-indigo-600',
             suffix: <Star className="size-4 fill-chart-3 text-chart-3" />,
           },
         ].map((item) => (
-          <Card key={item.label}>
-            <CardContent className="flex flex-col gap-1 p-4 sm:p-5">
-              <p className="text-xs font-medium text-muted-foreground sm:text-sm">
-                {item.label}
-              </p>
-              <div className="flex items-center justify-between gap-2">
-                <p className="flex items-center gap-1.5 text-2xl font-semibold tracking-tight">
+          <Card key={item.label} className="rounded-2xl border-border/70 shadow-sm">
+            <CardContent className="flex items-center justify-between gap-3 p-4 sm:p-5">
+              <div>
+                <p className="text-xs font-medium text-muted-foreground sm:text-sm">
+                  {item.label}
+                </p>
+                <p className="mt-1 flex items-center gap-1.5 text-2xl font-bold tracking-tight">
                   {item.value}
                   {item.suffix}
                 </p>
-                <item.icon className="size-5 shrink-0 text-muted-foreground" />
+              </div>
+              <div className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${item.tone}`}>
+                <item.icon className="size-5" />
               </div>
             </CardContent>
           </Card>
         ))}
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        {/* Pending Requests */}
-        <Card>
+      {/* Compact Analytics Summary Strip */}
+      {analytics && (
+        <div className="mb-6 grid grid-cols-2 divide-y divide-border/60 rounded-2xl border border-border/70 bg-card shadow-sm sm:mb-8 sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+          <div className="px-4 py-3.5 sm:px-5">
+            <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+              <Eye className="size-3.5" /> Profile views (7d)
+            </p>
+            <p className="mt-1 text-lg font-bold">{analytics.profileViewsLast7Days}</p>
+          </div>
+          <div className="px-4 py-3.5 sm:px-5">
+            <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+              <Phone className="size-3.5" /> Calls logged (7d)
+            </p>
+            <p className="mt-1 text-lg font-bold">{analytics.callsLast7Days}</p>
+          </div>
+          <div className="px-4 py-3.5 sm:px-5">
+            <p className="text-xs font-medium text-muted-foreground">Acceptance rate</p>
+            <p className="mt-1 text-lg font-bold">{analytics.acceptanceRate}%</p>
+          </div>
+          <div className="px-4 py-3.5 sm:px-5">
+            <p className="text-xs font-medium text-muted-foreground">Est. earnings</p>
+            <p className="mt-1 text-lg font-bold text-emerald-700">₹{Math.round(analytics.estimatedEarnings)}</p>
+          </div>
+        </div>
+      )}
+
+      {/* Open Broadcast Leads Nearby */}
+      {openLeads.length > 0 && (
+        <Card className="mb-6 border-primary/25 bg-primary/[0.02] sm:mb-8">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
-              <Clock className="size-4 text-muted-foreground" />
-              Pending requests ({pendingRequests.length})
+              <Zap className="size-4 text-primary" />
+              Open leads nearby ({openLeads.length})
             </CardTitle>
           </CardHeader>
-          <CardContent>
-            {pendingRequests.length === 0 ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">
-                No pending requests yet.
-              </p>
-            ) : (
-              <div className="space-y-4">
-                {pendingRequests.slice(0, 5).map((request) => (
-                  <div
-                    key={request.id}
-                    className="space-y-3 rounded-lg border border-border p-3 sm:p-4"
-                  >
-                    <div className="flex items-start justify-between">
-                      <div>
-                        <p className="font-medium">
-                          {request.user.firstName} {request.user.lastName}
-                        </p>
-                        <p className="text-sm text-muted-foreground">
-                          {request.description}
-                        </p>
-                      </div>
-                      <span className="text-xs text-muted-foreground">
-                        {new Date(request.createdAt).toLocaleDateString()}
-                      </span>
+          <CardContent className="grid gap-3 md:grid-cols-2">
+            {openLeads.map((lead) => (
+              <div key={lead.id} className="flex flex-col justify-between gap-3 rounded-lg border border-border bg-card p-4">
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold uppercase tracking-wide text-primary">
+                      {lead.profession.name}
+                      {lead.distanceKm != null ? ` · ${lead.distanceKm} km` : ''}
+                    </span>
+                    <Badge variant={lead.urgency === 'EMERGENCY' ? 'destructive' : lead.urgency === 'URGENT' ? 'warning' : 'secondary'}>
+                      {lead.urgency}
+                    </Badge>
+                  </div>
+                  <p className="mt-1 font-medium">{lead.title}</p>
+                  <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{lead.description}</p>
+                </div>
+                {quotingLeadId === lead.id ? (
+                  <div className="space-y-2 rounded-lg border border-border bg-muted/30 p-3">
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        type="number"
+                        min="1"
+                        placeholder="Amount (₹)"
+                        value={quoteAmount}
+                        onChange={(e) => setQuoteAmount(e.target.value)}
+                        className="h-9 rounded-lg border border-input bg-background px-2.5 text-sm"
+                      />
+                      <input
+                        type="number"
+                        min="1"
+                        max="24"
+                        placeholder="Est. hours"
+                        value={quoteHours}
+                        onChange={(e) => setQuoteHours(e.target.value)}
+                        className="h-9 rounded-lg border border-input bg-background px-2.5 text-sm"
+                      />
                     </div>
-                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                      <MapPin className="w-3 h-3" />
-                      {request.serviceAddress || 'Address not provided'}
-                    </div>
+                    <input
+                      type="text"
+                      placeholder="Short note (optional, e.g. arrival time)"
+                      value={quoteNote}
+                      onChange={(e) => setQuoteNote(e.target.value)}
+                      className="h-9 w-full rounded-lg border border-input bg-background px-2.5 text-sm"
+                    />
+                    {quoteError && <p className="text-xs text-destructive">{quoteError}</p>}
                     <div className="flex gap-2">
                       <Button
                         size="sm"
-                        onClick={() => handleAction(request.id, 'accept')}
-                        disabled={actionLoading === request.id}
+                        className="flex-1"
+                        onClick={() => void handleSendQuote(lead.id)}
+                        disabled={actionLoading === lead.id}
                       >
-                        {actionLoading === request.id ? (
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                        ) : (
-                          'Accept'
-                        )}
+                        {actionLoading === lead.id ? <Loader2 className="size-4 animate-spin" /> : 'Submit quote'}
                       </Button>
                       <Button
                         size="sm"
                         variant="outline"
-                        onClick={() => handleAction(request.id, 'reject')}
-                        disabled={actionLoading === request.id}
+                        onClick={() => {
+                          setQuotingLeadId(null);
+                          setQuoteError('');
+                        }}
                       >
-                        Reject
-                      </Button>
-                      <Button size="sm" variant="ghost" asChild>
-                        <a href={`tel:${request.user.phone}`}>
-                          <Phone className="w-4 h-4" />
-                        </a>
+                        Cancel
                       </Button>
                     </div>
                   </div>
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Active Jobs */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <ClipboardList className="w-5 h-5" />
-              Active jobs ({activeRequests.length})
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {activeRequests.length === 0 ? (
-              <p className="text-muted-foreground text-center py-8">
-                No active jobs
-              </p>
-            ) : (
-              <div className="space-y-4">
-                {activeRequests.map((request) => (
-                  <div
-                    key={request.id}
-                    className="space-y-3 rounded-lg border border-border p-3 sm:p-4"
-                  >
-                    <div className="flex items-start justify-between">
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <p className="font-medium">
-                            {request.user.firstName} {request.user.lastName}
-                          </p>
-                          <Badge
-                            variant={request.status === 'ACCEPTED' ? 'secondary' : 'default'}
-                          >
-                            {request.status === 'ACCEPTED' ? 'Accepted' : 'In Progress'}
-                          </Badge>
-                        </div>
-                        <p className="text-sm text-muted-foreground">
-                          {request.description}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                      <MapPin className="w-3 h-3" />
-                      {request.serviceAddress || 'Address not provided'}
-                    </div>
-                    <div className="flex gap-2">
-                      {request.status === 'ACCEPTED' && (
-                        <Button
-                          size="sm"
-                          onClick={() => handleAction(request.id, 'start')}
-                          disabled={actionLoading === request.id}
-                        >
-                          Start Work
-                        </Button>
-                      )}
-                      {request.status === 'IN_PROGRESS' && (
-                        <Button
-                          size="sm"
-                          onClick={() => handleAction(request.id, 'complete')}
-                          disabled={actionLoading === request.id}
-                        >
-                          Mark Complete
-                        </Button>
-                      )}
-                      {(request.status === 'ACCEPTED' || request.status === 'IN_PROGRESS') && (
-                        <Badge variant={request.verificationMode === 'QUICK' ? 'outline' : 'secondary'}>
-                          {request.verificationMode === 'QUICK' ? 'Quick · no OTP' : 'OTP verified mode'}
-                        </Badge>
-                      )}
-                      <Button size="sm" variant="outline" asChild>
-                        <a href={`tel:${request.user.phone}`}>
-                          <Phone className="w-4 h-4 mr-1" />
-                          Call
-                        </a>
-                      </Button>
-                    </div>
+                ) : (
+                  <div className="flex items-center gap-2">
+                    <Button
+                      size="sm"
+                      className="flex-1"
+                      variant={quoteSentIds[lead.id] ? 'outline' : 'default'}
+                      onClick={() => {
+                        setQuotingLeadId(lead.id);
+                        setQuoteAmount(quoteSentIds[lead.id] ? String(quoteSentIds[lead.id]) : '');
+                        setQuoteError('');
+                      }}
+                    >
+                      {quoteSentIds[lead.id]
+                        ? `Quote sent: ₹${quoteSentIds[lead.id]} (Update)`
+                        : 'Send quote'}
+                    </Button>
                   </div>
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Profile Summary */}
-      <Card className="mt-6 overflow-hidden sm:mt-8">
-        <CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0 pb-4">
-          <div>
-            <CardTitle>Your profile</CardTitle>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Your services and professional details
-            </p>
-          </div>
-          <Badge
-            variant={profile.verificationStatus === 'VERIFIED' ? 'success' : 'secondary'}
-            className="shrink-0"
-          >
-            {profile.verificationStatus === 'VERIFIED' ? (
-              <VerifiedBadge size={14} className="mr-1" />
-            ) : (
-              <ShieldCheck className="mr-1 size-3.5" />
-            )}
-            {profile.verificationStatus === 'VERIFIED' ? 'Verified' : profile.verificationStatus}
-          </Badge>
-        </CardHeader>
-        <CardContent className="space-y-5">
-          <section aria-label="Your professions">
-            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              Professions
-            </p>
-            <div className="flex flex-wrap gap-2">
-              {profile.professions.map((profession) => (
-                <Badge
-                  key={profession.id}
-                  variant={profession.isPrimary ? 'default' : 'secondary'}
-                  className="rounded-full px-3 py-1"
-                >
-                  {profession.name}
-                  {profession.isPrimary && <span className="ml-1 opacity-80">· Primary</span>}
-                </Badge>
-              ))}
-            </div>
-          </section>
-
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {[
-              { label: 'Hourly rate', value: `₹${profile.hourlyRate}/hr`, icon: TrendingUp },
-              { label: 'Service radius', value: `${profile.serviceRadius} km`, icon: MapPin },
-              {
-                label: 'Experience',
-                value: `${profile.experience} ${profile.experience === 1 ? 'year' : 'years'}`,
-                icon: Calendar,
-              },
-              { label: 'Trust score', value: stats?.trustScore.toFixed(2) ?? '0.00', icon: Star },
-            ].map(({ label, value, icon: Icon }) => (
-              <div
-                key={label}
-                className="min-w-0 rounded-xl border border-border bg-muted/50 p-3 sm:p-4"
-              >
-                <Icon className="mb-3 size-4 text-primary" aria-hidden="true" />
-                <p className="truncate text-lg font-semibold tracking-tight sm:text-xl">{value}</p>
-                <p className="mt-1 text-xs text-muted-foreground">{label}</p>
+                )}
               </div>
             ))}
-          </div>
+          </CardContent>
+        </Card>
+      )}
 
-          <div className="flex gap-2 border-t border-border pt-4">
-            <Button
-              variant="outline"
-              size="sm"
-              className="min-w-0 flex-1 sm:flex-none"
-              onClick={() => router.push('/worker/dashboard/settings')}
-            >
-              <Pencil className="size-4" />
-              Edit profile
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              className="min-w-0 flex-1 sm:flex-none"
-              onClick={() => router.push('/worker/documents')}
-            >
-              <ShieldCheck className="size-4" />
-              Documents
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Reviews from customers */}
-      <Card className="mt-6">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <MessageCircle className="w-5 h-5 text-primary" />
-            Reviews ({reviews.length})
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          {reviews.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No reviews yet.</p>
-          ) : (
-            <div className="space-y-4">
-              {reviews.map((review) => (
-                <div key={review.id} className="border-b pb-4 last:border-0 last:pb-0">
-                  <div className="flex items-center justify-between mb-1">
-                    <div className="flex items-center gap-2">
-                      <span className="font-medium">{review.authorName}</span>
-                      {review.status !== 'APPROVED' && (
-                        <Badge variant="secondary">{review.status}</Badge>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-0.5">
-                      {[...Array(5)].map((_, i) => (
-                        <Star
-                          key={i}
-                          className={
-                            i < review.rating
-                              ? 'w-4 h-4 fill-yellow-400 text-yellow-400'
-                              : 'w-4 h-4 text-muted'
-                          }
-                        />
-                      ))}
-                    </div>
-                  </div>
-                  <p className="text-xs text-muted-foreground mb-2">
-                    {new Date(review.createdAt).toLocaleDateString()}
+      <div className="grid items-start gap-6 lg:grid-cols-12">
+        {/* Left Main Workspace */}
+        <div className="space-y-6 lg:col-span-8">
+          {/* Active Jobs */}
+          <Card className="rounded-2xl border-border/70 shadow-sm">
+            <CardHeader className="flex flex-row items-center justify-between gap-2 pb-4">
+              <div className="flex items-center gap-2.5">
+                <div className="flex size-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                  <ClipboardList className="size-4.5" />
+                </div>
+                <div>
+                  <CardTitle className="text-base font-semibold">Active jobs</CardTitle>
+                  <p className="text-xs text-muted-foreground">Ongoing &amp; upcoming confirmed bookings</p>
+                </div>
+              </div>
+              <Badge variant="secondary" className="rounded-full px-2.5">
+                {activeRequests.length}
+              </Badge>
+            </CardHeader>
+            <CardContent>
+              {activeRequests.length === 0 ? (
+                <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border/80 bg-muted/20 py-10 text-center">
+                  <ClipboardList className="size-7 text-muted-foreground/50" />
+                  <p className="mt-2.5 text-sm font-medium">No active jobs right now</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Accept a pending request below or quote an open lead above to get started.
                   </p>
-                  {review.title && <p className="text-sm font-medium">{review.title}</p>}
-                  {review.comment && (
-                    <p className="text-sm text-muted-foreground mt-1">{review.comment}</p>
-                  )}
-
-                  {review.workerResponse ? (
-                    <div className="mt-3 pl-3 border-l-2 border-primary/30">
-                      <p className="text-xs font-medium text-muted-foreground">Your response</p>
-                      <p className="text-sm mt-1">{review.workerResponse}</p>
-                    </div>
-                  ) : review.status === 'APPROVED' ? (
-                    respondTarget === review.id ? (
-                      <div className="mt-3">
-                        <textarea
-                          value={respondText}
-                          onChange={(e) => setRespondText(e.target.value)}
-                          maxLength={500}
-                          placeholder="Reply to this review..."
-                          className="w-full p-3 border rounded-xl text-sm min-h-[80px]"
-                        />
-                        {respondError && (
-                          <p className="text-xs text-destructive mt-1">{respondError}</p>
+                </div>
+              ) : (
+                <div className="space-y-3.5">
+                  {activeRequests.map((request) => (
+                    <div
+                      key={request.id}
+                      className="space-y-3 rounded-xl border border-border/80 bg-card p-4 transition-colors hover:border-primary/30"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="font-semibold">
+                              {request.user?.firstName ?? 'Customer'} {request.user?.lastName ?? ''}
+                            </p>
+                            <Badge variant={request.status === 'ACCEPTED' ? 'secondary' : 'default'}>
+                              {request.status === 'ACCEPTED' ? 'Accepted' : 'In Progress'}
+                            </Badge>
+                            <Badge variant={request.verificationMode === 'QUICK' ? 'outline' : 'secondary'}>
+                              {request.verificationMode === 'QUICK' ? 'Quick · no OTP' : 'OTP verified'}
+                            </Badge>
+                          </div>
+                          <p className="mt-1 text-sm text-muted-foreground">
+                            {request.description}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                        <MapPin className="size-3.5 shrink-0 text-primary/70" />
+                        <span className="truncate">{request.serviceAddress || 'Address not provided'}</span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-3">
+                        {request.status === 'ACCEPTED' && (
+                          <Button
+                            size="sm"
+                            onClick={() => handleAction(request.id, 'start')}
+                            disabled={actionLoading === request.id}
+                          >
+                            Start Work
+                          </Button>
                         )}
-                        <div className="flex gap-2 mt-2">
+                        {request.status === 'ACCEPTED' && (
+                          <div className="flex flex-wrap items-center gap-1 rounded-lg border border-border bg-muted/40 px-2 py-1">
+                            <span className="mr-1 text-[11px] font-medium text-muted-foreground">
+                              {request.enRouteAt ? `ETA ~${request.etaMinutes ?? 15}m` : 'On my way:'}
+                            </span>
+                            {[15, 30, 45].map((mins) => (
+                              <button
+                                key={mins}
+                                type="button"
+                                disabled={actionLoading === request.id}
+                                onClick={() => void sendOnMyWay(request.id, mins)}
+                                className={`rounded px-1.5 py-0.5 text-[11px] font-semibold transition-colors ${
+                                  request.enRouteAt && request.etaMinutes === mins
+                                    ? 'bg-emerald-600 text-white'
+                                    : 'bg-background text-foreground hover:bg-primary/10 hover:text-primary'
+                                }`}
+                              >
+                                {mins}m
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                        {request.status === 'IN_PROGRESS' && (
+                          <Button
+                            size="sm"
+                            onClick={() => handleAction(request.id, 'complete')}
+                            disabled={actionLoading === request.id}
+                          >
+                            Mark Complete
+                          </Button>
+                        )}
+                        {request.status === 'ACCEPTED' && (
                           <Button
                             size="sm"
                             variant="outline"
+                            onClick={() => void updateQuote(request)}
+                            disabled={actionLoading === request.id}
+                          >
+                            <Pencil className="mr-1.5 size-3.5" />
+                            Update quote
+                          </Button>
+                        )}
+                        {request.user?.phone && (
+                          <Button size="sm" variant="outline" asChild>
+                            <a href={`tel:${request.user.phone}`}>
+                              <Phone className="mr-1.5 size-3.5" />
+                              Call
+                            </a>
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Pending Requests */}
+          <Card className="rounded-2xl border-border/70 shadow-sm">
+            <CardHeader className="flex flex-row items-center justify-between gap-2 pb-4">
+              <div className="flex items-center gap-2.5">
+                <div className="flex size-9 items-center justify-center rounded-xl bg-amber-500/10 text-amber-600">
+                  <Clock className="size-4.5" />
+                </div>
+                <div>
+                  <CardTitle className="text-base font-semibold">Pending requests</CardTitle>
+                  <p className="text-xs text-muted-foreground">Direct customer invitations awaiting reply</p>
+                </div>
+              </div>
+              <Badge variant="secondary" className="rounded-full px-2.5">
+                {pendingRequests.length}
+              </Badge>
+            </CardHeader>
+            <CardContent>
+              {pendingRequests.length === 0 ? (
+                <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border/80 bg-muted/20 py-9 text-center">
+                  <Clock className="size-6 text-muted-foreground/50" />
+                  <p className="mt-2 text-sm font-medium">No pending direct requests</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">New bookings from customers will show up here.</p>
+                </div>
+              ) : (
+                <div className="space-y-3.5">
+                  {pendingRequests.slice(0, 5).map((request) => (
+                    <div
+                      key={request.id}
+                      className="space-y-3 rounded-xl border border-border/80 bg-card p-4"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="font-semibold">
+                            {request.user?.firstName ?? 'Customer'} {request.user?.lastName ?? ''}
+                          </p>
+                          <p className="mt-1 text-sm text-muted-foreground">
+                            {request.description}
+                          </p>
+                        </div>
+                        <span className="shrink-0 text-xs text-muted-foreground">
+                          {new Date(request.createdAt).toLocaleDateString()}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                        <MapPin className="size-3.5 shrink-0 text-primary/70" />
+                        <span className="truncate">{request.serviceAddress || 'Address not provided'}</span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-3">
+                        <Button
+                          size="sm"
+                          onClick={() => handleAction(request.id, 'accept')}
+                          disabled={actionLoading === request.id}
+                        >
+                          {actionLoading === request.id ? (
+                            <Loader2 className="size-4 animate-spin" />
+                          ) : (
+                            'Accept'
+                          )}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => handleAction(request.id, 'reject')}
+                          disabled={actionLoading === request.id}
+                        >
+                          Reject
+                        </Button>
+                        {request.user?.phone && (
+                          <Button size="sm" variant="ghost" asChild>
+                            <a href={`tel:${request.user.phone}`}>
+                              <Phone className="mr-1.5 size-3.5" />
+                              Call
+                            </a>
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Reviews */}
+          <Card className="rounded-2xl border-border/70 shadow-sm">
+            <CardHeader className="flex flex-row items-center justify-between gap-2 pb-4">
+              <div className="flex items-center gap-2.5">
+                <div className="flex size-9 items-center justify-center rounded-xl bg-amber-500/10 text-amber-600">
+                  <MessageCircle className="size-4.5" />
+                </div>
+                <div>
+                  <CardTitle className="text-base font-semibold">Customer reviews</CardTitle>
+                  <p className="text-xs text-muted-foreground">Feedback from completed jobs</p>
+                </div>
+              </div>
+              <Badge variant="outline" className="gap-1 rounded-full border-amber-200 bg-amber-50 text-amber-900">
+                <Star className="size-3.5 fill-amber-500 text-amber-500" />
+                {(stats?.averageRating ?? 0).toFixed(1)} · {reviews.length}
+              </Badge>
+            </CardHeader>
+            <CardContent>
+              {reviews.length === 0 ? (
+                <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border/80 bg-muted/20 py-9 text-center">
+                  <Star className="size-6 text-muted-foreground/50" />
+                  <p className="mt-2 text-sm font-medium">No reviews yet</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">Complete jobs to start building customer ratings.</p>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {reviews.map((review) => (
+                    <div key={review.id} className="rounded-xl border border-border/70 bg-muted/20 p-4">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold">{review.authorName}</span>
+                          {review.status !== 'APPROVED' && (
+                            <Badge variant="secondary">{review.status}</Badge>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-0.5">
+                          {[...Array(5)].map((_, i) => (
+                            <Star
+                              key={i}
+                              className={
+                                i < review.rating
+                                  ? 'size-3.5 fill-amber-400 text-amber-400'
+                                  : 'size-3.5 text-muted'
+                              }
+                            />
+                          ))}
+                        </div>
+                      </div>
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        {new Date(review.createdAt).toLocaleDateString()}
+                      </p>
+                      {review.title && <p className="mt-2 text-sm font-medium">{review.title}</p>}
+                      {review.comment && (
+                        <p className="mt-1 text-sm text-muted-foreground">{review.comment}</p>
+                      )}
+
+                      {review.workerResponse ? (
+                        <div className="mt-3 rounded-lg border-l-2 border-primary/40 bg-background/80 px-3 py-2">
+                          <p className="text-[11px] font-semibold uppercase tracking-wide text-primary">Your reply</p>
+                          <p className="mt-0.5 text-sm">{review.workerResponse}</p>
+                        </div>
+                      ) : review.status === 'APPROVED' ? (
+                        respondTarget === review.id ? (
+                          <div className="mt-3 space-y-2">
+                            <textarea
+                              value={respondText}
+                              onChange={(e) => setRespondText(e.target.value)}
+                              maxLength={500}
+                              placeholder="Thank the customer or share a note..."
+                              className="min-h-[80px] w-full rounded-lg border border-input bg-background p-3 text-sm"
+                            />
+                            {respondError && (
+                              <p className="text-xs text-destructive">{respondError}</p>
+                            )}
+                            <div className="flex gap-2">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                  setRespondTarget(null);
+                                  setRespondText('');
+                                  setRespondError('');
+                                }}
+                                disabled={respondLoading}
+                              >
+                                Cancel
+                              </Button>
+                              <Button size="sm" onClick={submitResponse} disabled={respondLoading}>
+                                {respondLoading ? <Loader2 className="size-4 animate-spin" /> : 'Post reply'}
+                              </Button>
+                            </div>
+                          </div>
+                        ) : (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="mt-3"
                             onClick={() => {
-                              setRespondTarget(null);
+                              setRespondTarget(review.id);
                               setRespondText('');
                               setRespondError('');
                             }}
-                            disabled={respondLoading}
                           >
-                            Cancel
+                            Reply
                           </Button>
-                          <Button size="sm" onClick={submitResponse} disabled={respondLoading}>
-                            {respondLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Post reply'}
-                          </Button>
-                        </div>
-                      </div>
-                    ) : (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="mt-3"
-                        onClick={() => {
-                          setRespondTarget(review.id);
-                          setRespondText('');
-                          setRespondError('');
-                        }}
-                      >
-                        Respond
-                      </Button>
-                    )
-                  ) : null}
+                        )
+                      ) : null}
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Right Sidebar: Pro Plans + Profile */}
+        <aside className="space-y-6 lg:col-span-4">
+          {/* Pro Plans Card */}
+          <Card className="overflow-hidden rounded-2xl border-primary/25 bg-gradient-to-br from-primary/[0.06] via-card to-amber-500/[0.06] shadow-sm">
+            <CardHeader className="pb-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-primary">
+                  <Crown className="size-4 text-amber-500" />
+                  MistriPe Pro
+                </div>
+                {subStatus?.status === 'ACTIVE' && subStatus.daysRemaining > 0 ? (
+                  <Badge variant="success" className="gap-1">
+                    <CheckCircle className="size-3" />
+                    Active
+                  </Badge>
+                ) : (
+                  <Badge variant="secondary" className="gap-1">
+                    <Sparkles className="size-3 text-amber-500" />
+                    Upgrade
+                  </Badge>
+                )}
+              </div>
+              <CardTitle className="mt-1 text-lg">
+                {subStatus?.status === 'ACTIVE' && subStatus.daysRemaining > 0
+                  ? `${subStatus.planName} Plan`
+                  : 'Boost your profile visibility'}
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {subStatus?.status === 'ACTIVE' && subStatus.daysRemaining > 0 ? (
+                <div className="rounded-xl border border-emerald-200/70 bg-emerald-50/70 p-3 text-xs text-emerald-900">
+                  <p className="font-semibold">{subStatus.daysRemaining} days remaining</p>
+                  <p className="mt-0.5 text-emerald-800/80">
+                    Active until {new Date(subStatus.endsAt).toLocaleDateString('en-IN')}
+                  </p>
+                </div>
+              ) : (
+                <ul className="space-y-2 text-xs text-muted-foreground">
+                  <li className="flex items-center gap-2">
+                    <CheckCircle className="size-3.5 shrink-0 text-emerald-600" />
+                    Priority placement in local searches
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <CheckCircle className="size-3.5 shrink-0 text-emerald-600" />
+                    Instant alerts on nearby open leads
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <CheckCircle className="size-3.5 shrink-0 text-emerald-600" />
+                    Full 7-day profile &amp; call analytics
+                  </li>
+                </ul>
+              )}
+              <Button
+                className="w-full"
+                onClick={() => router.push('/worker/subscription')}
+              >
+                {subStatus?.status === 'ACTIVE' && subStatus.daysRemaining > 0
+                  ? 'Manage Pro Plan'
+                  : 'Explore Pro Plans'}
+                <ArrowRight className="ml-1.5 size-4" />
+              </Button>
+            </CardContent>
+          </Card>
+
+          {/* Your Profile Card */}
+          <Card className="overflow-hidden rounded-2xl border-border/70 shadow-sm">
+            <CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0 pb-4">
+              <div>
+                <CardTitle className="text-base font-semibold">Your profile</CardTitle>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  Services &amp; trust status
+                </p>
+              </div>
+              <Badge
+                variant={profile.verificationStatus === 'VERIFIED' ? 'success' : 'secondary'}
+                className="shrink-0"
+              >
+                {profile.verificationStatus === 'VERIFIED' ? (
+                  <VerifiedBadge size={14} className="mr-1" />
+                ) : (
+                  <ShieldCheck className="mr-1 size-3.5" />
+                )}
+                {profile.verificationStatus === 'VERIFIED' ? 'Verified' : profile.verificationStatus}
+              </Badge>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex flex-wrap gap-1.5">
+                {profile.professions.map((profession) => (
+                  <Badge
+                    key={profession.id}
+                    variant={profession.isPrimary ? 'default' : 'secondary'}
+                    className="rounded-full px-2.5 py-0.5 text-xs"
+                  >
+                    {profession.name}
+                    {profession.isPrimary && <span className="ml-1 opacity-80">· Primary</span>}
+                  </Badge>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                {[
+                  { label: 'Hourly rate', value: `₹${profile.hourlyRate}/hr`, icon: TrendingUp },
+                  { label: 'Radius', value: `${profile.serviceRadius} km`, icon: MapPin },
+                  {
+                    label: 'Experience',
+                    value: `${profile.experience} ${profile.experience === 1 ? 'yr' : 'yrs'}`,
+                    icon: Calendar,
+                  },
+                  { label: 'Trust score', value: stats?.trustScore.toFixed(2) ?? '0.00', icon: Star },
+                ].map(({ label, value, icon: Icon }) => (
+                  <div
+                    key={label}
+                    className="min-w-0 rounded-xl border border-border/70 bg-muted/35 p-3"
+                  >
+                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <Icon className="size-3.5 text-primary" aria-hidden="true" />
+                      <span>{label}</span>
+                    </div>
+                    <p className="mt-1 truncate text-base font-bold tracking-tight">{value}</p>
+                  </div>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 border-t border-border/70 pt-3">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => router.push('/worker/dashboard/settings')}
+                >
+                  <Pencil className="mr-1.5 size-3.5" />
+                  Edit profile
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => router.push('/worker/documents')}
+                >
+                  <ShieldCheck className="mr-1.5 size-3.5" />
+                  Documents
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </aside>
+      </div>
 
       {stageRequest && stageAction && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/40 p-4">

@@ -29,7 +29,7 @@ const TIERS = [
     ],
     color: colors.primary[600],
     bg: colors.primary[50],
-    icon: 'checkmark-circle-outline',
+    icon: 'checkmark-circle-outline' as keyof typeof Ionicons.glyphMap,
   },
   {
     tier: 'STANDARD',
@@ -45,7 +45,7 @@ const TIERS = [
     ],
     color: colors.secondary[600],
     bg: colors.secondary[50],
-    icon: 'star-outline',
+    icon: 'star-outline' as keyof typeof Ionicons.glyphMap,
     popular: true,
   },
   {
@@ -63,7 +63,7 @@ const TIERS = [
     ],
     color: colors.warning[600],
     bg: colors.warning[50],
-    icon: 'trophy-outline',
+    icon: 'trophy-outline' as keyof typeof Ionicons.glyphMap,
   },
 ];
 
@@ -94,13 +94,16 @@ export default function SubscribeScreen() {
       }
 
       // Navigate to payment screen with order details
-      (router as any).push('/payment', {
-        orderId: order.orderId,
-        amount: order.amount,
-        currency: order.currency,
-        keyId: order.keyId,
-        planName: order.planName,
-        tier,
+      router.push({
+        pathname: '/payment',
+        params: {
+          orderId: order.orderId,
+          amount: String(order.amount),
+          currency: order.currency,
+          keyId: order.keyId,
+          planName: order.planName,
+          tier,
+        },
       });
     } catch (err: any) {
       setError(err?.error?.message || 'Failed to create payment order');
@@ -126,7 +129,7 @@ export default function SubscribeScreen() {
 
         <Card variant="outlined" style={styles.introCard}>
           <View style={styles.introContent}>
-            <Ionicons name="crown-outline" size={32} color={colors.primary[600]} />
+            <Ionicons name="ribbon-outline" size={32} color={colors.primary[600]} />
             <Text style={styles.introTitle}>Go Pro with MistriPe</Text>
             <Text style={styles.introText}>
               Subscribe monthly to highlight your profile, get more customer

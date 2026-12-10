@@ -7,9 +7,19 @@ import {
   Delete,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
+import { z } from 'zod';
 import { JwtAuthGuard } from '../common/guards';
+import { ZodValidate } from '../common/pipes';
 import { CurrentUser } from '../common/decorators';
 import { NotificationPreferenceService } from './notification-preferences.service';
+
+const UpdatePreferencesSchema = z.object({
+  sms: z.boolean().optional(),
+  whatsapp: z.boolean().optional(),
+  push: z.boolean().optional(),
+  inApp: z.boolean().optional(),
+  marketing: z.boolean().optional(),
+});
 
 @ApiTags('notification-preferences')
 @Controller('api/v1/notification-preferences')
@@ -30,13 +40,7 @@ export class NotificationPreferencesController {
   @ApiResponse({ status: 200, description: 'Preferences updated' })
   async update(
     @CurrentUser() user: { id: string },
-    @Body() body: {
-      sms?: boolean;
-      whatsapp?: boolean;
-      push?: boolean;
-      inApp?: boolean;
-      marketing?: boolean;
-    },
+    @Body(ZodValidate(UpdatePreferencesSchema)) body: z.infer<typeof UpdatePreferencesSchema>,
   ) {
     return this.preferenceService.update(user.id, body);
   }

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, Alert, Linking, TextInput } from 'react-native';
+import { View, Text, StyleSheet, Alert, Linking, Pressable, TextInput } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Card, Avatar, Badge, Button, CallButton } from '../ui';
 import { colors } from '../../theme/colors';
@@ -118,6 +118,24 @@ export function JobRequestCard({
         },
       ]
     );
+  };
+
+  const [etaSent, setEtaSent] = useState<number | null>(
+    (request as any).enRouteAt ? ((request as any).etaMinutes ?? 15) : null,
+  );
+  const [sendingEta, setSendingEta] = useState(false);
+
+  const sendOnMyWay = async (minutes: number) => {
+    setSendingEta(true);
+    try {
+      await api.post(`/service-requests/${request.id}/on-my-way`, { etaMinutes: minutes });
+      setEtaSent(minutes);
+      Alert.alert('ETA sent', `Customer notified: arriving in ~${minutes} mins.`);
+    } catch {
+      Alert.alert('Could not send ETA', 'Please try again.');
+    } finally {
+      setSendingEta(false);
+    }
   };
 
   const handleStart = async () => {
@@ -319,6 +337,25 @@ export function JobRequestCard({
 
       {variant !== 'pending' && request.status === 'ACCEPTED' && (
         <View style={styles.stagePanel}>
+          <View style={styles.etaRow}>
+            <Text style={styles.etaLabel}>
+              {etaSent ? `On the way · ETA ~${etaSent}m` : 'On my way:'}
+            </Text>
+            <View style={styles.etaChips}>
+              {[15, 30, 45].map((mins) => (
+                <Pressable
+                  key={mins}
+                  disabled={sendingEta}
+                  onPress={() => void sendOnMyWay(mins)}
+                  style={[styles.etaChip, etaSent === mins && styles.etaChipActive]}
+                >
+                  <Text style={[styles.etaChipText, etaSent === mins && styles.etaChipTextActive]}>
+                    {mins}m
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
           <Text style={styles.stageTitle}>Check in to start this job</Text>
           {request.verificationMode === 'QUICK' ? (
             <Text style={styles.stageHint}>Quick mode: no customer code is needed.</Text>
@@ -537,6 +574,44 @@ const styles = StyleSheet.create({
     padding: spacing.md,
     borderRadius: borderRadius.lg,
     backgroundColor: colors.background.secondary,
+  },
+  etaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: spacing.sm,
+    paddingBottom: spacing.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border.light,
+  },
+  etaLabel: {
+    fontSize: fontSize.xs,
+    fontWeight: fontWeight.semibold,
+    color: colors.text.secondary,
+  },
+  etaChips: {
+    flexDirection: 'row',
+    gap: spacing.xs,
+  },
+  etaChip: {
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 4,
+    borderRadius: borderRadius.md,
+    borderWidth: 1,
+    borderColor: colors.border.medium,
+    backgroundColor: colors.background.primary,
+  },
+  etaChipActive: {
+    borderColor: colors.success[600],
+    backgroundColor: colors.success[600],
+  },
+  etaChipText: {
+    fontSize: fontSize.xs,
+    fontWeight: fontWeight.semibold,
+    color: colors.text.primary,
+  },
+  etaChipTextActive: {
+    color: colors.white,
   },
   stageTitle: {
     color: colors.text.primary,

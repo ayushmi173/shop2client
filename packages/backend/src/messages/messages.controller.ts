@@ -48,11 +48,13 @@ export class MessagesController {
     @Query('page') page?: string,
     @Query('limit') limit?: string,
   ) {
+    const parsedPage = page ? parseInt(page, 10) : 1;
+    const parsedLimit = limit ? parseInt(limit, 10) : 100;
     const result = await this.messagesService.listMessages(
       user.id,
       id,
-      page ? parseInt(page, 10) : 1,
-      limit ? parseInt(limit, 10) : 100,
+      Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1,
+      Number.isFinite(parsedLimit) && parsedLimit > 0 ? parsedLimit : 100,
     );
     return { success: true, ...result };
   }

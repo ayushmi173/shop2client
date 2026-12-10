@@ -44,7 +44,7 @@ function phoneFieldValue(raw: string | null) {
 function AuthPageInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { setAuth, isAuthenticated } = useAuthStore();
+  const { setAuth, isAuthenticated, user } = useAuthStore();
 
   const [mode, setMode] = useState<'login' | 'signup'>(
     searchParams.get('mode') === 'signup' ? 'signup' : 'login',
@@ -64,7 +64,7 @@ function AuthPageInner() {
   const justAuthenticated = useRef(false);
 
   const isLogin = mode === 'login';
-  const rawReturn = searchParams.get('return') || '/';
+  const rawReturn = searchParams.get('return') || searchParams.get('redirect') || '/';
   // Only allow internal paths after sign-in (prevents open redirects).
   const returnUrl =
     rawReturn.startsWith('/') && !rawReturn.startsWith('//') && !rawReturn.includes('\\')
@@ -73,9 +73,13 @@ function AuthPageInner() {
 
   useEffect(() => {
     if (isAuthenticated && !justAuthenticated.current) {
+      if (returnUrl.startsWith('/admin') && user?.role !== 'ADMIN') {
+        router.replace(user?.role === 'WORKER' ? '/worker/dashboard' : '/');
+        return;
+      }
       router.replace(returnUrl);
     }
-  }, [isAuthenticated, returnUrl, router]);
+  }, [isAuthenticated, returnUrl, router, user?.role]);
 
   // Only show providers the backend actually has credentials for.
   useEffect(() => {
@@ -158,18 +162,9 @@ function AuthPageInner() {
 
       if (response.success && response.data) {
         const { isNewUser, user, tokens } = response.data;
-        if (isLogin && isNewUser) {
-          setError('No account found with this number. Create an account instead.');
-          return;
-        }
-        if (!isLogin && !isNewUser) {
-          setError('An account already exists with this number. Sign in instead.');
-          return;
-        }
-
         justAuthenticated.current = true;
         setAuth(user, tokens);
-        if (!isLogin && isNewUser) {
+        if (isNewUser) {
           router.push('/profile/complete');
         } else {
           router.push(returnUrl);
@@ -238,24 +233,9 @@ function AuthPageInner() {
 
             {step === 'phone' ? (
               <div className="flex flex-col gap-5">
-                <div className="flex flex-col gap-3">
+                {(providers?.google || providers?.facebook) && (
+                  <div className="flex flex-col gap-3">
                     {providers?.google && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="h-11 w-full gap-2.5 font-medium"
-                        onClick={() => startOAuth('google')}
-                        disabled={loading || oauthLoading !== null}
-                      >
-                        {oauthLoading === 'google' ? (
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                        ) : (
-                          <GoogleIcon className="h-4 w-4" />
-                        )}
-                        Continue with Google
-                      </Button>
-                    )}
-                    {!providers?.google && (
                       <Button
                         type="button"
                         variant="outline"
@@ -287,22 +267,6 @@ function AuthPageInner() {
                         Continue with Facebook
                       </Button>
                     )}
-                    {!providers?.facebook && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="h-11 w-full gap-2.5 font-medium"
-                        onClick={() => startOAuth('facebook')}
-                        disabled={loading || oauthLoading !== null}
-                      >
-                        {oauthLoading === 'facebook' ? (
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                        ) : (
-                          <FacebookIcon className="h-4 w-4" />
-                        )}
-                        Continue with Facebook
-                      </Button>
-                    )}
 
                     <div className="relative py-1 text-center">
                       <span className="absolute inset-x-0 top-1/2 h-px bg-border" />
@@ -310,7 +274,8 @@ function AuthPageInner() {
                         or continue with mobile number
                       </span>
                     </div>
-                </div>
+                  </div>
+                )}
 
                 <Field>
                   <FieldLabel htmlFor="phone">Mobile number</FieldLabel>

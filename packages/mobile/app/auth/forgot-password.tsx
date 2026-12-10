@@ -38,7 +38,11 @@ export default function ForgotPasswordScreen() {
         if (result.success) {
           router.push({
             pathname: '/auth/otp',
-            params: { phone: emailOrPhone, resetPassword: 'true' },
+            params: {
+              phone: emailOrPhone,
+              resetPassword: 'true',
+              ...(result.devOtp ? { devOtp: result.devOtp } : {}),
+            },
           });
         }
       }

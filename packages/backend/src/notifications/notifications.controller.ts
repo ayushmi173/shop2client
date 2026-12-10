@@ -1,15 +1,19 @@
 import {
   Controller,
   Get,
+  MessageEvent,
   Patch,
   Post,
   Param,
   Query,
+  Sse,
   UseGuards,
 } from '@nestjs/common';
+import { Observable } from 'rxjs';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { User } from '@prisma/client';
 import { NotificationsService } from './notifications.service';
+import { RealtimeEventsService } from './realtime-events.service';
 import { JwtAuthGuard } from '../common/guards';
 import { CurrentUser } from '../common/decorators';
 
@@ -18,7 +22,16 @@ import { CurrentUser } from '../common/decorators';
 @Controller('api/v1/notifications')
 @UseGuards(JwtAuthGuard)
 export class NotificationsController {
-  constructor(private readonly notificationsService: NotificationsService) {}
+  constructor(
+    private readonly notificationsService: NotificationsService,
+    private readonly realtimeEvents: RealtimeEventsService,
+  ) {}
+
+  @Sse('stream')
+  @ApiOperation({ summary: 'Real-time Server-Sent Events stream for notifications and messages' })
+  stream(@CurrentUser() user: User): Observable<MessageEvent> {
+    return this.realtimeEvents.subscribeForUser(user.id);
+  }
 
   @Get()
   @ApiOperation({ summary: 'List notifications for the current user' })
@@ -31,10 +44,12 @@ export class NotificationsController {
     @Query('limit') limit?: string,
     @Query('unread') unread?: string,
   ) {
+    const parsedPage = page ? parseInt(page, 10) : 1;
+    const parsedLimit = limit ? parseInt(limit, 10) : 20;
     const result = await this.notificationsService.list(
       user.id,
-      page ? Math.max(1, parseInt(page, 10)) : 1,
-      limit ? Math.min(50, Math.max(1, parseInt(limit, 10))) : 20,
+      Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1,
+      Number.isFinite(parsedLimit) && parsedLimit > 0 ? Math.min(50, parsedLimit) : 20,
       unread === 'true',
     );
 

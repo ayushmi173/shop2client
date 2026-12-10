@@ -14,60 +14,7 @@ import {
 import { Button } from './button';
 import { Input } from './input';
 import { cn } from '@/lib/utils';
-
-
-  // Compress image using Canvas API
-  const compressImage = (
-    image: string,
-    maxWidth: number = 800,
-    maxHeight: number = 1200,
-  ): Promise<string> => {
-    return new Promise<string>(resolve => {
-      const img = new Image();
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        let width = img.width;
-        let height = img.height;
-        
-        // Calculate new dimensions maintaining aspect ratio
-        if (width > maxWidth) {
-          height = (height * maxWidth) / width;
-          width = maxWidth;
-        }
-        if (height > maxHeight) {
-          width = (width * maxHeight) / height;
-          height = maxHeight;
-        }
-        
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d')!;
-        ctx.drawImage(img, 0, 0, width, height);
-        
-        // Convert to blob and then to data URL with compression quality
-        canvas.toBlob((blob) => {
-          if (blob) {
-            const reader = new FileReader();
-            reader.readAsDataURL(blob);
-            reader.onloadend = () => {
-              resolve(reader.result as string);
-            };
-          } else {
-            resolve(image);
-          }
-        }, 'image/jpeg', 0.8); // Quality parameter (0-1)
-      };
-      img.src = image;
-    });
-  };
-
-  const readFileAsDataUrl = (file: File): Promise<string> =>
-    new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(reader.result as string);
-      reader.onerror = () => reject(reader.error);
-      reader.readAsDataURL(file);
-    });
+import { compressImageFile } from '@/lib/image-compress';
 
 interface AadhaarUploadProps {
   onUpload: (data: { frontImage: string; backImage?: string; aadhaarNumber?: string }) => void;
@@ -179,9 +126,9 @@ export function AadhaarUpload({
       return;
     }
 
-    // Validate file size (max 5MB)
-    if (file.size > 5 * 1024 * 1024) {
-      setError('Image size should be less than 5MB');
+    // Large camera photos are fine: they are compressed below before upload.
+    if (file.size > 15 * 1024 * 1024) {
+      setError('Image size should be less than 15MB');
       return;
     }
 
@@ -189,9 +136,9 @@ export function AadhaarUpload({
     setError(null);
 
     try {
-      // Compress before storing so the base64 data URL submitted with the
-      // registration payload stays small.
-      const imageData = await compressImage(await readFileAsDataUrl(file), 800, 1200);
+      // Shrink the card photo before it is submitted: a phone photo is several
+      // megabytes, and the compressed copy stays readable.
+      const imageData = await compressImageFile(file, 'document');
 
       const nextFront = side === 'front' ? imageData : frontImage;
       const nextBack = side === 'back' ? imageData : backImage;
@@ -264,7 +211,7 @@ export function AadhaarUpload({
               Click to upload front side
             </p>
             <p className="text-xs text-muted-foreground mt-1">
-              JPG, PNG up to 5MB
+              JPG, PNG up to 15MB · compressed automatically
             </p>
           </div>
         ) : (

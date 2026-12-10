@@ -52,7 +52,7 @@ export default function FavoritesScreen() {
     setRefreshing(false);
   };
 
-  const handleRemoveFavorite = async (id: string) => {
+  const handleRemoveFavorite = async (workerId: string) => {
     Alert.alert(
       'Remove Favorite',
       'Are you sure you want to remove this worker from your favorites?',
@@ -63,8 +63,8 @@ export default function FavoritesScreen() {
           style: 'destructive',
           onPress: async () => {
             try {
-              await api.delete(`/favorites/${id}`);
-              setFavorites(favorites.filter((f) => f.id !== id));
+              await api.delete(`/favorites/${workerId}`);
+              setFavorites((prev) => prev.filter((f) => f.worker.id !== workerId));
             } catch (error) {
               Alert.alert('Error', 'Failed to remove favorite');
             }
@@ -131,7 +131,7 @@ export default function FavoritesScreen() {
             name="heart"
             size={22}
             color={colors.error[500]}
-            onPress={() => handleRemoveFavorite(item.id)}
+            onPress={() => handleRemoveFavorite(worker.id)}
           />
         </View>
 

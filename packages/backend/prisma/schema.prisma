@@ -46,6 +46,22 @@ enum PaymentStatus {
   PAID
 }
 
+enum ServicePaymentStatus {
+  CREATED
+  PAID
+  FAILED
+  REFUNDED
+  RELEASED
+  CANCELLED
+}
+
+enum DisputeStatus {
+  OPEN
+  UNDER_REVIEW
+  RESOLVED
+  REJECTED
+}
+
 enum DayOfWeek {
   MONDAY
   TUESDAY
@@ -161,6 +177,8 @@ model User {
   favoritedBy       Favorite[]       @relation("FavoritedWorker")
   serviceRequests   ServiceRequest[] @relation("UserRequests")
   workerRequests    ServiceRequest[] @relation("WorkerRequests")
+  serviceQuotes     ServiceQuote[]
+  savedAddresses    SavedAddress[]
   workerCallEvents  WorkerCallEvent[]
   reviewsGiven      Review[]         @relation("ReviewAuthor")
   reviewsReceived   Review[]         @relation("ReviewTarget")
@@ -180,6 +198,10 @@ model User {
   notificationPreference NotificationPreference?
   pushTokens        PushToken[]
   reportedSafetyIncidents ServiceSafetyIncident[]
+  servicePayments   ServicePayment[] @relation("UserServicePayments")
+  disputesRaised    Dispute[]        @relation("DisputesRaised")
+  disputesAgainst   Dispute[]        @relation("DisputesAgainst")
+  disputesResolved  Dispute[]        @relation("DisputesResolved")
 
   @@index([phone])
   @@index([email])
@@ -387,6 +409,7 @@ model WorkerDocument {
   documentCategory    DocumentCategory @default(IDENTITY)
   documentUrl         String
   aadhaarNumber       String?         // Encrypted Aadhaar number (for Aadhaar documents)
+  panNumber           String?         // PAN number (for PAN_CARD documents)
   isVerified          Boolean         @default(false)
   verifiedAt          DateTime?
   verifiedById        String?
@@ -484,6 +507,8 @@ model ServiceRequest {
   
   // Timestamps
   acceptedAt          DateTime?
+  enRouteAt           DateTime?
+  etaMinutes          Int?
   startedAt           DateTime?
   completedAt         DateTime?
   cancelledAt         DateTime?
@@ -501,6 +526,9 @@ model ServiceRequest {
   review              Review?
   safetyIncidents     ServiceSafetyIncident[]
   workerCallEvents    WorkerCallEvent[]
+  payments            ServicePayment[]
+  quotes              ServiceQuote[]
+  disputes            Dispute[]
 
   @@index([userId])
   @@index([workerId])
@@ -509,6 +537,43 @@ model ServiceRequest {
   @@index([createdAt])
   @@index([requestNumber])
   @@map("service_requests")
+}
+
+model ServiceQuote {
+  id             String         @id @default(uuid())
+  requestId      String
+  workerId       String
+  amount         Decimal        @db.Decimal(10, 2)
+  estimatedHours Int            @default(2)
+  note           String?
+  status         String         @default("PENDING") // PENDING, ACCEPTED, REJECTED
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  request        ServiceRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  worker         User           @relation(fields: [workerId], references: [id], onDelete: Cascade)
+
+  @@unique([requestId, workerId])
+  @@index([requestId])
+  @@index([workerId])
+  @@map("service_quotes")
+}
+
+model SavedAddress {
+  id        String   @id @default(uuid())
+  userId    String
+  label     String   // Home, Office, Parents' Home, etc.
+  address   String
+  latitude  Float?
+  longitude Float?
+  isDefault Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("saved_addresses")
 }
 
 model WorkerCallEvent {
@@ -548,6 +613,67 @@ model ServiceSafetyIncident {
   @@index([status, createdAt])
   @@index([serviceRequestId])
   @@map("service_safety_incidents")
+}
+
+// Ledger for online booking payments. An order is persisted before Razorpay
+// checkout opens so verification and webhooks can always find it, even when
+// the app closes before the callback arrives.
+model ServicePayment {
+  id                String               @id @default(uuid())
+  requestId         String
+  userId            String
+  provider          String               @default("razorpay")
+  orderId           String               @unique
+  providerPaymentId String?              @unique
+  providerSignature String?
+  amount            Int                  // in paise
+  currency          String               @default("INR")
+  status            ServicePaymentStatus @default(CREATED)
+  method            String?
+  failureReason     String?
+  refundId          String?
+  refundAmount      Int?
+  refundedAt        DateTime?
+  releasedAt        DateTime?
+  metadata          Json?
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+
+  serviceRequest ServiceRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  user           User           @relation("UserServicePayments", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([requestId])
+  @@index([userId])
+  @@index([status])
+  @@index([createdAt])
+  @@map("service_payments")
+}
+
+model Dispute {
+  id              String        @id @default(uuid())
+  requestId       String
+  raisedByUserId  String
+  againstUserId   String
+  reason          String
+  description     String
+  status          DisputeStatus @default(OPEN)
+  resolution      String?
+  refundAmount    Decimal?      @db.Decimal(10, 2)
+  resolvedById    String?
+  resolvedAt      DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  serviceRequest ServiceRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  raisedBy       User           @relation("DisputesRaised", fields: [raisedByUserId], references: [id])
+  against        User           @relation("DisputesAgainst", fields: [againstUserId], references: [id])
+  resolvedBy     User?          @relation("DisputesResolved", fields: [resolvedById], references: [id])
+
+  @@index([requestId])
+  @@index([raisedByUserId])
+  @@index([againstUserId])
+  @@index([status, createdAt])
+  @@map("disputes")
 }
 
 // ============================================

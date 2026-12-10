@@ -11,36 +11,88 @@ import {
 import { router, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { Alert } from 'react-native';
 import { Card, Button, Badge, Avatar, VerifiedBadge } from '../../../src/components/ui';
+import { api } from '../../../src/lib/api';
 import { colors } from '../../../src/theme/colors';
 import { spacing, fontSize, fontWeight, borderRadius } from '../../../src/theme/spacing';
 import { getFullName } from '../../../src/lib/utils';
 import { useWorkerStore } from '../../../src/stores/worker';
+
+interface WorkerReviewItem {
+  id: string;
+  rating: number;
+  title?: string;
+  comment?: string;
+  authorName: string;
+  workerResponse?: string;
+  helpfulCount?: number;
+  createdAt: string | Date;
+}
 
 export default function WorkerReviewsScreen() {
   const params = useLocalSearchParams<{ id?: string; workerId?: string; name?: string }>();
   const workerId = params.workerId ?? params.id;
   const { selectedWorker, fetchWorkerById } = useWorkerStore();
   const [activeTab, setActiveTab] = React.useState<'all' | 'photos'>('all');
+  const [apiReviews, setApiReviews] = React.useState<WorkerReviewItem[] | null>(null);
+  const [apiSummary, setApiSummary] = React.useState<{
+    averageRating: number;
+    totalReviews: number;
+    distribution: Record<string, number>;
+  } | null>(null);
+  const [helpfulIds, setHelpfulIds] = React.useState<Record<string, boolean>>({});
 
   React.useEffect(() => {
-    if (workerId && selectedWorker?.id !== workerId) {
+    if (!workerId) return;
+    if (selectedWorker?.id !== workerId) {
       fetchWorkerById(workerId);
     }
+    api
+      .get<WorkerReviewItem[]>(`/reviews/worker/${workerId}?page=1&limit=30`)
+      .then((res: any) => {
+        if (Array.isArray(res.data)) {
+          setApiReviews(res.data);
+        }
+        if (res.summary) {
+          setApiSummary(res.summary);
+        }
+      })
+      .catch(() => {});
   }, [workerId]);
+
+  const markHelpful = async (reviewId: string) => {
+    if (helpfulIds[reviewId]) return;
+    try {
+      await api.post(`/reviews/${reviewId}/helpful`);
+      setHelpfulIds((prev) => ({ ...prev, [reviewId]: true }));
+      setApiReviews((prev) =>
+        prev
+          ? prev.map((r) =>
+              r.id === reviewId ? { ...r, helpfulCount: (r.helpfulCount ?? 0) + 1 } : r,
+            )
+          : prev,
+      );
+    } catch (error: any) {
+      Alert.alert('Helpful', error?.error?.message || 'Sign in to mark reviews helpful.');
+    }
+  };
 
   const worker = selectedWorker;
   const workerName = params.name ||
     (worker ? getFullName(worker.user.firstName, worker.user.lastName) : 'Worker');
   const professionName = worker?.professions?.find((p) => p.isPrimary)?.name ??
     worker?.professions?.[0]?.name ?? 'Professional';
-  const reviews = worker?.recentReviews ?? [];
-  const averageRating = worker?.averageRating ?? 0;
-  const totalReviews = worker?.totalReviews ?? reviews.length;
+  const reviews: WorkerReviewItem[] = apiReviews ?? worker?.recentReviews ?? [];
+  const averageRating = apiSummary?.averageRating ?? worker?.averageRating ?? 0;
+  const totalReviews = apiSummary?.totalReviews ?? worker?.totalReviews ?? reviews.length;
 
   const ratingBreakdown = [5, 4, 3, 2, 1].map((stars) => {
-    const count = reviews.filter((review) => Math.round(review.rating) === stars).length;
-    const pct = reviews.length ? Math.round((count / reviews.length) * 100) : 0;
+    const count = apiSummary?.distribution
+      ? apiSummary.distribution[String(stars)] ?? 0
+      : reviews.filter((review) => Math.round(review.rating) === stars).length;
+    const denom = totalReviews || reviews.length;
+    const pct = denom ? Math.round((count / denom) * 100) : 0;
     return { stars, label: stars === 1 ? '1 star' : `${stars} stars`, count, pct };
   });
 
@@ -187,9 +239,15 @@ export default function WorkerReviewsScreen() {
                 {review.comment ? (
                   <Text style={styles.reviewComment}>{review.comment}</Text>
                 ) : null}
-                <Pressable style={styles.helpfulButton}>
-                  <Ionicons name="thumbs-up-outline" size={16} color={colors.text.secondary} />
-                  <Text style={styles.helpfulText}>Helpful</Text>
+                <Pressable style={styles.helpfulButton} onPress={() => void markHelpful(review.id)}>
+                  <Ionicons
+                    name={helpfulIds[review.id] ? 'thumbs-up' : 'thumbs-up-outline'}
+                    size={16}
+                    color={helpfulIds[review.id] ? colors.primary[600] : colors.text.secondary}
+                  />
+                  <Text style={styles.helpfulText}>
+                    Helpful{(review.helpfulCount ?? 0) > 0 ? ` (${review.helpfulCount})` : ''}
+                  </Text>
                 </Pressable>
               </View>
             </Card>

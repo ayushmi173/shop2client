@@ -23,10 +23,14 @@ import {
   CardHeader,
   CardTitle,
   Calendar,
+  Input,
+  Select,
   Separator,
 } from '@/components/design/ui';
 import { VerifiedBadge } from '@/components/design/verified-badge';
+import { FavoriteButton } from '@/components/workers/discover-remix';
 import { api } from '@/lib/api';
+import { useAuthStore } from '@/stores/auth';
 import type { WorkerDetail } from '@/types';
 
 const dayLabels: Record<string, string> = {
@@ -49,13 +53,39 @@ function formatTime(value: string) {
 
 export default function WorkerDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const { isAuthenticated } = useAuthStore();
   const [selectedDate, setSelectedDate] = useState<Date | undefined>(new Date());
   const [selectedSlot, setSelectedSlot] = useState<string | null>(null);
+  const [customTime, setCustomTime] = useState('');
 
   const { data: worker, isLoading, error } = useQuery({
     queryKey: ['worker', id],
     queryFn: async () => {
       const response = await api.get<WorkerDetail>(`/api/v1/workers/${id}`);
+      return response.data;
+    },
+    enabled: Boolean(id),
+  });
+
+  const { data: contact } = useQuery({
+    queryKey: ['worker-contact', id, isAuthenticated],
+    queryFn: async () => {
+      const response = await api.get<{ phone?: string }>(`/api/v1/workers/${id}/contact`);
+      return response.data;
+    },
+    enabled: Boolean(id) && isAuthenticated,
+    retry: false,
+  });
+
+  const { data: digest } = useQuery({
+    queryKey: ['worker-review-digest', id],
+    queryFn: async () => {
+      const response = await api.get<{
+        totalReviews: number;
+        averageRating: number;
+        highlights: string[];
+        summary: string;
+      }>(`/api/v1/reviews/worker/${id}/digest`);
       return response.data;
     },
     enabled: Boolean(id),
@@ -90,10 +120,31 @@ export default function WorkerDetailPage() {
   const name = `${worker.user.firstName} ${worker.user.lastName ?? ''}`.trim();
   const primary = worker.professions.find((p) => p.isPrimary) ?? worker.professions[0];
   const slots = worker.availabilitySlots.filter((slot) => slot.isActive);
+  const selectedDay = selectedDate
+    ? ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'][
+        selectedDate.getDay()
+      ]
+    : undefined;
+  const selectedDaySlots = slots.filter((slot) => slot.dayOfWeek === selectedDay);
   const location = worker.location;
-  const bookHref = `/requests/new?worker=${worker.id}${
-    selectedSlot ? `&slot=${encodeURIComponent(selectedSlot)}` : ''
-  }`;
+  const isoSelectedDate = selectedDate
+    ? [
+        selectedDate.getFullYear(),
+        String(selectedDate.getMonth() + 1).padStart(2, '0'),
+        String(selectedDate.getDate()).padStart(2, '0'),
+      ].join('-')
+    : '';
+  // A custom time is sent as "custom-HH:MM" so the booking page can tell it
+  // apart from a published slot.
+  const bookingSlot =
+    selectedSlot === 'custom' ? (customTime ? `custom-${customTime}` : '') : selectedSlot;
+  const queryParts = [
+    `worker=${worker.id}`,
+    isoSelectedDate ? `date=${encodeURIComponent(isoSelectedDate)}` : '',
+    bookingSlot ? `slot=${encodeURIComponent(bookingSlot)}` : '',
+  ].filter(Boolean);
+  const bookHref = `/requests/new?${queryParts.join('&')}`;
+  const workerPhone = contact?.phone || worker.user.phone;
 
   return (
     <main className="mx-auto w-full max-w-7xl px-4 pb-28 pt-3 sm:px-8 sm:py-10 lg:pb-10">
@@ -146,14 +197,17 @@ export default function WorkerDetailPage() {
                     {name.charAt(0)}
                   </div>
                 )}
-                <div className="flex min-w-0 flex-col gap-2 sm:gap-3">
-                  <div className="flex flex-wrap items-center gap-1">
-                    <h2 className="text-xl font-semibold tracking-tight sm:text-2xl">{name}</h2>
-                    {worker.verificationStatus === 'VERIFIED' ? (
-                      <VerifiedBadge size={16} className="self-center" />
-                    ) : (
-                      <Badge variant="outline">Verification pending</Badge>
-                    )}
+                <div className="flex min-w-0 flex-1 flex-col gap-2 sm:gap-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1">
+                      <h2 className="text-xl font-semibold tracking-tight sm:text-2xl">{name}</h2>
+                      {worker.verificationStatus === 'VERIFIED' ? (
+                        <VerifiedBadge size={16} className="self-center" />
+                      ) : (
+                        <Badge variant="outline">Verification pending</Badge>
+                      )}
+                    </div>
+                    <FavoriteButton workerId={worker.userId} name={name} />
                   </div>
                   <p className="text-muted-foreground">
                     {primary?.name ?? 'Local professional'}
@@ -230,6 +284,26 @@ export default function WorkerDetailPage() {
             </CardContent>
           </Card>
 
+          {digest && digest.totalReviews > 0 && (
+            <Card className="border-primary/20 bg-primary/[0.03] shadow-sm">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base">What {digest.totalReviews} customers say</CardTitle>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-3">
+                <p className="text-sm text-muted-foreground">{digest.summary}</p>
+                {digest.highlights.length > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    {digest.highlights.map((tag) => (
+                      <Badge key={tag} variant="secondary">
+                        {tag}
+                      </Badge>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          )}
+
           {worker.recentReviews.length > 0 && (
             <Card className="border-border/70 shadow-sm">
               <CardHeader className="flex flex-row items-center justify-between gap-3">
@@ -287,34 +361,104 @@ export default function WorkerDetailPage() {
                   <MapPin className="h-3.5 w-3.5" />
                   {location.city}
                   {location.state ? `, ${location.state}` : ''}
+                  {worker.serviceRadius ? ` · Serves within ${worker.serviceRadius} km` : ''}
                 </p>
               )}
+              {!location?.city && worker.serviceRadius ? (
+                <p className="flex items-center gap-1.5 text-muted-foreground">
+                  <MapPin className="h-3.5 w-3.5" />
+                  Serves within {worker.serviceRadius} km
+                </p>
+              ) : null}
             </div>
+
+            {!worker.isAvailable && (
+              <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-sm">
+                <p className="font-medium text-amber-800 dark:text-amber-300">
+                  {worker.user.firstName} is currently marked unavailable
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  You can still send a request, or find an available pro right away:
+                </p>
+                <div className="mt-2.5 flex flex-wrap gap-2">
+                  <Link
+                    href={primary?.slug ? `/workers?profession=${encodeURIComponent(primary.slug)}` : '/workers'}
+                    className="inline-flex h-8 items-center rounded-lg border border-border bg-background px-2.5 text-xs font-medium hover:bg-muted"
+                  >
+                    Browse similar pros
+                  </Link>
+                  <Link
+                    href={primary?.id ? `/requests/new?profession=${encodeURIComponent(primary.id)}` : '/requests/new'}
+                    className="inline-flex h-8 items-center rounded-lg bg-primary px-2.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+                  >
+                    Post open request
+                  </Link>
+                </div>
+              </div>
+            )}
 
             <Separator />
 
             <div className="flex flex-col gap-4">
               <h2 className="flex items-center gap-2 font-semibold"><Clock3 className="size-4 text-primary" /> Check availability</h2>
-              <Calendar selected={selectedDate} onSelect={setSelectedDate} />
-              {slots.length > 0 ? (
-                <div className="flex flex-wrap gap-2">
-                  {slots.map((slot) => {
-                    const value = `${slot.dayOfWeek}-${slot.startTime}`;
-                    return (
-                      <Button
-                        key={value}
-                        variant={selectedSlot === value ? 'default' : 'outline'}
-                        size="sm"
-                        onClick={() => setSelectedSlot(value)}
-                        title={`${dayLabels[slot.dayOfWeek] ?? slot.dayOfWeek} ${formatTime(slot.startTime)}–${formatTime(slot.endTime)}`}
-                      >
-                        {dayLabels[slot.dayOfWeek] ?? slot.dayOfWeek} · {formatTime(slot.startTime)}
-                      </Button>
-                    );
-                  })}
+              <Calendar
+                selected={selectedDate}
+                minDate={new Date()}
+                onSelect={(date) => {
+                  setSelectedDate(date);
+                  if (selectedSlot && selectedSlot !== 'custom') {
+                    setSelectedSlot(null);
+                  }
+                }}
+              />
+              <div>
+                <label htmlFor="worker-time-slot" className="mb-1.5 block text-xs font-medium text-muted-foreground">
+                  Choose a preferred time
+                </label>
+                <Select
+                  id="worker-time-slot"
+                  value={selectedSlot ?? ''}
+                  onChange={(event) => setSelectedSlot(event.target.value || null)}
+                  placeholder={selectedDaySlots.length > 0 ? 'Select an available time' : 'Select a time'}
+                  className="h-11 rounded-xl px-3.5 pr-9"
+                  options={[
+                    ...selectedDaySlots.map((slot) => ({
+                      value: `${slot.dayOfWeek}-${slot.startTime}`,
+                      label: `${formatTime(slot.startTime)} – ${formatTime(slot.endTime)}`,
+                    })),
+                    { value: 'custom', label: 'Custom time…' },
+                  ]}
+                />
+              </div>
+              {selectedSlot === 'custom' && (
+                <div>
+                  <label htmlFor="worker-custom-time" className="mb-1.5 block text-xs font-medium text-muted-foreground">
+                    Your preferred time
+                  </label>
+                  <Select
+                    id="worker-custom-time"
+                    value={customTime}
+                    onChange={(event) => setCustomTime(event.target.value)}
+                    placeholder="Select a time"
+                    className="h-11 rounded-xl px-3.5"
+                    options={Array.from({ length: 48 }, (_, i) => {
+                      const hour = Math.floor(i / 2);
+                      const minute = i % 2 === 0 ? 0 : 30;
+                      const value = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+                      return { value, label: formatTime(value) };
+                    })}
+                  />
+                  <p className="mt-1.5 text-xs text-muted-foreground">
+                    The pro will confirm this time with you.
+                  </p>
                 </div>
-              ) : (
-                <p className="text-sm text-muted-foreground">Contact the pro to agree on a time.</p>
+              )}
+              {selectedDaySlots.length === 0 && selectedSlot !== 'custom' && (
+                <p className="text-sm text-muted-foreground">
+                  {slots.length > 0
+                    ? 'No published times for this day. Choose a custom time or another date.'
+                    : 'No published times yet. Choose a custom time and the pro will confirm.'}
+                </p>
               )}
             </div>
 
@@ -331,12 +475,21 @@ export default function WorkerDetailPage() {
                   Message {worker.user.firstName}
                 </Button>
               </Link>
-              <a href={`tel:${worker.user.phone}`}>
-                <Button variant="secondary" size="lg" className="h-11 w-full">
-                  <Phone className="h-4 w-4" />
-                  Call {worker.user.phone}
-                </Button>
-              </a>
+              {workerPhone ? (
+                <a href={`tel:${workerPhone}`}>
+                  <Button variant="secondary" size="lg" className="h-11 w-full">
+                    <Phone className="h-4 w-4" />
+                    Call {workerPhone}
+                  </Button>
+                </a>
+              ) : (
+                <Link href={`/auth?return=/worker/${worker.id}`}>
+                  <Button variant="secondary" size="lg" className="h-11 w-full">
+                    <Phone className="h-4 w-4" />
+                    Sign in to call
+                  </Button>
+                </Link>
+              )}
             </div>
             <p className="hidden text-center text-xs text-muted-foreground lg:block">
               Direct calls don&apos;t require booking payment.
@@ -357,11 +510,19 @@ export default function WorkerDetailPage() {
             <MessageSquare className="size-5" />
           </Button>
         </Link>
-        <a href={`tel:${worker.user.phone}`} aria-label={`Call ${name}`}>
-          <Button variant="secondary" size="icon" className="size-11">
-            <Phone className="size-5" />
-          </Button>
-        </a>
+        {workerPhone ? (
+          <a href={`tel:${workerPhone}`} aria-label={`Call ${name}`}>
+            <Button variant="secondary" size="icon" className="size-11">
+              <Phone className="size-5" />
+            </Button>
+          </a>
+        ) : (
+          <Link href={`/auth?return=/worker/${worker.id}`} aria-label="Sign in to call">
+            <Button variant="secondary" size="icon" className="size-11">
+              <Phone className="size-5" />
+            </Button>
+          </Link>
+        )}
       </div>
     </main>
   );

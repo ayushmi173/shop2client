@@ -1,16 +1,11 @@
 import React from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  Pressable,
-  Platform,
-} from 'react-native';
+import { Alert, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Button, Input, Card } from '../src/components/ui';
+import { api } from '../src/lib/api';
+import { useAuthStore } from '../src/stores/auth';
 import { colors } from '../src/theme/colors';
 import { spacing, fontSize, fontWeight, borderRadius } from '../src/theme/spacing';
 
@@ -33,8 +28,44 @@ const FAQ_ITEMS = [
 ];
 
 export default function SupportCenterScreen() {
+  const { user } = useAuthStore();
   const [expanded, setExpanded] = React.useState<Set<number>>(new Set([0]));
+  const [searchQuery, setSearchQuery] = React.useState('');
+  const [category, setCategory] = React.useState('Booking');
+  const [details, setDetails] = React.useState('');
   const [isLoading, setIsLoading] = React.useState(false);
+
+  const filteredFaqs = FAQ_ITEMS.filter(
+    (item) =>
+      !searchQuery.trim() ||
+      item.question.toLowerCase().includes(searchQuery.trim().toLowerCase()) ||
+      item.answer.toLowerCase().includes(searchQuery.trim().toLowerCase()),
+  );
+
+  const submitSupportRequest = async () => {
+    if (details.trim().length < 10) {
+      Alert.alert('More details needed', 'Please describe your issue in at least 10 characters.');
+      return;
+    }
+    setIsLoading(true);
+    try {
+      const response = await api.post<{ ticketId: string }>('/support/tickets', {
+        name: user?.firstName || 'Mobile user',
+        contact: user?.phone || user?.email || 'in-app',
+        topic: category.trim() || 'General',
+        message: details.trim(),
+      });
+      setDetails('');
+      Alert.alert(
+        'Request received',
+        `Ticket ${response.data?.ticketId ?? ''} has been logged. Our support team will follow up.`,
+      );
+    } catch (error: any) {
+      Alert.alert('Could not send request', error?.error?.message || 'Please try again.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   const toggleItem = (index: number) => {
     setExpanded((prev) => {
@@ -70,12 +101,14 @@ export default function SupportCenterScreen() {
         <Input
           placeholder="Search help topics"
           leftIcon="search-outline"
+          value={searchQuery}
+          onChangeText={setSearchQuery}
           containerStyle={styles.searchInput}
           variant="filled"
         />
 
         <View style={styles.accordion}>
-          {FAQ_ITEMS.map((item, index) => (
+          {filteredFaqs.map((item, index) => (
             <View key={index} style={styles.accordionItem}>
               <Pressable
                 style={styles.accordionTrigger}
@@ -108,18 +141,18 @@ export default function SupportCenterScreen() {
             <Text style={styles.cardTitle}>Contact support</Text>
             <View style={styles.buttonRow}>
               <Button
-                title="Message support"
+                title="Email support"
                 variant="primary"
                 size="sm"
                 fullWidth
-                onPress={() => router.push('/message-aarav')}
+                onPress={() => void Linking.openURL('mailto:support@mistripe.com')}
               />
               <Button
-                title="Call support"
+                title="Emergency 112"
                 variant="outline"
                 size="sm"
                 fullWidth
-                onPress={() => {}}
+                onPress={() => void Linking.openURL('tel:112')}
               />
             </View>
           </View>
@@ -130,14 +163,18 @@ export default function SupportCenterScreen() {
             <Text style={styles.cardTitle}>Send a support request</Text>
             <View style={styles.formRow}>
               <Input
-                placeholder="Category"
+                placeholder="Category (Booking, Account, Safety)"
                 leftIcon="list-outline"
+                value={category}
+                onChangeText={setCategory}
                 containerStyle={styles.inputFlex1}
                 variant="filled"
               />
               <Input
                 placeholder="Tell us what happened"
                 leftIcon="chatbubble-outline"
+                value={details}
+                onChangeText={setDetails}
                 containerStyle={styles.inputFlex1}
                 multiline
                 numberOfLines={3}
@@ -145,11 +182,13 @@ export default function SupportCenterScreen() {
               />
             </View>
             <Button
-              title="Send request"
+              title={isLoading ? 'Sending…' : 'Send request'}
               variant="primary"
               size="sm"
               fullWidth
-              onPress={() => {}}
+              loading={isLoading}
+              disabled={isLoading}
+              onPress={() => void submitSupportRequest()}
               style={styles.sendButton}
             />
           </View>

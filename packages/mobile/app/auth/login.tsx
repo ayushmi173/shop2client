@@ -44,7 +44,10 @@ export default function LoginScreen() {
     try {
       const result = await sendOTP(`+91${digits}`);
       if (result.success) {
-        router.push({ pathname: '/auth/otp', params: { phone: digits } });
+        router.push({
+          pathname: '/auth/otp',
+          params: { phone: digits, ...(result.devOtp ? { devOtp: result.devOtp } : {}) },
+        });
       } else {
         Alert.alert(t('common.error'), result.message ?? t('common.tryAgain'));
       }

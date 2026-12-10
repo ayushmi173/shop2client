@@ -28,20 +28,39 @@ export class FavoritesService {
   constructor(private prisma: PrismaService) {}
 
   /**
+   * Accept either the worker's User.id or WorkerProfile.id and return the User.id.
+   */
+  private async resolveWorkerUserId(workerIdOrProfileId: string): Promise<string | null> {
+    const user = await this.prisma.user.findFirst({
+      where: {
+        id: workerIdOrProfileId,
+        role: 'WORKER',
+        isActive: true,
+        isBlocked: false,
+        deletedAt: null,
+      },
+      select: { id: true },
+    });
+    if (user) return user.id;
+
+    const profile = await this.prisma.workerProfile.findFirst({
+      where: {
+        id: workerIdOrProfileId,
+        deletedAt: null,
+        user: { isActive: true, isBlocked: false, deletedAt: null },
+      },
+      select: { userId: true },
+    });
+    return profile?.userId ?? null;
+  }
+
+  /**
    * Add worker to favorites
    */
   @Trace()
   async addFavorite(userId: string, dto: AddFavoriteDto) {
-    // Verify worker exists
-    const worker = await this.prisma.user.findFirst({
-      where: {
-        id: dto.workerId,
-        role: 'WORKER',
-        isActive: true,
-      },
-    });
-
-    if (!worker) {
+    const targetWorkerUserId = await this.resolveWorkerUserId(dto.workerId);
+    if (!targetWorkerUserId) {
       throw new NotFoundException('Worker not found');
     }
 
@@ -50,7 +69,7 @@ export class FavoritesService {
       where: {
         userId_workerId: {
           userId,
-          workerId: dto.workerId,
+          workerId: targetWorkerUserId,
         },
       },
     });
@@ -62,7 +81,7 @@ export class FavoritesService {
     const favorite = await this.prisma.favorite.create({
       data: {
         userId,
-        workerId: dto.workerId,
+        workerId: targetWorkerUserId,
         note: dto.note,
       },
       include: {
@@ -74,6 +93,7 @@ export class FavoritesService {
             avatarUrl: true,
             workerProfile: {
               select: {
+                id: true,
                 averageRating: true,
                 totalReviews: true,
                 verificationStatus: true,
@@ -92,7 +112,7 @@ export class FavoritesService {
       },
     });
 
-    this.logger.log(`User ${userId} favorited worker ${dto.workerId}`);
+    this.logger.log(`User ${userId} favorited worker ${targetWorkerUserId}`);
 
     return this.mapFavorite(favorite);
   }
@@ -102,9 +122,11 @@ export class FavoritesService {
    */
   @Trace()
   async removeFavorite(userId: string, workerId: string) {
-    const favorite = await this.prisma.favorite.findUnique({
+    const resolved = (await this.resolveWorkerUserId(workerId)) ?? workerId;
+    const favorite = await this.prisma.favorite.findFirst({
       where: {
-        userId_workerId: { userId, workerId },
+        userId,
+        OR: [{ workerId: resolved }, { workerId }, { id: workerId }],
       },
     });
 
@@ -116,7 +138,7 @@ export class FavoritesService {
       where: { id: favorite.id },
     });
 
-    this.logger.log(`User ${userId} removed worker ${workerId} from favorites`);
+    this.logger.log(`User ${userId} removed worker ${favorite.workerId} from favorites`);
 
     return { success: true };
   }
@@ -170,6 +192,7 @@ export class FavoritesService {
               },
               workerProfile: {
                 select: {
+                  id: true,
                   averageRating: true,
                   totalReviews: true,
                   verificationStatus: true,
@@ -204,9 +227,10 @@ export class FavoritesService {
    */
   @Trace()
   async isFavorite(userId: string, workerId: string): Promise<boolean> {
+    const resolved = (await this.resolveWorkerUserId(workerId)) ?? workerId;
     const favorite = await this.prisma.favorite.findUnique({
       where: {
-        userId_workerId: { userId, workerId },
+        userId_workerId: { userId, workerId: resolved },
       },
     });
 
@@ -229,10 +253,17 @@ export class FavoritesService {
     // Find new favorites to add
     const toAdd = workerIds.filter((id) => !currentIds.includes(id));
 
+    // Verify candidate worker IDs exist before creating favorites.
+    const validWorkers = await this.prisma.user.findMany({
+      where: { id: { in: toAdd }, role: 'WORKER', isActive: true, isBlocked: false, deletedAt: null },
+      select: { id: true },
+    });
+    const validIds = validWorkers.map((w) => w.id);
+
     // Add new favorites
-    if (toAdd.length > 0) {
+    if (validIds.length > 0) {
       await this.prisma.favorite.createMany({
-        data: toAdd.map((workerId) => ({ userId, workerId })),
+        data: validIds.map((workerId) => ({ userId, workerId })),
         skipDuplicates: true,
       });
     }
@@ -255,6 +286,7 @@ export class FavoritesService {
       createdAt: favorite.createdAt,
       worker: {
         id: worker.id,
+        profileId: profile?.id ?? null,
         firstName: worker.firstName,
         lastName: worker.lastName,
         avatarUrl: worker.avatarUrl,

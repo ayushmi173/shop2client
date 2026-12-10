@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { ArrowRight, Award, Briefcase, MapPin, Medal, Star, Trophy, Users } from 'lucide-react';
 import { VerifiedBadge } from '@/components/design/verified-badge';
 import { api } from '@/lib/api';
-import { Button, Card, CardContent, Select } from '@/components/design/ui';
+import { Button, Card, CardContent, Input, Select } from '@/components/design/ui';
 
 type Period = 'week' | 'month' | 'year';
 interface LeaderboardEntry {
@@ -206,15 +206,15 @@ export default function LeaderboardPage() {
             value={profession}
             onChange={(event) => setProfession(event.target.value)}
             placeholder="All services"
-            className="h-10 w-full text-sm sm:min-w-44"
+            className="h-10 w-full text-sm sm:w-44"
             options={professions.map((item) => ({ value: item.slug, label: item.name }))}
           />
-          <input
+          <Input
             aria-label="Filter by city"
             value={city}
             onChange={(event) => setCity(event.target.value)}
             placeholder="Filter by city"
-            className="h-10 min-w-0 rounded-lg border border-border bg-background px-3 text-sm sm:w-44"
+            className="h-10 min-w-0 sm:w-44"
           />
         </div>
       </div>

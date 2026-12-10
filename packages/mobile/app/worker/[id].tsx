@@ -43,6 +43,7 @@ export default function WorkerDetailScreen() {
   const { isAuthenticated } = useAuthStore();
 
   const [isFavorite, setIsFavorite] = useState(false);
+  const [workerPhone, setWorkerPhone] = useState('');
   const dates = useMemo(buildDates, []);
   const [selectedDate, setSelectedDate] = useState(dates[1].key);
   const [selectedTime, setSelectedTime] = useState(TIME_SLOTS[0]);
@@ -53,6 +54,26 @@ export default function WorkerDetailScreen() {
     }
   }, [id]);
 
+  useEffect(() => {
+    if (!isAuthenticated || !selectedWorker) return;
+    let cancelled = false;
+    api
+      .get<{ isFavorite: boolean }>(`/favorites/${selectedWorker.userId}/check`)
+      .then((res) => {
+        if (!cancelled && res.data) setIsFavorite(Boolean(res.data.isFavorite));
+      })
+      .catch(() => {});
+    api
+      .get<{ phone?: string }>(`/workers/${selectedWorker.id}/contact`)
+      .then((res) => {
+        if (!cancelled && res.data?.phone) setWorkerPhone(res.data.phone);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated, selectedWorker?.id, selectedWorker?.userId]);
+
   const handleFavorite = async () => {
     if (!isAuthenticated) {
       Alert.alert('Login Required', 'Please login to save favorites', [
@@ -62,11 +83,14 @@ export default function WorkerDetailScreen() {
       return;
     }
 
+    const targetId = selectedWorker?.userId ?? selectedWorker?.id;
+    if (!targetId) return;
+
     try {
       if (isFavorite) {
-        await api.delete(`/favorites/${selectedWorker?.id}`);
+        await api.delete(`/favorites/${targetId}`);
       } else {
-        await api.post('/favorites', { workerId: selectedWorker?.id });
+        await api.post('/favorites', { workerId: targetId });
       }
       setIsFavorite(!isFavorite);
     } catch (error) {
@@ -278,6 +302,8 @@ export default function WorkerDetailScreen() {
                 workerId: worker.id,
                 name: fullName,
                 participantAvatar: worker.user.avatarUrl ?? '',
+                date: selectedDate,
+                time: selectedTime,
               },
             })
           }
@@ -285,7 +311,17 @@ export default function WorkerDetailScreen() {
         />
         <Pressable
           style={styles.iconButton}
-          onPress={() => Linking.openURL(`tel:${worker.user.phone}`)}
+          onPress={() => {
+            const phone = workerPhone || worker.user.phone;
+            if (phone) {
+              void Linking.openURL(`tel:${phone}`);
+            } else {
+              Alert.alert('Sign in required', 'Sign in to call this professional directly.', [
+                { text: 'Cancel', style: 'cancel' },
+                { text: 'Sign in', onPress: () => router.push('/auth/login') },
+              ]);
+            }
+          }}
         >
           <Ionicons name="call-outline" size={20} color={colors.primary[600]} />
         </Pressable>

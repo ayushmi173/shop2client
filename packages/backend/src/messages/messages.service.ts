@@ -8,6 +8,7 @@ import { PrismaService } from '../prisma';
 import { ServiceRequestStatus, UserRole } from '@prisma/client';
 import { createLogger } from '../common/logger/app-logger';
 import { Trace } from '../common/logger/trace.decorator';
+import { RealtimeEventsService } from '../notifications/realtime-events.service';
 
 const MAX_BODY_LENGTH = 2000;
 
@@ -17,13 +18,17 @@ export interface Participant {
   lastName: string | null;
   avatarUrl: string | null;
   phone: string | null;
+  workerProfileId?: string | null;
 }
 
 @Injectable()
 export class MessagesService {
   private readonly logger = createLogger(MessagesService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly realtime: RealtimeEventsService,
+  ) {}
 
   /**
    * Opens (or creates) the thread between the signed-in customer and a worker.
@@ -31,17 +36,57 @@ export class MessagesService {
    */
   @Trace()
   async startConversation(userId: string, workerId: string, role: UserRole, customerId?: string) {
+    const targetId = customerId || workerId;
+    if (!targetId) {
+      throw new BadRequestException('workerId or customerId is required');
+    }
+
+    // Existing threads can always be reopened by either participant regardless
+    // of whether the client sent workerId or customerId.
+    const existing = await this.prisma.conversation.findFirst({
+      where: {
+        OR: [
+          { customerId: userId, workerUserId: targetId },
+          { customerId: targetId, workerUserId: userId },
+        ],
+      },
+      select: { id: true },
+    });
+    if (existing) return this.getConversation(userId, existing.id);
+
     if (role === UserRole.WORKER) {
-      if (!customerId) throw new BadRequestException('customerId is required');
-      const worker = await this.prisma.workerProfile.findUnique({
-        where: { userId },
-        select: { id: true },
-      });
-      if (!worker) throw new NotFoundException('Worker profile not found');
+      // Allow a worker to initiate a chat with another worker as a customer,
+      // or with a customer they have an accepted/active/completed booking with.
+      const targetWorker = workerId
+        ? await this.prisma.workerProfile.findFirst({
+            where: { OR: [{ id: workerId }, { userId: workerId }] },
+            select: { userId: true },
+          })
+        : null;
+
+      if (targetWorker && targetWorker.userId !== userId && !customerId) {
+        const conversation = await this.prisma.conversation.upsert({
+          where: {
+            customerId_workerUserId: { customerId: userId, workerUserId: targetWorker.userId },
+          },
+          update: {},
+          create: { customerId: userId, workerUserId: targetWorker.userId },
+          select: { id: true },
+        });
+        return this.getConversation(userId, conversation.id);
+      }
+
+      const resolvedCustomerId = customerId || workerId;
+      if (resolvedCustomerId === userId) {
+        throw new BadRequestException('You cannot message yourself');
+      }
+
+      // ServiceRequest.workerId references User.id (not WorkerProfile.id).
       const hasJobTogether = await this.prisma.serviceRequest.findFirst({
         where: {
-          workerId: worker.id,
-          userId: customerId,
+          workerId: userId,
+          userId: resolvedCustomerId,
+          deletedAt: null,
           status: {
             in: [
               ServiceRequestStatus.ACCEPTED,
@@ -55,29 +100,15 @@ export class MessagesService {
       if (!hasJobTogether) {
         throw new ForbiddenException('You can message customers only for an accepted or completed job');
       }
+
       const conversation = await this.prisma.conversation.upsert({
-        where: { customerId_workerUserId: { customerId, workerUserId: userId } },
+        where: { customerId_workerUserId: { customerId: resolvedCustomerId, workerUserId: userId } },
         update: {},
-        create: { customerId, workerUserId: userId },
+        create: { customerId: resolvedCustomerId, workerUserId: userId },
         select: { id: true },
       });
       return this.getConversation(userId, conversation.id);
     }
-
-    if (!workerId) throw new BadRequestException('workerId is required');
-
-    // Existing threads can be opened by either participant. Worker accounts
-    // pass the customer's user ID here, which does not have a worker profile.
-    const existing = await this.prisma.conversation.findFirst({
-      where: {
-        OR: [
-          { customerId: userId, workerUserId: workerId },
-          { customerId: workerId, workerUserId: userId },
-        ],
-      },
-      select: { id: true },
-    });
-    if (existing) return this.getConversation(userId, existing.id);
 
     const worker = await this.prisma.workerProfile.findFirst({
       where: { OR: [{ id: workerId }, { userId: workerId }] },
@@ -114,7 +145,14 @@ export class MessagesService {
           select: { id: true, firstName: true, lastName: true, avatarUrl: true, phone: true },
         },
         worker: {
-          select: { id: true, firstName: true, lastName: true, avatarUrl: true, phone: true },
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            avatarUrl: true,
+            phone: true,
+            workerProfile: { select: { id: true } },
+          },
         },
         messages: { orderBy: { createdAt: 'desc' }, take: 1 },
         _count: {
@@ -149,7 +187,14 @@ export class MessagesService {
           select: { id: true, firstName: true, lastName: true, avatarUrl: true, phone: true },
         },
         worker: {
-          select: { id: true, firstName: true, lastName: true, avatarUrl: true, phone: true },
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            avatarUrl: true,
+            phone: true,
+            workerProfile: { select: { id: true } },
+          },
         },
         messages: { orderBy: { createdAt: 'desc' }, take: 1 },
         _count: {
@@ -234,7 +279,6 @@ export class MessagesService {
     const recipientId =
       conversation.customerId === userId ? conversation.workerUserId : conversation.customerId;
 
-    // In-app notification for the recipient; a delivery failure must not lose the message.
     try {
       const sender = await this.prisma.user.findUnique({
         where: { id: userId },
@@ -248,6 +292,13 @@ export class MessagesService {
           message: body,
           data: { conversationId },
         },
+      });
+      this.realtime.emitToUser(recipientId, 'message', {
+        conversationId,
+        messageId: message.id,
+        senderId: userId,
+        body: message.body,
+        createdAt: message.createdAt,
       });
     } catch {
       // Notification is best-effort.
@@ -294,9 +345,17 @@ export class MessagesService {
   }
 
   private otherParticipant(
-    conversation: { customerId: string; customer: Participant; worker: Participant },
+    conversation: {
+      customerId: string;
+      customer: Participant;
+      worker: Participant & { workerProfile?: { id: string } | null };
+    },
     userId: string,
   ): Participant {
-    return conversation.customerId === userId ? conversation.worker : conversation.customer;
+    if (conversation.customerId === userId) {
+      const { workerProfile, ...rest } = conversation.worker;
+      return { ...rest, workerProfileId: workerProfile?.id ?? null };
+    }
+    return conversation.customer;
   }
 }

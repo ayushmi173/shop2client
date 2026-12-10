@@ -4,6 +4,7 @@ import { PrismaService } from '../prisma';
 import { createPaginatedResponse } from '../common';
 import { createLogger } from '../common/logger/app-logger';
 import { Trace } from '../common/logger/trace.decorator';
+import { RealtimeEventsService } from './realtime-events.service';
 
 export interface CreateNotificationInput {
   userId: string;
@@ -17,7 +18,10 @@ export interface CreateNotificationInput {
 export class NotificationsService {
   private readonly logger = createLogger(NotificationsService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly realtime: RealtimeEventsService,
+  ) {}
 
   /**
    * Persist a notification. Never throws: a notification failure must not roll
@@ -27,6 +31,13 @@ export class NotificationsService {
   async notify(input: CreateNotificationInput) {
     try {
       const notification = await this.prisma.notification.create({ data: input });
+      this.realtime.emitToUser(input.userId, 'notification', {
+        id: notification.id,
+        type: notification.type,
+        title: notification.title,
+        message: notification.message,
+        data: notification.data,
+      });
       this.logger.debug(
         `Notification ${notification.id} created for user ${input.userId} (${input.type})`,
       );

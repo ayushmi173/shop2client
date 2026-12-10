@@ -1,13 +1,37 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma';
-import { AiIntakeDto, AiIntakeResult, AiIntakeResultSchema } from './ai.dto';
+import { AiIntakeDto, AiIntakeResult, AiIntakeResultSchema, AiJobSpecDto } from './ai.dto';
 import { classifyIntake, scrubPersonalData } from './ai-rules';
 import { createLogger } from '../common/logger/app-logger';
 import { Trace } from '../common/logger/trace.decorator';
 
 const MAX_INPUT_LENGTH = 600;
 const DEFAULT_TIMEOUT_MS = 5_000;
+
+export interface PriceBand {
+  min: number;
+  max: number;
+  median: number;
+  unit: 'visit' | 'hour';
+  sampleSize: number;
+  basis: string;
+}
+
+const DEFAULT_PRICE_BANDS: Record<string, { min: number; max: number; median: number }> = {
+  plumber: { min: 300, max: 800, median: 500 },
+  electrician: { min: 250, max: 750, median: 450 },
+  carpenter: { min: 350, max: 950, median: 600 },
+  painter: { min: 400, max: 1200, median: 700 },
+  mechanic: { min: 350, max: 1000, median: 600 },
+  maid: { min: 250, max: 600, median: 400 },
+  'home-cleaning': { min: 400, max: 1200, median: 700 },
+  cook: { min: 300, max: 800, median: 500 },
+  'ac-technician': { min: 450, max: 1200, median: 650 },
+  gardener: { min: 250, max: 700, median: 450 },
+  driver: { min: 300, max: 800, median: 500 },
+  laundry: { min: 150, max: 450, median: 250 },
+};
 
 @Injectable()
 export class AiService {
@@ -54,6 +78,10 @@ export class AiService {
     }
 
     const profession = professions.find((item) => item.slug === result.professionSlug) ?? null;
+    const priceBand = profession
+      ? await this.estimatePriceBand(profession.id, profession.slug, profession.name, dto.city)
+      : null;
+    const jobSpec = this.buildJobSpec(text, result, profession, priceBand);
 
     this.logger.log(
       `AI intake provider=${provider} profession=${result.professionSlug ?? 'none'} ` +
@@ -63,12 +91,147 @@ export class AiService {
     return {
       ...result,
       profession,
+      priceBand,
+      jobSpec,
       safetyMessage:
         result.urgency === 'EMERGENCY'
           ? 'This may be an immediate safety risk. Move to a safe place and call local emergency services (112 in India). Do not attempt repairs yourself.'
           : null,
       provider,
       usedFallback: provider === 'rules',
+    };
+  }
+
+  @Trace()
+  async generateJobSpec(dto: AiJobSpecDto) {
+    const professions = await this.prisma.profession.findMany({
+      where: { isActive: true },
+      select: { id: true, name: true, slug: true },
+      orderBy: { displayOrder: 'asc' },
+    });
+
+    const text = dto.text.trim().slice(0, MAX_INPUT_LENGTH);
+    const classified = classifyIntake(text, professions);
+    const targetSlug = dto.professionSlug || classified.professionSlug;
+    const profession = professions.find((item) => item.slug === targetSlug) ?? null;
+    const priceBand = profession
+      ? await this.estimatePriceBand(profession.id, profession.slug, profession.name, dto.city)
+      : null;
+
+    const jobSpec = this.buildJobSpec(text, classified, profession, priceBand, dto.answers);
+    return {
+      profession,
+      urgency: classified.urgency,
+      priceBand,
+      jobSpec,
+    };
+  }
+
+  private async estimatePriceBand(
+    professionId: string,
+    professionSlug: string,
+    professionName: string,
+    city?: string,
+  ): Promise<PriceBand> {
+    const cleanCity = city?.trim();
+    const workers = await this.prisma.workerProfile.findMany({
+      where: {
+        deletedAt: null,
+        hourlyRate: { not: null },
+        professions: { some: { professionId } },
+        user: {
+          isActive: true,
+          isBlocked: false,
+          deletedAt: null,
+          ...(cleanCity
+            ? { location: { is: { city: { contains: cleanCity, mode: 'insensitive' } } } }
+            : {}),
+        },
+      },
+      select: { hourlyRate: true },
+      take: 100,
+    });
+
+    let rates = workers
+      .map((w) => (w.hourlyRate ? Number(w.hourlyRate) : 0))
+      .filter((n) => Number.isFinite(n) && n > 0)
+      .sort((a, b) => a - b);
+
+    let basis = cleanCity ? `${cleanCity} ${professionName} rates` : `${professionName} market rates`;
+
+    // Fall back to nationwide rates if the city has too few samples.
+    if (rates.length < 2 && cleanCity) {
+      const globalWorkers = await this.prisma.workerProfile.findMany({
+        where: {
+          deletedAt: null,
+          hourlyRate: { not: null },
+          professions: { some: { professionId } },
+          user: { isActive: true, isBlocked: false, deletedAt: null },
+        },
+        select: { hourlyRate: true },
+        take: 100,
+      });
+      rates = globalWorkers
+        .map((w) => (w.hourlyRate ? Number(w.hourlyRate) : 0))
+        .filter((n) => Number.isFinite(n) && n > 0)
+        .sort((a, b) => a - b);
+      basis = `${professionName} typical rates on MistriPe`;
+    }
+
+    if (rates.length >= 2) {
+      const p25 = rates[Math.floor(rates.length * 0.25)];
+      const median = rates[Math.floor(rates.length * 0.5)];
+      const p75 = rates[Math.min(rates.length - 1, Math.floor(rates.length * 0.75))];
+      return {
+        min: Math.round(p25),
+        max: Math.round(Math.max(p75, p25 + 100)),
+        median: Math.round(median),
+        unit: 'hour',
+        sampleSize: rates.length,
+        basis,
+      };
+    }
+
+    const fallback = DEFAULT_PRICE_BANDS[professionSlug] ?? { min: 300, max: 800, median: 500 };
+    return {
+      ...fallback,
+      unit: 'visit',
+      sampleSize: 0,
+      basis: `${professionName} standard estimate`,
+    };
+  }
+
+  private buildJobSpec(
+    rawText: string,
+    result: AiIntakeResult,
+    profession: { id: string; name: string; slug: string } | null,
+    priceBand: PriceBand | null,
+    answers?: string[],
+  ) {
+    const cleanAnswers = (answers ?? []).map((a) => a.trim()).filter(Boolean);
+    const title = profession
+      ? `${profession.name}: ${result.summary.slice(0, 65)}`
+      : result.summary.slice(0, 80);
+
+    const descriptionParts = [
+      result.summary,
+      `Customer note: ${scrubPersonalData(rawText)}`,
+      ...(cleanAnswers.length > 0
+        ? [`Additional details: ${cleanAnswers.join(' · ')}`]
+        : []),
+    ];
+
+    const checklist: string[] = [
+      'Confirm scope and final quote before starting work',
+      ...(result.urgency !== 'NORMAL' ? ['Prioritize safety check on arrival'] : []),
+      ...(priceBand ? [`Typical local range: ₹${priceBand.min}–₹${priceBand.max}/${priceBand.unit}`] : []),
+    ];
+
+    return {
+      title: title.slice(0, 100),
+      description: descriptionParts.join('\n\n'),
+      urgency: result.urgency,
+      checklist,
     };
   }
 

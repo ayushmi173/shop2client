@@ -1,6 +1,5 @@
-import { Processor, OnQueueEvent, WorkerHost } from '@nestjs/bullmq';
+import { Processor, OnWorkerEvent, WorkerHost } from '@nestjs/bullmq';
 import { Job } from 'bullmq';
-import {} from '@nestjs/common';
 import {
   NotificationJobType,
   SendBookingNotificationData,
@@ -9,6 +8,7 @@ import {
   SendPushData,
 } from './notification.queue';
 import { NotificationChannelService } from '../notifications';
+import { NotificationPreferenceService } from '../notification-preferences/notification-preferences.service';
 import { ConfigService } from '@nestjs/config';
 import { createLogger } from '../common/logger/app-logger';
 
@@ -18,22 +18,23 @@ export class NotificationProcessor extends WorkerHost {
 
   constructor(
     private readonly notificationChannel: NotificationChannelService,
+    private readonly preferences: NotificationPreferenceService,
     private readonly config: ConfigService,
   ) {
     super();
   }
 
-  @OnQueueEvent('active')
+  @OnWorkerEvent('active')
   onActive(job: Job) {
     this.logger.log(`Processing job ${job.id} (${job.name})`);
   }
 
-  @OnQueueEvent('completed')
+  @OnWorkerEvent('completed')
   onCompleted(job: Job) {
     this.logger.log(`Completed job ${job.id} (${job.name})`);
   }
 
-  @OnQueueEvent('failed')
+  @OnWorkerEvent('failed')
   onFailed(job: Job, error: Error) {
     this.logger.error(`Failed job ${job.id} (${job.name}): ${error.message}`);
   }
@@ -75,8 +76,13 @@ export class NotificationProcessor extends WorkerHost {
 
     this.logger.log(`Sending booking notification for request ${requestNumber}`);
 
+    const [workerPrefs, userPrefs] = await Promise.all([
+      this.preferences.getOrCreate(job.data.workerId),
+      this.preferences.getOrCreate(userId),
+    ]);
+
     // Send WhatsApp to worker about new booking request
-    if (workerPhone) {
+    if (workerPhone && workerPrefs.whatsapp) {
       await this.notificationChannel.sendWhatsApp({
         phone: workerPhone,
         templateName: 'booking_confirmed',
@@ -86,7 +92,7 @@ export class NotificationProcessor extends WorkerHost {
     }
 
     // Send SMS to user with booking confirmation
-    if (userPhone) {
+    if (userPhone && userPrefs.sms) {
       await this.notificationChannel.sendSms({
         phone: userPhone,
         message: `Your request ${requestNumber} for "${requestTitle}" was sent to ${workerName}. You’ll hear when they respond.`,
@@ -95,19 +101,23 @@ export class NotificationProcessor extends WorkerHost {
     }
 
     // Send push notification to worker
-    await this.notificationChannel.sendPush({
-      userId: job.data.workerId,
-      title: 'New Booking Request',
-      body: `${userName}: ${requestDescription}`.slice(0, 240),
-      data: { requestId, type: 'BOOKING' },
-    });
+    if (workerPrefs.push) {
+      await this.notificationChannel.sendPush({
+        userId: job.data.workerId,
+        title: 'New Booking Request',
+        body: `${userName}: ${requestDescription}`.slice(0, 240),
+        data: { requestId, type: 'BOOKING' },
+      });
+    }
 
-    await this.notificationChannel.sendPush({
-      userId,
-      title: 'Booking request sent',
-      body: `Your request was sent to ${workerName}. You’ll hear when they respond.`,
-      data: { requestId, type: 'BOOKING' },
-    });
+    if (userPrefs.push) {
+      await this.notificationChannel.sendPush({
+        userId,
+        title: 'Booking request sent',
+        body: `Your request was sent to ${workerName}. You’ll hear when they respond.`,
+        data: { requestId, type: 'BOOKING' },
+      });
+    }
 
     return { success: true };
   }
@@ -121,8 +131,13 @@ export class NotificationProcessor extends WorkerHost {
 
     this.logger.log(`Sending booking update: ${status}`);
 
+    const [userPrefs, workerPrefs] = await Promise.all([
+      this.preferences.getOrCreate(userId),
+      this.preferences.getOrCreate(workerId),
+    ]);
+
     // Notify user
-    if (userPhone) {
+    if (userPhone && userPrefs.sms) {
       await this.notificationChannel.sendSms({
         phone: userPhone,
         message: `[MistriPe] ${message}`,
@@ -131,7 +146,7 @@ export class NotificationProcessor extends WorkerHost {
     }
 
     // Notify worker
-    if (workerPhone) {
+    if (workerPhone && workerPrefs.sms) {
       await this.notificationChannel.sendSms({
         phone: workerPhone,
         message: `[MistriPe] ${message}`,
@@ -140,20 +155,24 @@ export class NotificationProcessor extends WorkerHost {
     }
 
     // Push to user
-    await this.notificationChannel.sendPush({
-      userId,
-      title,
-      body: message,
-      data: { type: 'BOOKING_UPDATE' },
-    });
+    if (userPrefs.push) {
+      await this.notificationChannel.sendPush({
+        userId,
+        title,
+        body: message,
+        data: { type: 'BOOKING_UPDATE' },
+      });
+    }
 
     // Push to worker
-    await this.notificationChannel.sendPush({
-      userId: workerId,
-      title,
-      body: message,
-      data: { type: 'BOOKING_UPDATE' },
-    });
+    if (workerPrefs.push) {
+      await this.notificationChannel.sendPush({
+        userId: workerId,
+        title,
+        body: message,
+        data: { type: 'BOOKING_UPDATE' },
+      });
+    }
 
     return { success: true };
   }
@@ -197,6 +216,11 @@ export class NotificationProcessor extends WorkerHost {
 
   async handleSendPush(job: Job<SendPushData>) {
     const { userId, title, body, data } = job.data;
+
+    const allowed = await this.preferences.checkPushAllowed(userId);
+    if (!allowed) {
+      return { success: true, skipped: true };
+    }
 
     this.logger.log(`Sending push to user ${userId}`);
 

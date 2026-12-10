@@ -1,19 +1,9 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 
-const protectedPaths = [
-  '/favorites',
-];
-
-export function middleware(request: NextRequest) {
-  const token = request.cookies.get('token')?.value;
-  const isProtected = protectedPaths.some((p) => request.nextUrl.pathname.startsWith(p));
-  if (isProtected && !token) {
-    const url = request.nextUrl.clone();
-    url.pathname = '/auth';
-    url.searchParams.set('redirect', request.nextUrl.pathname);
-    return NextResponse.redirect(url);
-  }
+export function middleware(_request: NextRequest) {
+  // Client routes guard authentication via useAuthStore (localStorage), because
+  // tokens are stored client-side rather than in an HTTP-only cookie.
   return NextResponse.next();
 }
 

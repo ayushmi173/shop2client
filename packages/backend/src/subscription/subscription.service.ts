@@ -5,6 +5,7 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { createHmac, timingSafeEqual } from 'crypto';
 import Razorpay from 'razorpay';
 import { PrismaService } from '../prisma';
 import {
@@ -20,7 +21,6 @@ import { UserRole, SubscriptionStatus, SubscriptionTier } from '@prisma/client';
 import { createLogger } from '../common/logger/app-logger';
 import { Trace } from '../common/logger/trace.decorator';
 
-const TRIAL_DAYS = 7;
 const GRACE_DAYS = 3;
 
 @Injectable()
@@ -110,12 +110,28 @@ export class SubscriptionService {
       throw new ForbiddenException('Only workers can subscribe');
     }
 
-    // Check for existing active subscription
-    const existing = await this.prisma.subscription.findFirst({
-      where: { userId },
+    const currentTime = new Date();
+    // Expire any stale active rows whose period has elapsed so workers can renew.
+    await this.prisma.subscription.updateMany({
+      where: {
+        userId,
+        status: SubscriptionStatus.ACTIVE,
+         endsAt: { lt: currentTime },
+      },
+      data: { status: SubscriptionStatus.EXPIRED },
     });
 
-    if (existing && existing.status === SubscriptionStatus.ACTIVE) {
+    // Check for existing active subscription
+    const existing = await this.prisma.subscription.findFirst({
+      where: {
+        userId,
+        status: SubscriptionStatus.ACTIVE,
+         endsAt: { gte: currentTime },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    if (existing) {
       throw new BadRequestException('You already have an active subscription');
     }
 
@@ -149,6 +165,24 @@ export class SubscriptionService {
       throw new BadRequestException('Failed to create payment order');
     }
 
+    // Persist the order before returning it. Payment verification looks up the
+    // plan through this row, and Razorpay can redirect back before a webhook
+    // arrives. Without this record a successful first payment cannot activate
+    // a subscription.
+    const now = new Date();
+    await this.prisma.subscription.create({
+      data: {
+        userId,
+        planId: plan.id,
+        razorpayOrderId: order.id,
+        status: SubscriptionStatus.EXPIRED,
+        tier: plan.tier,
+        startsAt: now,
+        endsAt: now,
+        autoRenew: false,
+      },
+    });
+
     return {
       orderId: order.id,
       amount: order.amount,
@@ -169,21 +203,49 @@ export class SubscriptionService {
     razorpayPaymentId: string,
     razorpaySignature: string,
   ): Promise<VerifyPaymentResponse> {
-    // Verify Razorpay signature
-    const secret = this.config.get('RAZORPAY_KEY_SECRET') ?? '';
-    const body = `${orderId}|${razorpayPaymentId}`;
+    const secret = this.config.get<string>('RAZORPAY_KEY_SECRET');
+    if (!secret) {
+      throw new BadRequestException('Razorpay credentials are not configured');
+    }
 
-    const crypto = await import('crypto');
-    const expectedSignature = crypto
-      .createHmac('sha256', secret)
-      .update(body)
+    const expectedSignature = createHmac('sha256', secret)
+      .update(`${orderId}|${razorpayPaymentId}`)
       .digest('hex');
 
-    if (expectedSignature !== razorpaySignature) {
+    const expectedBuf = Buffer.from(expectedSignature);
+    const receivedBuf = Buffer.from(razorpaySignature ?? '');
+    if (
+      expectedBuf.length !== receivedBuf.length ||
+      !timingSafeEqual(expectedBuf, receivedBuf)
+    ) {
       throw new BadRequestException('Invalid payment signature');
     }
 
-    // Fetch payment from Razorpay to confirm status
+    // Look up the persisted order + plan before contacting Razorpay.
+    const existing = await this.prisma.subscription.findFirst({
+      where: { userId, razorpayOrderId: orderId },
+      include: { plan: true },
+    });
+
+    if (!existing?.planId) {
+      throw new NotFoundException('Subscription plan not found for this order');
+    }
+
+    // Idempotent: if already activated (e.g. via webhook or retry), return it.
+    if (existing.status === SubscriptionStatus.ACTIVE) {
+      return {
+        success: true,
+        subscription: {
+          id: existing.id,
+          tier: existing.tier,
+          status: existing.status,
+          startsAt: existing.startsAt.toISOString(),
+          endsAt: existing.endsAt.toISOString(),
+        },
+      };
+    }
+
+    // Fetch payment from Razorpay to confirm status, order match, and amount.
     let payment;
     try {
       payment = await this.razorpay.payments.fetch(razorpayPaymentId);
@@ -192,65 +254,41 @@ export class SubscriptionService {
       throw new BadRequestException('Failed to verify payment');
     }
 
+    if (payment.order_id !== orderId) {
+      throw new BadRequestException('Payment does not belong to this order');
+    }
+
     if (payment.status !== 'captured') {
       throw new BadRequestException('Payment not captured');
     }
 
-    // Get the plan - try from existing subscription order, then from planId in notes
-    const existing = await this.prisma.subscription.findFirst({
-      where: { userId, razorpayOrderId: orderId },
-      include: { plan: true },
-    });
-
-    let plan;
-    if (existing?.planId) {
-      plan = existing.plan;
-    } else {
-      // Fall back to finding the plan by fetching the order from Razorpay
-      throw new NotFoundException('Subscription plan not found for this order');
+    if (
+      Number(payment.amount) !== Number(existing.plan.price) ||
+      (payment.currency && payment.currency !== existing.plan.currency)
+    ) {
+      throw new BadRequestException('Payment amount does not match subscription plan');
     }
 
-    // Calculate subscription dates
+    const plan = existing.plan;
     const now = new Date();
     const endsAt = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000); // 30 days
-    const trialEndsAt = new Date(now.getTime() + TRIAL_DAYS * 24 * 60 * 60 * 1000);
 
-    // Upsert subscription - use findFirst + update/create since userId is not unique
-    let subscription;
-    if (existing) {
-      subscription = await this.prisma.subscription.update({
-        where: { id: existing.id },
-        data: {
-          planId: plan.id,
-          razorpayOrderId: orderId,
-          razorpaySubscriptionId: null,
-          status: SubscriptionStatus.ACTIVE,
-          tier: plan.tier,
-          startsAt: now,
-          endsAt,
-          trialEndsAt,
-          canceledAt: null,
-          autoRenew: false,
-          updatedAt: now,
-        },
-      });
-    } else {
-      subscription = await this.prisma.subscription.create({
-        data: {
-          userId,
-          planId: plan.id,
-          razorpayOrderId: orderId,
-          razorpaySubscriptionId: null,
-          status: SubscriptionStatus.ACTIVE,
-          tier: plan.tier,
-          startsAt: now,
-          endsAt,
-          trialEndsAt,
-          autoRenew: false,
-        },
-        include: { plan: true },
-      });
-    }
+    const subscription = await this.prisma.subscription.update({
+      where: { id: existing.id },
+      data: {
+        planId: plan.id,
+        razorpayOrderId: orderId,
+        razorpaySubscriptionId: null,
+        status: SubscriptionStatus.ACTIVE,
+        tier: plan.tier,
+        startsAt: now,
+        endsAt,
+        trialEndsAt: null,
+        canceledAt: null,
+        autoRenew: false,
+        updatedAt: now,
+      },
+    });
 
     this.logger.log(
       `Subscription activated for user ${userId}: tier=${plan.tier}, endsAt=${endsAt}`,
@@ -274,10 +312,22 @@ export class SubscriptionService {
 
   @Trace()
   async getStatus(userId: string): Promise<SubscriptionStatusDto | null> {
-    const subscription = await this.prisma.subscription.findFirst({
-      where: { userId },
-      include: { plan: true },
-    });
+    const subscription =
+      (await this.prisma.subscription.findFirst({
+        where: { userId, status: SubscriptionStatus.ACTIVE },
+        orderBy: { createdAt: 'desc' },
+        include: { plan: true },
+      })) ??
+      (await this.prisma.subscription.findFirst({
+        where: { userId, status: { in: [SubscriptionStatus.CANCELED, SubscriptionStatus.PAST_DUE] } },
+        orderBy: { createdAt: 'desc' },
+        include: { plan: true },
+      })) ??
+      (await this.prisma.subscription.findFirst({
+        where: { userId },
+        orderBy: { createdAt: 'desc' },
+        include: { plan: true },
+      }));
 
     if (!subscription) {
       return null;
@@ -325,15 +375,12 @@ export class SubscriptionService {
   @Trace()
   async isActive(userId: string): Promise<boolean> {
     const subscription = await this.prisma.subscription.findFirst({
-      where: { userId },
+      where: { userId, status: SubscriptionStatus.ACTIVE },
+      orderBy: { createdAt: 'desc' },
       select: { id: true, status: true, endsAt: true },
     });
 
     if (!subscription) {
-      return false;
-    }
-
-    if (subscription.status !== SubscriptionStatus.ACTIVE) {
       return false;
     }
 
@@ -349,15 +396,12 @@ export class SubscriptionService {
   @Trace()
   async getTier(userId: string): Promise<SubscriptionTier | null> {
     const subscription = await this.prisma.subscription.findFirst({
-      where: { userId },
+      where: { userId, status: SubscriptionStatus.ACTIVE },
+      orderBy: { createdAt: 'desc' },
       select: { id: true, status: true, tier: true, endsAt: true },
     });
 
     if (!subscription) {
-      return null;
-    }
-
-    if (subscription.status !== SubscriptionStatus.ACTIVE) {
       return null;
     }
 
@@ -410,12 +454,27 @@ export class SubscriptionService {
           // Find subscription by razorpayOrderId
           const subscription = await this.prisma.subscription.findFirst({
             where: { razorpayOrderId: orderId },
+            include: { plan: true },
           });
 
-          if (subscription) {
+          // Webhook retries are common; only activate pending/expired orders and verify amount.
+          if (
+            subscription &&
+            subscription.status === SubscriptionStatus.EXPIRED &&
+            Number(payment.amount) === Number(subscription.plan.price)
+          ) {
+            const now = new Date();
+            const endsAt = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
             await this.prisma.subscription.update({
               where: { id: subscription.id },
-              data: { status: SubscriptionStatus.ACTIVE },
+              data: {
+                status: SubscriptionStatus.ACTIVE,
+                tier: subscription.plan.tier,
+                startsAt: now,
+                endsAt,
+                trialEndsAt: null,
+                canceledAt: null,
+              },
             });
           }
           break;
@@ -469,15 +528,12 @@ export class SubscriptionService {
   @Trace()
   async cancelSubscription(userId: string): Promise<{ success: boolean }> {
     const subscription = await this.prisma.subscription.findFirst({
-      where: { userId },
+      where: { userId, status: SubscriptionStatus.ACTIVE },
+      orderBy: { createdAt: 'desc' },
     });
 
     if (!subscription) {
-      throw new NotFoundException('No subscription found');
-    }
-
-    if (subscription.status !== SubscriptionStatus.ACTIVE) {
-      throw new BadRequestException('Subscription is not active');
+      throw new NotFoundException('No active subscription found');
     }
 
     // Cancel Razorpay subscription if it exists

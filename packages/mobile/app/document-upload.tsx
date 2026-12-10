@@ -8,6 +8,7 @@ import {
   Image,
   Platform,
   Alert,
+  TextInput,
 } from 'react-native';
 import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -22,6 +23,7 @@ interface WorkerDocument {
   id: string;
   documentType: string;
   documentUrl: string;
+  panNumber?: string | null;
   isVerified: boolean;
   rejectionReason?: string | null;
   verifiedAt?: string | null;
@@ -31,10 +33,14 @@ export default function DocumentUploadScreen() {
   const [selfieUri, setSelfieUri] = React.useState<string | null>(null);
   const [aadhaarFrontUri, setAadhaarFrontUri] = React.useState<string | null>(null);
   const [aadhaarBackUri, setAadhaarBackUri] = React.useState<string | null>(null);
+  const [panUri, setPanUri] = React.useState<string | null>(null);
+  const [panNumber, setPanNumber] = React.useState('');
   const [termsChecked, setTermsChecked] = React.useState(false);
-  const [uploading, setUploading] = React.useState<'selfie' | 'front' | 'back' | null>(null);
+  const [uploading, setUploading] = React.useState<'selfie' | 'front' | 'back' | 'pan' | null>(null);
   const [documents, setDocuments] = React.useState<WorkerDocument[]>([]);
-  const [uploadedUrls, setUploadedUrls] = React.useState<Partial<Record<'selfie' | 'front' | 'back', string>>>({});
+  const [uploadedUrls, setUploadedUrls] = React.useState<
+    Partial<Record<'selfie' | 'front' | 'back' | 'pan', string>>
+  >({});
   const [loadingDocuments, setLoadingDocuments] = React.useState(true);
   const [submitting, setSubmitting] = React.useState(false);
   const existingDocument = (type: string) =>
@@ -56,6 +62,10 @@ export default function DocumentUploadScreen() {
         setSelfieUri(newest('SELFIE') ?? null);
         setAadhaarFrontUri(newest('AADHAAR_FRONT') ?? null);
         setAadhaarBackUri(newest('AADHAAR_BACK') ?? null);
+        setPanUri(newest('PAN_CARD') ?? null);
+        setPanNumber(
+          existing.find((document) => document.documentType === 'PAN_CARD')?.panNumber ?? '',
+        );
       })
       .catch((error: any) => {
         Alert.alert('Could not load documents', error?.error?.message || 'Please try again.');
@@ -81,7 +91,7 @@ export default function DocumentUploadScreen() {
     return response.data.url;
   };
 
-  const pickImage = async (type: 'selfie' | 'front' | 'back', useCamera = true) => {
+  const pickImage = async (type: 'selfie' | 'front' | 'back' | 'pan', useCamera = true) => {
     if (useCamera) {
       const { status } = await ImagePicker.requestCameraPermissionsAsync();
       if (status !== 'granted') {
@@ -102,7 +112,8 @@ export default function DocumentUploadScreen() {
     const uri = result.assets[0].uri;
     if (type === 'selfie') setSelfieUri(uri);
     else if (type === 'front') setAadhaarFrontUri(uri);
-    else setAadhaarBackUri(uri);
+    else if (type === 'back') setAadhaarBackUri(uri);
+    else setPanUri(uri);
     setUploading(type);
     try {
       const url = await uploadImage(uri, type === 'selfie' ? 'avatar' : 'document');
@@ -115,7 +126,7 @@ export default function DocumentUploadScreen() {
   };
 
   const canSubmit = Boolean(
-    Object.keys(uploadedUrls).length > 0 &&
+    (Object.keys(uploadedUrls).length > 0 || panNumber.trim().length > 0) &&
       termsChecked &&
       !loadingDocuments &&
       !uploading &&
@@ -130,6 +141,10 @@ export default function DocumentUploadScreen() {
         ...(uploadedUrls.selfie ? { selfieImage: uploadedUrls.selfie } : {}),
         ...(uploadedUrls.front ? { aadhaarFrontImage: uploadedUrls.front } : {}),
         ...(uploadedUrls.back ? { aadhaarBackImage: uploadedUrls.back } : {}),
+        ...(uploadedUrls.pan ? { panImage: uploadedUrls.pan } : {}),
+        ...(panNumber.trim()
+          ? { panNumber: panNumber.trim().toUpperCase() }
+          : {}),
       });
       Alert.alert(
         'Documents submitted',
@@ -294,6 +309,45 @@ export default function DocumentUploadScreen() {
               Back: {existingDocument('AADHAAR_BACK')?.rejectionReason}
             </Text>
           ) : null}
+        </Card>
+
+        <Card variant="outlined" style={styles.card}>
+          <View style={styles.cardHeader}>
+            <Text style={styles.cardTitle}>PAN card</Text>
+            <Text style={styles.cardSubtitle}>
+              Optional · {documentStatus('PAN_CARD')}
+            </Text>
+          </View>
+          <View style={styles.sidePreview}>
+            {panUri ? (
+              <Image source={{ uri: panUri }} style={styles.sideImage} />
+            ) : (
+              <View style={styles.sideEmpty}>
+                <Ionicons name="card-outline" size={24} color={colors.text.tertiary} />
+                <Text style={styles.sideEmptyText}>Not uploaded</Text>
+              </View>
+            )}
+          </View>
+          <Button
+            title={uploading === 'pan' ? 'Uploading…' : 'Take or choose PAN photo'}
+            variant="outline"
+            size="sm"
+            fullWidth
+            onPress={() => void pickImage('pan', false)}
+            disabled={uploading === 'pan'}
+          />
+          <TextInput
+            value={panNumber}
+            onChangeText={(value) => setPanNumber(value.toUpperCase().slice(0, 10))}
+            placeholder="ABCDE1234F"
+            autoCapitalize="characters"
+            maxLength={10}
+            style={styles.panInput}
+            placeholderTextColor={colors.text.tertiary}
+          />
+          <Text style={styles.termsHint}>
+            Used for payouts and tax details. It is reviewed with your identity documents.
+          </Text>
         </Card>
 
         <View style={styles.termsCard}>
@@ -626,6 +680,18 @@ const styles = StyleSheet.create({
     fontSize: fontSize.xs,
     color: colors.text.secondary,
     textAlign: 'center',
+  },
+  panInput: {
+    marginTop: spacing.sm,
+    borderWidth: 1,
+    borderColor: colors.border.light,
+    borderRadius: borderRadius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    fontSize: fontSize.base,
+    letterSpacing: 2,
+    color: colors.text.primary,
+    backgroundColor: colors.background.primary,
   },
   rejectionText: {
     marginTop: spacing.sm,

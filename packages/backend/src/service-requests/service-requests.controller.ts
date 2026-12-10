@@ -5,11 +5,15 @@ import {
   Body,
   Param,
   Query,
+  Req,
+  Headers,
   UseGuards,
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
+import type { Request } from 'express';
+import { z } from 'zod';
 import { ServiceRequestsService } from './service-requests.service';
 import {
   CreateServiceRequestSchema,
@@ -18,10 +22,22 @@ import {
   CompleteRequestSchema,
   CancelRequestSchema,
   ConfirmPaymentSchema,
+  CreatePaymentOrderSchema,
+  VerifyBookingPaymentSchema,
   WorkStageOtpSchema,
   SosAlertSchema,
   SafetyIncidentActionSchema,
+  QuoteRequestSchema,
+  RescheduleRequestSchema,
+  CreateDisputeSchema,
+  ResolveDisputeSchema,
+  QuoteRequestDto,
+  RescheduleRequestDto,
+  CreateDisputeDto,
+  ResolveDisputeDto,
   ConfirmPaymentDto,
+  CreatePaymentOrderDto,
+  VerifyBookingPaymentDto,
   CreateServiceRequestDto,
   ServiceRequestQueryDto,
   WorkerActionDto,
@@ -32,7 +48,7 @@ import {
   SafetyIncidentActionDto,
 } from './dto';
 import { ZodValidate } from '../common/pipes';
-import { CurrentUser, Roles } from '../common/decorators';
+import { CurrentUser, Public, Roles } from '../common/decorators';
 import { JwtAuthGuard, RolesGuard } from '../common/guards';
 import { User, UserRole } from '@prisma/client';
 
@@ -42,6 +58,24 @@ import { User, UserRole } from '@prisma/client';
 @ApiBearerAuth()
 export class ServiceRequestsController {
   constructor(private readonly serviceRequestsService: ServiceRequestsService) {}
+
+  // ============================================
+  // PAYMENT WEBHOOK (Public - Razorpay calls this)
+  // ============================================
+
+  @Public()
+  @Post('payments/webhook')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Razorpay webhook for booking payments' })
+  async paymentWebhook(
+    @Headers('x-razorpay-signature') signature: string,
+    @Req() req: Request & { rawBody?: Buffer },
+  ) {
+    const rawBody = req.rawBody
+      ? req.rawBody.toString('utf8')
+      : JSON.stringify(req.body ?? {});
+    return this.serviceRequestsService.handlePaymentWebhook(rawBody, signature ?? '');
+  }
 
   // ============================================
   // USER ENDPOINTS
@@ -78,6 +112,13 @@ export class ServiceRequestsController {
     };
   }
 
+  @Get('disputes')
+  @Roles(UserRole.USER, UserRole.WORKER)
+  @ApiOperation({ summary: 'List disputes I raised or that were raised against me' })
+  async listDisputes(@CurrentUser() user: User) {
+    return this.serviceRequestsService.listDisputes(user.id, user.role);
+  }
+
   // ============================================
   // WORKER ENDPOINTS
   // ============================================
@@ -94,6 +135,99 @@ export class ServiceRequestsController {
     return {
       success: true,
       ...result,
+    };
+  }
+
+  @Get('open-leads')
+  @Roles(UserRole.WORKER)
+  @ApiOperation({ summary: 'Browse unclaimed nearby service leads in your professions' })
+  @ApiQuery({ name: 'page', required: false, type: Number })
+  @ApiQuery({ name: 'limit', required: false, type: Number })
+  async getOpenLeads(
+    @CurrentUser() user: User,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    const p = page ? parseInt(page, 10) : 1;
+    const l = limit ? parseInt(limit, 10) : 20;
+    const result = await this.serviceRequestsService.getOpenLeads(
+      user.id,
+      Number.isFinite(p) && p > 0 ? p : 1,
+      Number.isFinite(l) && l > 0 ? l : 20,
+    );
+    return {
+      success: true,
+      ...result,
+    };
+  }
+
+  @Post(':id/quotes')
+  @Roles(UserRole.WORKER)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Submit or update a quote on an open broadcast lead' })
+  async submitQuote(
+    @CurrentUser() user: User,
+    @Param('id') id: string,
+    @Body(ZodValidate(z.object({
+      amount: z.coerce.number().positive(),
+      estimatedHours: z.coerce.number().int().min(1).max(24).optional(),
+      note: z.string().max(500).optional(),
+    }))) body: { amount: number; estimatedHours?: number; note?: string },
+  ) {
+    const data = await this.serviceRequestsService.submitQuote(id, user.id, body);
+    return {
+      success: true,
+      message: 'Quote submitted successfully',
+      data,
+    };
+  }
+
+  @Get(':id/quotes')
+  @ApiOperation({ summary: 'List quotes for a service request' })
+  async getQuotes(@CurrentUser() user: User, @Param('id') id: string) {
+    const data = await this.serviceRequestsService.getQuotes(id, user.id);
+    return {
+      success: true,
+      data,
+    };
+  }
+
+  @Post(':id/quotes/:quoteId/accept')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Accept a worker quote and book them for the request' })
+  async acceptQuote(
+    @CurrentUser() user: User,
+    @Param('id') id: string,
+    @Param('quoteId') quoteId: string,
+  ) {
+    const data = await this.serviceRequestsService.acceptQuote(id, quoteId, user.id);
+    return {
+      success: true,
+      message: 'Quote accepted and worker booked',
+      data,
+    };
+  }
+
+  @Post(':id/on-my-way')
+  @Roles(UserRole.WORKER)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Send live ETA arrival alert to the customer' })
+  async notifyOnMyWay(
+    @CurrentUser() user: User,
+    @Param('id') id: string,
+    @Body(ZodValidate(z.object({
+      etaMinutes: z.coerce.number().int().min(5).max(120).optional(),
+    }))) body: { etaMinutes?: number },
+  ) {
+    const data = await this.serviceRequestsService.notifyOnMyWay(
+      id,
+      user.id,
+      body?.etaMinutes,
+    );
+    return {
+      success: true,
+      message: `ETA shared (~${data.etaMinutes} min)`,
+      data,
     };
   }
 
@@ -123,7 +257,7 @@ export class ServiceRequestsController {
   async rejectRequest(
     @CurrentUser() user: User,
     @Param('id') id: string,
-    @Body() body: { note?: string },
+    @Body(ZodValidate(WorkerActionSchema)) body: WorkerActionDto,
   ) {
     const result = await this.serviceRequestsService.rejectRequest(id, user.id, body.note);
     return {
@@ -182,6 +316,50 @@ export class ServiceRequestsController {
     return { success: true, message: 'Price confirmed', data: result };
   }
 
+  @Post(':id/quote')
+  @Roles(UserRole.WORKER)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Update the quote for an accepted booking' })
+  async quoteRequest(
+    @CurrentUser() user: User,
+    @Param('id') id: string,
+    @Body(ZodValidate(QuoteRequestSchema)) dto: QuoteRequestDto,
+  ) {
+    const result = await this.serviceRequestsService.quoteRequest(id, user.id, dto);
+    return { success: true, message: 'Quote updated', data: result };
+  }
+
+  @Post(':id/reschedule')
+  @Roles(UserRole.USER, UserRole.WORKER)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Propose a new date and time for a booking' })
+  async rescheduleRequest(
+    @CurrentUser() user: User,
+    @Param('id') id: string,
+    @Body(ZodValidate(RescheduleRequestSchema)) dto: RescheduleRequestDto,
+  ) {
+    const result = await this.serviceRequestsService.rescheduleRequest(
+      id,
+      user.id,
+      user.role,
+      dto,
+    );
+    return { success: true, message: 'Booking rescheduled', data: result };
+  }
+
+  @Post(':id/disputes')
+  @Roles(UserRole.USER, UserRole.WORKER)
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: 'Raise a dispute about a booking' })
+  async createDispute(
+    @CurrentUser() user: User,
+    @Param('id') id: string,
+    @Body(ZodValidate(CreateDisputeSchema)) dto: CreateDisputeDto,
+  ) {
+    const dispute = await this.serviceRequestsService.createDispute(id, user.id, dto);
+    return { success: true, message: 'Dispute submitted for review', data: dispute };
+  }
+
   @Post(':id/confirm-completion')
   @Roles(UserRole.USER, UserRole.WORKER)
   @HttpCode(HttpStatus.OK)
@@ -203,6 +381,44 @@ export class ServiceRequestsController {
   ) {
     const result = await this.serviceRequestsService.recordPayment(id, user.id, dto.paymentReference);
     return { success: true, message: 'Payment recorded', data: result };
+  }
+
+  @Post(':id/payment/order')
+  @Roles(UserRole.USER, UserRole.WORKER)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Create a Razorpay order to pay for a booking online' })
+  @ApiResponse({ status: 200, description: 'Payment order created' })
+  async createPaymentOrder(
+    @CurrentUser() user: User,
+    @Param('id') id: string,
+    @Body(ZodValidate(CreatePaymentOrderSchema)) dto: CreatePaymentOrderDto,
+  ) {
+    const order = await this.serviceRequestsService.createPaymentOrder(
+      id,
+      user.id,
+      dto.durationHours,
+    );
+    return { success: true, message: 'Payment order created', data: order };
+  }
+
+  @Post(':id/payment/verify')
+  @Roles(UserRole.USER, UserRole.WORKER)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Verify a Razorpay payment and mark the booking as paid' })
+  @ApiResponse({ status: 200, description: 'Payment verified' })
+  async verifyPayment(
+    @CurrentUser() user: User,
+    @Param('id') id: string,
+    @Body(ZodValidate(VerifyBookingPaymentSchema)) dto: VerifyBookingPaymentDto,
+  ) {
+    const request = await this.serviceRequestsService.verifyPayment(
+      id,
+      user.id,
+      dto.orderId,
+      dto.razorpayPaymentId,
+      dto.razorpaySignature,
+    );
+    return { success: true, message: 'Payment verified', data: request };
   }
 
   @Post(':id/rebook')
@@ -265,6 +481,34 @@ export class ServiceRequestsController {
       message: 'SOS alert sent. Call 112 directly if you are in immediate danger.',
       data: incident,
     };
+  }
+
+  @Get('admin/disputes')
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({ summary: 'List booking disputes for support review' })
+  async listAllDisputes(@CurrentUser() user: User) {
+    return this.serviceRequestsService.listDisputes(user.id, UserRole.ADMIN);
+  }
+
+  @Post('admin/payments/:requestId/refund')
+  @Roles(UserRole.ADMIN)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Retry a failed booking refund' })
+  async retryRefund(@Param('requestId') requestId: string) {
+    const refund = await this.serviceRequestsService.refundBookingPayment(requestId);
+    return { success: true, message: 'Refund processed', data: refund };
+  }
+
+  @Post('admin/disputes/:disputeId/resolve')
+  @Roles(UserRole.ADMIN)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Move a dispute under review, resolve it or reject it' })
+  async resolveDispute(
+    @CurrentUser() user: User,
+    @Param('disputeId') disputeId: string,
+    @Body(ZodValidate(ResolveDisputeSchema)) dto: ResolveDisputeDto,
+  ) {
+    return this.serviceRequestsService.resolveDispute(disputeId, user.id, dto);
   }
 
   @Get('admin/safety-incidents')

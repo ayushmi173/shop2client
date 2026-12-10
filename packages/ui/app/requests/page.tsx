@@ -3,10 +3,12 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
+  AlertTriangle,
   CalendarDays,
   CheckCircle,
   ClipboardList,
   Clock,
+  CreditCard,
   Loader2,
   MapPin,
   Phone,
@@ -24,13 +26,23 @@ import {
   Field,
   FieldLabel,
   Input,
+  Select,
   Textarea,
   buttonVariants,
 } from '@/components/design/ui';
 import { MobileTabBar } from '@/components/layout/mobile-tab-bar';
 import { api } from '@/lib/api';
+import { openRazorpayCheckout } from '@/lib/razorpay';
 import { useAuthStore } from '@/stores/auth';
 import { cn } from '@/lib/utils';
+
+const pendingRequestsCount = (requests: ServiceRequest[]) =>
+  requests.filter((r) => r.status === 'PENDING' && !r.worker).length;
+
+const quotesWaitingCount = (requests: ServiceRequest[], quotesByRequest: Record<string, any[]>) =>
+  requests
+    .filter((r) => r.status === 'PENDING' && !r.worker)
+    .reduce((acc, r) => acc + (quotesByRequest[r.id] ?? []).length, 0);
 
 interface ServiceRequest {
   id: string;
@@ -43,8 +55,13 @@ interface ServiceRequest {
   serviceAddress?: string;
   createdAt: string;
   acceptedAt?: string | null;
+  enRouteAt?: string | null;
+  etaMinutes?: number | null;
   estimatedPrice?: number;
   priceConfirmedAt?: string | null;
+  paymentStatus?: 'UNPAID' | 'PAID';
+  paymentMethod?: 'ONLINE' | 'CASH' | 'LATER' | null;
+  paidAt?: string | null;
   customerConfirmedAt?: string | null;
   verificationMode?: 'VERIFIED' | 'QUICK';
   checkInOtp?: string;
@@ -100,6 +117,48 @@ export default function RequestsPage() {
   const [actionError, setActionError] = useState('');
   const [busyActionId, setBusyActionId] = useState<string | null>(null);
   const [sosSentFor, setSosSentFor] = useState<Record<string, string>>({});
+  const [rescheduleTarget, setRescheduleTarget] = useState<ServiceRequest | null>(null);
+  const [newDate, setNewDate] = useState('');
+  const [newTime, setNewTime] = useState('');
+  const [disputeTarget, setDisputeTarget] = useState<ServiceRequest | null>(null);
+  const [disputeReason, setDisputeReason] = useState('Work not completed');
+  const [disputeDescription, setDisputeDescription] = useState('');
+  const [dialogBusy, setDialogBusy] = useState(false);
+  const [quotesByRequest, setQuotesByRequest] = useState<Record<string, any[]>>({});
+  const [openQuotesId, setOpenQuotesId] = useState<string | null>(null);
+  const [quotesLoadingId, setQuotesLoadingId] = useState<string | null>(null);
+
+  const toggleQuotes = async (requestId: string) => {
+    if (openQuotesId === requestId) {
+      setOpenQuotesId(null);
+      return;
+    }
+    setOpenQuotesId(requestId);
+    setQuotesLoadingId(requestId);
+    try {
+      const res = await api.get<any[]>(`/api/v1/service-requests/${requestId}/quotes`);
+      setQuotesByRequest((prev) => ({ ...prev, [requestId]: res.data ?? [] }));
+    } catch {
+      setQuotesByRequest((prev) => ({ ...prev, [requestId]: [] }));
+    } finally {
+      setQuotesLoadingId(null);
+    }
+  };
+
+  const handleAcceptQuote = async (requestId: string, quoteId: string) => {
+    setActionError('');
+    setBusyActionId(requestId);
+    try {
+      await api.post(`/api/v1/service-requests/${requestId}/quotes/${quoteId}/accept`);
+      setOpenQuotesId(null);
+      const res = await api.get<ServiceRequest[]>('/api/v1/service-requests/my-requests');
+      if (Array.isArray(res.data)) setRequests(res.data);
+    } catch (err: any) {
+      setActionError(err?.error?.message || 'Could not accept this quote.');
+    } finally {
+      setBusyActionId(null);
+    }
+  };
 
   const loadEligibility = async (requestList: ServiceRequest[]) => {
     const completed = requestList.filter((request) => request.status === 'COMPLETED');
@@ -170,6 +229,67 @@ export default function RequestsPage() {
     }
   };
 
+  const payOnline = async (request: ServiceRequest) => {
+    setActionError('');
+    setBusyActionId(request.id);
+    try {
+      const durationMatch = request.description?.match(/Estimated duration:\s*(\d+)\s*hour/i);
+      const parsedHours = durationMatch ? Number(durationMatch[1]) : 2;
+      const durationHours = Number.isFinite(parsedHours) && parsedHours >= 1 ? parsedHours : 2;
+      const orderResponse = await api.post<{
+        requestId: string;
+        orderId: string;
+        amount: number;
+        currency: string;
+        keyId: string;
+        description: string;
+      }>(`/api/v1/service-requests/${request.id}/payment/order`, {
+        durationHours,
+      });
+
+      const order = orderResponse.data;
+      if (!order?.orderId) {
+        throw { error: { message: 'Could not start the payment.' } };
+      }
+
+      const payment = await openRazorpayCheckout({
+        keyId: order.keyId,
+        orderId: order.orderId,
+        amount: order.amount,
+        currency: order.currency,
+        name: 'MistriPe',
+        description: order.description,
+        prefill: {
+          name: user ? `${user.firstName} ${user.lastName ?? ''}`.trim() : undefined,
+          contact: user?.phone ?? undefined,
+        },
+      });
+
+      if (!payment) {
+        return;
+      }
+
+      await api.post(`/api/v1/service-requests/${request.id}/payment/verify`, {
+        orderId: payment.razorpay_order_id,
+        razorpayPaymentId: payment.razorpay_payment_id,
+        razorpaySignature: payment.razorpay_signature,
+      });
+
+      patchRequest(request.id, {
+        paymentStatus: 'PAID',
+        paymentMethod: 'ONLINE',
+        paidAt: new Date().toISOString(),
+      });
+      setReviewSuccess('Payment received. Your booking is now paid.');
+    } catch (err: any) {
+      setActionError(
+        err?.error?.message || err?.message || 'The online payment could not be completed.',
+      );
+    } finally {
+      setBusyActionId(null);
+    }
+  };
+
   const sendSos = async (request: ServiceRequest) => {
     setActionError('');
     setBusyActionId(request.id);
@@ -229,6 +349,70 @@ export default function RequestsPage() {
       setActionError(err.error?.message || 'Could not book again');
     } finally {
       setBusyActionId(null);
+    }
+  };
+
+  const openReschedule = (request: ServiceRequest) => {
+    setRescheduleTarget(request);
+    setNewDate(
+      request.preferredDate
+        ? new Date(request.preferredDate).toISOString().slice(0, 10)
+        : new Date().toISOString().slice(0, 10),
+    );
+    setNewTime(request.preferredTimeSlot ?? '');
+  };
+
+  const submitReschedule = async () => {
+    if (!rescheduleTarget) return;
+    if (!newDate || !newTime.trim()) {
+      setActionError('Choose a new date and time.');
+      return;
+    }
+    setDialogBusy(true);
+    setActionError('');
+    try {
+      await api.post(`/api/v1/service-requests/${rescheduleTarget.id}/reschedule`, {
+        preferredDate: newDate,
+        preferredTimeSlot: newTime.trim(),
+      });
+      patchRequest(rescheduleTarget.id, {
+        preferredDate: newDate,
+        preferredTimeSlot: newTime.trim(),
+      });
+      setReviewSuccess('Booking rescheduled. The other person has been notified.');
+      setRescheduleTarget(null);
+    } catch (err: any) {
+      setActionError(err?.error?.message || 'Could not reschedule the booking.');
+    } finally {
+      setDialogBusy(false);
+    }
+  };
+
+  const openDispute = (request: ServiceRequest) => {
+    setDisputeTarget(request);
+    setDisputeReason('Work not completed');
+    setDisputeDescription('');
+  };
+
+  const submitDispute = async () => {
+    if (!disputeTarget) return;
+    if (disputeDescription.trim().length < 10) {
+      setActionError('Describe the problem in at least 10 characters.');
+      return;
+    }
+    setDialogBusy(true);
+    setActionError('');
+    try {
+      await api.post(`/api/v1/service-requests/${disputeTarget.id}/disputes`, {
+        reason: disputeReason,
+        description: disputeDescription.trim(),
+      });
+      setReviewSuccess('Dispute submitted. Support will review it and contact both sides.');
+      setDisputeTarget(null);
+    } catch (err: any) {
+      setActionError(err?.error?.message || 'Could not submit the dispute.');
+    } finally {
+      setDialogBusy(false);
     }
   };
 
@@ -344,16 +528,19 @@ export default function RequestsPage() {
   if (authLoading || isLoading || !hydrated) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center">
-        <Loader2 className="size-6 animate-spin text-primary" />
+        <div className="flex flex-col items-center gap-3 animate-fade-in">
+          <Loader2 className="size-8 animate-spin text-primary" />
+          <p className="text-sm text-muted-foreground">Loading your bookings…</p>
+        </div>
       </div>
     );
   }
 
   return (
     <main className="mx-auto w-full max-w-4xl px-4 pb-24 pt-4 sm:px-8 sm:py-10">
-      <header className="flex flex-wrap items-end justify-between gap-3 sm:gap-4">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">My bookings</h1>
+      <header className="flex flex-wrap items-end justify-between gap-3 sm:gap-4 mb-6">
+        <div className="flex flex-wrap items-end justify-between gap-3 sm:gap-4 mb-6">
+          <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">My bookings</h2>
           <p className="mt-1 text-sm text-muted-foreground">
             {requests.length} service request{requests.length !== 1 ? 's' : ''} · confirm prices,
             confirm completion and leave a review.
@@ -361,7 +548,7 @@ export default function RequestsPage() {
         </div>
         <a
           href="/workers"
-          className={cn(buttonVariants({ variant: 'outline' }), 'w-full justify-center sm:w-auto')}
+          className={cn(buttonVariants({ variant: 'default' }), 'w-full justify-center sm:w-auto')}
         >
           Book a service
         </a>
@@ -382,6 +569,38 @@ export default function RequestsPage() {
         </Alert>
       )}
 
+      {/* Stat cards */}
+      <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-4">
+        <Card className="p-4">
+          <CardContent className="flex flex-col items-center text-center">
+            <ClipboardList className="mb-2 size-5 text-primary" />
+            <div className="text-xl font-bold">{requests.length}</div>
+            <div className="text-xs text-muted-foreground">Total requests</div>
+          </CardContent>
+        </Card>
+        <Card className="p-4">
+          <CardContent className="flex flex-col items-center text-center">
+            <Clock className="mb-2 size-5 text-primary" />
+            <div className="text-xl font-bold">{filteredRequests.filter(r => ['PENDING', 'ACCEPTED', 'IN_PROGRESS'].includes(r.status)).length}</div>
+            <div className="text-xs text-muted-foreground">Active</div>
+          </CardContent>
+        </Card>
+        <Card className="p-4">
+          <CardContent className="flex flex-col items-center text-center">
+            <CheckCircle className="mb-2 size-5 text-success" />
+            <div className="text-xl font-bold">{filteredRequests.filter(r => r.status === 'COMPLETED').length}</div>
+            <div className="text-xs text-muted-foreground">Completed</div>
+          </CardContent>
+        </Card>
+        <Card className="p-4">
+          <CardContent className="flex flex-col items-center text-center">
+            <MapPin className="mb-2 size-5 text-warning" />
+            <div className="text-xl font-bold">{requests.reduce((sum, r) => sum + (r.estimatedPrice ?? 0), 0)}</div>
+            <div className="text-xs text-muted-foreground">Est. value (₹)</div>
+          </CardContent>
+        </Card>
+      </div>
+
       {/* Filters */}
       <div className="mt-5 flex gap-2">
         {['all', 'active', 'completed'].map((f) => (
@@ -397,17 +616,53 @@ export default function RequestsPage() {
         ))}
       </div>
 
+      {/* Hero banner for pending quotes */}
+      {pendingRequestsCount(requests) > 0 && (
+        <Card className="mt-6 rounded-2xl border-primary/20 bg-gradient-to-br from-primary/5 to-primary/10">
+          <CardContent className="p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex flex-col sm:flex-row items-center gap-3">
+              <div className="flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+                <Star className="size-5" />
+              </div>
+              <div className="flex flex-col sm:flex-col gap-1">
+                <h3 className="text-base font-semibold sm:text-lg">Compare quotes from nearby pros</h3>
+                <p className="text-sm text-muted-foreground">
+                  Received {quotesWaitingCount(requests, quotesByRequest)} quote{quotesWaitingCount(requests, quotesByRequest) !== 1 ? 's' : ''} on{' '}
+                  {pendingRequestsCount(requests)} pending{' '}
+                  {pendingRequestsCount(requests) !== 1 ? 'requests' : 'request'}.
+                </p>
+              </div>
+            </div>
+            <Button
+              size="lg"
+              className="w-full sm:w-auto"
+              onClick={() => {
+                const firstPending = requests.find(
+                  (r) => r.status === 'PENDING' && !r.worker
+                );
+                if (firstPending) {
+                  setOpenQuotesId(firstPending.id);
+                  toggleQuotes(firstPending.id);
+                }
+              }}
+            >
+              Compare quotes now
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
       {filteredRequests.length === 0 ? (
         <Card className="mt-6">
           <CardContent className="flex flex-col items-center py-14 text-center">
-            <span className="flex size-12 items-center justify-center rounded-full bg-muted">
-              <ClipboardList className="size-5 text-muted-foreground" />
-            </span>
-            <h2 className="mt-4 text-lg font-semibold">No bookings yet</h2>
+            <div className="flex size-16 items-center justify-center rounded-2xl bg-primary/10 mb-4">
+              <ClipboardList className="size-8 text-primary" />
+            </div>
+            <h2 className="mt-4 text-xl font-semibold">No bookings yet</h2>
             <p className="mt-1 max-w-sm text-sm text-muted-foreground">
               Find a verified pro near you and send your first request.
             </p>
-            <Button className="mt-5" onClick={() => router.push('/workers')}>
+            <Button className="mt-6" onClick={() => router.push('/workers')}>
               Find a professional
             </Button>
           </CardContent>
@@ -422,9 +677,15 @@ export default function RequestsPage() {
             }`.trim();
             const profession = request.worker?.professions?.find((p) => p.isPrimary)?.name;
             const busy = busyActionId === request.id;
+            const borderColor =
+              request.status === 'COMPLETED' ? 'border-emerald-500' :
+              request.status === 'ACCEPTED' ? 'border-blue-500' :
+              request.status === 'IN_PROGRESS' ? 'border-indigo-500' :
+              request.status === 'PENDING' ? 'border-amber-500' :
+              'border-muted';
 
             return (
-              <Card key={request.id}>
+              <Card key={request.id} className={`border-l-4 ${borderColor} transition-all hover:shadow-lg`}>
                 <CardContent className="flex flex-col gap-4">
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge variant={status.variant}>
@@ -434,6 +695,11 @@ export default function RequestsPage() {
                     <span className="text-sm text-muted-foreground">
                       {new Date(request.createdAt).toLocaleDateString()}
                     </span>
+                    {request.paymentStatus === 'PAID' ? (
+                      <Badge variant="success">Paid online</Badge>
+                    ) : request.paymentMethod === 'ONLINE' ? (
+                      <Badge variant="warning">Payment pending</Badge>
+                    ) : null}
                     {request.estimatedPrice != null && (
                       <span className="ml-auto text-sm font-medium">
                         ₹{request.estimatedPrice}
@@ -485,6 +751,16 @@ export default function RequestsPage() {
                                 : request.createdAt ? new Date(request.createdAt).toLocaleString() : '—'}
                           </span>
                         </li>
+                        {request.status === 'ACCEPTED' && request.enRouteAt && (
+                          <li className="flex items-start justify-between gap-3 rounded-lg bg-emerald-500/10 px-2.5 py-1.5 text-emerald-800">
+                            <span className="font-medium">
+                              Pro is on the way · ETA ~{request.etaMinutes ?? 15} mins
+                            </span>
+                            <span className="text-right text-xs text-emerald-700">
+                              {new Date(request.enRouteAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                            </span>
+                          </li>
+                        )}
                         {request.status !== 'ACCEPTED' && request.checkedInAt && (
                           <li className="flex items-start justify-between gap-3">
                             <span>Worker checked in · {request.checkInOtpVerified ? 'OTP verified' : 'not OTP-verified'}</span>
@@ -575,7 +851,7 @@ export default function RequestsPage() {
                         </a>
                       </div>
                     )}
-                    {request.status === 'COMPLETED' && !request.customerConfirmedAt && (
+                    {request.status === 'COMPLETED' && !request.customerConfirmedAt && !request.checkedOutAt && (
                       <Button
                         size="sm"
                         variant="outline"
@@ -599,11 +875,117 @@ export default function RequestsPage() {
                       <Button
                         size="sm"
                         variant="outline"
+                        onClick={() => openReschedule(request)}
+                        disabled={busy}
+                      >
+                        <CalendarDays className="size-4" />
+                        Reschedule
+                      </Button>
+                    )}
+                    {['ACCEPTED', 'IN_PROGRESS', 'COMPLETED'].includes(request.status) && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => openDispute(request)}
+                        disabled={busy}
+                      >
+                        <AlertTriangle className="size-4" />
+                        Report a problem
+                      </Button>
+                    )}
+                    {request.paymentStatus !== 'PAID' &&
+                      request.paymentMethod === 'ONLINE' &&
+                      !['CANCELLED', 'REJECTED'].includes(request.status) && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => payOnline(request)}
+                          disabled={busy}
+                        >
+                          {busy ? (
+                            <Loader2 className="size-4 animate-spin" />
+                          ) : (
+                            <CreditCard className="size-4" />
+                          )}
+                          Pay online
+                        </Button>
+                      )}
+                    {request.status === 'PENDING' && !request.worker && (
+                      <Button
+                        size="lg"
+                        variant="default"
+                        className="w-full"
+                        onClick={() => void toggleQuotes(request.id)}
+                        disabled={busy}
+                      >
+                        {openQuotesId === request.id ? 'Hide quotes' : 'Compare quotes'}
+                      </Button>
+                    )}
+                    {['PENDING', 'ACCEPTED'].includes(request.status) && (
+                      <Button
+                        size="sm"
+                        variant="outline"
                         onClick={() => handleCancel(request.id)}
                         disabled={busy}
                       >
                         Cancel
                       </Button>
+                    )}
+                    {openQuotesId === request.id && (
+                      <div className="mt-3 w-full basis-full rounded-xl border border-border bg-muted/25 p-4">
+                        <div className="mb-3 flex items-center justify-between">
+                          <h4 className="text-sm font-semibold">Quotes from nearby pros</h4>
+                          <span className="text-xs text-muted-foreground">
+                            {(quotesByRequest[request.id] ?? []).length} received
+                          </span>
+                        </div>
+                        {quotesLoadingId === request.id ? (
+                          <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
+                            <Loader2 className="size-4 animate-spin" /> Loading quotes…
+                          </div>
+                        ) : (quotesByRequest[request.id] ?? []).length === 0 ? (
+                          <p className="text-sm text-muted-foreground">
+                            No quotes yet. Nearby pros have been notified and can submit quotes shortly.
+                          </p>
+                        ) : (
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            {(quotesByRequest[request.id] ?? []).map((quote) => {
+                              const proName = `${quote.worker?.firstName ?? ''} ${quote.worker?.lastName ?? ''}`.trim() || 'Local pro';
+                              const profile = quote.worker?.workerProfile;
+                              return (
+                                <div key={quote.id} className="flex flex-col justify-between gap-3 rounded-xl border border-border bg-card p-3.5">
+                                  <div>
+                                    <div className="flex items-start justify-between gap-2">
+                                      <div>
+                                        <p className="font-semibold">{proName}</p>
+                                        <p className="text-xs text-muted-foreground">
+                                          {profile?.averageRating ? `★ ${profile.averageRating.toFixed(1)}` : 'New pro'}
+                                          {profile?.completedJobs ? ` · ${profile.completedJobs} jobs` : ''}
+                                        </p>
+                                      </div>
+                                      <div className="text-right">
+                                        <p className="text-base font-bold text-primary">₹{Math.round(quote.amount)}</p>
+                                        <p className="text-[11px] text-muted-foreground">~{quote.estimatedHours} hrs</p>
+                                      </div>
+                                    </div>
+                                    {quote.note && (
+                                      <p className="mt-2 text-xs text-muted-foreground">{quote.note}</p>
+                                    )}
+                                  </div>
+                                  <Button
+                                    size="sm"
+                                    className="w-full"
+                                    onClick={() => void handleAcceptQuote(request.id, quote.id)}
+                                    disabled={busy}
+                                  >
+                                    Accept &amp; Book
+                                  </Button>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
                     )}
                     {request.status === 'COMPLETED' &&
                       (reviewStateFor(request.id)?.canReview === false ? (
@@ -726,6 +1108,139 @@ export default function RequestsPage() {
                 ) : (
                   'Submit review'
                 )}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Reschedule dialog */}
+      {rescheduleTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/40 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-lg rounded-2xl bg-card p-6 shadow-2xl ring-1 ring-foreground/10">
+            <div className="mb-4 flex items-start justify-between gap-4">
+              <div>
+                <h2 className="text-lg font-semibold">Reschedule booking</h2>
+                <p className="text-sm text-muted-foreground">
+                  {`${rescheduleTarget.worker?.firstName ?? ''} ${
+                    rescheduleTarget.worker?.lastName ?? ''
+                  }`.trim()}
+                </p>
+              </div>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Close reschedule dialog"
+                onClick={() => setRescheduleTarget(null)}
+              >
+                <X className="size-4" />
+              </Button>
+            </div>
+            <div className="flex flex-col gap-3">
+              <Field>
+                <FieldLabel htmlFor="new-date">New date</FieldLabel>
+                <Input
+                  id="new-date"
+                  type="date"
+                  value={newDate}
+                  min={new Date().toISOString().slice(0, 10)}
+                  onChange={(event) => setNewDate(event.target.value)}
+                />
+              </Field>
+              <Field>
+              <FieldLabel htmlFor="new-time">Preferred time</FieldLabel>
+              <Select
+                id="new-time"
+                value={newTime}
+                onChange={(event) => setNewTime(event.target.value)}
+                options={[
+                  { value: '09:00-12:00', label: 'Morning (9 AM - 12 PM)' },
+                  { value: '12:00-15:00', label: 'Afternoon (12 PM - 3 PM)' },
+                  { value: '15:00-18:00', label: 'Evening (3 PM - 6 PM)' },
+                  { value: '18:00-21:00', label: 'Night (6 PM - 9 PM)' },
+                ]}
+              />
+              </Field>
+            </div>
+            <div className="mt-4 flex gap-2">
+              <Button
+                variant="outline"
+                onClick={() => setRescheduleTarget(null)}
+                disabled={dialogBusy}
+              >
+                Cancel
+              </Button>
+              <Button className="flex-1" onClick={submitReschedule} disabled={dialogBusy}>
+                {dialogBusy ? <Loader2 className="size-4 animate-spin" /> : 'Confirm new time'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Dispute dialog */}
+      {disputeTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/40 p-4">
+          <div className="w-full max-w-md rounded-xl bg-card p-6 ring-1 ring-foreground/10">
+            <div className="mb-4 flex items-start justify-between gap-4">
+              <div>
+                <h2 className="text-lg font-semibold">Report a problem</h2>
+                <p className="text-sm text-muted-foreground">
+                  Support will review this booking and contact both sides.
+                </p>
+              </div>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Close dispute dialog"
+                onClick={() => setDisputeTarget(null)}
+              >
+                <X className="size-4" />
+              </Button>
+            </div>
+            <div className="flex flex-col gap-3">
+              <Field>
+                <FieldLabel htmlFor="dispute-reason">What went wrong?</FieldLabel>
+                <Select
+                  id="dispute-reason"
+                  value={disputeReason}
+                  onChange={(event) => setDisputeReason(event.target.value)}
+                  className="h-11"
+                  options={[
+                    { value: 'Work not completed', label: 'Work not completed' },
+                    { value: 'Work quality issue', label: 'Work quality issue' },
+                    { value: 'Charged more than quoted', label: 'Charged more than quoted' },
+                    { value: 'Safety concern', label: 'Safety concern' },
+                    { value: 'Refund request', label: 'Refund request' },
+                    { value: 'Other', label: 'Other' },
+                  ]}
+                />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="dispute-description">Details</FieldLabel>
+                <Textarea
+                  id="dispute-description"
+                  value={disputeDescription}
+                  onChange={(event) => setDisputeDescription(event.target.value)}
+                  maxLength={2000}
+                  className="min-h-[120px]"
+                  placeholder="Explain what happened and what would resolve it."
+                />
+                <p className="text-xs text-muted-foreground">
+                  {disputeDescription.length}/2000
+                </p>
+              </Field>
+            </div>
+            <div className="mt-4 flex gap-2">
+              <Button
+                variant="outline"
+                onClick={() => setDisputeTarget(null)}
+                disabled={dialogBusy}
+              >
+                Cancel
+              </Button>
+              <Button className="flex-1" onClick={submitDispute} disabled={dialogBusy}>
+                {dialogBusy ? <Loader2 className="size-4 animate-spin" /> : 'Submit dispute'}
               </Button>
             </div>
           </div>

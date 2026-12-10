@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ChangeEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -10,6 +10,8 @@ import {
   FileText,
   Loader2,
   Shield,
+  Upload,
+  X,
 } from 'lucide-react';
 import {
   Alert,
@@ -19,11 +21,13 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  Input,
   Progress,
 } from '@/components/design/ui';
 import { CameraCapture } from '@/components/ui/camera-capture';
 import { AadhaarUpload } from '@/components/ui/aadhaar-upload';
 import { api } from '@/lib/api';
+import { compressImageFile } from '@/lib/image-compress';
 import { useAuthStore } from '@/stores/auth';
 import { cn } from '@/lib/utils';
 
@@ -32,12 +36,15 @@ interface WorkerDocumentState {
   frontImage: string | null;
   backImage: string | null;
   aadhaarNumber: string;
+  panImage: string | null;
+  panNumber: string;
 }
 
 interface WorkerDocument {
   documentType: 'SELFIE' | 'AADHAAR_FRONT' | 'AADHAAR_BACK' | 'PAN_CARD' | string;
   documentUrl: string;
   aadhaarNumber?: string | null;
+  panNumber?: string | null;
 }
 
 export default function WorkerDocumentsPage() {
@@ -54,6 +61,8 @@ export default function WorkerDocumentsPage() {
     frontImage: null,
     backImage: null,
     aadhaarNumber: '',
+    panImage: null,
+    panNumber: '',
   });
 
   useEffect(() => {
@@ -76,6 +85,8 @@ export default function WorkerDocumentsPage() {
           frontImage: null,
           backImage: null,
           aadhaarNumber: '',
+          panImage: null,
+          panNumber: '',
         };
         for (const document of response.data) {
           if (document.documentType === 'SELFIE') next.selfieImage = document.documentUrl;
@@ -84,6 +95,10 @@ export default function WorkerDocumentsPage() {
             next.aadhaarNumber = document.aadhaarNumber ?? '';
           }
           if (document.documentType === 'AADHAAR_BACK') next.backImage = document.documentUrl;
+          if (document.documentType === 'PAN_CARD') {
+            next.panImage = document.documentUrl;
+            next.panNumber = document.panNumber ?? '';
+          }
         }
         setDocuments(next);
       }
@@ -102,10 +117,12 @@ export default function WorkerDocumentsPage() {
 
     try {
       const response = await api.patch('/api/v1/workers/me/documents', {
-        selfieImage: documents.selfieImage,
-        aadhaarFrontImage: documents.frontImage,
-        aadhaarBackImage: documents.backImage,
+        selfieImage: documents.selfieImage || undefined,
+        aadhaarFrontImage: documents.frontImage || undefined,
+        aadhaarBackImage: documents.backImage || undefined,
         aadhaarNumber: documents.aadhaarNumber || undefined,
+        panImage: documents.panImage || undefined,
+        panNumber: documents.panNumber.trim().toUpperCase() || undefined,
       });
       if (response.success) {
         setSuccess('Documents submitted. Re-verification usually takes 24–48 hours.');
@@ -114,6 +131,27 @@ export default function WorkerDocumentsPage() {
       setError(err?.error?.message || 'Failed to update documents');
     } finally {
       setSubmitLoading(false);
+    }
+  };
+
+  const handlePanFile = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setError('Upload a PAN card image (JPG or PNG).');
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setError('PAN card image must be smaller than 10MB.');
+      return;
+    }
+    try {
+      // Compress before storing so the base64 payload sent to the API is small.
+      const imageData = await compressImageFile(file, 'document');
+      setDocuments((prev) => ({ ...prev, panImage: imageData }));
+      setError('');
+    } catch {
+      setError('Could not read that image. Please try again.');
     }
   };
 
@@ -219,17 +257,66 @@ export default function WorkerDocumentsPage() {
         </Card>
 
         <Card className="rounded-xl border-border p-4">
-          <CardContent className="flex items-center justify-between gap-3 px-0">
-            <div className="flex items-center gap-3">
-              <FileText className="h-5 w-5 text-muted-foreground" />
-              <div className="flex flex-col gap-1">
-                <span className="text-sm font-medium">PAN card</span>
-                <span className="text-xs text-muted-foreground">Optional</span>
+          <CardContent className="flex flex-col gap-4 px-0">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <FileText className="h-5 w-5 text-muted-foreground" />
+                <div className="flex flex-col gap-1">
+                  <span className="text-sm font-medium">PAN card</span>
+                  <span className="text-xs text-muted-foreground">
+                    Optional · helps with payouts and tax details
+                  </span>
+                </div>
               </div>
+              {documents.panImage && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() =>
+                    setDocuments((prev) => ({ ...prev, panImage: null, panNumber: '' }))
+                  }
+                >
+                  <X className="mr-1 h-4 w-4" /> Remove
+                </Button>
+              )}
             </div>
-            <Button variant="outline" size="sm" disabled title="PAN upload is coming soon">
-              Add PAN card
-            </Button>
+
+            {documents.panImage ? (
+              <div className="flex items-center gap-3 rounded-lg border border-border p-3">
+                <img
+                  src={documents.panImage}
+                  alt="PAN card preview"
+                  className="h-16 w-24 rounded object-cover"
+                />
+                <div className="flex flex-col gap-2">
+                  <span className="text-sm font-medium">PAN card uploaded</span>
+                  <span className="text-xs text-muted-foreground">
+                    It will be reviewed with your identity documents.
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-border p-6 text-center hover:border-primary hover:bg-primary/5">
+                <Upload className="h-6 w-6 text-muted-foreground" />
+                <span className="text-sm font-medium">Upload PAN card image</span>
+                <span className="text-xs text-muted-foreground">JPG or PNG up to 5MB</span>
+                <input type="file" accept="image/*" className="hidden" onChange={handlePanFile} />
+              </label>
+            )}
+
+            <Input
+              value={documents.panNumber}
+              onChange={(event) =>
+                setDocuments((prev) => ({
+                  ...prev,
+                  panNumber: event.target.value.toUpperCase().slice(0, 10),
+                }))
+              }
+              placeholder="ABCDE1234F"
+              maxLength={10}
+              className="font-mono uppercase tracking-wider"
+              aria-label="PAN number"
+            />
           </CardContent>
         </Card>
 

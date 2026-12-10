@@ -113,10 +113,12 @@ class ApiClient {
   ): Promise<ApiResponse<T>> {
     const url = `${this.baseUrl}${endpoint}`;
     let token = this.getAccessToken();
+    let refreshAttempted = false;
 
     // Refresh quietly a little before expiry so the common case never makes
     // the user's request fail first.
     if (token && this.isTokenExpiring(token)) {
+      refreshAttempted = true;
       const refreshed = await this.tryRefresh();
       if (refreshed) token = refreshed;
     }
@@ -140,12 +142,24 @@ class ApiClient {
         cache: 'no-store',
       });
 
-      const data = await response.json();
+      const raw = await response.text();
+      let data: any;
+      try {
+        data = raw ? JSON.parse(raw) : { success: response.ok };
+      } catch {
+        data = {
+          success: false,
+          error: {
+            code: `HTTP_${response.status}`,
+            message: response.statusText || 'Unexpected server response',
+          },
+        };
+      }
 
       if (!response.ok) {
         // Auto-refresh on 401 if we haven't retried yet
         if (response.status === 401 && retryCount === 0 && token) {
-          const newToken = await this.tryRefresh();
+          const newToken = refreshAttempted ? null : await this.tryRefresh();
           if (newToken) {
             return this.request<T>(endpoint, options, 1);
           }

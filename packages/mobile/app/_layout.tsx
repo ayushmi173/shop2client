@@ -70,7 +70,11 @@ export default function RootLayout() {
           AsyncStorage.getItem('hasSeenOnboarding'),
           AsyncStorage.getItem('hasSeenWelcome'),
         ]);
-        if (seenOnboarding !== 'true') {
+        // The onboarding flow is designed for the native app. Expo web is
+        // also used as a desktop preview, where forcing a first-launch
+        // onboarding redirect makes the app appear stuck on a stretched
+        // mobile-only screen.
+        if (Platform.OS !== 'web' && seenOnboarding !== 'true') {
           router.replace('/onboarding');
         } else if (seenWelcome !== 'true') {
           router.replace('/welcome');

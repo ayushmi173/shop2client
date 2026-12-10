@@ -14,8 +14,8 @@ export const SubscriptionPlanSchema = z.object({
   features: z.array(z.string()),
   description: z.string().nullable(),
   isActive: z.boolean(),
-  createdAt: z.string(),
-  updatedAt: z.string(),
+  createdAt: z.union([z.string(), z.date()]),
+  updatedAt: z.union([z.string(), z.date()]),
 });
 
 export type SubscriptionPlanDto = z.infer<typeof SubscriptionPlanSchema>;

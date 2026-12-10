@@ -1,4 +1,11 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../prisma';
@@ -71,6 +78,20 @@ export class AuthService {
         },
       });
     } else {
+      if (user.deletedAt || !user.isActive) {
+        throw new UnauthorizedException({
+          code: ErrorCodes.USER_BLOCKED,
+          message: 'This account is no longer active',
+        });
+      }
+
+      if (user.isBlocked) {
+        throw new UnauthorizedException({
+          code: ErrorCodes.USER_BLOCKED,
+          message: user.blockedReason || 'Your account has been blocked',
+        });
+      }
+
       // Update existing user
       user = await this.prisma.user.update({
         where: { id: user.id },
@@ -79,14 +100,6 @@ export class AuthService {
           lastLoginAt: new Date(),
         },
       });
-
-      // Check if user is blocked
-      if (user.isBlocked) {
-        throw new UnauthorizedException({
-          code: ErrorCodes.USER_BLOCKED,
-          message: user.blockedReason || 'Your account has been blocked',
-        });
-      }
     }
 
     // Generate tokens
@@ -108,15 +121,30 @@ export class AuthService {
    */
   @Trace()
   async completeRegistration(userId: string, dto: RegisterDto): Promise<AuthResponse> {
-    const user = await this.prisma.user.update({
-      where: { id: userId },
-      data: {
-        firstName: dto.firstName,
-        lastName: dto.lastName,
-        email: dto.email,
-        avatarUrl: await optimizeDataUrlImage(dto.avatarUrl, 'avatar'),
-      },
-    });
+    let user: User;
+    try {
+      const existing = await this.prisma.user.findUnique({
+        where: { id: userId },
+        select: { email: true, emailVerified: true },
+      });
+      const emailChanged = dto.email !== undefined && dto.email !== existing?.email;
+
+      user = await this.prisma.user.update({
+        where: { id: userId },
+        data: {
+          firstName: dto.firstName,
+          lastName: dto.lastName,
+          email: dto.email,
+          ...(emailChanged ? { emailVerified: false } : {}),
+          avatarUrl: await optimizeDataUrlImage(dto.avatarUrl, 'avatar'),
+        },
+      });
+    } catch (error: any) {
+      if (error?.code === 'P2002') {
+        throw new ConflictException('This email address is already in use');
+      }
+      throw error;
+    }
 
     await this.invalidateUserCache(user.id);
 
@@ -136,6 +164,14 @@ export class AuthService {
    */
   @Trace()
   async registerWorker(userId: string, dto: RegisterWorkerDto): Promise<AuthResponse> {
+    const currentUser = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { role: true, email: true },
+    });
+    if (currentUser?.role === UserRole.ADMIN) {
+      throw new ForbiddenException('Administrator accounts cannot register as workers');
+    }
+
     // Re-encode the captured images before anything is stored: the client sends
     // full-resolution camera/base64 images and Postgres should never hold those.
     const [selfieImage, aadhaarFrontImage, aadhaarBackImage, avatarUrl] =
@@ -147,17 +183,27 @@ export class AuthService {
       ]);
 
     // Update user to WORKER role
-    const user = await this.prisma.user.update({
-      where: { id: userId },
-      data: {
-        firstName: dto.firstName,
-        lastName: dto.lastName,
-        email: dto.email,
-        // Use the live selfie captured during registration as the profile photo.
-        avatarUrl: selfieImage ?? avatarUrl,
-        role: UserRole.WORKER,
-      },
-    });
+    const emailChanged = dto.email !== undefined && dto.email !== currentUser?.email;
+    let user: User;
+    try {
+      user = await this.prisma.user.update({
+        where: { id: userId },
+        data: {
+          firstName: dto.firstName,
+          lastName: dto.lastName,
+          email: dto.email,
+          ...(emailChanged ? { emailVerified: false } : {}),
+          // Use the live selfie captured during registration as the profile photo.
+          ...(selfieImage ?? avatarUrl ? { avatarUrl: selfieImage ?? avatarUrl } : {}),
+          role: UserRole.WORKER,
+        },
+      });
+    } catch (error: any) {
+      if (error?.code === 'P2002') {
+        throw new ConflictException('This email address is already in use');
+      }
+      throw error;
+    }
 
     // Freshly promoted WORKERs would otherwise keep hitting worker-only routes
     // with the cached USER role for the rest of the cache TTL.
@@ -212,8 +258,12 @@ export class AuthService {
     ].filter((doc): doc is { type: string; category: string; url: string; aadhaarNumber?: string } => Boolean(doc.url));
 
     if (documents.length > 0) {
+      const docTypes = documents.map((d) => d.type);
       await this.prisma.workerDocument.deleteMany({
-        where: { workerId: workerProfile.id },
+        where: {
+          workerId: workerProfile.id,
+          documentType: { in: docTypes as any },
+        },
       });
 
       await this.prisma.workerDocument.createMany({
@@ -320,14 +370,14 @@ export class AuthService {
       return { user, isNewUser: false };
     }
 
-    // Link to an existing OTP/email account when the provider has a verified
-    // email. Unverified emails are never used to take over an account.
+    // Link to an existing account ONLY if its email is already verified (prevents
+    // pre-hijacking via unverified email updates).
     if (profile.email && profile.emailVerified) {
       const existing = await this.prisma.user.findUnique({
         where: { email: profile.email },
       });
 
-      if (existing) {
+      if (existing && existing.emailVerified) {
         if (existing.isBlocked || existing.deletedAt) {
           throw new UnauthorizedException({
             code: ErrorCodes.USER_BLOCKED,
@@ -414,19 +464,35 @@ export class AuthService {
    */
   @Trace()
   async updateProfile(userId: string, dto: UpdateProfileDto) {
-    const user = await this.prisma.user.update({
-      where: { id: userId },
-      data: {
-        ...(dto.firstName !== undefined && { firstName: dto.firstName }),
-        ...(dto.lastName !== undefined && { lastName: dto.lastName }),
-        ...(dto.email !== undefined && { email: dto.email }),
-        ...(dto.avatarUrl !== undefined && {
-          avatarUrl: await optimizeDataUrlImage(dto.avatarUrl, 'avatar'),
-        }),
-      },
-    });
+    let user: User;
+    try {
+      const existing = await this.prisma.user.findUnique({
+        where: { id: userId },
+        select: { email: true },
+      });
+      const emailChanged = dto.email !== undefined && dto.email !== existing?.email;
+
+      user = await this.prisma.user.update({
+        where: { id: userId },
+        data: {
+          ...(dto.firstName !== undefined && { firstName: dto.firstName }),
+          ...(dto.lastName !== undefined && { lastName: dto.lastName }),
+          ...(dto.email !== undefined && { email: dto.email }),
+          ...(emailChanged ? { emailVerified: false } : {}),
+          ...(dto.avatarUrl !== undefined && {
+            avatarUrl: await optimizeDataUrlImage(dto.avatarUrl, 'avatar'),
+          }),
+        },
+      });
+    } catch (error: any) {
+      if (error?.code === 'P2002') {
+        throw new ConflictException('This email address is already in use');
+      }
+      throw error;
+    }
 
     await this.redis.del(`user:${userId}`);
+    await this.redis.invalidatePattern('workers:search:*');
 
     this.logger.log(`Profile updated for user ${userId}`);
 
@@ -456,7 +522,7 @@ export class AuthService {
       throw new UnauthorizedException('Refresh token has expired');
     }
 
-    if (tokenRecord.user.isBlocked || tokenRecord.user.deletedAt) {
+    if (tokenRecord.user.isBlocked || tokenRecord.user.deletedAt || !tokenRecord.user.isActive) {
       await this.prisma.refreshToken.updateMany({
         where: { userId: tokenRecord.userId, revokedAt: null },
         data: { revokedAt: new Date() },
@@ -464,13 +530,15 @@ export class AuthService {
       throw new UnauthorizedException('This account is no longer active');
     }
 
-    // Rotate: the presented token is single-use, and the client receives a new
-    // pair. The frontend replaces both tokens, so a leaked old token stops
-    // working after the next refresh.
-    await this.prisma.refreshToken.update({
-      where: { id: tokenRecord.id },
+    // Atomically revoke the presented token so concurrent refresh attempts
+    // cannot both rotate and mint duplicate token pairs.
+    const revoked = await this.prisma.refreshToken.updateMany({
+      where: { id: tokenRecord.id, revokedAt: null },
       data: { revokedAt: new Date() },
     });
+    if (revoked.count === 0) {
+      throw new UnauthorizedException('Refresh token has already been used');
+    }
 
     // Generate new tokens
     const tokens = await this.generateTokens(tokenRecord.user);
@@ -644,5 +712,49 @@ export class AuthService {
       role: user.role,
       avatarUrl: user.avatarUrl || undefined,
     };
+  }
+
+  async getSavedAddresses(userId: string) {
+    return this.prisma.savedAddress.findMany({
+      where: { userId },
+      orderBy: [{ isDefault: 'desc' }, { createdAt: 'desc' }],
+    });
+  }
+
+  async addSavedAddress(
+    userId: string,
+    body: { label: string; address: string; latitude?: number; longitude?: number; isDefault?: boolean },
+  ) {
+    const label = body.label?.trim().slice(0, 40);
+    const address = body.address?.trim().slice(0, 300);
+    if (!label || !address) {
+      throw new BadRequestException('Both label and address are required');
+    }
+    if (body.isDefault) {
+      await this.prisma.savedAddress.updateMany({
+        where: { userId, isDefault: true },
+        data: { isDefault: false },
+      });
+    }
+    return this.prisma.savedAddress.create({
+      data: {
+        userId,
+        label,
+        address,
+        latitude: typeof body.latitude === 'number' && Number.isFinite(body.latitude) ? body.latitude : null,
+        longitude: typeof body.longitude === 'number' && Number.isFinite(body.longitude) ? body.longitude : null,
+        isDefault: Boolean(body.isDefault),
+      },
+    });
+  }
+
+  async deleteSavedAddress(userId: string, addressId: string) {
+    const existing = await this.prisma.savedAddress.findFirst({
+      where: { id: addressId, userId },
+    });
+    if (!existing) {
+      throw new NotFoundException('Saved address not found');
+    }
+    await this.prisma.savedAddress.delete({ where: { id: addressId } });
   }
 }

@@ -6,12 +6,14 @@ import {
   StyleSheet,
   Pressable,
   Alert,
+  TextInput,
 } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Card, Avatar, Badge, Button, VerifiedBadge } from '../../src/components/ui';
 import { BrandHeader } from '../../src/components/layout/BrandHeader';
+import { api } from '../../src/lib/api';
 import { useAuthStore } from '../../src/stores/auth';
 import { colors } from '../../src/theme/colors';
 import { spacing, fontSize, fontWeight, borderRadius } from '../../src/theme/spacing';
@@ -71,6 +73,57 @@ function QuickAction({
 
 export default function ProfileScreen() {
   const { user, isAuthenticated, logout, appMode, setAppMode } = useAuthStore();
+  const [savedAddresses, setSavedAddresses] = React.useState<Array<{
+    id: string;
+    label: string;
+    address: string;
+    latitude?: number | null;
+    longitude?: number | null;
+  }>>([]);
+  const [addrLabel, setAddrLabel] = React.useState('Home');
+  const [addrText, setAddrText] = React.useState('');
+  const [addrBusy, setAddrBusy] = React.useState(false);
+
+  const loadAddresses = React.useCallback(async () => {
+    if (!isAuthenticated) return;
+    try {
+      const res = await api.get<typeof savedAddresses>('/auth/addresses');
+      if (Array.isArray(res.data)) setSavedAddresses(res.data);
+    } catch {
+      // Non-critical
+    }
+  }, [isAuthenticated]);
+
+  React.useEffect(() => {
+    void loadAddresses();
+  }, [loadAddresses]);
+
+  const handleAddAddress = async () => {
+    if (!addrLabel.trim() || !addrText.trim()) return;
+    setAddrBusy(true);
+    try {
+      await api.post('/auth/addresses', {
+        label: addrLabel.trim(),
+        address: addrText.trim(),
+      });
+      setAddrText('');
+      await loadAddresses();
+    } catch {
+      Alert.alert('Could not save', 'Please try again.');
+    } finally {
+      setAddrBusy(false);
+    }
+  };
+
+  const handleDeleteAddress = async (id: string) => {
+    setAddrBusy(true);
+    try {
+      await api.delete(`/auth/addresses/${id}`);
+      await loadAddresses();
+    } finally {
+      setAddrBusy(false);
+    }
+  };
 
   const handleLogout = () => {
     Alert.alert('Log out', 'Are you sure you want to log out?', [
@@ -348,6 +401,58 @@ export default function ProfileScreen() {
             <Ionicons name="chevron-forward" size={18} color={colors.primary[600]} />
           </Pressable>
         )}
+
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Saved addresses</Text>
+          <Card variant="outlined" padding="md">
+            {savedAddresses.map((item) => (
+              <View key={item.id} style={styles.savedAddrRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.savedAddrLabel}>{item.label}</Text>
+                  <Text style={styles.savedAddrText}>{item.address}</Text>
+                </View>
+                <Pressable onPress={() => void handleDeleteAddress(item.id)} disabled={addrBusy}>
+                  <Ionicons name="trash-outline" size={18} color={colors.text.tertiary} />
+                </Pressable>
+              </View>
+            ))}
+            <View style={styles.presetRow}>
+              {['Home', 'Office', "Parents' Home"].map((preset) => (
+                <Pressable
+                  key={preset}
+                  onPress={() => setAddrLabel(preset)}
+                  style={[
+                    styles.presetChip,
+                    addrLabel === preset && styles.presetChipActive,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.presetChipText,
+                      addrLabel === preset && styles.presetChipTextActive,
+                    ]}
+                  >
+                    {preset}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+            <TextInput
+              value={addrText}
+              onChangeText={setAddrText}
+              placeholder="Flat, street, area, city"
+              placeholderTextColor={colors.text.tertiary}
+              style={styles.addrInput}
+            />
+            <Button
+              title="Save address"
+              size="sm"
+              loading={addrBusy}
+              disabled={!addrText.trim()}
+              onPress={() => void handleAddAddress()}
+            />
+          </Card>
+        </View>
 
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Help</Text>
@@ -650,6 +755,63 @@ const styles = StyleSheet.create({
   },
   logoutButton: {
     marginTop: spacing['2xl'],
+  },
+  savedAddrRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+    paddingVertical: spacing.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border.light,
+  },
+  savedAddrLabel: {
+    fontSize: fontSize.xs,
+    fontWeight: fontWeight.semibold,
+    color: colors.primary[700],
+  },
+  savedAddrText: {
+    fontSize: fontSize.sm,
+    color: colors.text.primary,
+    marginTop: 2,
+  },
+  presetRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+    marginTop: spacing.md,
+    marginBottom: spacing.sm,
+  },
+  presetChip: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    borderRadius: borderRadius.full,
+    borderWidth: 1,
+    borderColor: colors.border.medium,
+    backgroundColor: colors.background.primary,
+  },
+  presetChipActive: {
+    borderColor: colors.primary[600],
+    backgroundColor: colors.primary[50],
+  },
+  presetChipText: {
+    fontSize: fontSize.xs,
+    color: colors.text.secondary,
+    fontWeight: fontWeight.medium,
+  },
+  presetChipTextActive: {
+    color: colors.primary[700],
+    fontWeight: fontWeight.semibold,
+  },
+  addrInput: {
+    borderWidth: 1,
+    borderColor: colors.border.medium,
+    borderRadius: borderRadius.lg,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    fontSize: fontSize.sm,
+    color: colors.text.primary,
+    marginBottom: spacing.md,
   },
   version: {
     textAlign: 'center',

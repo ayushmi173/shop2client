@@ -14,6 +14,7 @@ export class BackendService {
         this.options = options;
         this.client = axios.create({
             baseURL: options.baseUrl,
+            timeout: 15000,
         });
     }
 
@@ -22,7 +23,7 @@ export class BackendService {
     }
 
     getHeaders(): Record<string, string> {
-        const headers = {};
+        const headers: Record<string, string> = {};
         const token = this.getToken();
         if (this.options.includeToken && token) {
             headers['Authorization'] = `Bearer ${token}`;
@@ -71,9 +72,9 @@ export class BackendService {
         return response.data;
     }
 
-    async patch<T, Q>(path: string, data: Q): Promise<T> {
-        const response: AxiosResponse<T> = await this.client.patch(path, data, {
-            headers: { ...this.getHeaders() },
+    async patch<T, Q>(path: string, data: T, headers: Record<string, any> = {}): Promise<Q> {
+        const response: AxiosResponse<Q> = await this.client.patch(path, data, {
+            headers: { ...this.getHeaders(), ...headers },
         });
 
         return response.data;

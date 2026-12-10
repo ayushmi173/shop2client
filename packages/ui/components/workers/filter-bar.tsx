@@ -4,6 +4,7 @@ import { useState, useRef, useEffect } from 'react';
 import { Search, MapPin } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import { Select } from '@/components/design/ui';
 import { cn } from '@/lib/utils';
 import { useLocationSuggestions } from '@/lib/hooks/use-location-suggestions';
 import type { Profession } from '@/types';
@@ -209,34 +210,34 @@ export function FilterBar({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <select
-              value={filters.professionSlug}
-              onChange={(e) => update({ professionSlug: e.target.value })}
-              aria-label="Filter by profession"
-              className="h-10 min-w-[150px] rounded-lg border border-input bg-background px-3 text-sm font-medium text-foreground hover:border-ring/40"
-            >
-              <option value="">All services</option>
-              {professions.map((p) => (
-                <option key={p.slug} value={p.slug}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
+            <div className="min-w-[160px]">
+              <Select
+                value={filters.professionSlug}
+                onChange={(e) => update({ professionSlug: e.target.value })}
+                aria-label="Filter by profession"
+                placeholder="All services"
+                className="font-medium hover:border-ring/50"
+                options={professions.map((p) => ({ value: p.slug, label: p.name }))}
+              />
+            </div>
 
-            <select
-              value={filters.minRating}
-              onChange={(e) => update({ minRating: e.target.value })}
-              aria-label="Filter by minimum rating"
-              className="h-10 min-w-[120px] rounded-lg border border-input bg-background px-3 text-sm font-medium text-foreground hover:border-ring/40"
-            >
-              <option value="">Any rating</option>
-              <option value="4.5">4.5+</option>
-              <option value="4">4+</option>
-              <option value="3.5">3.5+</option>
-              <option value="3">3+</option>
-            </select>
+            <div className="min-w-[130px]">
+              <Select
+                value={filters.minRating}
+                onChange={(e) => update({ minRating: e.target.value })}
+                aria-label="Filter by minimum rating"
+                placeholder="Any rating"
+                className="font-medium hover:border-ring/50"
+                options={[
+                  { value: '4.5', label: '4.5+' },
+                  { value: '4', label: '4+' },
+                  { value: '3.5', label: '3.5+' },
+                  { value: '3', label: '3+' },
+                ]}
+              />
+            </div>
 
-            <label className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-lg border border-input bg-background px-3 hover:border-ring/40">
+            <label className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-lg border border-input bg-background px-3 shadow-sm transition-colors hover:border-ring/50">
               <input
                 type="checkbox"
                 checked={filters.availableNow}
@@ -248,28 +249,26 @@ export function FilterBar({
               </span>
             </label>
 
-            <select
-              value={filters.isVerified}
-              onChange={(e) => update({ isVerified: e.target.value })}
-              aria-label="Filter by verification status"
-              className="h-10 min-w-[130px] rounded-lg border border-input bg-background px-3 text-sm font-medium text-foreground hover:border-ring/40"
-            >
-              <option value="">All workers</option>
-              <option value="true">Verified only</option>
-            </select>
+            <div className="min-w-[140px]">
+              <Select
+                value={filters.isVerified}
+                onChange={(e) => update({ isVerified: e.target.value })}
+                aria-label="Filter by verification status"
+                placeholder="All workers"
+                className="font-medium hover:border-ring/50"
+                options={[{ value: 'true', label: 'Verified only' }]}
+              />
+            </div>
 
-            <select
-              value={filters.sortBy}
-              onChange={(e) => update({ sortBy: e.target.value })}
-              aria-label="Sort results"
-              className="h-10 min-w-[140px] rounded-lg border border-input bg-background px-3 text-sm font-medium text-foreground hover:border-ring/40"
-            >
-              {SORT_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
+            <div className="min-w-[145px]">
+              <Select
+                value={filters.sortBy}
+                onChange={(e) => update({ sortBy: e.target.value })}
+                aria-label="Sort results"
+                className="font-medium hover:border-ring/50"
+                options={SORT_OPTIONS}
+              />
+            </div>
 
             {activeFilterCount > 0 && onClearFilters && (
               <Button

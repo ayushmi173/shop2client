@@ -7,7 +7,6 @@ import {
   FlatList,
   Animated,
   Platform,
-  ViewToken,
   Pressable,
 } from 'react-native';
 import { router } from 'expo-router';
@@ -19,6 +18,10 @@ import { colors } from '../src/theme/colors';
 import { spacing, fontSize, fontWeight, borderRadius } from '../src/theme/spacing';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
+// Expo web is often opened in a desktop browser while representing a phone
+// layout. Keep onboarding at a comfortable mobile width instead of stretching
+// each slide across the entire desktop viewport.
+const CONTENT_WIDTH = Platform.OS === 'web' ? Math.min(SCREEN_WIDTH, 480) : SCREEN_WIDTH;
 
 interface OnboardingSlide {
   id: string;
@@ -171,9 +174,9 @@ const OnboardingIllustration = ({
   index: number;
 }) => {
   const inputRange = [
-    (index - 1) * SCREEN_WIDTH,
-    index * SCREEN_WIDTH,
-    (index + 1) * SCREEN_WIDTH,
+    (index - 1) * CONTENT_WIDTH,
+    index * CONTENT_WIDTH,
+    (index + 1) * CONTENT_WIDTH,
   ];
 
   const scale = scrollX.interpolate({
@@ -236,9 +239,9 @@ const OnboardingSlideComponent = ({
   scrollX: Animated.Value;
 }) => {
   const inputRange = [
-    (index - 1) * SCREEN_WIDTH,
-    index * SCREEN_WIDTH,
-    (index + 1) * SCREEN_WIDTH,
+    (index - 1) * CONTENT_WIDTH,
+    index * CONTENT_WIDTH,
+    (index + 1) * CONTENT_WIDTH,
   ];
 
   const translateY = scrollX.interpolate({
@@ -274,9 +277,9 @@ const OnboardingSlideComponent = ({
 // Pagination Dot Component
 const PaginationDot = ({ index, scrollX }: { index: number; scrollX: Animated.Value }) => {
   const inputRange = [
-    (index - 1) * SCREEN_WIDTH,
-    index * SCREEN_WIDTH,
-    (index + 1) * SCREEN_WIDTH,
+    (index - 1) * CONTENT_WIDTH,
+    index * CONTENT_WIDTH,
+    (index + 1) * CONTENT_WIDTH,
   ];
 
   const width = scrollX.interpolate({
@@ -310,8 +313,8 @@ export default function OnboardingScreen() {
     viewAreaCoveragePercentThreshold: 50,
   }).current;
 
-  const onViewableItemsChanged = useRef(
-    ({ viewableItems }: { viewableItems: ViewToken[] }) => {
+  const onViewableItemsChanged = useRef<any>(
+    ({ viewableItems }: { viewableItems: Array<{ index: number | null }> }) => {
       if (viewableItems[0]) {
         setCurrentIndex(viewableItems[0].index ?? 0);
       }
@@ -409,6 +412,15 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.white,
+    width: '100%',
+    maxWidth: 480,
+    alignSelf: 'center',
+    ...Platform.select({
+      web: {
+        minHeight: '100vh',
+        boxShadow: '0 0 32px rgba(15, 23, 42, 0.08)',
+      },
+    }),
   },
   skipButton: {
     position: 'absolute',
@@ -424,7 +436,7 @@ const styles = StyleSheet.create({
     fontWeight: fontWeight.medium,
   },
   slide: {
-    width: SCREEN_WIDTH,
+    width: CONTENT_WIDTH,
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',

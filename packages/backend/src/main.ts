@@ -3,7 +3,9 @@ import { ConfigService } from '@nestjs/config';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { Logger, ValidationPipe } from '@nestjs/common';
 import helmet from 'helmet';
-import { json, urlencoded } from 'express';
+import { json, urlencoded, static as expressStatic } from 'express';
+import { join } from 'path';
+import { existsSync, mkdirSync } from 'fs';
 import { AppModule } from './app.module';
 
 async function bootstrap() {
@@ -17,15 +19,47 @@ async function bootstrap() {
   // Worker registration sends the selfie and Aadhaar images inline as base64
   // data URLs, which is far beyond the default 100kb body limit.
   // TODO: lower this once uploads go through a file endpoint instead.
-  app.use(json({ limit: '200mb' }));
+  // `verify` keeps the exact bytes so Razorpay webhook signatures can be
+  // validated against the raw payload instead of a re-serialized object.
+  app.use(
+    json({
+      limit: '200mb',
+      verify: (req, _res, buf) => {
+        (req as typeof req & { rawBody?: Buffer }).rawBody = Buffer.from(buf);
+      },
+    }),
+  );
   app.use(urlencoded({ extended: true, limit: '200mb' }));
 
   const configService = app.get(ConfigService);
 
+  const uploadsRoot = join(process.cwd(), 'uploads');
+  if (!existsSync(uploadsRoot)) {
+    mkdirSync(uploadsRoot, { recursive: true });
+  }
+  app.use(
+    '/uploads',
+    expressStatic(uploadsRoot, {
+      fallthrough: false,
+      setHeaders: (res) => {
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+      },
+    }),
+  );
+
   // CORS - must be before helmet
-  // Allow all origins in development for mobile app testing
+  // Allow all origins in development for mobile app testing; restrict in production.
+  const isProduction = configService.get('NODE_ENV') === 'production';
+  const configuredOrigins = [
+    configService.get<string>('FRONTEND_URL'),
+    ...(configService.get<string>('OAUTH_ALLOWED_ORIGINS', '') || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean),
+  ].filter(Boolean) as string[];
+
   app.enableCors({
-    origin: true, // Allow all origins in development
+    origin: isProduction && configuredOrigins.length > 0 ? configuredOrigins : true,
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],

@@ -12,8 +12,8 @@ interface AuthState {
   
   // Actions
   initialize: () => Promise<void>;
-  sendOTP: (phone: string) => Promise<{ success: boolean; message?: string }>;
-  verifyOTP: (phone: string, otp: string) => Promise<{ success: boolean; isNewUser?: boolean }>;
+  sendOTP: (phone: string) => Promise<{ success: boolean; message?: string; devOtp?: string }>;
+  verifyOTP: (phone: string, otp: string) => Promise<{ success: boolean; isNewUser?: boolean; message?: string }>;
   updateProfile: (data: { firstName: string; lastName?: string; email?: string; avatarUrl?: string }) => Promise<boolean>;
   logout: () => Promise<void>;
   setUser: (user: User | null) => void;
@@ -99,8 +99,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   sendOTP: async (phone: string) => {
     try {
-      const response = await api.post<{ message: string }>('/auth/otp/send', { phone });
-      return { success: response.success, message: response.message };
+      // The API returns the code as `data.otp` only when the SMS provider is
+      // not live (development or mock), so the app can show it on screen.
+      const response = await api.post<{ expiresIn: number; otp?: string }>('/auth/otp/send', { phone });
+      return { success: response.success, message: response.message, devOtp: response.data?.otp };
     } catch (error: any) {
       return { 
         success: false, 
@@ -126,9 +128,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         return { success: true, isNewUser };
       }
       
-      return { success: false };
+      return { success: false, message: 'Invalid or expired OTP. Please check the code and try again.' };
     } catch (error: any) {
-      return { success: false };
+      // Keep the API reason so the OTP screen can show it.
+      return {
+        success: false,
+        message:
+          error?.error?.message || error?.message || 'Could not verify the code. Please try again.',
+      };
     }
   },
 

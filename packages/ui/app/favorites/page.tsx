@@ -21,17 +21,14 @@ interface FavoriteWorker {
   note?: string;
   worker: {
     id: string;
-    userId: string;
-    user: {
-      firstName: string;
-      lastName?: string;
-      avatarUrl?: string;
-      phone: string;
-    };
+    profileId?: string | null;
+    firstName: string;
+    lastName?: string;
+    avatarUrl?: string;
+    phone?: string;
     professions: Array<{
-      id: string;
       name: string;
-      isPrimary: boolean;
+      slug: string;
     }>;
     averageRating: number;
     totalReviews: number;
@@ -66,9 +63,9 @@ export default function FavoritesPage() {
 
   const fetchFavorites = async () => {
     try {
-      const response = await api.get<{ items: FavoriteWorker[] }>('/api/v1/favorites');
-      if (response.success && response.data) {
-        setFavorites(response.data.items || []);
+      const response = await api.get<FavoriteWorker[]>('/api/v1/favorites');
+      if (response.success && Array.isArray(response.data)) {
+        setFavorites(response.data);
       }
     } catch (error) {
       console.error('Failed to fetch favorites:', error);
@@ -126,19 +123,20 @@ export default function FavoritesPage() {
         <div className="mt-8 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
           {favorites.map((fav) => {
             const worker = fav.worker;
-            const primaryProfession = worker.professions.find((p) => p.isPrimary);
-            const fullName = `${worker.user.firstName} ${worker.user.lastName || ''}`.trim();
+            const primaryProfession = worker.professions?.[0];
+            const fullName = `${worker.firstName} ${worker.lastName || ''}`.trim();
+            const profileTargetId = worker.profileId || worker.id;
 
             return (
               <Card key={fav.id} className="transition-colors hover:ring-primary/40">
                 <CardContent className="flex flex-col gap-3">
                   <div className="flex items-start gap-3">
                     <div className="relative size-12 shrink-0 overflow-hidden rounded-full bg-muted">
-                      {worker.user.avatarUrl ? (
-                        <img src={worker.user.avatarUrl} alt="" className="size-full object-cover" />
+                      {worker.avatarUrl ? (
+                        <img src={worker.avatarUrl} alt="" className="size-full object-cover" />
                       ) : (
                         <span className="flex size-full items-center justify-center text-base font-semibold text-muted-foreground">
-                          {worker.user.firstName?.[0] ?? 'W'}
+                          {worker.firstName?.[0] ?? 'W'}
                         </span>
                       )}
                     </div>
@@ -177,17 +175,19 @@ export default function FavoritesPage() {
                     <Button
                       size="sm"
                       className="h-10 flex-1"
-                      onClick={() => router.push(`/worker/${worker.id}`)}
+                      onClick={() => router.push(`/worker/${profileTargetId}`)}
                     >
                       View profile
                     </Button>
-                    <a
-                      href={`tel:${worker.user.phone}`}
-                      aria-label={`Call ${fullName}`}
-                      className={cn(buttonVariants({ variant: 'outline', size: 'icon-sm' }), 'size-10')}
-                    >
-                      <Phone className="size-4" />
-                    </a>
+                    {worker.phone && (
+                      <a
+                        href={`tel:${worker.phone}`}
+                        aria-label={`Call ${fullName}`}
+                        className={cn(buttonVariants({ variant: 'outline', size: 'icon-sm' }), 'size-10')}
+                      >
+                        <Phone className="size-4" />
+                      </a>
+                    )}
                     <Button
                       variant="ghost"
                       size="icon-sm"

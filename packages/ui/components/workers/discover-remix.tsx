@@ -133,7 +133,7 @@ return (
 
 }
 
-function FavoriteButton({ workerId, name }: { workerId: string; name: string }) {
+export function FavoriteButton({ workerId, name }: { workerId: string; name: string }) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { isAuthenticated, hydrated } = useAuthStore();
@@ -143,10 +143,13 @@ function FavoriteButton({ workerId, name }: { workerId: string; name: string }) 
     enabled: hydrated && isAuthenticated,
     staleTime: 30_000,
     queryFn: async () => {
-      const response = await api.get<{ items: { worker: { id: string } }[] }>(
+      const response = await api.get<{ worker: { id: string; profileId?: string | null } }[]>(
         '/api/v1/favorites',
       );
-      return (response.data?.items ?? []).map((favorite) => favorite.worker.id);
+      const list = Array.isArray(response.data) ? response.data : [];
+      return list.flatMap((favorite) =>
+        [favorite.worker.id, favorite.worker.profileId].filter(Boolean) as string[],
+      );
     },
   });
 

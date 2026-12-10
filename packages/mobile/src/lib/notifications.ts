@@ -32,8 +32,8 @@ export async function registerForPush() {
 }
 
 // Android only: set notification channel importance
-if (__DEV__) {
-  Notifications.setNotificationChannelAsync('default', {
+if (Platform.OS === 'android') {
+  void Notifications.setNotificationChannelAsync('default', {
     name: 'Default',
     importance: Notifications.AndroidImportance.HIGH,
     sound: 'default',

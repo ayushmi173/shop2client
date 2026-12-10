@@ -13,6 +13,20 @@ interface IntakeResult {
   urgency: 'NORMAL' | 'URGENT' | 'EMERGENCY';
   questions: string[];
   profession: { id: string; name: string; slug: string } | null;
+  priceBand?: {
+    min: number;
+    max: number;
+    median: number;
+    unit: 'visit' | 'hour';
+    sampleSize: number;
+    basis: string;
+  } | null;
+  jobSpec?: {
+    title: string;
+    description: string;
+    urgency: 'NORMAL' | 'URGENT' | 'EMERGENCY';
+    checklist: string[];
+  } | null;
   safetyMessage: string | null;
   provider: 'rules' | 'ollama';
   usedFallback: boolean;
@@ -149,10 +163,26 @@ export default function AiIntakePage() {
                 )}
               </div>
             )}
+            {result.priceBand && (
+              <div className="rounded-xl border border-primary/20 bg-primary/[0.04] p-4">
+                <p className="text-xs font-semibold uppercase tracking-wide text-primary">
+                  Estimated local price range
+                </p>
+                <p className="mt-1 text-xl font-bold tracking-tight">
+                  ₹{result.priceBand.min} – ₹{result.priceBand.max}{' '}
+                  <span className="text-sm font-normal text-muted-foreground">
+                    / {result.priceBand.unit}
+                  </span>
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Median ₹{result.priceBand.median} · {result.priceBand.basis}
+                </p>
+              </div>
+            )}
             {result.questions.map((question) => (
               <p key={question} className="text-sm text-muted-foreground">{question}</p>
             ))}
-            <div className="flex flex-col gap-3 pt-1 sm:flex-row">
+            <div className="flex flex-col flex-wrap gap-3 pt-1 sm:flex-row">
               <Button asChild className="flex-1">
                 <Link
                   href={result.profession
@@ -161,6 +191,9 @@ export default function AiIntakePage() {
                   onClick={() => {
                     try {
                       sessionStorage.setItem('mistripe:ai-job-draft', result.summary);
+                      if (result.jobSpec) {
+                        sessionStorage.setItem('mistripe:ai-job-spec', JSON.stringify(result.jobSpec));
+                      }
                     } catch {
                       // Search and booking still work if browser storage is unavailable.
                     }
@@ -170,6 +203,25 @@ export default function AiIntakePage() {
                   <ArrowRight className="size-4" />
                 </Link>
               </Button>
+              {result.profession && (
+                <Button asChild variant="secondary" className="flex-1">
+                  <Link
+                    href={`/requests/new?profession=${encodeURIComponent(result.profession.id)}&professionName=${encodeURIComponent(result.profession.name)}`}
+                    onClick={() => {
+                      try {
+                        sessionStorage.setItem('mistripe:ai-job-draft', result.summary);
+                        if (result.jobSpec) {
+                          sessionStorage.setItem('mistripe:ai-job-spec', JSON.stringify(result.jobSpec));
+                        }
+                      } catch {
+                        // Ignore storage failures.
+                      }
+                    }}
+                  >
+                    Broadcast to nearby pros
+                  </Link>
+                </Button>
+              )}
               <Button type="button" variant="outline" onClick={() => setResult(null)}>
                 Edit description
               </Button>
@@ -180,6 +232,9 @@ export default function AiIntakePage() {
                     onClick={() => {
                       try {
                         sessionStorage.setItem('mistripe:ai-job-draft', result.summary);
+                        if (result.jobSpec) {
+                          sessionStorage.setItem('mistripe:ai-job-spec', JSON.stringify(result.jobSpec));
+                        }
                       } catch {
                         // Browse is still available without session storage.
                       }

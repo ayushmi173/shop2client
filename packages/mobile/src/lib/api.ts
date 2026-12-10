@@ -82,6 +82,22 @@ class ApiClient {
     }
   }
 
+  private async parseJsonSafe(response: Response): Promise<any> {
+    const raw = await response.text();
+    if (!raw) return { success: response.ok };
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return {
+        success: false,
+        error: {
+          code: `HTTP_${response.status}`,
+          message: response.statusText || 'Unexpected server response',
+        },
+      };
+    }
+  }
+
   private async request<T>(
     endpoint: string,
     options: RequestInit = {},
@@ -90,14 +106,14 @@ class ApiClient {
     try {
       let token = await this.getAccessToken();
       let response = await this.fetchWithToken(url, options, token);
-      let data = await response.json();
+      let data = await this.parseJsonSafe(response);
 
       if (response.status === 401 && token && !endpoint.includes('/auth/refresh')) {
         const refreshedToken = await this.refreshAccessToken(token);
         if (refreshedToken) {
           token = refreshedToken;
           response = await this.fetchWithToken(url, options, token);
-          data = await response.json();
+          data = await this.parseJsonSafe(response);
         }
       }
 
@@ -199,13 +215,13 @@ class ApiClient {
         return fetch(url, { method: 'POST', headers, body: formData });
       };
       let response = await sendUpload(token);
-      let data = await response.json();
+      let data = await this.parseJsonSafe(response);
       if (response.status === 401 && token && !endpoint.includes('/auth/refresh')) {
         const refreshedToken = await this.refreshAccessToken(token);
         if (refreshedToken) {
           token = refreshedToken;
           response = await sendUpload(token);
-          data = await response.json();
+          data = await this.parseJsonSafe(response);
         }
       }
 

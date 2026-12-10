@@ -85,6 +85,18 @@ export class WorkersController {
     };
   }
 
+  @Get(':id/contact')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Get worker contact number for signed-in users' })
+  async getWorkerContact(@Param('id') id: string) {
+    const contact = await this.workersService.getWorkerContact(id);
+    return {
+      success: true,
+      data: contact,
+    };
+  }
+
   @Public()
   @Get(':id')
   @ApiOperation({ summary: 'Get worker details by ID' })
@@ -113,6 +125,19 @@ export class WorkersController {
     return {
       success: true,
       data: worker,
+    };
+  }
+
+  @Get('me/analytics')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.WORKER)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Get profile views, calls, acceptance rate, and earnings analytics' })
+  async getMyAnalytics(@CurrentUser() user: User) {
+    const analytics = await this.workersService.getWorkerAnalytics(user.id);
+    return {
+      success: true,
+      data: analytics,
     };
   }
 

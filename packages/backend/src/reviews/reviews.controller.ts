@@ -10,6 +10,7 @@ import {
   HttpStatus,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
+import { z } from 'zod';
 import {
   ReviewsService,
   CreateReviewSchema,
@@ -17,6 +18,16 @@ import {
   CreateReviewDto,
   WorkerResponseDto,
 } from './reviews.service';
+
+const ReportReviewSchema = z.object({
+  reason: z.string().trim().max(500).optional(),
+});
+
+function parsePosInt(raw: string | undefined, fallback: number): number {
+  if (!raw) return fallback;
+  const n = parseInt(raw, 10);
+  return Number.isFinite(n) && n > 0 ? n : fallback;
+}
 import { ZodValidate } from '../common/pipes';
 import { CurrentUser, Roles, Public } from '../common/decorators';
 import { JwtAuthGuard, RolesGuard } from '../common/guards';
@@ -30,6 +41,22 @@ export class ReviewsController {
   // ============================================
   // PUBLIC
   // ============================================
+
+  @Public()
+  @Get('featured')
+  @ApiOperation({ summary: 'Get top verified reviews for homepage testimonials' })
+  async getFeaturedReviews() {
+    const data = await this.reviewsService.getFeaturedReviews(3);
+    return { success: true, data };
+  }
+
+  @Public()
+  @Get('worker/:workerId/digest')
+  @ApiOperation({ summary: 'Get summarized customer feedback highlights for a worker' })
+  async getWorkerReviewDigest(@Param('workerId') workerId: string) {
+    const data = await this.reviewsService.getWorkerReviewDigest(workerId);
+    return { success: true, data };
+  }
 
   @Public()
   @Get('worker/:workerId')
@@ -52,10 +79,12 @@ export class ReviewsController {
 
     const result = await this.reviewsService.getWorkerReviews(
       workerId,
-      page ? parseInt(page, 10) : 1,
-      limit ? parseInt(limit, 10) : 10,
+      parsePosInt(page, 1),
+      parsePosInt(limit, 10),
       sortOption,
-      ratingFilter && ratingFilter >= 1 && ratingFilter <= 5 ? ratingFilter : undefined,
+      ratingFilter && Number.isFinite(ratingFilter) && ratingFilter >= 1 && ratingFilter <= 5
+        ? ratingFilter
+        : undefined,
     );
 
     return {
@@ -123,8 +152,8 @@ export class ReviewsController {
   ) {
     const result = await this.reviewsService.getReceivedReviews(
       user.id,
-      page ? parseInt(page, 10) : 1,
-      limit ? parseInt(limit, 10) : 20,
+      parsePosInt(page, 1),
+      parsePosInt(limit, 20),
     );
     return { success: true, ...result };
   }
@@ -176,9 +205,9 @@ export class ReviewsController {
   async reportReview(
     @CurrentUser() user: User,
     @Param('id') id: string,
-    @Body() body: { reason?: string },
+    @Body(ZodValidate(ReportReviewSchema)) body: { reason?: string },
   ) {
-    await this.reviewsService.reportReview(id, user.id, body?.reason);
+    await this.reviewsService.reportReview(id, user.id, body.reason);
     return {
       success: true,
       message: 'Review reported for moderation',

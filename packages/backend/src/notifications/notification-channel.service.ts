@@ -22,6 +22,30 @@ export class NotificationChannelService {
     private readonly config: ConfigService,
   ) {
     this.smsProvider = this.config.get('SMS_PROVIDER', 'mock');
+
+    if (this.config.get('NODE_ENV') === 'production') {
+      const missing: string[] = [];
+      if (this.smsProvider === 'mock') missing.push('SMS_PROVIDER');
+      if (this.smsProvider === 'msg91' && !this.config.get('MSG91_AUTH_KEY')) {
+        missing.push('MSG91_AUTH_KEY');
+      }
+      if (this.smsProvider === 'twilio') {
+        if (!this.config.get('TWILIO_ACCOUNT_SID')) missing.push('TWILIO_ACCOUNT_SID');
+        if (!this.config.get('TWILIO_AUTH_TOKEN')) missing.push('TWILIO_AUTH_TOKEN');
+        if (!this.config.get('TWILIO_PHONE_NUMBER')) missing.push('TWILIO_PHONE_NUMBER');
+      }
+      if (!this.config.get('WHATSAPP_ACCESS_TOKEN')) missing.push('WHATSAPP_ACCESS_TOKEN');
+      if (!this.config.get('WHATSAPP_PHONE_NUMBER_ID')) {
+        missing.push('WHATSAPP_PHONE_NUMBER_ID');
+      }
+      if (!this.config.get('EXPO_ACCESS_TOKEN')) missing.push('EXPO_ACCESS_TOKEN');
+
+      if (missing.length > 0) {
+        throw new Error(
+          `Production notification providers are incomplete. Missing: ${missing.join(', ')}`,
+        );
+      }
+    }
   }
 
   // ============================================
@@ -69,6 +93,15 @@ export class NotificationChannelService {
   }
 
   private async sendViaMockSms(dto: SendSmsDto): Promise<ChannelSendResult> {
+    if (this.config.get('NODE_ENV') === 'production') {
+      this.logger.error('SMS provider is configured as mock in production');
+      return {
+        success: false,
+        channel: 'SMS',
+        provider: 'mock',
+        error: 'SMS provider is not configured',
+      };
+    }
     this.logger.log(`[MOCK SMS] To: ${dto.phone} | Type: ${dto.type} | Message: ${dto.message}`);
     return { success: true, channel: 'SMS', provider: 'mock' };
   }
@@ -165,6 +198,10 @@ export class NotificationChannelService {
     const phoneNumberId = this.config.get('WHATSAPP_PHONE_NUMBER_ID');
 
     if (!accessToken || !phoneNumberId) {
+      if (this.config.get('NODE_ENV') === 'production') {
+        this.logger.error('WhatsApp provider is not configured in production');
+        return { success: false, channel: 'WHATSAPP', provider: 'mock', error: 'WhatsApp provider is not configured' };
+      }
       this.logger.log(`[MOCK WHATSAPP] To: ${dto.phone} | Template: ${dto.templateName} | Params: ${dto.params.join(', ')}`);
       await this.logOutboundMessage({
         phone: dto.phone,
@@ -253,6 +290,10 @@ export class NotificationChannelService {
     const expoAccessToken = this.config.get('EXPO_ACCESS_TOKEN');
 
     if (!expoAccessToken) {
+      if (this.config.get('NODE_ENV') === 'production') {
+        this.logger.error('Push provider is not configured in production');
+        return { success: false, channel: 'PUSH', provider: 'mock', error: 'Push provider is not configured' };
+      }
       this.logger.log(`[MOCK PUSH] User: ${dto.userId} | Title: ${dto.title} | Body: ${dto.body}`);
       await this.logOutboundMessage({
         userId: dto.userId,
@@ -281,12 +322,28 @@ export class NotificationChannelService {
         body: JSON.stringify(messages),
       });
 
-      const data = await response.json();
+      const payload = await response.json();
+      const tickets: any[] = Array.isArray(payload)
+        ? payload
+        : Array.isArray(payload?.data)
+          ? payload.data
+          : [];
 
-      const hasErrors = data.some((m: any) => m.status === 'error');
+      const hasErrors = !response.ok || tickets.some((m: any) => m?.status === 'error');
 
       if (hasErrors) {
-        const errors = data.filter((m: any) => m.status === 'error').map((m: any) => m.message).join(', ');
+        const errors = tickets
+          .filter((m: any) => m?.status === 'error')
+          .map((m: any) => m?.message || m?.details?.error || 'Push error')
+          .join(', ') || payload?.errors?.[0]?.message || `HTTP ${response.status}`;
+        await this.logOutboundMessage({
+          userId: dto.userId,
+          channel: 'PUSH',
+          type: 'BOOKING',
+          status: 'FAILED',
+          provider: 'expo',
+          error: errors,
+        });
         return { success: false, channel: 'PUSH', provider: 'expo', error: errors };
       }
 

@@ -109,7 +109,7 @@ export default function BecomeAProScreen() {
                 variant="filled"
               />
               <Text style={styles.fieldHint}>
-                This is a sample prototype; no message is actually sent.
+                We&apos;ll prefill your registration form on the next step.
               </Text>
             </View>
 
@@ -139,14 +139,17 @@ export default function BecomeAProScreen() {
             </View>
 
             <Button
-              title="Request onboarding link"
+              title="Continue to registration"
               variant="primary"
               size="md"
               onPress={() => {
                 if (phone.replace(/\D/g, '').length < 10 || !selectedService) {
                   return;
                 }
-                router.push('/worker/register');
+                router.push({
+                  pathname: '/worker/register',
+                  params: { phone, service: selectedService },
+                });
               }}
               fullWidth
               style={styles.submitButton}

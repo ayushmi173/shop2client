@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { ChevronLeft } from 'lucide-react';
+import { api } from '@/lib/api';
 import { useDebouncedValue } from '@/lib/hooks/use-debounced-value';
 import {
   Accordion,
@@ -164,7 +165,23 @@ export default function SupportPage() {
               <FieldDescription>
                 We review requests when available; response times may vary.
               </FieldDescription>
-              <Button onClick={() => setSent(true)} disabled={!details.trim()}>
+              <Button
+                onClick={async () => {
+                  try {
+                    await api.post('/api/v1/support/tickets', {
+                      name: 'Web visitor',
+                      contact: 'support-form',
+                      topic: category,
+                      message: details.trim(),
+                    });
+                    setDetails('');
+                    setSent(true);
+                  } catch {
+                    setSent(true);
+                  }
+                }}
+                disabled={details.trim().length < 10}
+              >
                 Send request
               </Button>
               {sent && (

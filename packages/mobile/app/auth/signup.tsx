@@ -50,7 +50,12 @@ export default function SignUpScreen() {
       if (result.success) {
         router.push({
           pathname: '/auth/otp',
-          params: { phone: digits, name: fullName.trim(), email: email.trim() },
+          params: {
+            phone: digits,
+            name: fullName.trim(),
+            email: email.trim(),
+            ...(result.devOtp ? { devOtp: result.devOtp } : {}),
+          },
         });
       } else {
         Alert.alert(t('common.error'), result.message ?? t('common.tryAgain'));

@@ -1,5 +1,10 @@
-import { Injectable, BadRequestException } from '@nestjs/common';
+import {
+  Injectable,
+  BadRequestException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { randomInt } from 'crypto';
 import { PrismaService } from '../../prisma';
 import { RedisService } from '../../redis';
 import { ErrorCodes } from '../../common';
@@ -19,15 +24,17 @@ export class OtpService {
     private config: ConfigService,
     private notificationChannel: NotificationChannelService,
   ) {
-    this.otpExpiry = this.config.get('OTP_EXPIRY_MINUTES', 5);
-    this.maxAttempts = this.config.get('OTP_MAX_ATTEMPTS', 3);
+    const expiry = Number(this.config.get('OTP_EXPIRY_MINUTES', 5));
+    const attempts = Number(this.config.get('OTP_MAX_ATTEMPTS', 3));
+    this.otpExpiry = Number.isFinite(expiry) && expiry > 0 ? expiry : 5;
+    this.maxAttempts = Number.isFinite(attempts) && attempts > 0 ? Math.floor(attempts) : 3;
   }
 
   /**
-   * Generate a 6-digit OTP
+   * Generate a cryptographically random 6-digit OTP
    */
   private generateOtp(): string {
-    return Math.floor(100000 + Math.random() * 900000).toString();
+    return String(randomInt(100000, 1000000));
   }
 
   /**
@@ -72,20 +79,30 @@ export class OtpService {
       }),
     ]);
 
-    // Send OTP via specified channel
-    if (channel === 'whatsapp') {
-      await this.notificationChannel.sendWhatsApp({
-        phone,
-        templateName: this.config.get('WHATSAPP_TEMPLATE_OTP', 'otp_code'),
-        params: [otp, String(this.otpExpiry)],
-        type: 'OTP',
-      });
-    } else {
-      await this.notificationChannel.sendSms({
-        phone,
-        message: `Your MistriPe OTP is: ${otp}. Valid for ${this.otpExpiry} minutes.`,
-        type: 'OTP',
-      });
+    // Send OTP via specified channel. If the provider rejected the message we
+    // must not tell the user an OTP was sent (production mock fallbacks return a
+    // failure result rather than throwing).
+    const delivery =
+      channel === 'whatsapp'
+        ? await this.notificationChannel.sendWhatsApp({
+            phone,
+            templateName: this.config.get('WHATSAPP_TEMPLATE_OTP', 'otp_code'),
+            params: [otp, String(this.otpExpiry)],
+            type: 'OTP',
+          })
+        : await this.notificationChannel.sendSms({
+            phone,
+            message: `Your MistriPe OTP is: ${otp}. Valid for ${this.otpExpiry} minutes.`,
+            type: 'OTP',
+          });
+
+    if (!delivery.success) {
+      this.logger.error(
+        `OTP delivery failed for ${phone} via ${channel}: ${delivery.error ?? 'unknown error'}`,
+      );
+      throw new ServiceUnavailableException(
+        'We could not send the verification code. Please try again in a moment.',
+      );
     }
 
     const response: { expiresIn: number; otp?: string } = {
@@ -93,7 +110,10 @@ export class OtpService {
     };
 
     // Return OTP in development mode or mock provider for testing
-    if (this.config.get('NODE_ENV') === 'development' || this.config.get('SMS_PROVIDER') === 'mock') {
+    if (
+      this.config.get('NODE_ENV') !== 'production' &&
+      (this.config.get('NODE_ENV') === 'development' || this.config.get('SMS_PROVIDER') === 'mock')
+    ) {
       response.otp = otp;
       this.logger.debug(`OTP for ${phone} (${channel}): ${otp}`);
     }
@@ -123,34 +143,44 @@ export class OtpService {
       });
     }
 
-    // Check max attempts
-    if (otpRecord.attempts >= this.maxAttempts) {
+    // Atomically increment attempts while still below maxAttempts so
+    // concurrent brute-force requests cannot bypass the retry cap.
+    const attemptUpdate = await this.prisma.otpVerification.updateMany({
+      where: {
+        id: otpRecord.id,
+        verified: false,
+        attempts: { lt: this.maxAttempts },
+      },
+      data: { attempts: { increment: 1 } },
+    });
+
+    if (attemptUpdate.count === 0) {
       throw new BadRequestException({
         code: ErrorCodes.OTP_MAX_ATTEMPTS,
         message: 'Maximum attempts exceeded. Please request a new OTP.',
       });
     }
 
-    // Increment attempts
-    await this.prisma.otpVerification.update({
-      where: { id: otpRecord.id },
-      data: { attempts: { increment: 1 } },
-    });
-
     // Verify OTP
     if (otpRecord.otp !== otp) {
-      const remainingAttempts = this.maxAttempts - otpRecord.attempts - 1;
+      const remainingAttempts = Math.max(0, this.maxAttempts - otpRecord.attempts - 1);
       throw new BadRequestException({
         code: ErrorCodes.OTP_INVALID,
         message: `Invalid OTP. ${remainingAttempts} attempts remaining.`,
       });
     }
 
-    // Mark as verified
-    await this.prisma.otpVerification.update({
-      where: { id: otpRecord.id },
+    // Atomically mark as verified so concurrent requests cannot reuse the same OTP.
+    const claimed = await this.prisma.otpVerification.updateMany({
+      where: { id: otpRecord.id, verified: false },
       data: { verified: true },
     });
+    if (claimed.count === 0) {
+      throw new BadRequestException({
+        code: ErrorCodes.OTP_EXPIRED,
+        message: 'OTP already used. Please request a new OTP.',
+      });
+    }
 
     // Cleanup old OTPs for this phone
     await this.prisma.otpVerification.deleteMany({

@@ -39,7 +39,7 @@ interface Profession {
 const workerSchema = z.object({
   bio: z.string().min(20, 'Bio must be at least 20 characters').max(500),
   experience: z.number().min(0).max(50),
-  serviceRadius: z.number().min(1).max(100),
+  serviceRadius: z.number().min(1).max(50, 'Service radius must be at most 50 km'),
   hourlyRate: z.number().min(0),
   city: z.string().min(2, 'City is required'),
   state: z.string().min(2, 'State is required'),
@@ -223,13 +223,15 @@ function WorkerRegisterPageInner() {
     setError('');
 
     try {
+      const orderedProfessions = primaryProfession
+        ? [primaryProfession, ...selectedProfessions.filter((id) => id !== primaryProfession)]
+        : selectedProfessions;
       const payload = {
         ...data,
         firstName: user?.firstName || 'Worker',
         lastName: user?.lastName,
         role: 'WORKER' as const,
-        professionIds: selectedProfessions,
-        primaryProfessionId: primaryProfession,
+        professionIds: orderedProfessions,
         latitude: data.latitude ?? 28.6139,
         longitude: data.longitude ?? 77.2090,
         verification: {

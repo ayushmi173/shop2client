@@ -3,6 +3,7 @@ import {
   Post,
   Get,
   Put,
+  Delete,
   Body,
   HttpCode,
   HttpStatus,
@@ -15,6 +16,7 @@ import {
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { Response } from 'express';
+import { z } from 'zod';
 import { AuthService, OAuthService } from './services';
 import {
   SendOtpSchema,
@@ -264,9 +266,9 @@ export class AuthController {
   @ApiResponse({ status: 200, description: 'Logged out successfully' })
   async logout(
     @CurrentUser() user: User,
-    @Body() body: { refreshToken?: string },
+    @Body() body?: { refreshToken?: string },
   ) {
-    await this.authService.logout(user.id, body.refreshToken);
+    await this.authService.logout(user.id, body?.refreshToken);
     return {
       success: true,
       message: 'Logged out successfully',
@@ -301,5 +303,41 @@ export class AuthController {
       message: 'Profile updated successfully',
       data: updated,
     };
+  }
+
+  @Get('addresses')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'List saved addresses for current user' })
+  async getAddresses(@CurrentUser() user: User) {
+    const data = await this.authService.getSavedAddresses(user.id);
+    return { success: true, data };
+  }
+
+  @Post('addresses')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Save a labeled address (Home, Office, etc.)' })
+  async addAddress(
+    @CurrentUser() user: User,
+    @Body(ZodValidate(z.object({
+      label: z.string().min(1).max(40),
+      address: z.string().min(1).max(300),
+      latitude: z.number().optional(),
+      longitude: z.number().optional(),
+      isDefault: z.boolean().optional(),
+    }))) body: { label: string; address: string; latitude?: number; longitude?: number; isDefault?: boolean },
+  ) {
+    const data = await this.authService.addSavedAddress(user.id, body);
+    return { success: true, message: 'Address saved', data };
+  }
+
+  @Delete('addresses/:id')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Delete a saved address' })
+  async deleteAddress(@CurrentUser() user: User, @Param('id') id: string) {
+    await this.authService.deleteSavedAddress(user.id, id);
+    return { success: true, message: 'Address removed' };
   }
 }

@@ -715,10 +715,13 @@ export default function WorkerRegisterScreen() {
         longitude: position.coords.longitude,
         city,
         state,
+        address: address.trim() || undefined,
         avatarUrl: selfieUrl,
-        selfieUrl,
-        aadhaarFrontUrl,
-        aadhaarBackUrl,
+        verification: {
+          selfieImage: selfieUrl || undefined,
+          aadhaarFrontImage: aadhaarFrontUrl || undefined,
+          aadhaarBackImage: aadhaarBackUrl || undefined,
+        },
       });
 
       if (response.success && response.data) {

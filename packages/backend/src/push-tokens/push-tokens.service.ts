@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma';
 import { createLogger } from '../common/logger/app-logger';
 import { Trace } from '../common/logger/trace.decorator';
@@ -11,33 +11,35 @@ export class PushTokenService {
 
   @Trace()
   async register(userId: string, token: string, platform: string) {
-    const existing = await this.prisma.pushToken.findFirst({
-      where: { userId, platform },
+    // Upsert by unique token so a different user logging in on the same device
+    // re-associates the token cleanly instead of hitting a P2002 unique violation.
+    const record = await this.prisma.pushToken.upsert({
+      where: { token },
+      update: { userId, platform, isActive: true, updatedAt: new Date() },
+      create: { userId, token, platform, isActive: true },
     });
-
-    if (existing) {
-      const updated = await this.prisma.pushToken.update({
-        where: { id: existing.id },
-        data: { token, isActive: true, updatedAt: new Date() },
-      });
-      this.logger.log(`Push token refreshed for user ${userId} (${platform})`);
-      return updated;
-    }
-
-    const created = await this.prisma.pushToken.create({
-      data: { userId, token, platform, isActive: true },
-    });
-    this.logger.log(`Push token registered for user ${userId} (${platform})`);
-    return created;
+    this.logger.log(`Push token registered/refreshed for user ${userId} (${platform})`);
+    return record;
   }
 
   @Trace()
-  async revoke(id: string) {
+  async revoke(id: string, userId: string) {
+    const existing = await this.prisma.pushToken.findUnique({
+      where: { id },
+      select: { id: true, userId: true },
+    });
+    if (!existing) {
+      throw new NotFoundException('Push token not found');
+    }
+    if (existing.userId !== userId) {
+      throw new ForbiddenException('You can only revoke your own push tokens');
+    }
+
     const revoked = await this.prisma.pushToken.update({
       where: { id },
       data: { isActive: false },
     });
-    this.logger.log(`Push token ${id} revoked`);
+    this.logger.log(`Push token ${id} revoked by user ${userId}`);
     return revoked;
   }
 

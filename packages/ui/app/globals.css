@@ -564,11 +564,22 @@
 @layer base {
   /* Input defaults live in the base layer so component utilities can override them */
   input, select, textarea {
-    @apply border-border text-sm transition-colors;
+    @apply border-input text-sm transition-colors;
   }
 
-  button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible {
+  select {
+    -webkit-appearance: none !important;
+    -moz-appearance: none !important;
+    appearance: none !important;
+    background-image: none !important;
+  }
+
+  button:focus-visible, a:focus-visible {
     @apply outline-none ring-2 ring-primary ring-offset-2;
+  }
+
+  input:focus-visible, select:focus-visible, textarea:focus-visible {
+    @apply outline-none border-ring ring-2 ring-ring/30;
   }
 }
 /* Reduced motion */

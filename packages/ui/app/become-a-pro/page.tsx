@@ -1,9 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ChevronLeft, ShieldCheck, WalletCards, CalendarDays } from 'lucide-react';
+import { api } from '@/lib/api';
 import {
   Button,
   Card,
@@ -31,7 +32,7 @@ const benefits = [
   },
 ];
 
-const services = [
+const fallbackServices = [
   { value: 'Plumber', label: 'Plumber' },
   { value: 'Electrician', label: 'Electrician' },
   { value: 'Home cleaner', label: 'Home cleaner' },
@@ -42,6 +43,20 @@ export default function BecomeAProPage() {
   const router = useRouter();
   const [mobile, setMobile] = useState('');
   const [service, setService] = useState('Plumber');
+  const [services, setServices] = useState(fallbackServices);
+
+  useEffect(() => {
+    api
+      .get<Array<{ name: string }>>('/api/v1/professions')
+      .then((res) => {
+        if (Array.isArray(res.data) && res.data.length > 0) {
+          setServices(res.data.map((p) => ({ value: p.name, label: p.name })));
+        }
+      })
+      .catch(() => {
+        // Keep fallback services if offline.
+      });
+  }, []);
 
   const digits = mobile.replace(/\D/g, '').slice(0, 10);
   const mobileIsValid = digits.length === 10;

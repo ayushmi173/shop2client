@@ -1,14 +1,14 @@
 import { BadRequestException } from '@nestjs/common';
 import sharp from 'sharp';
+import { readFile, unlink, writeFile } from 'fs/promises';
 import { createLogger } from '../logger/app-logger';
 
 const logger = createLogger('ImageOptimizer');
 
 /**
- * Images in this app are captured in the browser and sent to the API as base64
- * data URLs, which are then stored in Postgres (avatarUrl, worker documents).
- * Raw camera images are several megabytes of base64 each, so every image is
- * re-encoded here before it is persisted:
+ * Images in this app arrive in two ways: the web app sends base64 data URLs,
+ * and the mobile app sends multipart files. Camera photos and live photos are
+ * several megabytes each, so every image is re-encoded here before it is stored:
  *
  *  - auto-rotated using the EXIF orientation, metadata stripped
  *  - scaled down to a sane maximum for the way it is displayed
@@ -35,11 +35,13 @@ const PROFILES: Record<ImageKind, ImageProfile> = {
     format: 'webp',
     maxBase64Chars: 30_000_000, // ~22 MB of binary input
   },
-  // Aadhaar images are read by a human admin, so keep more resolution/quality.
+  // Aadhaar/PAN images are read by a human admin, so keep the text sharp.
+  // 1800px on the long edge at quality 84 is normally 80-90% smaller than the
+  // phone photo, while the number and address stay readable.
   document: {
-    maxWidth: 1600,
-    maxHeight: 1600,
-    quality: 82,
+    maxWidth: 1800,
+    maxHeight: 1800,
+    quality: 84,
     format: 'jpeg',
     maxBase64Chars: 40_000_000,
   },
@@ -50,8 +52,97 @@ const MAX_INPUT_PIXELS = 40_000_000;
 
 const DATA_URL_PATTERN = /^data:(image\/[a-z0-9.+-]+);base64,([\s\S]*)$/i;
 
+interface ImageFormatInfo {
+  mimeType: string;
+  extension: string;
+}
+
+const FORMAT_INFO: Record<string, ImageFormatInfo> = {
+  jpeg: { mimeType: 'image/jpeg', extension: '.jpg' },
+  png: { mimeType: 'image/png', extension: '.png' },
+  webp: { mimeType: 'image/webp', extension: '.webp' },
+  avif: { mimeType: 'image/avif', extension: '.avif' },
+  gif: { mimeType: 'image/gif', extension: '.gif' },
+  tiff: { mimeType: 'image/tiff', extension: '.tiff' },
+};
+
+const FALLBACK_FORMAT: ImageFormatInfo = { mimeType: 'image/jpeg', extension: '.jpg' };
+
+export interface OptimizedImage {
+  buffer: Buffer;
+  mimeType: string;
+  extension: string;
+}
+
 function isRemoteUrl(value: string): boolean {
   return /^https?:\/\//i.test(value);
+}
+
+/**
+ * Re-encode one image buffer. If the re-encoded copy is somehow larger than the
+ * input, the original bytes are returned with their real format.
+ */
+export async function optimizeImageBuffer(
+  buffer: Buffer,
+  kind: ImageKind,
+): Promise<OptimizedImage> {
+  const profile = PROFILES[kind];
+
+  const resize = () => {
+    const pipeline = sharp(buffer, {
+      failOn: 'error',
+      limitInputPixels: MAX_INPUT_PIXELS,
+    })
+      .rotate()
+      .resize({
+        width: profile.maxWidth,
+        height: profile.maxHeight,
+        fit: 'inside',
+        withoutEnlargement: true,
+      });
+
+    return profile.format === 'webp'
+      ? pipeline.webp({ quality: profile.quality, effort: 4 }).toBuffer()
+      : pipeline.jpeg({ quality: profile.quality, mozjpeg: true }).toBuffer();
+  };
+
+  const optimized = await resize();
+
+  if (optimized.length < buffer.length) {
+    return profile.format === 'webp'
+      ? { buffer: optimized, mimeType: 'image/webp', extension: '.webp' }
+      : { buffer: optimized, mimeType: 'image/jpeg', extension: '.jpg' };
+  }
+
+  const metadata = await sharp(buffer).metadata().catch(() => null);
+  const format = FORMAT_INFO[metadata?.format ?? ''] ?? FALLBACK_FORMAT;
+
+  return { buffer, ...format };
+}
+
+/**
+ * Optimize an image file saved on disk (multipart uploads). The file is
+ * replaced with the compressed copy, using the extension of the real output
+ * format. Returns the new path and size.
+ */
+export async function optimizeUploadedFile(
+  filePath: string,
+  kind: ImageKind,
+): Promise<{ path: string; size: number }> {
+  const raw = await readFile(filePath);
+  const optimized = await optimizeImageBuffer(raw, kind);
+
+  const targetPath = filePath.replace(/\.[^./\\]+$/, '') + optimized.extension;
+  await writeFile(targetPath, optimized.buffer);
+  if (targetPath !== filePath) {
+    await unlink(filePath).catch(() => undefined);
+  }
+
+  logger.debug(
+    `optimized ${kind} file: ${raw.length} -> ${optimized.buffer.length} bytes`,
+  );
+
+  return { path: targetPath, size: optimized.buffer.length };
 }
 
 /**
@@ -87,31 +178,13 @@ export async function optimizeDataUrlImage(
   }
 
   try {
-    const pipeline = sharp(buffer, {
-      failOn: 'error',
-      limitInputPixels: MAX_INPUT_PIXELS,
-    })
-      .rotate()
-      .resize({
-        width: profile.maxWidth,
-        height: profile.maxHeight,
-        fit: 'inside',
-        withoutEnlargement: true,
-      });
-
-    const optimized =
-      profile.format === 'webp'
-        ? await pipeline.webp({ quality: profile.quality, effort: 4 }).toBuffer()
-        : await pipeline.jpeg({ quality: profile.quality, mozjpeg: true }).toBuffer();
-
-    // If re-encoding somehow made it bigger, keep the smaller of the two.
-    const output = optimized.length < buffer.length ? optimized : buffer;
+    const optimized = await optimizeImageBuffer(buffer, kind);
 
     logger.debug(
-      `optimized ${kind}: ${buffer.length} -> ${output.length} bytes (${match[1]})`,
+      `optimized ${kind}: ${buffer.length} -> ${optimized.buffer.length} bytes (${match[1]})`,
     );
 
-    return `data:image/${profile.format};base64,${output.toString('base64')}`;
+    return `data:${optimized.mimeType};base64,${optimized.buffer.toString('base64')}`;
   } catch (error) {
     logger.warn(`Could not process ${kind} image: ${(error as Error).message}`);
     throw new BadRequestException('The uploaded image could not be processed');

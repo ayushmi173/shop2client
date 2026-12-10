@@ -35,14 +35,18 @@ export class NotificationPreferenceService {
       });
     }
 
-    const updated = await this.prisma.notificationPreference.update({
+    const updated = await this.prisma.notificationPreference.upsert({
       where: { userId },
-      data: dto,
+      update: dto,
+      create: {
+        userId,
+        sms: dto.sms ?? true,
+        whatsapp: dto.whatsapp ?? true,
+        push: dto.push ?? true,
+        inApp: dto.inApp ?? true,
+        marketing: dto.marketing ?? false,
+      },
     });
-
-    if (!updated) {
-      throw new NotFoundException('Preference not found');
-    }
 
     this.logger.log(
       `Notification preferences updated for user ${userId}: ${Object.keys(dto).join(', ')}`,

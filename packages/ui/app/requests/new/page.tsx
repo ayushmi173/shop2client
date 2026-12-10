@@ -8,13 +8,18 @@ import {
   ChevronLeft,
   ChevronRight,
   CheckCircle,
+  CreditCard,
+  Check,
   Loader2,
+  Clock3,
   LockKeyhole,
   MapPin,
   Minus,
+  Navigation,
   Phone,
   Plus,
   Star,
+  Wallet,
 } from 'lucide-react';
 import {
   Badge,
@@ -24,13 +29,36 @@ import {
   CardContent,
   Field,
   FieldLabel,
+  Input,
+  Select,
   Separator,
   Textarea,
 } from '@/components/design/ui';
 import { VerifiedBadge } from '@/components/design/verified-badge';
 import { api } from '@/lib/api';
+import { reverseGeocode } from '@/lib/location-suggestions';
+import { openRazorpayCheckout } from '@/lib/razorpay';
 import { useAuthStore } from '@/stores/auth';
 import type { WorkerDetail } from '@/types';
+
+type PaymentOrder = {
+  requestId: string;
+  orderId: string;
+  amount: number;
+  currency: string;
+  keyId: string;
+  description: string;
+};
+
+const WEEKDAYS = [
+  'SUNDAY',
+  'MONDAY',
+  'TUESDAY',
+  'WEDNESDAY',
+  'THURSDAY',
+  'FRIDAY',
+  'SATURDAY',
+] as const;
 
 function toIsoDate(date: Date) {
   const year = date.getFullYear();
@@ -45,11 +73,27 @@ function NewRequestPage() {
   const { isAuthenticated, isLoading: authLoading, hydrated, user } = useAuthStore();
   const workerParam = searchParams.get('worker');
   const slotParam = searchParams.get('slot');
+  const dateParam = searchParams.get('date');
+  const professionParam = searchParams.get('profession');
 
-  const [selectedDate, setSelectedDate] = useState<Date | undefined>(new Date());
+  const [selectedDate, setSelectedDate] = useState<Date | undefined>(() => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    if (dateParam) {
+      const parsed = new Date(`${dateParam}T00:00:00`);
+      if (!Number.isNaN(parsed.getTime()) && parsed >= today) return parsed;
+    }
+    return new Date();
+  });
   const [selectedTime, setSelectedTime] = useState('');
+  const [customTime, setCustomTime] = useState('');
   const [duration, setDuration] = useState(2);
   const [address, setAddress] = useState('');
+  const [coords, setCoords] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [title, setTitle] = useState('');
+  const [urgency, setUrgency] = useState<'NORMAL' | 'URGENT' | 'EMERGENCY'>('NORMAL');
+  const [selectedProfessionId, setSelectedProfessionId] = useState(professionParam || '');
   const [description, setDescription] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<'ONLINE' | 'LATER'>('LATER');
   const [verificationMode, setVerificationMode] = useState<'VERIFIED' | 'QUICK'>('VERIFIED');
@@ -59,6 +103,20 @@ function NewRequestPage() {
   useEffect(() => {
     if (description) return;
     try {
+      const rawSpec = sessionStorage.getItem('mistripe:ai-job-spec');
+      if (rawSpec) {
+        const spec = JSON.parse(rawSpec) as {
+          title?: string;
+          description?: string;
+          urgency?: 'NORMAL' | 'URGENT' | 'EMERGENCY';
+        };
+        if (spec.title) setTitle(spec.title);
+        if (spec.description) setDescription(spec.description);
+        if (spec.urgency) setUrgency(spec.urgency);
+        sessionStorage.removeItem('mistripe:ai-job-spec');
+        sessionStorage.removeItem('mistripe:ai-job-draft');
+        return;
+      }
       const draft = sessionStorage.getItem('mistripe:ai-job-draft');
       if (draft) {
         setDescription(draft);
@@ -68,6 +126,36 @@ function NewRequestPage() {
       // Booking remains usable if browser session storage is disabled.
     }
   }, [description]);
+
+  const { data: savedAddresses = [] } = useQuery({
+    queryKey: ['saved-addresses'],
+    queryFn: async () => {
+      const res = await api.get<Array<{
+        id: string;
+        label: string;
+        address: string;
+        latitude?: number | null;
+        longitude?: number | null;
+      }>>('/api/v1/auth/addresses');
+      return Array.isArray(res.data) ? res.data : [];
+    },
+    enabled: isAuthenticated,
+  });
+
+  const { data: professions = [] } = useQuery({
+    queryKey: ['professions-list'],
+    queryFn: async () => {
+      const response = await api.get<Array<{ id: string; name: string; slug: string }>>('/api/v1/professions');
+      return response.data ?? [];
+    },
+    enabled: !workerParam,
+  });
+
+  useEffect(() => {
+    if (!workerParam && !selectedProfessionId && professions.length > 0) {
+      setSelectedProfessionId(professions[0].id);
+    }
+  }, [workerParam, selectedProfessionId, professions]);
 
   const { data: worker, isLoading } = useQuery({
     queryKey: ['worker-booking', workerParam],
@@ -84,53 +172,147 @@ function NewRequestPage() {
   );
 
   const timeOptions = useMemo(() => {
-    if (slots.length === 0) return ['9:00 AM', '11:30 AM', '2:00 PM'];
-    const unique = new Map<string, string>();
-    for (const slot of slots) {
+    if (slots.length === 0) {
+      return [
+        { label: '9:00 AM', value: '09:00-10:00' },
+        { label: '11:30 AM', value: '11:30-12:30' },
+        { label: '2:00 PM', value: '14:00-15:00' },
+      ];
+    }
+    if (!selectedDate) return [];
+    const day = WEEKDAYS[selectedDate.getDay()];
+    const unique = new Map<string, { label: string; value: string }>();
+    for (const slot of slots.filter((item) => item.dayOfWeek === day)) {
       const [hour, minute] = slot.startTime.split(':').map(Number);
       const date = new Date();
       date.setHours(hour, minute ?? 0, 0, 0);
       const label = date.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
-      unique.set(label, `${slot.startTime}-${slot.endTime}`);
+      unique.set(label, { label, value: `${slot.startTime}-${slot.endTime}` });
     }
-    return Array.from(unique.keys());
-  }, [slots]);
+    return Array.from(unique.values());
+  }, [slots, selectedDate]);
 
   useEffect(() => {
-    if (timeOptions.length > 0 && !selectedTime) {
-      setSelectedTime(timeOptions[0]);
+    // A custom time is not in the published list, so keep it as it is.
+    if (selectedTime === 'custom') return;
+    if (timeOptions.length > 0 && !timeOptions.some((option) => option.value === selectedTime)) {
+      setSelectedTime(timeOptions[0].value);
+    } else if (timeOptions.length === 0) {
+      setSelectedTime('');
     }
   }, [timeOptions, selectedTime]);
 
   useEffect(() => {
-    if (slotParam && !selectedTime) {
-      const raw = decodeURIComponent(slotParam);
-      const time = raw.split('-').slice(1).join('-');
-      if (time) {
-        const [hour, minute] = time.split(':').map(Number);
-        const date = new Date();
-        date.setHours(hour, minute ?? 0, 0, 0);
-        setSelectedTime(date.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }));
+    if (!slotParam || selectedTime) return;
+    const raw = decodeURIComponent(slotParam);
+    if (raw.startsWith('custom-')) {
+      const time = raw.slice('custom-'.length);
+      if (/^\d{2}:\d{2}$/.test(time)) {
+        setCustomTime(time);
+        setSelectedTime('custom');
       }
+      return;
     }
-  }, [slotParam, selectedTime]);
+    const time = raw.split('-').slice(1).join('-');
+    if (time) {
+      const matching = timeOptions.find((option) => option.value.startsWith(time));
+      setSelectedTime(matching?.value ?? '');
+    }
+  }, [slotParam, selectedTime, timeOptions]);
 
   useEffect(() => {
-    if (!hydrated || authLoading) return;
-    if (!isAuthenticated) {
-      const returnUrl = `/requests/new?worker=${workerParam ?? ''}`;
-      router.push(`/auth?return=${encodeURIComponent(returnUrl)}`);
+    try {
+      const rawBooking = sessionStorage.getItem('mistripe:booking-draft');
+      if (rawBooking) {
+        const draft = JSON.parse(rawBooking) as {
+          address?: string;
+          title?: string;
+          description?: string;
+          duration?: number;
+          urgency?: 'NORMAL' | 'URGENT' | 'EMERGENCY';
+          paymentMethod?: 'ONLINE' | 'LATER';
+        };
+        if (draft.address) setAddress(draft.address);
+        if (draft.title) setTitle(draft.title);
+        if (draft.description) setDescription(draft.description);
+        if (draft.duration) setDuration(draft.duration);
+        if (draft.urgency) setUrgency(draft.urgency);
+        if (draft.paymentMethod) setPaymentMethod(draft.paymentMethod);
+        sessionStorage.removeItem('mistripe:booking-draft');
+      }
+    } catch {
+      // Ignore storage errors
     }
-  }, [hydrated, authLoading, isAuthenticated, router, workerParam]);
+  }, []);
 
   const primary = worker?.professions.find((p) => p.isPrimary) ?? worker?.professions[0];
+
+  useEffect(() => {
+    if (!worker?.professions.length) return;
+    const matched = professionParam
+      ? worker.professions.find((p) => p.id === professionParam || p.slug === professionParam)
+      : undefined;
+    setSelectedProfessionId((prev) => {
+      if (prev && worker.professions.some((p) => p.id === prev)) return prev;
+      return matched?.id ?? primary?.id ?? worker.professions[0].id;
+    });
+  }, [worker, professionParam, primary?.id]);
+
   const hourlyRate = worker?.hourlyRate ?? 0;
   const total = hourlyRate * duration;
+  const minimumCharge = worker?.minimumCharge ?? 0;
+  const estimatedTotal = worker && hourlyRate > 0 ? Math.max(total, minimumCharge) : total;
+
+  const handleUseCurrentLocation = () => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setError('Location is not supported by your browser.');
+      return;
+    }
+    setLocating(true);
+    setError('');
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const { latitude, longitude } = pos.coords;
+        setCoords({ latitude, longitude });
+        const place = await reverseGeocode(latitude, longitude);
+        setAddress(place?.displayName || `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`);
+        setLocating(false);
+      },
+      () => {
+        setError('Could not access your location. Please enter your address manually.');
+        setLocating(false);
+      },
+      { enableHighAccuracy: true, timeout: 10000 },
+    );
+  };
 
   const handleSubmit = async () => {
-    if (!worker) return;
+    if (!isAuthenticated) {
+      try {
+        sessionStorage.setItem(
+          'mistripe:booking-draft',
+          JSON.stringify({ address, title, description, duration, urgency, paymentMethod }),
+        );
+      } catch {
+        // Ignore storage errors
+      }
+      const qs = searchParams.toString();
+      const returnUrl = qs ? `/requests/new?${qs}` : '/requests/new';
+      router.push(`/auth?return=${encodeURIComponent(returnUrl)}`);
+      return;
+    }
+    if (!worker && workerParam) return;
+    const targetProfessionId = worker ? (selectedProfessionId || primary?.id) : selectedProfessionId;
+    if (!targetProfessionId) {
+      setError('Please select a service category.');
+      return;
+    }
     if (!selectedDate) {
       setError('Please choose a date.');
+      return;
+    }
+    if (selectedTime === 'custom' && !customTime) {
+      setError('Please choose your preferred time.');
       return;
     }
     if (!address.trim()) {
@@ -144,24 +326,87 @@ function NewRequestPage() {
 
     setSubmitting(true);
     setError('');
+    let bookingId: string | undefined;
     try {
-      const response = await api.post('/api/v1/service-requests', {
-        workerId: worker.userId,
-        professionId: primary?.id,
-        title: `Service request for ${primary?.name ?? 'service'}`,
-        description: description.trim(),
+      const professionName =
+        worker?.professions.find((p) => p.id === targetProfessionId)?.name ??
+        primary?.name ??
+        professions.find((p) => p.id === targetProfessionId)?.name ??
+        'service';
+      const durationNote = `Estimated duration: ${duration} ${duration === 1 ? 'hour' : 'hours'}.`;
+      const response = await api.post<{ id: string }>('/api/v1/service-requests', {
+        ...(worker ? { workerId: worker.userId } : {}),
+        professionId: targetProfessionId,
+        title: title.trim() || `Service request for ${professionName}`,
+        description: `${description.trim()}\n\n${durationNote}`,
         preferredDate: toIsoDate(selectedDate),
-        preferredTimeSlot: selectedTime || undefined,
-        urgency: 'NORMAL',
+        preferredTimeSlot:
+          selectedTime === 'custom' ? customTime || undefined : selectedTime || undefined,
+        urgency,
         verificationMode,
         serviceAddress: address.trim(),
-        paymentMethod,
+        ...(coords ? { serviceLatitude: coords.latitude, serviceLongitude: coords.longitude } : {}),
+        paymentMethod: worker ? paymentMethod : 'LATER',
       });
-      if (response.success) {
-        router.push('/requests');
+
+      bookingId = response.data?.id;
+      if (!response.success || !bookingId) {
+        throw { error: { message: 'Could not create the booking. Please try again.' } };
       }
+
+      if (paymentMethod !== 'ONLINE') {
+        router.push('/requests');
+        return;
+      }
+
+      // The API calculates the amount and opens the Razorpay order.
+      const orderResponse = await api.post<PaymentOrder>(
+        `/api/v1/service-requests/${bookingId}/payment/order`,
+        { durationHours: duration },
+      );
+      const order = orderResponse.data;
+
+      if (!order?.orderId) {
+        throw { error: { message: 'Could not start the online payment.' } };
+      }
+
+      const payment = await openRazorpayCheckout({
+        keyId: order.keyId,
+        orderId: order.orderId,
+        amount: order.amount,
+        currency: order.currency,
+        name: 'MistriPe',
+        description: order.description,
+        prefill: {
+          name: user ? `${user.firstName} ${user.lastName ?? ''}`.trim() : undefined,
+          contact: user?.phone ?? undefined,
+        },
+      });
+
+      // Paying is optional: the booking already exists when the customer
+      // closes the payment window.
+      if (!payment) {
+        router.push('/requests');
+        return;
+      }
+
+      await api.post(`/api/v1/service-requests/${bookingId}/payment/verify`, {
+        orderId: payment.razorpay_order_id,
+        razorpayPaymentId: payment.razorpay_payment_id,
+        razorpaySignature: payment.razorpay_signature,
+      });
+
+      router.push('/requests');
     } catch (err: any) {
-      setError(err?.error?.message || 'Could not create the booking. Please try again.');
+      const message =
+        err?.error?.message ||
+        err?.message ||
+        'Could not create the booking. Please try again.';
+      setError(
+        bookingId
+          ? `${message} Your booking is saved, so you can pay from the request later.`
+          : message,
+      );
     } finally {
       setSubmitting(false);
     }
@@ -175,7 +420,7 @@ function NewRequestPage() {
     );
   }
 
-  if (!worker) {
+  if (!worker && workerParam) {
     return (
       <div className="mx-auto w-full max-w-3xl px-4 py-16 text-center sm:px-8">
         <h1 className="text-2xl font-semibold">Professional not found</h1>
@@ -186,23 +431,24 @@ function NewRequestPage() {
     );
   }
 
-  const name = `${worker.user.firstName} ${worker.user.lastName ?? ''}`.trim();
+  const isBroadcast = !worker;
+  const name = worker ? `${worker.user.firstName} ${worker.user.lastName ?? ''}`.trim() : 'Nearby verified pros';
 
   return (
     <main className="mx-auto w-full max-w-7xl px-4 pb-32 pt-3 sm:p-8 lg:pb-8">
       {/* Phone header, as in the mobile booking screen */}
       <header className="relative mb-4 flex h-12 items-center justify-between border-b border-border lg:hidden">
         <Link
-          href={`/worker/${worker.id}`}
+          href={worker ? `/worker/${worker.id}` : '/workers'}
           className="flex h-11 items-center gap-1 text-primary"
         >
           <ChevronLeft className="size-5" />
           <span className="w-[calc(100vw-9rem)] truncate text-sm">
-            {worker.user.firstName}&apos;s profile
+            {worker ? `${worker.user.firstName}'s profile` : 'Discover'}
           </span>
         </Link>
         <h1 className="absolute left-1/2 -translate-x-1/2 text-base font-semibold">
-          Book service
+          {isBroadcast ? 'Broadcast lead' : 'Book service'}
         </h1>
       </header>
 
@@ -211,56 +457,171 @@ function NewRequestPage() {
           Discover
         </Link>
         <ChevronRight className="h-4 w-4 text-muted-foreground" />
-        <Link href={`/worker/${worker.id}`} className="text-muted-foreground hover:text-foreground">
-          {name}
-        </Link>
-        <ChevronRight className="h-4 w-4 text-muted-foreground" />
-        <span className="font-medium">Book service</span>
+        {worker ? (
+          <>
+            <Link href={`/worker/${worker.id}`} className="text-muted-foreground hover:text-foreground">
+              {name}
+            </Link>
+            <ChevronRight className="h-4 w-4 text-muted-foreground" />
+          </>
+        ) : null}
+        <span className="font-medium">{isBroadcast ? 'Broadcast lead' : 'Book service'}</span>
       </nav>
 
       <div className="mb-6 sm:mb-8">
-        <h1 className="hidden text-3xl font-semibold tracking-tight sm:block">Book your service</h1>
+        <h1 className="hidden text-3xl font-semibold tracking-tight sm:block">
+          {isBroadcast ? 'Post an open job to nearby pros' : 'Book your service'}
+        </h1>
         <p className="text-sm text-muted-foreground sm:mt-2 sm:text-base">
-          Choose a time that works for you.
+          {isBroadcast
+            ? 'Nearby verified professionals in your trade will receive your request and send a quote.'
+            : 'Choose a time that works for you.'}
         </p>
       </div>
 
       <div className="grid items-start gap-8 lg:grid-cols-12">
         <div className="flex flex-col gap-6 lg:col-span-7">
-          <Card className="rounded-xl border-border shadow-none">
-            <CardContent className="flex items-center gap-4 p-5">
-              {worker.user.avatarUrl ? (
-                <img src={worker.user.avatarUrl} alt={name} className="h-16 w-16 rounded-lg object-cover" />
-              ) : (
-                <div className="flex h-16 w-16 items-center justify-center rounded-lg bg-primary/10 text-xl font-semibold text-primary">
-                  {name.charAt(0)}
+          {worker ? (
+            <Card className="rounded-xl border-border shadow-none">
+              <CardContent className="flex flex-col gap-4 p-5">
+                <div className="flex items-center gap-4">
+                  {worker.user.avatarUrl ? (
+                    <img src={worker.user.avatarUrl} alt={name} className="h-16 w-16 rounded-lg object-cover" />
+                  ) : (
+                    <div className="flex h-16 w-16 items-center justify-center rounded-lg bg-primary/10 text-xl font-semibold text-primary">
+                      {name.charAt(0)}
+                    </div>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="text-base font-semibold">{name}</h2>
+                      {worker.verificationStatus === 'VERIFIED' && <VerifiedBadge size={16} />}
+                      {!worker.isAvailable && (
+                        <Badge variant="outline" className="border-amber-500/40 text-amber-700 dark:text-amber-300">
+                          Currently unavailable
+                        </Badge>
+                      )}
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-center gap-1 text-sm text-muted-foreground">
+                      <Star className="h-4 w-4 fill-chart-3 text-chart-3" />
+                      <span className="font-medium text-foreground">
+                        {worker.averageRating ? worker.averageRating.toFixed(1) : 'New'}
+                      </span>
+                      <span>({worker.totalReviews})</span>
+                      <span className="px-1">·</span>
+                      <span>{worker.hourlyRate != null ? `₹${Math.round(worker.hourlyRate)}/hr` : 'Rate on request'}</span>
+                    </div>
+                  </div>
                 </div>
-              )}
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-base font-semibold">{name}</h2>
-                  {worker.verificationStatus === 'VERIFIED' && <VerifiedBadge size={16} />}
-                </div>
-                <div className="mt-1 flex flex-wrap items-center gap-1 text-sm text-muted-foreground">
-                  <Star className="h-4 w-4 fill-chart-3 text-chart-3" />
-                  <span className="font-medium text-foreground">
-                    {worker.averageRating ? worker.averageRating.toFixed(1) : 'New'}
-                  </span>
-                  <span>({worker.totalReviews})</span>
-                  <span className="px-1">·</span>
-                  <span>{worker.hourlyRate != null ? `₹${Math.round(worker.hourlyRate)}/hr` : 'Rate on request'}</span>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+                {worker.professions.length > 1 && (
+                  <Field>
+                    <FieldLabel htmlFor="worker-profession">Service needed</FieldLabel>
+                    <Select
+                      id="worker-profession"
+                      value={selectedProfessionId}
+                      onChange={(e) => setSelectedProfessionId(e.target.value)}
+                      className="mt-1.5 h-10 rounded-xl"
+                      options={worker.professions.map((p) => ({
+                        value: p.id,
+                        label: p.name,
+                      }))}
+                    />
+                  </Field>
+                )}
+                <Field>
+                  <FieldLabel>Urgency</FieldLabel>
+                  <div className="mt-1.5 flex flex-wrap gap-2">
+                    {(['NORMAL', 'URGENT', 'EMERGENCY'] as const).map((level) => (
+                      <Button
+                        key={level}
+                        type="button"
+                        size="sm"
+                        variant={urgency === level ? 'default' : 'outline'}
+                        onClick={() => setUrgency(level)}
+                      >
+                        {level}
+                      </Button>
+                    ))}
+                  </div>
+                </Field>
+              </CardContent>
+            </Card>
+          ) : (
+            <Card className="rounded-xl border-border shadow-none">
+              <CardContent className="flex flex-col gap-4 p-5">
+                <Field>
+                  <FieldLabel htmlFor="broadcast-profession">Service category</FieldLabel>
+                  <Select
+                    id="broadcast-profession"
+                    value={selectedProfessionId}
+                    onChange={(e) => setSelectedProfessionId(e.target.value)}
+                    className="mt-1.5 h-10 rounded-xl"
+                    options={professions.map((p) => ({
+                      value: p.id,
+                      label: p.name,
+                    }))}
+                  />
+                </Field>
+                <Field>
+                  <FieldLabel>Urgency</FieldLabel>
+                  <div className="mt-1.5 flex gap-2">
+                    {(['NORMAL', 'URGENT', 'EMERGENCY'] as const).map((level) => (
+                      <Button
+                        key={level}
+                        type="button"
+                        size="sm"
+                        variant={urgency === level ? 'default' : 'outline'}
+                        onClick={() => setUrgency(level)}
+                      >
+                        {level}
+                      </Button>
+                    ))}
+                  </div>
+                </Field>
+              </CardContent>
+            </Card>
+          )}
 
           <section aria-labelledby="choose-date" className="flex flex-col gap-3">
-            <h2 id="choose-date" className="text-lg font-semibold">
-              Choose a date
-            </h2>
+            <div className="flex items-center justify-between gap-3">
+              <h2 id="choose-date" className="text-lg font-semibold">
+                Choose a date
+              </h2>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={selectedDate && toIsoDate(selectedDate) === toIsoDate(new Date()) ? 'default' : 'outline'}
+                  onClick={() => setSelectedDate(new Date())}
+                >
+                  Today
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={(() => {
+                    const tmr = new Date();
+                    tmr.setDate(tmr.getDate() + 1);
+                    return selectedDate && toIsoDate(selectedDate) === toIsoDate(tmr) ? 'default' : 'outline';
+                  })()}
+                  onClick={() => {
+                    const tmr = new Date();
+                    tmr.setDate(tmr.getDate() + 1);
+                    setSelectedDate(tmr);
+                  }}
+                >
+                  Tomorrow
+                </Button>
+              </div>
+            </div>
             <Card className="rounded-xl border-border shadow-none">
               <CardContent className="flex justify-center p-5">
-                <Calendar selected={selectedDate} onSelect={setSelectedDate} className="max-w-sm" />
+                <Calendar
+                  selected={selectedDate}
+                  minDate={new Date()}
+                  onSelect={setSelectedDate}
+                  className="max-w-sm"
+                />
               </CardContent>
             </Card>
           </section>
@@ -269,85 +630,183 @@ function NewRequestPage() {
             <h2 id="pick-time" className="text-lg font-semibold">
               Pick a start time
             </h2>
-            {timeOptions.length === 0 ? (
-              <p className="rounded-lg bg-muted px-3 py-3 text-sm text-muted-foreground">
-                {slots.length === 0
-                  ? `${worker.user.firstName} hasn't published availability yet. Pick another date or message them.`
-                  : `No times on this date. Choose another day to see ${worker.user.firstName}'s availability.`}
-              </p>
-            ) : (
+            {timeOptions.length > 0 ? (
               <div className="flex flex-wrap gap-3">
                 {timeOptions.map((time) => (
                   <Button
-                    key={time}
-                    variant={selectedTime === time ? 'default' : 'outline'}
+                    key={time.value}
+                    variant={selectedTime === time.value ? 'default' : 'outline'}
                     className="h-11 flex-1"
-                    onClick={() => setSelectedTime(time)}
+                    onClick={() => setSelectedTime(time.value)}
                   >
-                    {time}
+                    {time.label}
                   </Button>
                 ))}
+                <Button
+                  variant={selectedTime === 'custom' ? 'default' : 'outline'}
+                  className="h-11 flex-1"
+                  onClick={() => setSelectedTime('custom')}
+                >
+                  Custom time
+                </Button>
+              </div>
+            ) : (
+              <p className="rounded-lg bg-muted px-3 py-3 text-sm text-muted-foreground">
+                {slots.length === 0
+                  ? `${worker?.user.firstName ?? 'This professional'} hasn't published availability yet. You can still pick a custom time.`
+                  : 'No published times on this date. You can still pick a custom time.'}
+              </p>
+            )}
+            {selectedTime === 'custom' && (
+              <div className="rounded-xl border border-border bg-card p-4">
+                <label htmlFor="custom-start-time" className="text-sm font-medium">
+                  Your preferred start time
+                </label>
+                <Input
+                  id="custom-start-time"
+                  type="time"
+                  value={customTime}
+                  onChange={(event) => setCustomTime(event.target.value)}
+                  className="mt-2 h-11 rounded-xl px-3.5"
+                />
+                <p className="mt-1.5 text-xs text-muted-foreground">
+                  The professional will confirm this time with you.
+                </p>
               </div>
             )}
-            {slots.length > 0 && (
+            {slots.length > 0 && worker && timeOptions.length > 0 && (
               <p className="text-xs text-muted-foreground">
                 Based on {worker.user.firstName}&apos;s availability.
               </p>
             )}
           </section>
 
-          <section aria-label="Service duration" className="flex items-center justify-between gap-4">
-            <h2 className="text-lg font-semibold">Service duration</h2>
-            <div className="flex items-center gap-4">
+          <section
+            aria-label="Service duration"
+            className="flex items-center justify-between gap-4 rounded-xl border border-border bg-card p-4"
+          >
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                <Clock3 className="size-5" />
+              </span>
+              <div className="min-w-0">
+                <h2 className="text-sm font-semibold">Service duration</h2>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  Used to calculate the initial estimate
+                </p>
+              </div>
+            </div>
+            <div className="flex shrink-0 items-center gap-2 rounded-lg bg-muted/60 p-1">
               <Button
                 variant="outline"
                 size="icon"
                 aria-label="Decrease duration"
-                className="h-11 w-11"
+                className="h-9 w-9 border-transparent bg-background shadow-sm"
                 onClick={() => setDuration((value) => Math.max(1, value - 1))}
+                disabled={duration === 1}
               >
                 <Minus className="h-4 w-4" />
               </Button>
-              <span className="min-w-16 text-center text-sm font-medium">
+              <span className="min-w-20 text-center text-sm font-semibold">
                 {duration} {duration === 1 ? 'hour' : 'hours'}
               </span>
               <Button
                 variant="outline"
                 size="icon"
                 aria-label="Increase duration"
-                className="h-11 w-11"
+                className="h-9 w-9 border-transparent bg-background shadow-sm"
                 onClick={() => setDuration((value) => Math.min(8, value + 1))}
+                disabled={duration === 8}
               >
                 <Plus className="h-4 w-4" />
               </Button>
             </div>
           </section>
 
-          <Card className="rounded-xl border-border shadow-none">
-            <CardContent className="flex flex-col gap-3 p-5">
-              <div className="flex items-start gap-3">
-                <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-                <Field className="flex-1">
-                  <FieldLabel htmlFor="service-address">Service address</FieldLabel>
-                  <input
-                    id="service-address"
-                    value={address}
-                    onChange={(event) => setAddress(event.target.value)}
-                    placeholder="Flat, street, area, city"
-                    className="mt-1.5 h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
-                  />
-                </Field>
-              </div>
-              <Separator />
+          <Card className="rounded-2xl border-border/70 shadow-sm">
+            <CardContent className="flex flex-col gap-5 p-5 sm:p-6">
               <Field>
-                <FieldLabel htmlFor="service-description">What do you need help with?</FieldLabel>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <FieldLabel
+                    htmlFor="service-address"
+                    className="flex items-center gap-2 text-sm font-semibold"
+                  >
+                    <span className="flex size-7 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                      <MapPin className="size-3.5" />
+                    </span>
+                    Service address
+                  </FieldLabel>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleUseCurrentLocation}
+                    disabled={locating}
+                    className="h-8 gap-1.5 text-xs"
+                  >
+                    {locating ? (
+                      <Loader2 className="size-3.5 animate-spin" />
+                    ) : (
+                      <Navigation className="size-3.5" />
+                    )}
+                    {locating ? 'Locating…' : 'Use current location'}
+                  </Button>
+                </div>
+                {savedAddresses.length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {savedAddresses.map((saved) => (
+                      <Button
+                        key={saved.id}
+                        type="button"
+                        size="sm"
+                        variant={address === saved.address ? 'default' : 'outline'}
+                        className="h-7 rounded-full px-3 text-xs"
+                        onClick={() => {
+                          setAddress(saved.address);
+                          if (typeof saved.latitude === 'number' && typeof saved.longitude === 'number') {
+                            setCoords({ latitude: saved.latitude, longitude: saved.longitude });
+                          } else {
+                            setCoords(null);
+                          }
+                        }}
+                      >
+                        <MapPin className="mr-1 size-3" />
+                        {saved.label}
+                      </Button>
+                    ))}
+                  </div>
+                )}
+                <Input
+                  id="service-address"
+                  value={address}
+                  onChange={(event) => {
+                    setAddress(event.target.value);
+                    if (coords) setCoords(null);
+                  }}
+                  placeholder="Flat, street, area, city"
+                  className="mt-2 h-11 rounded-xl px-3.5"
+                />
+                <p className="mt-1.5 text-xs text-muted-foreground">
+                  Where should the professional arrive?
+                </p>
+              </Field>
+              <Field>
+                <FieldLabel
+                  htmlFor="service-description"
+                  className="text-sm font-semibold"
+                >
+                  What do you need help with?
+                </FieldLabel>
                 <Textarea
                   id="service-description"
                   value={description}
                   onChange={(event) => setDescription(event.target.value)}
                   placeholder={`e.g. ${primary?.name ?? 'Service'} visit for a repair`}
-                  className="mt-1.5"
+                  className="mt-2 min-h-28 rounded-xl"
                 />
+                <p className="mt-1.5 text-xs text-muted-foreground">
+                  Add details so the professional can arrive prepared.
+                </p>
               </Field>
             </CardContent>
           </Card>
@@ -368,61 +827,146 @@ function NewRequestPage() {
                 <span>Platform fee</span>
                 <span>₹0</span>
               </div>
+              {worker?.minimumCharge != null && (
+                <div className="flex items-center justify-between gap-4 text-sm text-muted-foreground">
+                  <span>Minimum visit charge</span>
+                  <span>₹{Math.round(worker.minimumCharge)}</span>
+                </div>
+              )}
               <Separator />
-              <div className="flex items-center justify-between gap-4">
-                <span className="text-sm font-medium">Amount held securely</span>
-                <span className="text-xl font-semibold">₹{Math.round(total)}</span>
-              </div>
-              <p className="text-sm text-muted-foreground">
-                No payment is released until the job is complete.
-              </p>
+               <div className="flex items-center justify-between gap-4">
+                 <span className="text-sm font-medium">Estimated service amount</span>
+                 <span className="text-xl font-semibold">₹{Math.round(estimatedTotal)}</span>
+               </div>
+               <p className="text-sm text-muted-foreground">
+                 The final amount is confirmed with the professional before work begins.
+               </p>
 
-              <h3 className="text-sm font-semibold">How would you like to pay?</h3>
-              <div className="flex gap-2">
-                <Button
-                  onClick={() => setPaymentMethod('ONLINE')}
-                  variant={paymentMethod === 'ONLINE' ? 'default' : 'outline'}
-                  className="flex-1 h-10 text-sm"
-                >
-                  Pay online now · ₹{Math.round(total)}
-                </Button>
-                <Button
-                  onClick={() => setPaymentMethod('LATER')}
-                  variant={paymentMethod === 'LATER' ? 'default' : 'outline'}
-                  className="flex-1 h-10 text-sm"
-                >
-                  Pay later to worker
-                </Button>
-              </div>
-              <p className="text-sm text-muted-foreground">
-                {paymentMethod === 'ONLINE'
-                  ? 'Amount will be collected online before the job starts.'
-                  : 'You can pay the worker directly (cash/UPI) after the job is done.'}
-              </p>
+                <div className="flex items-end justify-between gap-3">
+                  <div>
+                    <h3 className="text-sm font-semibold">Payment preference</h3>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Choose how you want to settle this booking.
+                    </p>
+                  </div>
+                  <Wallet className="size-5 text-muted-foreground" />
+                </div>
+                <div className="grid grid-cols-1 gap-3">
+                  {[
+                    {
+                      id: 'ONLINE' as const,
+                      icon: CreditCard,
+                      title: 'Pay online now',
+                      description: 'UPI, cards or netbanking via Razorpay',
+                      disabled: Math.round(total) < 1,
+                    },
+                    {
+                      id: 'LATER' as const,
+                      icon: Wallet,
+                      title: 'Pay after the service',
+                      description: 'Pay the professional by cash or UPI',
+                      disabled: false,
+                    },
+                  ].map((option) => {
+                    const selected = paymentMethod === option.id;
+                    const Icon = option.icon;
+                    return (
+                      <button
+                        key={option.id}
+                        type="button"
+                        aria-pressed={selected}
+                        disabled={option.disabled}
+                        onClick={() => setPaymentMethod(option.id)}
+                        className={`flex min-h-[68px] items-center gap-3 rounded-xl border px-3.5 py-3 text-left transition-colors ${
+                          selected
+                            ? 'border-primary bg-primary/5 ring-1 ring-primary/20'
+                            : 'border-border bg-background hover:border-primary/40 hover:bg-muted/30'
+                        } ${option.disabled ? 'cursor-not-allowed opacity-50' : ''}`}
+                      >
+                        <span
+                          className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${
+                            selected ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'
+                          }`}
+                        >
+                          <Icon className="size-4" />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-sm font-medium">{option.title}</span>
+                          <span className="mt-0.5 block text-xs text-muted-foreground">
+                            {option.description}
+                          </span>
+                        </span>
+                        <span
+                          className={`flex size-5 shrink-0 items-center justify-center rounded-full border ${
+                            selected ? 'border-primary bg-primary text-primary-foreground' : 'border-border'
+                          }`}
+                        >
+                          {selected && <Check className="size-3.5" />}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+               {paymentMethod === 'ONLINE' && Math.round(total) < 1 && (
+                 <p className="text-xs text-muted-foreground">
+                   Online payment needs an hourly rate. Ask the professional to quote a price first.
+                 </p>
+               )}
 
               <Separator />
               <div>
-                <h3 className="text-sm font-semibold">Service safety verification</h3>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  OTP verification is recommended. You can choose Quick mode to skip both codes.
-                </p>
-                <div className="mt-3 grid grid-cols-1 gap-2">
-                  <Button
-                    variant={verificationMode === 'VERIFIED' ? 'default' : 'outline'}
-                    className="h-auto min-h-10 justify-start whitespace-normal py-2 text-left"
-                    onClick={() => setVerificationMode('VERIFIED')}
-                  >
-                    <CheckCircle className="mr-2 size-4 shrink-0" />
-                    Verified mode · require check-in & check-out OTPs
-                  </Button>
-                  <Button
-                    variant={verificationMode === 'QUICK' ? 'default' : 'outline'}
-                    className="h-auto min-h-10 justify-start whitespace-normal py-2 text-left"
-                    onClick={() => setVerificationMode('QUICK')}
-                  >
-                    Quick mode · skip OTPs (timestamps are still recorded)
-                  </Button>
-                </div>
+                 <div className="flex items-end justify-between gap-3">
+                   <div>
+                     <h3 className="text-sm font-semibold">Service safety</h3>
+                     <p className="mt-1 text-xs text-muted-foreground">
+                       OTPs help both sides verify the start and finish of the job.
+                     </p>
+                   </div>
+                   <CheckCircle className="size-5 text-primary" />
+                 </div>
+                 <div className="mt-3 grid grid-cols-1 gap-3">
+                   {[
+                     {
+                       id: 'VERIFIED' as const,
+                       title: 'Verified mode',
+                       description: 'Check-in and check-out OTPs required',
+                     },
+                     {
+                       id: 'QUICK' as const,
+                       title: 'Quick mode',
+                       description: 'Skip OTPs; timestamps are still recorded',
+                     },
+                   ].map((option) => {
+                     const selected = verificationMode === option.id;
+                     return (
+                       <button
+                         key={option.id}
+                         type="button"
+                         aria-pressed={selected}
+                         onClick={() => setVerificationMode(option.id)}
+                         className={`flex min-h-[62px] items-center gap-3 rounded-xl border px-3.5 py-3 text-left transition-colors ${
+                           selected
+                             ? 'border-primary bg-primary/5 ring-1 ring-primary/20'
+                             : 'border-border bg-background hover:border-primary/40 hover:bg-muted/30'
+                         }`}
+                       >
+                         <span className="min-w-0 flex-1">
+                           <span className="block text-sm font-medium">{option.title}</span>
+                           <span className="mt-0.5 block text-xs text-muted-foreground">
+                             {option.description}
+                           </span>
+                         </span>
+                         <span
+                           className={`flex size-5 shrink-0 items-center justify-center rounded-full border ${
+                             selected ? 'border-primary bg-primary text-primary-foreground' : 'border-border'
+                           }`}
+                         >
+                           {selected && <Check className="size-3.5" />}
+                         </span>
+                       </button>
+                     );
+                   })}
+                 </div>
               </div>
 
               {error && (
@@ -432,16 +976,14 @@ function NewRequestPage() {
               <Button
                 className="hidden h-12 w-full text-base font-semibold lg:flex"
                 onClick={handleSubmit}
-                disabled={submitting || !isAuthenticated}
+                disabled={submitting}
               >
                 {submitting ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
-                  <>
-                    {paymentMethod === 'ONLINE'
-                      ? `Confirm booking & pay · ₹${Math.round(total)}`
-                      : `Book without payment · Pay later`}
-                  </>
+                  <>{paymentMethod === 'ONLINE'
+                    ? `Confirm booking & pay · ₹${Math.round(estimatedTotal)}`
+                    : `Book without payment · Pay later`}</>
                 )}
               </Button>
               {!isAuthenticated && (
@@ -449,13 +991,15 @@ function NewRequestPage() {
                   Sign in to confirm this booking.
                 </p>
               )}
-              <a
-                href={`tel:${worker.user.phone}`}
-                className="flex h-12 w-full items-center justify-center gap-2 rounded-lg border border-border text-base font-semibold text-foreground"
-              >
-                <Phone className="h-4 w-4 text-muted-foreground" />
-                Call {worker.user.firstName} · {worker.user.phone}
-              </a>
+              {worker?.user?.phone && (
+                <a
+                  href={`tel:${worker.user.phone}`}
+                  className="flex h-12 w-full items-center justify-center gap-2 rounded-lg border border-border text-base font-semibold text-foreground"
+                >
+                  <Phone className="h-4 w-4 text-muted-foreground" />
+                  Call {worker.user.firstName} · {worker.user.phone}
+                </a>
+              )}
               <p className="text-center text-xs text-muted-foreground">
                 Speak directly — no booking payment needed
               </p>
@@ -463,7 +1007,11 @@ function NewRequestPage() {
           </Card>
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <LockKeyhole className="h-4 w-4 shrink-0" />
-            <span>Secure payment</span>
+            <span>
+              {paymentMethod === 'ONLINE'
+                ? 'Secure payment by Razorpay. Your booking is saved even if you close the payment window.'
+                : 'Payment is arranged directly with the professional'}
+            </span>
           </div>
           <p className="text-sm text-muted-foreground">
             Need help?{' '}
@@ -488,21 +1036,21 @@ function NewRequestPage() {
           </p>
         )}
         <div className="flex items-center justify-between gap-3">
-          <div>
-            <p className="text-xs text-muted-foreground">Amount held securely</p>
-            <p className="text-lg font-semibold">₹{Math.round(total)}</p>
+           <div>
+             <p className="text-xs text-muted-foreground">Estimated amount</p>
+            <p className="text-lg font-semibold">₹{Math.round(estimatedTotal)}</p>
           </div>
           <Button
             className="h-11 flex-1 font-semibold"
             onClick={handleSubmit}
-            disabled={submitting || !isAuthenticated}
+            disabled={submitting}
           >
             {submitting ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
               <>
                 {paymentMethod === 'ONLINE'
-                  ? `Pay & book · ₹${Math.round(total)}`
+                  ? `Pay ₹${Math.round(estimatedTotal)} & book`
                   : 'Book without payment'}
               </>
             )}

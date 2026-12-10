@@ -268,6 +268,31 @@ export default function WorkersScreen() {
       <Text style={styles.title}>Find trusted local pros</Text>
       <Text style={styles.subtitle}>Verified help, right around the corner.</Text>
 
+      <Pressable
+        onPress={() => router.push('/book-service')}
+        style={{
+          marginTop: spacing.sm,
+          marginBottom: spacing.xs,
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          borderRadius: borderRadius.xl,
+          borderWidth: 1,
+          borderColor: colors.primary[200],
+          backgroundColor: colors.primary[50],
+          paddingHorizontal: spacing.md,
+          paddingVertical: spacing.sm,
+        }}
+      >
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
+          <Ionicons name="flash" size={16} color={colors.primary[600]} />
+          <Text style={{ fontSize: fontSize.xs, fontWeight: fontWeight.semibold, color: colors.primary[700] }}>
+            Post an open job &amp; compare quotes
+          </Text>
+        </View>
+        <Ionicons name="arrow-forward" size={16} color={colors.primary[600]} />
+      </Pressable>
+
       <View style={styles.searchRow}>
         <View style={styles.searchBar}>
           <Ionicons name="search" size={18} color={colors.text.tertiary} />

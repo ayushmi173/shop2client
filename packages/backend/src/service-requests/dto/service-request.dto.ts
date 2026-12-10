@@ -45,6 +45,45 @@ export const SafetyIncidentActionSchema = z.object({
 export type SafetyIncidentActionDto = z.infer<typeof SafetyIncidentActionSchema>;
 
 // ============================================
+// Scheduling & Quotes
+// ============================================
+
+export const QuoteRequestSchema = z.object({
+  amount: z.number().min(1).max(10_000_000),
+  note: z.string().max(500).optional(),
+});
+
+export type QuoteRequestDto = z.infer<typeof QuoteRequestSchema>;
+
+export const RescheduleRequestSchema = z.object({
+  preferredDate: z.string().min(1, 'Choose a new date'),
+  preferredTimeSlot: z.string().min(1, 'Choose a new time').max(50),
+  note: z.string().max(500).optional(),
+});
+
+export type RescheduleRequestDto = z.infer<typeof RescheduleRequestSchema>;
+
+// ============================================
+// Disputes
+// ============================================
+
+export const CreateDisputeSchema = z.object({
+  reason: z.string().min(5).max(120),
+  description: z.string().min(10).max(2000),
+});
+
+export type CreateDisputeDto = z.infer<typeof CreateDisputeSchema>;
+
+export const ResolveDisputeSchema = z.object({
+  action: z.enum(['UNDER_REVIEW', 'RESOLVE', 'REJECT']),
+  resolution: z.string().min(5).max(2000),
+  // Refund amount in rupees. Only meaningful when action is RESOLVE.
+  refundAmount: z.number().min(0).max(10_000_000).optional(),
+});
+
+export type ResolveDisputeDto = z.infer<typeof ResolveDisputeSchema>;
+
+// ============================================
 // Confirm Payment
 // ============================================
 
@@ -54,6 +93,26 @@ export const ConfirmPaymentSchema = z.object({
 });
 
 export type ConfirmPaymentDto = z.infer<typeof ConfirmPaymentSchema>;
+
+// ============================================
+// Booking payments (online)
+// ============================================
+
+export const CreatePaymentOrderSchema = z.object({
+  // Booked duration. The server uses it with the worker's hourly rate when no
+  // quote exists yet. The amount is always calculated on the server.
+  durationHours: z.number().int().min(1).max(24).optional(),
+});
+
+export type CreatePaymentOrderDto = z.infer<typeof CreatePaymentOrderSchema>;
+
+export const VerifyBookingPaymentSchema = z.object({
+  orderId: z.string().min(1, 'Order ID is required'),
+  razorpayPaymentId: z.string().min(1, 'Payment ID is required'),
+  razorpaySignature: z.string().min(1, 'Signature is required'),
+});
+
+export type VerifyBookingPaymentDto = z.infer<typeof VerifyBookingPaymentSchema>;
 
 // ============================================
 // Update Service Request
@@ -137,8 +196,11 @@ export interface ServiceRequestListItem {
     phone?: string;
   };
   worker?: {
+    id?: string;
     firstName: string;
     lastName?: string;
+    phone?: string;
+    professions?: Array<{ name: string; isPrimary: boolean }>;
   };
   estimatedPrice?: number;
   priceConfirmedAt?: Date | null;
@@ -151,6 +213,8 @@ export interface ServiceRequestListItem {
   serviceAddress?: string;
   createdAt: Date;
   acceptedAt?: Date | null;
+  enRouteAt?: Date | null;
+  etaMinutes?: number | null;
   startedAt?: Date | null;
   completedAt?: Date | null;
   statusHistory?: any[];
@@ -165,6 +229,12 @@ export interface ServiceRequestListItem {
   sosIncidents?: Array<{
     id: string;
     status: string;
+    createdAt: Date;
+  }>;
+  disputes?: Array<{
+    id: string;
+    status: string;
+    reason: string;
     createdAt: Date;
   }>;
 }

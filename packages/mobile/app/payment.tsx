@@ -24,35 +24,40 @@ export default function PaymentScreen() {
     keyId?: string;
     planName?: string;
     tier?: string;
+    requestId?: string;
+    description?: string;
   }>();
 
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const hasLaunchedRef = React.useRef(false);
 
   const orderId = params.orderId ?? '';
   const amount = Number(params.amount) || 0;
   const currency = params.currency ?? 'INR';
   const keyId = params.keyId ?? '';
-  const planName = params.planName ?? '';
+  const planName = params.planName ?? params.description ?? '';
   const tier = params.tier ?? '';
+  const requestId = params.requestId ?? '';
 
   React.useEffect(() => {
-    if (!loading && orderId) {
-      openCheckout();
+    if (!hasLaunchedRef.current && orderId) {
+      hasLaunchedRef.current = true;
+      void openCheckout();
     }
-  }, [orderId, loading]);
+  }, [orderId]);
 
   const openCheckout = async () => {
     setLoading(true);
     setError(null);
 
     try {
-      // Call backend checkout endpoint to get the Razorpay checkout HTML page
-      const checkoutUrl = `${API_BASE_URL}/subscription/checkout?order_id=${encodeURIComponent(orderId)}&key_id=${encodeURIComponent(keyId)}&amount=${amount}&currency=${currency}&plan_name=${encodeURIComponent(planName)}&redirect_url=${encodeURIComponent('mistripe://payment-callback')}`;
+      const redirectUri = 'mistripe://payment-callback';
+      const checkoutUrl = `${API_BASE_URL}/subscription/checkout?order_id=${encodeURIComponent(orderId)}&key_id=${encodeURIComponent(keyId)}&amount=${amount}&currency=${encodeURIComponent(currency)}&plan_name=${encodeURIComponent(planName)}&redirect_url=${encodeURIComponent(redirectUri)}`;
 
       const result = await WebBrowser.openAuthSessionAsync(
         checkoutUrl,
-        'mistripe://payment-callback',
+        redirectUri,
       );
 
       if (result.type === 'success') {
@@ -89,7 +94,17 @@ export default function PaymentScreen() {
     signature: string,
   ) => {
     try {
-      const res = await api.post<{
+      if (requestId) {
+        await api.post(`/service-requests/${requestId}/payment/verify`, {
+          orderId,
+          razorpayPaymentId: paymentId,
+          razorpaySignature: signature,
+        });
+        router.replace('/(tabs)/requests');
+        return;
+      }
+
+      await api.post<{
         data: { subscription: { id: string; tier: string; status: string; endsAt: string } };
       }>('/subscription/verify', {
         orderId,
@@ -97,7 +112,8 @@ export default function PaymentScreen() {
         razorpaySignature: signature,
       });
 
-      (router as any).push('/subscription-success', {
+      router.push({
+        pathname: '/subscription-success',
         params: {
           tier,
           planName,
@@ -121,8 +137,7 @@ export default function PaymentScreen() {
             variant="primary"
             fullWidth
             onPress={() => {
-              setError(null);
-              setLoading(false);
+              void openCheckout();
             }}
           />
         </View>
@@ -156,7 +171,10 @@ export default function PaymentScreen() {
   );
 }
 
-const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3004';
+// The mobile API client and checkout page both use the versioned API prefix.
+// Keep it here as well so checkout requests do not accidentally hit the
+// backend root (`/subscription/checkout` instead of `/api/v1/subscription/checkout`).
+const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
 
 const styles = StyleSheet.create({
   container: {

@@ -62,22 +62,23 @@ export default function MessageThreadPage() {
   const queryClient = useQueryClient();
   const { user, isAuthenticated, hydrated } = useAuthStore();
   const isWorker = user?.role === 'WORKER';
-  const backHref = isWorker ? '/messages' : `/worker/${workerId}`;
-  const [draft, setDraft] = useState('');
-  const [error, setError] = useState('');
-  const endRef = useRef<HTMLDivElement | null>(null);
-
   const conversationQuery = useQuery({
-    queryKey: ['conversation', workerId],
+    queryKey: ['conversation', workerId, isWorker],
     enabled: hydrated && isAuthenticated,
     queryFn: async () => {
-      const response = await api.post<Conversation>('/api/v1/messages/start', { workerId });
+      const payload = isWorker ? { customerId: workerId } : { workerId };
+      const response = await api.post<Conversation>('/api/v1/messages/start', payload);
       return response.data ?? null;
     },
     retry: false,
   });
 
   const conversationId = conversationQuery.data?.id;
+  const participant = conversationQuery.data?.participant;
+  const workerProfileTargetId =
+    (participant as (Participant & { workerProfileId?: string | null }) | undefined)
+      ?.workerProfileId ?? workerId;
+  const backHref = isWorker ? '/messages' : `/worker/${workerProfileTargetId}`;
 
   const messagesQuery = useQuery({
     queryKey: ['conversation-messages', conversationId],
@@ -92,18 +93,21 @@ export default function MessageThreadPage() {
   });
 
   const workerQuery = useQuery({
-    queryKey: ['worker', workerId],
-    enabled: hydrated && isAuthenticated && !isWorker,
+    queryKey: ['worker', workerProfileTargetId],
+    enabled: hydrated && isAuthenticated && !isWorker && Boolean(workerProfileTargetId),
     retry: false,
     queryFn: async () => {
-      const response = await api.get<WorkerDetail>(`/api/v1/workers/${workerId}`);
+      const response = await api.get<WorkerDetail>(`/api/v1/workers/${workerProfileTargetId}`);
       return response.data ?? null;
     },
   });
 
   const messages = messagesQuery.data ?? EMPTY_MESSAGES;
-  const participant = conversationQuery.data?.participant;
   const worker = workerQuery.data;
+  const [draft, setDraft] = useState('');
+  const [error, setError] = useState('');
+  const endRef = useRef<HTMLDivElement | null>(null);
+
   const primary = worker?.professions?.find((profession) => profession.isPrimary) ?? worker?.professions?.[0];
   const firstName = participant?.firstName ?? worker?.user.firstName ?? 'worker';
   const fullName = participant
@@ -301,12 +305,12 @@ export default function MessageThreadPage() {
 
       {!isWorker && (
         <div className="flex gap-3">
-          <Link href={`/worker/${workerId}`} className="flex-1">
+          <Link href={`/worker/${workerProfileTargetId}`} className="flex-1">
             <Button variant="secondary" className="h-11 w-full">
               View profile
             </Button>
           </Link>
-          <Link href={`/requests/new?worker=${workerId}`} className="flex-1">
+          <Link href={`/requests/new?worker=${workerProfileTargetId}`} className="flex-1">
             <Button className="h-11 w-full">Book a visit</Button>
           </Link>
         </div>

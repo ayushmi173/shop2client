@@ -99,34 +99,8 @@ export default function HomePage() {
     queryKey: ['home-testimonials'],
     enabled: !isAdmin,
     queryFn: async () => {
-      const searchResponse = await api.get<WorkerListItem[]>(
-        '/api/v1/workers/search?sortBy=trustScore&page=1&limit=8',
-      );
-      const workers = searchResponse.data ?? [];
-      const detailResponses = await Promise.allSettled(
-        workers.map((worker) => api.get<WorkerDetail>(`/api/v1/workers/${worker.id}`)),
-      );
-      return detailResponses
-        .flatMap((result, index) => {
-          if (result.status !== 'fulfilled') return [];
-          const worker = workers[index];
-          const profession =
-            worker?.professions.find((item) => item.isPrimary) ?? worker?.professions[0];
-          return (result.value.data?.recentReviews ?? []).map((review) => ({
-            ...review,
-            professionName: profession?.name ?? 'Local professional',
-          }));
-        })
-        .filter((review) => review.rating >= 4 && (review.comment?.trim().length ?? 0) >= 20)
-        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-        .slice(0, 3)
-        .map((review) => ({
-          id: review.id,
-          rating: review.rating,
-          comment: review.comment!.trim(),
-          authorName: review.authorName,
-          professionName: review.professionName,
-        })) as HomeTestimonial[];
+      const response = await api.get<HomeTestimonial[]>('/api/v1/reviews/featured');
+      return response.data ?? [];
     },
     staleTime: 5 * 60 * 1000,
   });

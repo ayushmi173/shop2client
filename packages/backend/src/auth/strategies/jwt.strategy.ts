@@ -45,7 +45,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       user = (await this.authService.getUserById(user.id)) ?? user;
     }
 
-    if (user.isBlocked) {
+    if (user.isBlocked || user.deletedAt) {
       throw new UnauthorizedException('Account has been blocked');
     }
 

@@ -20,29 +20,43 @@ import {
 import { Button } from '@/components/design/ui';
 import { Logo } from './logo';
 import { useAuthStore } from '@/stores/auth';
-import { api } from '@/lib/api';
+import { useLanguageStore, WEB_COPY } from '@/stores/language';
+import { api, API_BASE_URL } from '@/lib/api';
 import { cn } from '@/lib/utils';
-
-const navItems = [
-  { href: '/workers', label: 'Discover' },
-  { href: '/leaderboard', label: 'Top pros' },
-  { href: '/how-it-works', label: 'How it works' },
-  { href: '/become-a-pro', label: 'Become a pro' },
-  { href: '/support', label: 'Support' },
-];
-
-const accountItems = [
-  { href: '/requests', label: 'My Requests', icon: FileText },
-  { href: '/favorites', label: 'Favorites', icon: Heart },
-  { href: '/profile', label: 'Profile', icon: User },
-];
 
 export function Header() {
   const pathname = usePathname();
   const { user, isAuthenticated, logout } = useAuthStore();
+  const { language, setLanguage } = useLanguageStore();
+  const t = WEB_COPY[language];
   const isAdmin = user?.role === 'ADMIN';
+  const isWorker = user?.role === 'WORKER';
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
+
+  const navItems = isWorker
+    ? [
+        { href: '/worker/dashboard', label: t.dashboard },
+        { href: '/worker/subscription', label: 'Pro Plans' },
+        { href: '/worker/documents', label: 'Documents' },
+        { href: '/worker/dashboard/settings', label: 'Settings' },
+        { href: '/support', label: t.support },
+      ]
+    : [
+        { href: '/workers', label: t.discover },
+        { href: '/leaderboard', label: t.topPros },
+        { href: '/how-it-works', label: t.howItWorks },
+        { href: '/become-a-pro', label: t.becomeAPro },
+        { href: '/support', label: t.support },
+      ];
+
+  const accountItems = isWorker
+    ? [{ href: '/profile', label: t.profile, icon: User }]
+    : [
+        { href: '/requests', label: t.myRequests, icon: FileText },
+        { href: '/favorites', label: t.favorites, icon: Heart },
+        { href: '/profile', label: t.profile, icon: User },
+      ];
 
   const closeMobileMenu = () => setMobileMenuOpen(false);
 
@@ -64,9 +78,37 @@ export function Header() {
 
     load();
     const timer = setInterval(load, 30000);
+
+    // Real-time SSE listener for instant unread badge updates.
+    const token = api.getAccessToken();
+    const abortController = new AbortController();
+    if (token && typeof window !== 'undefined') {
+      fetch(`${API_BASE_URL}/api/v1/notifications/stream`, {
+        headers: { Authorization: `Bearer ${token}` },
+        signal: abortController.signal,
+      })
+        .then(async (res) => {
+          if (!res.ok || !res.body) return;
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder();
+          while (!cancelled) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            const chunk = decoder.decode(value, { stream: true });
+            if (chunk.includes('event: notification') || chunk.includes('event: message')) {
+              void load();
+            }
+          }
+        })
+        .catch(() => {
+          // Polling interval handles fallback cleanly.
+        });
+    }
+
     return () => {
       cancelled = true;
       clearInterval(timer);
+      abortController.abort();
     };
   }, [isAuthenticated, pathname]);
 
@@ -77,7 +119,7 @@ export function Header() {
     <>
       <header className="w-full border-b border-border bg-background">
         <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between px-4 sm:px-8">
-          <Logo href={isAdmin ? '/admin' : '/'} />
+          <Logo href={isAdmin ? '/admin' : isWorker ? '/worker/dashboard' : '/'} />
 
           {!isAdmin && (
           <nav aria-label="Main navigation" className="hidden items-center gap-7 lg:flex">
@@ -98,36 +140,42 @@ export function Header() {
           )}
 
           <div className="hidden items-center gap-5 lg:flex">
-            {!isAdmin && <div aria-label="Language" className="flex items-center rounded-md border border-border p-1">
-              <button type="button" aria-pressed className="rounded-sm px-2 py-1 text-xs font-medium">
-                English
-              </button>
-              <button
-                type="button"
-                aria-pressed={false}
-                className="rounded-sm px-2 py-1 text-xs font-medium text-muted-foreground"
-              >
-                हिन्दी
-              </button>
-            </div>}
+            {!isAdmin && (
+              <div aria-label="Language" className="flex items-center rounded-md border border-border p-1">
+                <button
+                  type="button"
+                  aria-pressed={language === 'en'}
+                  onClick={() => setLanguage('en')}
+                  className={cn(
+                    'rounded-sm px-2 py-1 text-xs font-medium transition-colors',
+                    language === 'en' ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  English
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={language === 'hi'}
+                  onClick={() => setLanguage('hi')}
+                  className={cn(
+                    'rounded-sm px-2 py-1 text-xs font-medium transition-colors',
+                    language === 'hi' ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  हिन्दी
+                </button>
+              </div>
+            )}
 
             {isAuthenticated ? (
               <>
-                {isAdmin ? (
+                {isAdmin && (
                   <Link
                     href="/admin"
                     className="inline-flex items-center gap-1.5 text-sm font-medium text-primary"
                   >
                     <Shield className="h-4 w-4" />
                     Admin console
-                  </Link>
-                ) : user?.role === 'WORKER' && (
-                  <Link
-                    href="/worker/dashboard"
-                    className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-primary"
-                  >
-                    <LayoutDashboard className="h-4 w-4" />
-                    Dashboard
                   </Link>
                 )}
                 {!isAdmin && <Link
@@ -173,13 +221,13 @@ export function Header() {
                   href="/auth"
                   className="text-sm font-medium text-muted-foreground transition-colors hover:text-primary"
                 >
-                  Sign in
+                  {t.signIn}
                 </Link>
                 <Link
                   href="/auth?mode=signup"
                   className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/80"
                 >
-                  Get started
+                  {t.getStarted}
                 </Link>
               </>
             )}
@@ -319,7 +367,21 @@ export function Header() {
 
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
               <Globe className="h-4 w-4" />
-              English · हिन्दी
+              <button
+                type="button"
+                onClick={() => setLanguage('en')}
+                className={cn(language === 'en' && 'font-semibold text-primary')}
+              >
+                English
+              </button>
+              <span>·</span>
+              <button
+                type="button"
+                onClick={() => setLanguage('hi')}
+                className={cn(language === 'hi' && 'font-semibold text-primary')}
+              >
+                हिन्दी
+              </button>
             </div>
           </div>
         </div>

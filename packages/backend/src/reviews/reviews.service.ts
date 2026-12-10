@@ -594,6 +594,106 @@ export class ReviewsService {
   }
 
   // ============================================
+  // FEATURED & AI REVIEW DIGEST
+  // ============================================
+
+  @Trace()
+  async getFeaturedReviews(limit = 3) {
+    const cacheKey = `reviews:featured:${limit}`;
+    const cached = await this.redis.getJson<any[]>(cacheKey);
+    if (cached) return cached;
+
+    const reviews = await this.prisma.review.findMany({
+      where: {
+        status: ReviewStatus.APPROVED,
+        deletedAt: null,
+        rating: { gte: 4 },
+        comment: { not: null },
+      },
+      orderBy: [{ rating: 'desc' }, { createdAt: 'desc' }],
+      take: 15,
+      include: {
+        author: { select: { firstName: true, lastName: true } },
+        serviceRequest: { include: { profession: { select: { name: true } } } },
+      },
+    });
+
+    const featured = reviews
+      .filter((r) => (r.comment?.trim().length ?? 0) >= 20)
+      .slice(0, limit)
+      .map((r) => ({
+        id: r.id,
+        rating: r.rating,
+        comment: r.comment!.trim(),
+        authorName: this.abbreviateName(r.author.firstName, r.author.lastName),
+        professionName: r.serviceRequest.profession?.name ?? 'Local professional',
+        createdAt: r.createdAt,
+      }));
+
+    await this.redis.setJson(cacheKey, featured, 300);
+    return featured;
+  }
+
+  @Trace()
+  async getWorkerReviewDigest(workerIdOrUserId: string) {
+    const worker = await this.resolveWorker(workerIdOrUserId);
+    const cacheKey = `reviews:digest:${worker.id}`;
+    const cached = await this.redis.getJson<any>(cacheKey);
+    if (cached) return cached;
+
+    const reviews = await this.prisma.review.findMany({
+      where: {
+        targetId: worker.userId,
+        status: ReviewStatus.APPROVED,
+        deletedAt: null,
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 40,
+      select: { rating: true, comment: true },
+    });
+
+    if (reviews.length === 0) {
+      return {
+        totalReviews: 0,
+        averageRating: 0,
+        highlights: [],
+        summary: 'No verified reviews yet.',
+      };
+    }
+
+    const totalReviews = reviews.length;
+    const averageRating = parseFloat(
+      (reviews.reduce((sum, r) => sum + r.rating, 0) / totalReviews).toFixed(1),
+    );
+
+    const themePatterns: Array<{ label: string; regex: RegExp }> = [
+      { label: 'On time', regex: /\b(on time|punctual|quick|fast|prompt|time par|jaldi)\b/i },
+      { label: 'Fair pricing', regex: /\b(fair|reasonable|affordable|honest|sahi rate|kam paisa)\b/i },
+      { label: 'Clean work', regex: /\b(clean|neat|tidy|saaf|safai)\b/i },
+      { label: 'Skilled & thorough', regex: /\b(skilled|expert|professional|thorough|fixed|perfect|badiya|accha)\b/i },
+      { label: 'Polite & trustworthy', regex: /\b(polite|friendly|respectful|helpful|trust|courteous)\b/i },
+    ];
+
+    const joined = reviews.map((r) => r.comment ?? '').join(' ');
+    const highlights = themePatterns
+      .filter((t) => t.regex.test(joined))
+      .map((t) => t.label)
+      .slice(0, 3);
+
+    const positiveShare = Math.round(
+      (reviews.filter((r) => r.rating >= 4).length / totalReviews) * 100,
+    );
+    const summary =
+      highlights.length > 0
+        ? `${positiveShare}% of ${totalReviews} customers rated ${averageRating}/5, praising: ${highlights.join(', ')}.`
+        : `${positiveShare}% of ${totalReviews} recent customers rated this professional 4★ or above (avg ${averageRating}/5).`;
+
+    const digest = { totalReviews, averageRating, highlights, summary };
+    await this.redis.setJson(cacheKey, digest, 6 * 3600);
+    return digest;
+  }
+
+  // ============================================
   // HELPERS
   // ============================================
 

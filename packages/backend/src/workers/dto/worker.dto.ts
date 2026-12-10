@@ -56,14 +56,19 @@ export type UpdateWorkerProfileDto = z.infer<typeof UpdateWorkerProfileSchema>;
 // Worker Availability
 // ============================================
 
-export const AvailabilitySlotSchema = z.object({
-  dayOfWeek: z.enum([
-    'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'
-  ]),
-  startTime: z.string().regex(/^\d{2}:\d{2}$/, 'Time must be in HH:mm format'),
-  endTime: z.string().regex(/^\d{2}:\d{2}$/, 'Time must be in HH:mm format'),
-  isActive: z.boolean().default(true),
-});
+export const AvailabilitySlotSchema = z
+  .object({
+    dayOfWeek: z.enum([
+      'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'
+    ]),
+    startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Time must be in HH:mm format (00:00-23:59)'),
+    endTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Time must be in HH:mm format (00:00-23:59)'),
+    isActive: z.boolean().default(true),
+  })
+  .refine((slot) => slot.startTime < slot.endTime, {
+    message: 'End time must be after start time',
+    path: ['endTime'],
+  });
 
 export const UpdateAvailabilitySchema = z.object({
   slots: z.array(AvailabilitySlotSchema).min(1),
@@ -102,6 +107,11 @@ export const UpdateWorkerDocumentsSchema = z.object({
   aadhaarFrontImage: z.string().max(200_000_000).optional(),
   aadhaarBackImage: z.string().max(200_000_000).optional(),
   aadhaarNumber: z.string().optional(),
+  panImage: z.string().max(200_000_000).optional(),
+  panNumber: z
+    .string()
+    .regex(/^[A-Z]{5}[0-9]{4}[A-Z]$/, 'Enter a valid PAN number')
+    .optional(),
 });
 
 export type UpdateWorkerDocumentsDto = z.infer<typeof UpdateWorkerDocumentsSchema>;
@@ -117,7 +127,7 @@ export interface WorkerListItem {
     firstName: string;
     lastName?: string;
     avatarUrl?: string;
-    phone: string;
+    phone?: string;
   };
   professions: {
     id: string;
