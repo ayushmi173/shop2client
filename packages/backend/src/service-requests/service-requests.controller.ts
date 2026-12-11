@@ -38,6 +38,12 @@ import {
   RescheduleRequestSchema,
   CreateDisputeSchema,
   ResolveDisputeSchema,
+  EstimateSchema,
+  StartTrackingSchema,
+  UpdateTrackingLocationSchema,
+  ShareTrackingSchema,
+} from './dto';
+import type {
   QuoteRequestDto,
   RescheduleRequestDto,
   CreateDisputeDto,
@@ -53,13 +59,9 @@ import {
   WorkStageOtpDto,
   SosAlertDto,
   SafetyIncidentActionDto,
-  EstimateSchema,
   EstimateDto,
-  StartTrackingSchema,
   StartTrackingDto,
-  UpdateTrackingLocationSchema,
   UpdateTrackingLocationDto,
-  ShareTrackingSchema,
   ShareTrackingDto,
 } from './dto';
 import { ZodValidate } from '../common/pipes';

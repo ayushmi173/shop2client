@@ -3,10 +3,7 @@
   "services": {
     "backend": {
       "root": "packages/backend",
-      "framework": "nestjs",
-      "bindings": [
-        { "type": "service", "service": "ui", "format": "url", "env": "UI_URL" }
-      ]
+      "framework": "nestjs"
     },
     "ui": {
       "root": "packages/ui",
