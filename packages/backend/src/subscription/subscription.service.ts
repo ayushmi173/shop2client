@@ -28,10 +28,7 @@ export class SubscriptionService {
   private readonly logger = createLogger(SubscriptionService.name);
   private _razorpay: Razorpay | null = null;
 
-  constructor(
-    private prisma: PrismaService,
-    private config: ConfigService,
-  ) {
+  constructor(private prisma: PrismaService, private config: ConfigService) {
     const keyId = this.config.get('RAZORPAY_KEY_ID');
     const keySecret = this.config.get('RAZORPAY_KEY_SECRET');
 
@@ -95,7 +92,10 @@ export class SubscriptionService {
   // ============================================
 
   @Trace()
-  async createOrder(userId: string, planId: string): Promise<CreateOrderResponse> {
+  async createOrder(
+    userId: string,
+    planId: string,
+  ): Promise<CreateOrderResponse> {
     // Verify the user is a worker
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
@@ -116,7 +116,7 @@ export class SubscriptionService {
       where: {
         userId,
         status: SubscriptionStatus.ACTIVE,
-         endsAt: { lt: currentTime },
+        endsAt: { lt: currentTime },
       },
       data: { status: SubscriptionStatus.EXPIRED },
     });
@@ -126,7 +126,7 @@ export class SubscriptionService {
       where: {
         userId,
         status: SubscriptionStatus.ACTIVE,
-         endsAt: { gte: currentTime },
+        endsAt: { gte: currentTime },
       },
       orderBy: { createdAt: 'desc' },
     });
@@ -266,7 +266,9 @@ export class SubscriptionService {
       Number(payment.amount) !== Number(existing.plan.price) ||
       (payment.currency && payment.currency !== existing.plan.currency)
     ) {
-      throw new BadRequestException('Payment amount does not match subscription plan');
+      throw new BadRequestException(
+        'Payment amount does not match subscription plan',
+      );
     }
 
     const plan = existing.plan;
@@ -319,7 +321,12 @@ export class SubscriptionService {
         include: { plan: true },
       })) ??
       (await this.prisma.subscription.findFirst({
-        where: { userId, status: { in: [SubscriptionStatus.CANCELED, SubscriptionStatus.PAST_DUE] } },
+        where: {
+          userId,
+          status: {
+            in: [SubscriptionStatus.CANCELED, SubscriptionStatus.PAST_DUE],
+          },
+        },
         orderBy: { createdAt: 'desc' },
         include: { plan: true },
       })) ??
@@ -567,6 +574,10 @@ export class SubscriptionService {
     if (!tier) {
       return 0;
     }
-    return SUBSCRIPTION_TIER_PRIORITY[tier as keyof typeof SUBSCRIPTION_TIER_PRIORITY] ?? 0;
+    return (
+      SUBSCRIPTION_TIER_PRIORITY[
+        tier as keyof typeof SUBSCRIPTION_TIER_PRIORITY
+      ] ?? 0
+    );
   }
 }

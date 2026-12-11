@@ -18,7 +18,11 @@ export interface RealtimePayload {
 export class RealtimeEventsService {
   private readonly stream$ = new Subject<RealtimePayload>();
 
-  emitToUser(userId: string, event: RealtimeEventType, data: Record<string, unknown>) {
+  emitToUser(
+    userId: string,
+    event: RealtimeEventType,
+    data: Record<string, unknown>,
+  ) {
     this.stream$.next({ userId, event, data });
   }
 

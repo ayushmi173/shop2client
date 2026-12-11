@@ -7,6 +7,7 @@ MistriPe is a production-ready full-stack web application that connects users wi
 ## 🚀 Features
 
 ### For Users
+
 - 🔍 **Worker Discovery** - Search and filter workers by profession, location, rating, and availability
 - 📍 **Geo-based Search** - Find workers within your specified radius
 - ⭐ **Reviews & Ratings** - Read genuine reviews before booking
@@ -14,12 +15,14 @@ MistriPe is a production-ready full-stack web application that connects users wi
 - 📱 **Service Requests** - Create and track service requests
 
 ### For Workers
+
 - 👤 **Professional Profile** - Showcase skills, experience, and certifications
 - 📅 **Availability Management** - Set your working hours and service radius
 - 💼 **Job Management** - Accept, reject, and complete service requests
 - 📊 **Trust Score** - Build reputation through verified jobs and reviews
 
 ### For Admins
+
 - ✅ **Worker Verification** - Verify worker credentials and documents
 - 🛡️ **Review Moderation** - Monitor and moderate user reviews
 - 📈 **Analytics** - Track platform metrics and performance
@@ -27,6 +30,7 @@ MistriPe is a production-ready full-stack web application that connects users wi
 ## 🛠️ Tech Stack
 
 ### Backend
+
 - **Framework**: NestJS 10
 - **Database**: PostgreSQL with Prisma ORM
 - **Caching**: Redis
@@ -35,6 +39,7 @@ MistriPe is a production-ready full-stack web application that connects users wi
 - **Validation**: Zod
 
 ### Frontend
+
 - **Framework**: Next.js 14 (App Router)
 - **Styling**: Tailwind CSS
 - **UI Components**: ShadCN/UI
@@ -42,6 +47,7 @@ MistriPe is a production-ready full-stack web application that connects users wi
 - **Forms**: React Hook Form + Zod
 
 ### Infrastructure
+
 - **Container**: Docker & Docker Compose
 - **Database**: PostgreSQL 15
 - **Cache**: Redis 7
@@ -105,6 +111,7 @@ cp .env.example .env
 ```
 
 Key environment variables:
+
 ```env
 DATABASE_URL=postgresql://localconnect:password@localhost:5432/localconnect
 REDIS_HOST=localhost
@@ -149,6 +156,7 @@ cd packages/ui && yarn dev
 ```
 
 Access the application:
+
 - **Frontend**: http://localhost:3000
 - **Backend API**: http://localhost:3001
 - **API Documentation**: http://localhost:3001/api/docs
@@ -205,14 +213,14 @@ OTP remains available for every account.
 
 ### Main Endpoints
 
-| Endpoint | Method | Description |
-|----------|--------|-------------|
-| `/api/v1/workers/search` | GET | Search workers with filters |
-| `/api/v1/workers/:id` | GET | Get worker details |
-| `/api/v1/professions` | GET | List all professions |
-| `/api/v1/service-requests` | POST | Create service request |
-| `/api/v1/reviews` | POST | Submit a review |
-| `/api/v1/favorites` | GET/POST/DELETE | Manage favorites |
+| Endpoint                   | Method          | Description                 |
+| -------------------------- | --------------- | --------------------------- |
+| `/api/v1/workers/search`   | GET             | Search workers with filters |
+| `/api/v1/workers/:id`      | GET             | Get worker details          |
+| `/api/v1/professions`      | GET             | List all professions        |
+| `/api/v1/service-requests` | POST            | Create service request      |
+| `/api/v1/reviews`          | POST            | Submit a review             |
+| `/api/v1/favorites`        | GET/POST/DELETE | Manage favorites            |
 
 ## 🔐 Authentication
 
@@ -238,6 +246,7 @@ trust_score = (rating × 0.6) + (jobs_normalized × 0.3) + (verification × 0.1)
 ```
 
 Where:
+
 - `rating`: Average rating (0-5)
 - `jobs_normalized`: Completed jobs / 100, capped at 1, × 5
 - `verification`: 5 if verified, 0 otherwise
@@ -272,11 +281,13 @@ docker compose down
 ## 📝 Available Scripts
 
 ### Root
+
 - `yarn backend` - Start backend only
 - `yarn start:dev` - Start backend + frontend
 - `yarn build` - Build all packages
 
 ### Backend
+
 - `yarn start:dev` - Development server with hot reload
 - `yarn prisma:generate` - Generate Prisma client
 - `yarn prisma:migrate:dev` - Run migrations
@@ -284,6 +295,7 @@ docker compose down
 - `yarn prisma:studio` - Open Prisma Studio
 
 ### Frontend
+
 - `yarn dev` - Development server
 - `yarn build` - Production build
 - `yarn start` - Start production server
@@ -291,6 +303,7 @@ docker compose down
 ## 🗄️ Database Schema
 
 Key models:
+
 - **User** - All users (USER, WORKER, ADMIN roles)
 - **WorkerProfile** - Worker-specific information
 - **Profession** - Service categories

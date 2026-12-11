@@ -22,7 +22,12 @@ interface Notification {
   type: string;
   title: string;
   message: string;
-  data?: { requestId?: string; reviewId?: string; conversationId?: string; action?: string } | null;
+  data?: {
+    requestId?: string;
+    reviewId?: string;
+    conversationId?: string;
+    action?: string;
+  } | null;
   isRead: boolean;
   createdAt: string;
 }
@@ -47,13 +52,22 @@ const typeIcon = (type: string) => {
 
 export default function NotificationsPage() {
   const router = useRouter();
-  const { user, isAuthenticated, isLoading: authLoading, hydrated } = useAuthStore();
+  const {
+    user,
+    isAuthenticated,
+    isLoading: authLoading,
+    hydrated,
+  } = useAuthStore();
 
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [isMarkingAll, setIsMarkingAll] = useState(false);
-  const [meta, setMeta] = useState<{ page: number; totalPages: number; hasNextPage: boolean } | null>(null);
+  const [meta, setMeta] = useState<{
+    page: number;
+    totalPages: number;
+    hasNextPage: boolean;
+  } | null>(null);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -68,9 +82,13 @@ export default function NotificationsPage() {
 
   const load = async (page: number) => {
     try {
-      const response = await api.get<Notification[]>(`/api/v1/notifications?page=${page}&limit=20`);
+      const response = await api.get<Notification[]>(
+        `/api/v1/notifications?page=${page}&limit=20`,
+      );
       if (response.success && response.data) {
-        setNotifications((prev) => (page === 1 ? response.data! : [...prev, ...response.data!]));
+        setNotifications((prev) =>
+          page === 1 ? response.data! : [...prev, ...response.data!],
+        );
         setUnreadCount((response as any).unreadCount ?? 0);
         setMeta((response as any).meta ?? null);
       }
@@ -81,35 +99,43 @@ export default function NotificationsPage() {
     }
   };
 
-  const markRead = useCallback(async (notification: Notification) => {
-    if (!notification.isRead) {
-      try {
-        await api.patch(`/api/v1/notifications/${notification.id}/read`);
-        setNotifications((prev) =>
-          prev.map((n) => (n.id === notification.id ? { ...n, isRead: true } : n)),
-        );
-        setUnreadCount((count) => Math.max(0, count - 1));
-      } catch {
-        // The list still works; the next load will resync.
+  const markRead = useCallback(
+    async (notification: Notification) => {
+      if (!notification.isRead) {
+        try {
+          await api.patch(`/api/v1/notifications/${notification.id}/read`);
+          setNotifications((prev) =>
+            prev.map((n) =>
+              n.id === notification.id ? { ...n, isRead: true } : n,
+            ),
+          );
+          setUnreadCount((count) => Math.max(0, count - 1));
+        } catch {
+          // The list still works; the next load will resync.
+        }
       }
-    }
 
-    if (notification.data?.conversationId) {
-      router.push('/messages');
-    } else if (notification.data?.requestId) {
-      if (notification.data?.action === 'live-tracking' && user?.role !== 'WORKER') {
-        router.push(`/track/${notification.data.requestId}`);
-        return;
-      }
-      const destination =
-        user?.role === 'WORKER'
-          ? '/worker/dashboard'
-          : user?.role === 'ADMIN'
+      if (notification.data?.conversationId) {
+        router.push('/messages');
+      } else if (notification.data?.requestId) {
+        if (
+          notification.data?.action === 'live-tracking' &&
+          user?.role !== 'WORKER'
+        ) {
+          router.push(`/track/${notification.data.requestId}`);
+          return;
+        }
+        const destination =
+          user?.role === 'WORKER'
+            ? '/worker/dashboard'
+            : user?.role === 'ADMIN'
             ? '/admin'
             : '/requests';
-      router.push(destination);
-    }
-  }, [router, user?.role]);
+        router.push(destination);
+      }
+    },
+    [router, user?.role],
+  );
 
   const markAllRead = async () => {
     setIsMarkingAll(true);
@@ -136,7 +162,9 @@ export default function NotificationsPage() {
     <main className="mx-auto w-full max-w-3xl px-4 pb-10 pt-4 sm:px-8 sm:py-10">
       <header className="flex flex-wrap items-end justify-between gap-3 sm:gap-4">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">Notifications</h1>
+          <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
+            Notifications
+          </h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {unreadCount > 0 ? `${unreadCount} unread` : 'All caught up'}
           </p>
@@ -223,7 +251,11 @@ export default function NotificationsPage() {
           ))}
 
           {meta?.hasNextPage && (
-            <Button variant="outline" className="mt-2 w-full" onClick={() => load(meta.page + 1)}>
+            <Button
+              variant="outline"
+              className="mt-2 w-full"
+              onClick={() => load(meta.page + 1)}
+            >
               Load more
             </Button>
           )}

@@ -3,7 +3,12 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ChevronLeft, ShieldCheck, WalletCards, CalendarDays } from 'lucide-react';
+import {
+  ChevronLeft,
+  ShieldCheck,
+  WalletCards,
+  CalendarDays,
+} from 'lucide-react';
 import { api } from '@/lib/api';
 import {
   Button,
@@ -97,19 +102,33 @@ export default function BecomeAProPage() {
             Build your local business with MistriPe
           </h1>
           <p className="text-sm text-muted-foreground sm:text-lg">
-            Get discovered by people nearby and stay in control of your schedule.
+            Get discovered by people nearby and stay in control of your
+            schedule.
           </p>
         </div>
         <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 sm:gap-6 sm:border-0 sm:bg-transparent sm:p-0">
           {benefits.map((benefit, index) => (
             <div key={benefit.title} className="flex items-start gap-3">
-              {[
-                <WalletCards key="rates" className="mt-0.5 size-5 shrink-0 text-primary" />,
-                <ShieldCheck key="trust" className="mt-0.5 size-5 shrink-0 text-primary" />,
-                <CalendarDays key="schedule" className="mt-0.5 size-5 shrink-0 text-primary" />,
-              ][index]}
+              {
+                [
+                  <WalletCards
+                    key="rates"
+                    className="mt-0.5 size-5 shrink-0 text-primary"
+                  />,
+                  <ShieldCheck
+                    key="trust"
+                    className="mt-0.5 size-5 shrink-0 text-primary"
+                  />,
+                  <CalendarDays
+                    key="schedule"
+                    className="mt-0.5 size-5 shrink-0 text-primary"
+                  />,
+                ][index]
+              }
               <div className="flex flex-col gap-1">
-                <h2 className="text-sm font-semibold sm:text-base">{benefit.title}</h2>
+                <h2 className="text-sm font-semibold sm:text-base">
+                  {benefit.title}
+                </h2>
                 <p className="text-sm text-muted-foreground">{benefit.body}</p>
               </div>
             </div>
@@ -139,7 +158,11 @@ export default function BecomeAProPage() {
                     type="tel"
                     inputMode="numeric"
                     value={digits}
-                    onChange={(event) => setMobile(event.target.value.replace(/\D/g, '').slice(0, 10))}
+                    onChange={(event) =>
+                      setMobile(
+                        event.target.value.replace(/\D/g, '').slice(0, 10),
+                      )
+                    }
                     maxLength={10}
                     placeholder="10-digit mobile number"
                     className="h-full flex-1 bg-transparent px-3 text-sm outline-none placeholder:text-muted-foreground"
@@ -158,9 +181,14 @@ export default function BecomeAProPage() {
               </Field>
             </FieldGroup>
             <FieldDescription>
-              We&apos;ll open the registration form with your number and service already filled in.
+              We&apos;ll open the registration form with your number and service
+              already filled in.
             </FieldDescription>
-            <Button type="button" onClick={handleRequest} disabled={!mobileIsValid}>
+            <Button
+              type="button"
+              onClick={handleRequest}
+              disabled={!mobileIsValid}
+            >
               Continue to registration
             </Button>
             {!mobileIsValid && digits.length > 0 && (

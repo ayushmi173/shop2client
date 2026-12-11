@@ -60,7 +60,10 @@ export function WorkerList({
 
   useEffect(() => {
     if (selectedWorkerId && selectedRef.current) {
-      selectedRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      selectedRef.current.scrollIntoView({
+        behavior: 'smooth',
+        block: 'nearest',
+      });
     }
   }, [selectedWorkerId]);
 

@@ -1,18 +1,17 @@
 'use client';
 
 import Link from 'next/link';
-import {
-  Star,
-  MapPin,
-  Phone,
-  Briefcase,
-  Heart,
-  Zap,
-} from 'lucide-react';
+import { Star, MapPin, Phone, Briefcase, Heart, Zap } from 'lucide-react';
 import { Badge, Button, Card, CardContent } from '@/components/design/ui';
 import { VerifiedBadge } from '@/components/design/verified-badge';
 import { AvailabilityBadge } from './availability-badge';
-import { cn, formatDistance, formatRating, formatPrice, getInitials } from '@/lib/utils';
+import {
+  cn,
+  formatDistance,
+  formatRating,
+  formatPrice,
+  getInitials,
+} from '@/lib/utils';
 import type { WorkerListItem } from '@/types';
 
 interface WorkerCardProps {
@@ -35,7 +34,9 @@ export function WorkerCard({
   const primaryProfession =
     worker.professions.find((p) => p.isPrimary) || worker.professions[0];
   const isVerified = worker.verificationStatus === 'VERIFIED';
-  const fullName = `${worker.user.firstName} ${worker.user.lastName ?? ''}`.trim();
+  const fullName = `${worker.user.firstName} ${
+    worker.user.lastName ?? ''
+  }`.trim();
 
   return (
     <Card
@@ -89,7 +90,9 @@ export function WorkerCard({
                     e.stopPropagation();
                     onFavorite();
                   }}
-                  aria-label={isFavorite ? 'Remove from saved workers' : 'Save worker'}
+                  aria-label={
+                    isFavorite ? 'Remove from saved workers' : 'Save worker'
+                  }
                   aria-pressed={isFavorite}
                   className={cn(
                     'flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors',
@@ -98,7 +101,9 @@ export function WorkerCard({
                       : 'text-muted-foreground hover:bg-muted',
                   )}
                 >
-                  <Heart className={cn('size-4', isFavorite && 'fill-current')} />
+                  <Heart
+                    className={cn('size-4', isFavorite && 'fill-current')}
+                  />
                 </button>
               )}
             </div>
@@ -115,7 +120,8 @@ export function WorkerCard({
                 <span className="inline-flex items-center gap-1 text-muted-foreground">
                   <MapPin className="size-3.5" />
                   {worker.location?.city ?? 'Nearby'}
-                  {worker.distance != null && ` · ${formatDistance(worker.distance)}`}
+                  {worker.distance != null &&
+                    ` · ${formatDistance(worker.distance)}`}
                 </span>
               )}
             </div>
@@ -141,7 +147,9 @@ export function WorkerCard({
 
         {/* Bio */}
         {worker.bio && (
-          <p className="line-clamp-2 text-sm leading-6 text-muted-foreground">{worker.bio}</p>
+          <p className="line-clamp-2 text-sm leading-6 text-muted-foreground">
+            {worker.bio}
+          </p>
         )}
 
         {/* Tags */}
@@ -159,9 +167,14 @@ export function WorkerCard({
         <div className="mt-auto flex items-end justify-between gap-3 border-t border-border pt-3">
           <div className="min-w-0">
             <p className="text-lg font-semibold leading-tight">
-              {worker.hourlyRate != null ? formatPrice(worker.hourlyRate) : 'Rate on request'}
+              {worker.hourlyRate != null
+                ? formatPrice(worker.hourlyRate)
+                : 'Rate on request'}
               {worker.hourlyRate != null && (
-                <span className="text-sm font-normal text-muted-foreground"> /hr</span>
+                <span className="text-sm font-normal text-muted-foreground">
+                  {' '}
+                  /hr
+                </span>
               )}
             </p>
             <p className="mt-0.5 inline-flex items-center gap-1 text-xs text-muted-foreground">
@@ -186,7 +199,10 @@ export function WorkerCard({
                 <Phone className="size-4" />
               </Button>
             )}
-            <Link href={`/worker/${worker.id}`} onClick={(e) => e.stopPropagation()}>
+            <Link
+              href={`/worker/${worker.id}`}
+              onClick={(e) => e.stopPropagation()}
+            >
               <Button size="sm">View profile</Button>
             </Link>
           </div>

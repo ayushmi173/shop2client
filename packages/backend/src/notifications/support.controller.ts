@@ -12,7 +12,11 @@ const CreateSupportTicketSchema = z.object({
   name: z.string().trim().min(2, 'Enter your name').max(100),
   contact: z.string().trim().min(5, 'Enter a phone number or email').max(120),
   topic: z.string().trim().min(2).max(80).default('General'),
-  message: z.string().trim().min(10, 'Describe your issue in at least 10 characters').max(2000),
+  message: z
+    .string()
+    .trim()
+    .min(10, 'Describe your issue in at least 10 characters')
+    .max(2000),
   requestNumber: z.string().trim().max(40).optional(),
 });
 
@@ -77,7 +81,8 @@ export class SupportController {
 
     return {
       success: true,
-      message: 'Support request received. Our team will get back to you shortly.',
+      message:
+        'Support request received. Our team will get back to you shortly.',
       data: { ticketId, createdAt: new Date().toISOString() },
     };
   }

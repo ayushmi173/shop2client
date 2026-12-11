@@ -12,7 +12,10 @@ import {
 import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { ForgotPasswordIllustration, AuthButton } from '../../src/components/auth';
+import {
+  ForgotPasswordIllustration,
+  AuthButton,
+} from '../../src/components/auth';
 import { useAuthStore } from '../../src/stores/auth';
 import { colors } from '../../src/theme/colors';
 import { spacing, fontSize, fontWeight } from '../../src/theme/spacing';
@@ -62,7 +65,9 @@ export default function ForgotPasswordScreen() {
         {/* Back button */}
         <Pressable
           style={styles.backButton}
-          onPress={() => (router.canGoBack() ? router.back() : router.replace('/auth/login'))}
+          onPress={() =>
+            router.canGoBack() ? router.back() : router.replace('/auth/login')
+          }
         >
           <Ionicons name="chevron-back" size={24} color={colors.text.primary} />
         </Pressable>
@@ -80,20 +85,27 @@ export default function ForgotPasswordScreen() {
           {/* Title */}
           <Text style={styles.title}>Forgot{'\n'}Password?</Text>
           <Text style={styles.subtitle}>
-            Don't worry! It happens. Please enter the address associated with your account.
+            Don't worry! It happens. Please enter the address associated with
+            your account.
           </Text>
 
           {/* Form */}
           <View style={styles.form}>
             {/* Email/Phone Input */}
-            <View style={[
-              styles.inputContainer,
-              focusedField === 'email' && styles.inputFocused,
-            ]}>
-              <Ionicons 
-                name="mail-outline" 
-                size={20} 
-                color={focusedField === 'email' ? colors.primary[500] : colors.secondary[400]} 
+            <View
+              style={[
+                styles.inputContainer,
+                focusedField === 'email' && styles.inputFocused,
+              ]}
+            >
+              <Ionicons
+                name="mail-outline"
+                size={20}
+                color={
+                  focusedField === 'email'
+                    ? colors.primary[500]
+                    : colors.secondary[400]
+                }
               />
               <TextInput
                 style={styles.textInput}

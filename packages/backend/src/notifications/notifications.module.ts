@@ -8,7 +8,15 @@ import { RealtimeEventsService } from './realtime-events.service';
 @Global()
 @Module({
   controllers: [NotificationsController, SupportController],
-  providers: [NotificationsService, NotificationChannelService, RealtimeEventsService],
-  exports: [NotificationsService, NotificationChannelService, RealtimeEventsService],
+  providers: [
+    NotificationsService,
+    NotificationChannelService,
+    RealtimeEventsService,
+  ],
+  exports: [
+    NotificationsService,
+    NotificationChannelService,
+    RealtimeEventsService,
+  ],
 })
 export class NotificationsModule {}

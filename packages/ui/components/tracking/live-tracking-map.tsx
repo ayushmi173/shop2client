@@ -1,14 +1,23 @@
 'use client';
 
 import { useEffect, useMemo } from 'react';
-import { MapContainer, Marker, Polyline, Popup, TileLayer, useMap } from 'react-leaflet';
+import {
+  MapContainer,
+  Marker,
+  Polyline,
+  Popup,
+  TileLayer,
+  useMap,
+} from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 
 function workerPinIcon(arrived: boolean) {
   return L.divIcon({
     html: `<span class="inline-flex items-center justify-center rounded-full shadow-lg ${
-      arrived ? 'bg-emerald-600 ring-4 ring-emerald-500/30' : 'bg-primary ring-4 ring-primary/30'
+      arrived
+        ? 'bg-emerald-600 ring-4 ring-emerald-500/30'
+        : 'bg-primary ring-4 ring-primary/30'
     } text-white" style="width:36px;height:36px;"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v4"/><path d="M12 18v4"/><path d="M2 12h4"/><path d="M18 12h4"/></svg></span>`,
     className: 'border-0 bg-transparent',
     iconSize: [36, 36],
@@ -25,11 +34,7 @@ function destinationPinIcon() {
   });
 }
 
-function FitTrackingBounds({
-  points,
-}: {
-  points: [number, number][];
-}) {
+function FitTrackingBounds({ points }: { points: [number, number][] }) {
   const map = useMap();
 
   useEffect(() => {
@@ -65,11 +70,15 @@ export function LiveTrackingMap({
   className = 'h-64 w-full',
 }: LiveTrackingMapProps) {
   const workerPos = useMemo<[number, number] | null>(
-    () => (workerLat != null && workerLng != null ? [workerLat, workerLng] : null),
+    () =>
+      workerLat != null && workerLng != null ? [workerLat, workerLng] : null,
     [workerLat, workerLng],
   );
   const servicePos = useMemo<[number, number] | null>(
-    () => (serviceLat != null && serviceLng != null ? [serviceLat, serviceLng] : null),
+    () =>
+      serviceLat != null && serviceLng != null
+        ? [serviceLat, serviceLng]
+        : null,
     [serviceLat, serviceLng],
   );
 
@@ -87,17 +96,27 @@ export function LiveTrackingMap({
       <div
         className={`flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-muted/30 p-6 text-center text-sm text-muted-foreground ${className}`}
       >
-        <p className="font-medium text-foreground">Waiting for live GPS coordinates</p>
+        <p className="font-medium text-foreground">
+          Waiting for live GPS coordinates
+        </p>
         <p className="mt-1 text-xs">
-          Location will appear on the map as soon as the professional shares their GPS signal.
+          Location will appear on the map as soon as the professional shares
+          their GPS signal.
         </p>
       </div>
     );
   }
 
   return (
-    <div className={`overflow-hidden rounded-xl border border-border ${className}`}>
-      <MapContainer center={center} zoom={14} className="h-full w-full" scrollWheelZoom={false}>
+    <div
+      className={`overflow-hidden rounded-xl border border-border ${className}`}
+    >
+      <MapContainer
+        center={center}
+        zoom={14}
+        className="h-full w-full"
+        scrollWheelZoom={false}
+      >
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
@@ -105,7 +124,9 @@ export function LiveTrackingMap({
         <FitTrackingBounds points={points} />
         {workerPos && (
           <Marker position={workerPos} icon={workerPinIcon(arrived)}>
-            <Popup>{arrived ? `${workerName} (Arrived)` : `${workerName} (Live)`}</Popup>
+            <Popup>
+              {arrived ? `${workerName} (Arrived)` : `${workerName} (Live)`}
+            </Popup>
           </Marker>
         )}
         {servicePos && (
@@ -116,7 +137,12 @@ export function LiveTrackingMap({
         {workerPos && servicePos && (
           <Polyline
             positions={[workerPos, servicePos]}
-            pathOptions={{ color: '#4f46e5', weight: 3, dashArray: '6 8', opacity: 0.75 }}
+            pathOptions={{
+              color: '#4f46e5',
+              weight: 3,
+              dashArray: '6 8',
+              opacity: 0.75,
+            }}
           />
         )}
       </MapContainer>

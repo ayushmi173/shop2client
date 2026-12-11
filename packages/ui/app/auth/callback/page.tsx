@@ -4,12 +4,7 @@ import { Suspense, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { AlertTriangle, Loader2 } from 'lucide-react';
-import {
-  Alert,
-  Button,
-  Card,
-  CardContent,
-} from '@/components/design/ui';
+import { Alert, Button, Card, CardContent } from '@/components/design/ui';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/stores/auth';
 import type { AuthResponse } from '@/types';
@@ -36,8 +31,10 @@ function OAuthCallbackInner() {
         oauthError === 'access_denied'
           ? 'Sign-in was cancelled. You can try again whenever you are ready.'
           : oauthError === 'provider_not_configured'
-            ? `${provider === 'facebook' ? 'Facebook' : 'Google'} sign-in is not configured yet. Please use your mobile number for now.`
-            : 'We could not complete that sign-in. Please try again.';
+          ? `${
+              provider === 'facebook' ? 'Facebook' : 'Google'
+            } sign-in is not configured yet. Please use your mobile number for now.`
+          : 'We could not complete that sign-in. Please try again.';
       setError(message);
       return;
     }

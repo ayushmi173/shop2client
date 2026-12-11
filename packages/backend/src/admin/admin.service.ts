@@ -13,10 +13,7 @@ import {
   ServicePaymentStatus,
   DisputeStatus,
 } from '@prisma/client';
-import {
-  WorkerVerificationActionDto,
-  PendingWorkerItem,
-} from './dto';
+import { WorkerVerificationActionDto, PendingWorkerItem } from './dto';
 import { NotificationsService } from '../notifications';
 import { createLogger } from '../common/logger/app-logger';
 import { Trace } from '../common/logger/trace.decorator';
@@ -51,13 +48,25 @@ export class AdminService {
       pendingVerifications,
     ] = await Promise.all([
       this.prisma.servicePayment.count({
-        where: { status: { in: [ServicePaymentStatus.PAID, ServicePaymentStatus.RELEASED] } },
+        where: {
+          status: {
+            in: [ServicePaymentStatus.PAID, ServicePaymentStatus.RELEASED],
+          },
+        },
       }),
-      this.prisma.servicePayment.count({ where: { status: ServicePaymentStatus.FAILED } }),
-      this.prisma.servicePayment.count({ where: { status: ServicePaymentStatus.PAID } }),
-      this.prisma.servicePayment.count({ where: { status: ServicePaymentStatus.RELEASED } }),
+      this.prisma.servicePayment.count({
+        where: { status: ServicePaymentStatus.FAILED },
+      }),
+      this.prisma.servicePayment.count({
+        where: { status: ServicePaymentStatus.PAID },
+      }),
+      this.prisma.servicePayment.count({
+        where: { status: ServicePaymentStatus.RELEASED },
+      }),
       this.prisma.dispute.count({
-        where: { status: { in: [DisputeStatus.OPEN, DisputeStatus.UNDER_REVIEW] } },
+        where: {
+          status: { in: [DisputeStatus.OPEN, DisputeStatus.UNDER_REVIEW] },
+        },
       }),
       this.prisma.serviceSafetyIncident.count({
         where: { status: { in: ['OPEN', 'ACKNOWLEDGED'] } },
@@ -66,7 +75,10 @@ export class AdminService {
         where: { status: 'FAILED', createdAt: { gte: since } },
       }),
       this.prisma.workerProfile.count({
-        where: { verificationStatus: VerificationStatus.PENDING, deletedAt: null },
+        where: {
+          verificationStatus: VerificationStatus.PENDING,
+          deletedAt: null,
+        },
       }),
     ]);
 
@@ -92,7 +104,9 @@ export class AdminService {
   @Trace()
   async listPayments(status?: string, page = 1, limit = 20) {
     const safePage = Number.isFinite(page) ? Math.max(1, Math.floor(page)) : 1;
-    const safeLimit = Number.isFinite(limit) ? Math.min(100, Math.max(1, Math.floor(limit))) : 20;
+    const safeLimit = Number.isFinite(limit)
+      ? Math.min(100, Math.max(1, Math.floor(limit)))
+      : 20;
     const validStatuses = Object.values(ServicePaymentStatus) as string[];
 
     const where =
@@ -116,9 +130,16 @@ export class AdminService {
         skip: (safePage - 1) * safeLimit,
         take: safeLimit,
         include: {
-          user: { select: { id: true, firstName: true, lastName: true, phone: true } },
+          user: {
+            select: { id: true, firstName: true, lastName: true, phone: true },
+          },
           serviceRequest: {
-            select: { id: true, requestNumber: true, title: true, status: true },
+            select: {
+              id: true,
+              requestNumber: true,
+              title: true,
+              status: true,
+            },
           },
         },
       }),
@@ -140,7 +161,9 @@ export class AdminService {
   @Trace()
   async listPendingWorkers(page = 1, limit = 20, search?: string) {
     const safePage = Number.isFinite(page) ? Math.max(1, Math.floor(page)) : 1;
-    const safeLimit = Number.isFinite(limit) ? Math.min(100, Math.max(1, Math.floor(limit))) : 20;
+    const safeLimit = Number.isFinite(limit)
+      ? Math.min(100, Math.max(1, Math.floor(limit)))
+      : 20;
     const skip = (safePage - 1) * safeLimit;
     const normalizedSearch = search?.trim();
     const where: any = {
@@ -148,11 +171,35 @@ export class AdminService {
       deletedAt: null,
       ...(normalizedSearch && {
         OR: [
-          { user: { firstName: { contains: normalizedSearch, mode: 'insensitive' } } },
-          { user: { lastName: { contains: normalizedSearch, mode: 'insensitive' } } },
-          { user: { phone: { contains: normalizedSearch, mode: 'insensitive' } } },
-          { user: { email: { contains: normalizedSearch, mode: 'insensitive' } } },
-          { professions: { some: { profession: { name: { contains: normalizedSearch, mode: 'insensitive' } } } } },
+          {
+            user: {
+              firstName: { contains: normalizedSearch, mode: 'insensitive' },
+            },
+          },
+          {
+            user: {
+              lastName: { contains: normalizedSearch, mode: 'insensitive' },
+            },
+          },
+          {
+            user: {
+              phone: { contains: normalizedSearch, mode: 'insensitive' },
+            },
+          },
+          {
+            user: {
+              email: { contains: normalizedSearch, mode: 'insensitive' },
+            },
+          },
+          {
+            professions: {
+              some: {
+                profession: {
+                  name: { contains: normalizedSearch, mode: 'insensitive' },
+                },
+              },
+            },
+          },
         ],
       }),
     };
@@ -198,9 +245,9 @@ export class AdminService {
         lastName: user.lastName,
         phone: user.phone,
         email: user.email,
-        profession: wp.professions
-          .map((p) => p.profession.name)
-          .join(', ') || 'Not specified',
+        profession:
+          wp.professions.map((p) => p.profession.name).join(', ') ||
+          'Not specified',
         city: user.location?.city,
         state: user.location?.state,
         experience: wp.experience ?? undefined,
@@ -228,7 +275,9 @@ export class AdminService {
   @Trace()
   async listAllWorkers(page = 1, limit = 20, status?: string, search?: string) {
     const safePage = Number.isFinite(page) ? Math.max(1, Math.floor(page)) : 1;
-    const safeLimit = Number.isFinite(limit) ? Math.min(100, Math.max(1, Math.floor(limit))) : 20;
+    const safeLimit = Number.isFinite(limit)
+      ? Math.min(100, Math.max(1, Math.floor(limit)))
+      : 20;
     const skip = (safePage - 1) * safeLimit;
     const normalizedSearch = search?.trim();
 
@@ -242,11 +291,31 @@ export class AdminService {
     }
     if (normalizedSearch) {
       where.OR = [
-        { user: { firstName: { contains: normalizedSearch, mode: 'insensitive' } } },
-        { user: { lastName: { contains: normalizedSearch, mode: 'insensitive' } } },
-        { user: { phone: { contains: normalizedSearch, mode: 'insensitive' } } },
-        { user: { email: { contains: normalizedSearch, mode: 'insensitive' } } },
-        { professions: { some: { profession: { name: { contains: normalizedSearch, mode: 'insensitive' } } } } },
+        {
+          user: {
+            firstName: { contains: normalizedSearch, mode: 'insensitive' },
+          },
+        },
+        {
+          user: {
+            lastName: { contains: normalizedSearch, mode: 'insensitive' },
+          },
+        },
+        {
+          user: { phone: { contains: normalizedSearch, mode: 'insensitive' } },
+        },
+        {
+          user: { email: { contains: normalizedSearch, mode: 'insensitive' } },
+        },
+        {
+          professions: {
+            some: {
+              profession: {
+                name: { contains: normalizedSearch, mode: 'insensitive' },
+              },
+            },
+          },
+        },
       ];
     }
 
@@ -295,9 +364,9 @@ export class AdminService {
         email: user.email,
         isActive: user.isActive,
         isBlocked: user.isBlocked,
-        profession: wp.professions
-          .map((p) => p.profession.name)
-          .join(', ') || 'Not specified',
+        profession:
+          wp.professions.map((p) => p.profession.name).join(', ') ||
+          'Not specified',
         city: user.location?.city,
         state: user.location?.state,
         experience: wp.experience ?? undefined,
@@ -374,9 +443,14 @@ export class AdminService {
       bio: worker.bio,
       experience: worker.experience,
       serviceRadius: worker.serviceRadius,
-      hourlyRate: worker.hourlyRate != null ? parseFloat(worker.hourlyRate.toString()) : null,
+      hourlyRate:
+        worker.hourlyRate != null
+          ? parseFloat(worker.hourlyRate.toString())
+          : null,
       minimumCharge:
-        worker.minimumCharge != null ? parseFloat(worker.minimumCharge.toString()) : null,
+        worker.minimumCharge != null
+          ? parseFloat(worker.minimumCharge.toString())
+          : null,
       isAvailable: worker.isAvailable,
       emergencyAvailable: worker.emergencyAvailable,
       verificationStatus: worker.verificationStatus,
@@ -491,7 +565,8 @@ export class AdminService {
         userId: workerProfile.userId,
         type: NotificationType.VERIFICATION_UPDATE,
         title: 'You are verified',
-        message: 'Your documents were approved. Your profile now shows the verified badge.',
+        message:
+          'Your documents were approved. Your profile now shows the verified badge.',
         data: { workerId },
       });
 
@@ -552,7 +627,9 @@ export class AdminService {
       await this.redis.invalidatePattern('workers:search:*');
 
       this.logger.log(
-        `Worker ${workerId} rejected by admin ${adminId}${dto.note ? `: ${dto.note}` : ''}`,
+        `Worker ${workerId} rejected by admin ${adminId}${
+          dto.note ? `: ${dto.note}` : ''
+        }`,
       );
 
       return { workerId, status: VerificationStatus.REJECTED };

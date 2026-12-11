@@ -5,6 +5,7 @@ A React Native mobile application for the MistriPe platform - connecting local s
 ## Features
 
 - **User Features**
+
   - Browse local service workers by profession
   - Search and filter workers
   - View worker profiles with ratings and reviews
@@ -39,12 +40,14 @@ A React Native mobile application for the MistriPe platform - connecting local s
 ### Installation
 
 1. Install dependencies:
+
    ```bash
    cd packages/mobile
    yarn install
    ```
 
 2. Create environment file:
+
    ```bash
    cp .env.example .env
    ```
@@ -112,6 +115,7 @@ The app includes a comprehensive UI component library:
 ## Screens
 
 ### User Screens
+
 - **Home** - Browse popular services, top workers
 - **Workers** - Search and filter workers list
 - **Worker Detail** - Full worker profile with call action
@@ -119,16 +123,20 @@ The app includes a comprehensive UI component library:
 - **Profile** - User settings and preferences
 
 ### Worker Screens
+
 - **Dashboard** - Job stats, availability, pending requests
 - **Register** - 4-step worker registration flow
 
 ### Auth Screens
+
 - **Login/Signup** - Phone OTP authentication
 
 ## Key Features
 
 ### Direct Call Functionality
+
 Workers' phone numbers are displayed and clickable for immediate contact:
+
 ```tsx
 <CallButton
   phone={worker.user.phone}
@@ -139,6 +147,7 @@ Workers' phone numbers are displayed and clickable for immediate contact:
 ```
 
 ### Worker Dashboard (from UI mockup)
+
 - Availability toggle
 - Today's statistics (jobs, earnings, completed)
 - Pending job requests with accept/reject
@@ -147,11 +156,13 @@ Workers' phone numbers are displayed and clickable for immediate contact:
 ## Building for Production
 
 ### iOS
+
 ```bash
 eas build --platform ios
 ```
 
 ### Android
+
 ```bash
 eas build --platform android
 ```

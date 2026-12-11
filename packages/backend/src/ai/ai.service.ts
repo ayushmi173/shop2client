@@ -1,7 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma';
-import { AiIntakeDto, AiIntakeResult, AiIntakeResultSchema, AiJobSpecDto } from './ai.dto';
+import {
+  AiIntakeDto,
+  AiIntakeResult,
+  AiIntakeResultSchema,
+  AiJobSpecDto,
+} from './ai.dto';
 import { classifyIntake, scrubPersonalData } from './ai-rules';
 import { createLogger } from '../common/logger/app-logger';
 import { Trace } from '../common/logger/trace.decorator';
@@ -18,7 +23,10 @@ export interface PriceBand {
   basis: string;
 }
 
-const DEFAULT_PRICE_BANDS: Record<string, { min: number; max: number; median: number }> = {
+const DEFAULT_PRICE_BANDS: Record<
+  string,
+  { min: number; max: number; median: number }
+> = {
   plumber: { min: 300, max: 800, median: 500 },
   electrician: { min: 250, max: 750, median: 450 },
   carpenter: { min: 350, max: 950, median: 600 },
@@ -57,7 +65,11 @@ export class AiService {
 
     if (this.config.get('AI_PROVIDER', 'rules') === 'ollama') {
       try {
-        const candidate = await this.runLocalModel(text, dto.language, professions);
+        const candidate = await this.runLocalModel(
+          text,
+          dto.language,
+          professions,
+        );
         const validated = this.validateAgainstCatalog(candidate, professions);
         if (validated) {
           result = validated;
@@ -65,7 +77,9 @@ export class AiService {
         }
       } catch (error) {
         this.logger.warn(
-          `Local AI unavailable; using deterministic intake rules (${error instanceof Error ? error.message : 'unknown error'})`,
+          `Local AI unavailable; using deterministic intake rules (${
+            error instanceof Error ? error.message : 'unknown error'
+          })`,
         );
       }
     }
@@ -77,15 +91,22 @@ export class AiService {
       result = { ...result, urgency: 'URGENT' };
     }
 
-    const profession = professions.find((item) => item.slug === result.professionSlug) ?? null;
+    const profession =
+      professions.find((item) => item.slug === result.professionSlug) ?? null;
     const priceBand = profession
-      ? await this.estimatePriceBand(profession.id, profession.slug, profession.name, dto.city)
+      ? await this.estimatePriceBand(
+          profession.id,
+          profession.slug,
+          profession.name,
+          dto.city,
+        )
       : null;
     const jobSpec = this.buildJobSpec(text, result, profession, priceBand);
 
     this.logger.log(
-      `AI intake provider=${provider} profession=${result.professionSlug ?? 'none'} ` +
-        `urgency=${result.urgency} confidence=${result.confidenceBand}`,
+      `AI intake provider=${provider} profession=${
+        result.professionSlug ?? 'none'
+      } ` + `urgency=${result.urgency} confidence=${result.confidenceBand}`,
     );
 
     return {
@@ -113,12 +134,24 @@ export class AiService {
     const text = dto.text.trim().slice(0, MAX_INPUT_LENGTH);
     const classified = classifyIntake(text, professions);
     const targetSlug = dto.professionSlug || classified.professionSlug;
-    const profession = professions.find((item) => item.slug === targetSlug) ?? null;
+    const profession =
+      professions.find((item) => item.slug === targetSlug) ?? null;
     const priceBand = profession
-      ? await this.estimatePriceBand(profession.id, profession.slug, profession.name, dto.city)
+      ? await this.estimatePriceBand(
+          profession.id,
+          profession.slug,
+          profession.name,
+          dto.city,
+        )
       : null;
 
-    const jobSpec = this.buildJobSpec(text, classified, profession, priceBand, dto.answers);
+    const jobSpec = this.buildJobSpec(
+      text,
+      classified,
+      profession,
+      priceBand,
+      dto.answers,
+    );
     return {
       profession,
       urgency: classified.urgency,
@@ -144,7 +177,11 @@ export class AiService {
           isBlocked: false,
           deletedAt: null,
           ...(cleanCity
-            ? { location: { is: { city: { contains: cleanCity, mode: 'insensitive' } } } }
+            ? {
+                location: {
+                  is: { city: { contains: cleanCity, mode: 'insensitive' } },
+                },
+              }
             : {}),
         },
       },
@@ -157,7 +194,9 @@ export class AiService {
       .filter((n) => Number.isFinite(n) && n > 0)
       .sort((a, b) => a - b);
 
-    let basis = cleanCity ? `${cleanCity} ${professionName} rates` : `${professionName} market rates`;
+    let basis = cleanCity
+      ? `${cleanCity} ${professionName} rates`
+      : `${professionName} market rates`;
 
     // Fall back to nationwide rates if the city has too few samples.
     if (rates.length < 2 && cleanCity) {
@@ -181,7 +220,8 @@ export class AiService {
     if (rates.length >= 2) {
       const p25 = rates[Math.floor(rates.length * 0.25)];
       const median = rates[Math.floor(rates.length * 0.5)];
-      const p75 = rates[Math.min(rates.length - 1, Math.floor(rates.length * 0.75))];
+      const p75 =
+        rates[Math.min(rates.length - 1, Math.floor(rates.length * 0.75))];
       return {
         min: Math.round(p25),
         max: Math.round(Math.max(p75, p25 + 100)),
@@ -192,7 +232,11 @@ export class AiService {
       };
     }
 
-    const fallback = DEFAULT_PRICE_BANDS[professionSlug] ?? { min: 300, max: 800, median: 500 };
+    const fallback = DEFAULT_PRICE_BANDS[professionSlug] ?? {
+      min: 300,
+      max: 800,
+      median: 500,
+    };
     return {
       ...fallback,
       unit: 'visit',
@@ -223,8 +267,14 @@ export class AiService {
 
     const checklist: string[] = [
       'Confirm scope and final quote before starting work',
-      ...(result.urgency !== 'NORMAL' ? ['Prioritize safety check on arrival'] : []),
-      ...(priceBand ? [`Typical local range: ₹${priceBand.min}–₹${priceBand.max}/${priceBand.unit}`] : []),
+      ...(result.urgency !== 'NORMAL'
+        ? ['Prioritize safety check on arrival']
+        : []),
+      ...(priceBand
+        ? [
+            `Typical local range: ₹${priceBand.min}–₹${priceBand.max}/${priceBand.unit}`,
+          ]
+        : []),
     ];
 
     return {
@@ -241,7 +291,9 @@ export class AiService {
   ): AiIntakeResult | null {
     if (
       candidate.professionSlug &&
-      !professions.some((profession) => profession.slug === candidate.professionSlug)
+      !professions.some(
+        (profession) => profession.slug === candidate.professionSlug,
+      )
     ) {
       return null;
     }
@@ -253,12 +305,15 @@ export class AiService {
     language: string,
     professions: Array<{ id: string; name: string; slug: string }>,
   ): Promise<AiIntakeResult> {
-    const baseUrl = this.config.get<string>('AI_OLLAMA_URL', 'http://127.0.0.1:11434')
+    const baseUrl = this.config
+      .get<string>('AI_OLLAMA_URL', 'http://127.0.0.1:11434')
       .replace(/\/+$/, '');
     const model = this.config.get<string>('AI_OLLAMA_MODEL', '');
     if (!model) throw new Error('AI_OLLAMA_MODEL is not configured');
 
-    const configuredTimeout = Number(this.config.get('AI_TIMEOUT_MS', DEFAULT_TIMEOUT_MS));
+    const configuredTimeout = Number(
+      this.config.get('AI_TIMEOUT_MS', DEFAULT_TIMEOUT_MS),
+    );
     const timeoutMs = Number.isFinite(configuredTimeout)
       ? Math.min(15_000, Math.max(1_000, configuredTimeout))
       : DEFAULT_TIMEOUT_MS;
@@ -281,18 +336,23 @@ export class AiService {
             'Return JSON only: professionSlug (string|null), confidenceBand (LOW|MEDIUM|HIGH), summary (max 240 chars), urgency (NORMAL|URGENT|EMERGENCY), questions (0..2 strings).',
             'Use EMERGENCY only for immediate danger. Deterministic server-side safety rules also apply.',
             `Requested language: ${language}.`,
-            `Catalog: ${JSON.stringify(professions.map(({ name, slug }) => ({ name, slug })))}`,
+            `Catalog: ${JSON.stringify(
+              professions.map(({ name, slug }) => ({ name, slug })),
+            )}`,
           ].join(' '),
           prompt: scrubPersonalData(text),
           options: { temperature: 0.1, num_predict: 220 },
         }),
       });
-      if (!response.ok) throw new Error(`Local model returned HTTP ${response.status}`);
+      if (!response.ok)
+        throw new Error(`Local model returned HTTP ${response.status}`);
       const payload = (await response.json()) as { response?: string };
-      if (!payload.response) throw new Error('Local model returned an empty response');
+      if (!payload.response)
+        throw new Error('Local model returned an empty response');
       const parsed = JSON.parse(payload.response);
       const validated = AiIntakeResultSchema.safeParse(parsed);
-      if (!validated.success) throw new Error('Local model response did not match the intake schema');
+      if (!validated.success)
+        throw new Error('Local model response did not match the intake schema');
       return validated.data;
     } finally {
       clearTimeout(timeout);

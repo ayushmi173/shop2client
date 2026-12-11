@@ -1,13 +1,31 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, Alert, Linking, Pressable, TextInput, Image } from 'react-native';
+import {
+  View,
+  Text,
+  StyleSheet,
+  Alert,
+  Linking,
+  Pressable,
+  TextInput,
+  Image,
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
 import { Card, Avatar, Badge, Button, CallButton } from '../ui';
 import { MobileEstimateModal } from '../requests/MobileEstimateModal';
 import { colors } from '../../theme/colors';
-import { spacing, fontSize, fontWeight, borderRadius } from '../../theme/spacing';
+import {
+  spacing,
+  fontSize,
+  fontWeight,
+  borderRadius,
+} from '../../theme/spacing';
 import { ServiceRequest } from '../../types';
-import { getFullName, formatRelativeTime, getStatusColor } from '../../lib/utils';
+import {
+  getFullName,
+  formatRelativeTime,
+  getStatusColor,
+} from '../../lib/utils';
 import { api } from '../../lib/api';
 import { router } from 'expo-router';
 
@@ -17,7 +35,11 @@ interface JobRequestCardProps {
   onAccept?: (id: string) => Promise<boolean>;
   onReject?: (id: string) => Promise<boolean>;
   onStart?: (id: string, otp?: string) => Promise<boolean>;
-  onComplete?: (id: string, finalPrice: number, otp?: string) => Promise<boolean>;
+  onComplete?: (
+    id: string,
+    finalPrice: number,
+    otp?: string,
+  ) => Promise<boolean>;
 }
 
 export function JobRequestCard({
@@ -35,9 +57,13 @@ export function JobRequestCard({
     request.estimatedPrice != null ? String(request.estimatedPrice) : '',
   );
   const [now, setNow] = useState(Date.now());
-  const customerName = getFullName(request.user.firstName, request.user.lastName);
+  const customerName = getFullName(
+    request.user.firstName,
+    request.user.lastName,
+  );
   const statusColor = getStatusColor(request.status);
-  const canContactCustomer = request.status === 'ACCEPTED' || request.status === 'IN_PROGRESS';
+  const canContactCustomer =
+    request.status === 'ACCEPTED' || request.status === 'IN_PROGRESS';
   const requestedDate = request.preferredDate
     ? new Date(request.preferredDate).toLocaleDateString('en-IN', {
         weekday: 'short',
@@ -53,8 +79,12 @@ export function JobRequestCard({
     return () => clearInterval(timer);
   }, [request.status, request.checkedInAt]);
 
-  const checkedInAt = request.checkedInAt ? new Date(request.checkedInAt).getTime() : null;
-  const elapsedSeconds = checkedInAt ? Math.max(0, Math.floor((now - checkedInAt) / 1000)) : 0;
+  const checkedInAt = request.checkedInAt
+    ? new Date(request.checkedInAt).getTime()
+    : null;
+  const elapsedSeconds = checkedInAt
+    ? Math.max(0, Math.floor((now - checkedInAt) / 1000))
+    : 0;
   const elapsedTime = [
     Math.floor(elapsedSeconds / 3600),
     Math.floor((elapsedSeconds % 3600) / 60),
@@ -65,7 +95,9 @@ export function JobRequestCard({
 
   const openDirections = async () => {
     if (!request.serviceAddress) return;
-    const url = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(request.serviceAddress)}`;
+    const url = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+      request.serviceAddress,
+    )}`;
     try {
       await Linking.openURL(url);
     } catch {
@@ -78,7 +110,8 @@ export function JobRequestCard({
       const response = await api.post<{ id: string }>('/messages/start', {
         customerId: request.user.id,
       });
-      if (!response.data?.id) throw new Error('Conversation could not be opened');
+      if (!response.data?.id)
+        throw new Error('Conversation could not be opened');
       router.push({
         pathname: '/message-aarav',
         params: {
@@ -88,7 +121,10 @@ export function JobRequestCard({
         },
       });
     } catch (error: any) {
-      Alert.alert('Messages unavailable', error?.error?.message || error?.message || 'Please try again.');
+      Alert.alert(
+        'Messages unavailable',
+        error?.error?.message || error?.message || 'Please try again.',
+      );
     }
   };
 
@@ -118,16 +154,20 @@ export function JobRequestCard({
             setIsLoading(false);
           },
         },
-      ]
+      ],
     );
   };
 
   const [etaSent, setEtaSent] = useState<number | null>(
-    request.enRouteAt ? (request.etaMinutes ?? 15) : null,
+    request.enRouteAt ? request.etaMinutes ?? 15 : null,
   );
   const [sendingEta, setSendingEta] = useState(false);
-  const [arrivedSent, setArrivedSent] = useState(Boolean(request.arrivalNotifiedAt));
-  const [vehicleInput, setVehicleInput] = useState(request.vehicleDetails ?? '');
+  const [arrivedSent, setArrivedSent] = useState(
+    Boolean(request.arrivalNotifiedAt),
+  );
+  const [vehicleInput, setVehicleInput] = useState(
+    request.vehicleDetails ?? '',
+  );
   const [estimateOpen, setEstimateOpen] = useState(false);
 
   const sendOnMyWay = async (minutes: number) => {
@@ -137,8 +177,13 @@ export function JobRequestCard({
       try {
         const perm = await Location.requestForegroundPermissionsAsync();
         if (perm.granted) {
-          const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-          coords = { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
+          const pos = await Location.getCurrentPositionAsync({
+            accuracy: Location.Accuracy.Balanced,
+          });
+          coords = {
+            latitude: pos.coords.latitude,
+            longitude: pos.coords.longitude,
+          };
         }
       } catch {
         // GPS optional fallback
@@ -150,7 +195,10 @@ export function JobRequestCard({
       });
       setEtaSent(minutes);
       setArrivedSent(false);
-      Alert.alert('Live tracking started', `Customer notified: arriving in ~${minutes} mins.`);
+      Alert.alert(
+        'Live tracking started',
+        `Customer notified: arriving in ~${minutes} mins.`,
+      );
     } catch {
       Alert.alert('Could not start tracking', 'Please try again.');
     } finally {
@@ -163,7 +211,10 @@ export function JobRequestCard({
     try {
       await api.post(`/service-requests/${request.id}/tracking/arrived`);
       setArrivedSent(true);
-      Alert.alert('Arrival sent', 'The customer has been notified that you arrived.');
+      Alert.alert(
+        'Arrival sent',
+        'The customer has been notified that you arrived.',
+      );
     } catch {
       Alert.alert('Could not send arrival', 'Please try again.');
     } finally {
@@ -172,9 +223,13 @@ export function JobRequestCard({
   };
 
   const handleStart = async () => {
-    const otp = request.verificationMode === 'QUICK' ? undefined : checkInCode.trim();
+    const otp =
+      request.verificationMode === 'QUICK' ? undefined : checkInCode.trim();
     if (request.verificationMode !== 'QUICK' && !/^\d{4}$/.test(otp ?? '')) {
-      Alert.alert('Check-in code required', 'Enter the 4-digit code shared by the customer.');
+      Alert.alert(
+        'Check-in code required',
+        'Enter the 4-digit code shared by the customer.',
+      );
       return;
     }
     if (!onStart) return;
@@ -185,19 +240,29 @@ export function JobRequestCard({
       setCheckInCode('');
       Alert.alert('Checked in', 'The job timer has started.');
     } else {
-      Alert.alert('Could not check in', 'Check the customer code and try again.');
+      Alert.alert(
+        'Could not check in',
+        'Check the customer code and try again.',
+      );
     }
   };
 
   const handleComplete = async () => {
     const amount = Number(finalPrice);
-    const otp = request.verificationMode === 'QUICK' ? undefined : checkOutCode.trim();
+    const otp =
+      request.verificationMode === 'QUICK' ? undefined : checkOutCode.trim();
     if (!Number.isFinite(amount) || amount < 0) {
-      Alert.alert('Final amount required', 'Enter the final job amount before checking out.');
+      Alert.alert(
+        'Final amount required',
+        'Enter the final job amount before checking out.',
+      );
       return;
     }
     if (request.verificationMode !== 'QUICK' && !/^\d{4}$/.test(otp ?? '')) {
-      Alert.alert('Check-out code required', 'Enter the 4-digit code shared by the customer.');
+      Alert.alert(
+        'Check-out code required',
+        'Enter the 4-digit code shared by the customer.',
+      );
       return;
     }
     if (!onComplete) return;
@@ -208,7 +273,10 @@ export function JobRequestCard({
       setCheckOutCode('');
       Alert.alert('Job completed', `Recorded work time: ${elapsedTime}.`);
     } else {
-      Alert.alert('Could not check out', 'Check the customer code and final amount, then try again.');
+      Alert.alert(
+        'Could not check out',
+        'Check the customer code and final amount, then try again.',
+      );
     }
   };
 
@@ -222,28 +290,27 @@ export function JobRequestCard({
               request.urgency === 'EMERGENCY'
                 ? 'Emergency'
                 : variant === 'pending'
-                  ? 'New Job Request'
-                  : request.status === 'IN_PROGRESS'
-                    ? 'Work in progress'
-                    : 'Accepted job'
+                ? 'New Job Request'
+                : request.status === 'IN_PROGRESS'
+                ? 'Work in progress'
+                : 'Accepted job'
             }
             variant={
               request.urgency === 'EMERGENCY'
                 ? 'error'
                 : variant === 'pending'
-                  ? 'info'
-                  : 'success'
+                ? 'info'
+                : 'success'
             }
           />
-          <Text style={styles.time}>{formatRelativeTime(request.createdAt)}</Text>
+          <Text style={styles.time}>
+            {formatRelativeTime(request.createdAt)}
+          </Text>
         </View>
-        
+
         {variant !== 'pending' && (
           <View
-            style={[
-              styles.statusBadge,
-              { backgroundColor: statusColor.bg },
-            ]}
+            style={[styles.statusBadge, { backgroundColor: statusColor.bg }]}
           >
             <Text style={[styles.statusText, { color: statusColor.text }]}>
               {request.status.replace('_', ' ')}
@@ -264,23 +331,29 @@ export function JobRequestCard({
           <Text style={styles.customerName}>{customerName}</Text>
           {request.user.location && (
             <View style={styles.locationRow}>
-              <Ionicons name="location" size={14} color={colors.text.tertiary} />
+              <Ionicons
+                name="location"
+                size={14}
+                color={colors.text.tertiary}
+              />
               <Text style={styles.location} numberOfLines={1}>
                 {request.user.location.address}, {request.user.location.city}
               </Text>
             </View>
           )}
         </View>
-        
+
         {canContactCustomer && request.user.phone && (
           <CallButton
             phone={request.user.phone}
             variant="floating"
             style={styles.callButton}
             onCallStarted={() => {
-              void api.post('/workers/me/call-events', { requestId: request.id }).catch(() => {
-                // Do not interrupt the call if activity logging is unavailable.
-              });
+              void api
+                .post('/workers/me/call-events', { requestId: request.id })
+                .catch(() => {
+                  // Do not interrupt the call if activity logging is unavailable.
+                });
             }}
           />
         )}
@@ -298,27 +371,35 @@ export function JobRequestCard({
       {/* Job details */}
       <View style={styles.jobDetails}>
         <View style={styles.detailRow}>
-          <Ionicons name="construct-outline" size={16} color={colors.primary[600]} />
+          <Ionicons
+            name="construct-outline"
+            size={16}
+            color={colors.primary[600]}
+          />
           <Text style={styles.detailText}>{request.profession.name}</Text>
         </View>
-        
-        {request.title && (
-          <Text style={styles.jobTitle}>{request.title}</Text>
-        )}
-        
+
+        {request.title && <Text style={styles.jobTitle}>{request.title}</Text>}
+
         {request.description && (
-          <Text style={styles.jobDescription}>
-            {request.description}
-          </Text>
+          <Text style={styles.jobDescription}>{request.description}</Text>
         )}
 
         <View style={styles.detailList}>
           <View style={styles.detailLine}>
-            <Ionicons name="calendar-outline" size={16} color={colors.primary[600]} />
+            <Ionicons
+              name="calendar-outline"
+              size={16}
+              color={colors.primary[600]}
+            />
             <Text style={styles.metaText}>{requestedDate}</Text>
           </View>
           <View style={styles.detailLine}>
-            <Ionicons name="time-outline" size={16} color={colors.primary[600]} />
+            <Ionicons
+              name="time-outline"
+              size={16}
+              color={colors.primary[600]}
+            />
             <Text style={styles.metaText}>
               {request.preferredTimeSlot || 'Time not specified'}
               {request.serviceDurationMinutes
@@ -327,28 +408,46 @@ export function JobRequestCard({
             </Text>
           </View>
           <View style={styles.detailLine}>
-            <Ionicons name="location-outline" size={16} color={colors.primary[600]} />
+            <Ionicons
+              name="location-outline"
+              size={16}
+              color={colors.primary[600]}
+            />
             <Text style={styles.metaText}>
-              {request.serviceAddress || 'Exact address available after acceptance'}
+              {request.serviceAddress ||
+                'Exact address available after acceptance'}
             </Text>
             {request.serviceAddress && (
-              <Text style={styles.directionsLink} onPress={() => void openDirections()}>
+              <Text
+                style={styles.directionsLink}
+                onPress={() => void openDirections()}
+              >
                 Directions
               </Text>
             )}
           </View>
           {request.estimatedPrice != null && (
             <View style={styles.detailLine}>
-              <Ionicons name="cash-outline" size={16} color={colors.primary[600]} />
+              <Ionicons
+                name="cash-outline"
+                size={16}
+                color={colors.primary[600]}
+              />
               <Text style={styles.price}>₹{request.estimatedPrice}</Text>
             </View>
           )}
           {request.sitePhotos && request.sitePhotos.length > 0 && (
             <View style={styles.sitePhotosWrap}>
-              <Text style={styles.sitePhotosLabel}>Site photos ({request.sitePhotos.length})</Text>
+              <Text style={styles.sitePhotosLabel}>
+                Site photos ({request.sitePhotos.length})
+              </Text>
               <View style={styles.sitePhotosRow}>
                 {request.sitePhotos.map((uri, idx) => (
-                  <Image key={`${idx}-${uri.slice(0, 16)}`} source={{ uri }} style={styles.sitePhotoThumb} />
+                  <Image
+                    key={`${idx}-${uri.slice(0, 16)}`}
+                    source={{ uri }}
+                    style={styles.sitePhotoThumb}
+                  />
                 ))}
               </View>
             </View>
@@ -390,9 +489,17 @@ export function JobRequestCard({
                   key={mins}
                   disabled={sendingEta}
                   onPress={() => void sendOnMyWay(mins)}
-                  style={[styles.etaChip, etaSent === mins && styles.etaChipActive]}
+                  style={[
+                    styles.etaChip,
+                    etaSent === mins && styles.etaChipActive,
+                  ]}
                 >
-                  <Text style={[styles.etaChipText, etaSent === mins && styles.etaChipTextActive]}>
+                  <Text
+                    style={[
+                      styles.etaChipText,
+                      etaSent === mins && styles.etaChipTextActive,
+                    ]}
+                  >
                     {mins}m
                   </Text>
                 </Pressable>
@@ -427,13 +534,19 @@ export function JobRequestCard({
           </View>
           <Text style={styles.stageTitle}>Check in to start this job</Text>
           {request.verificationMode === 'QUICK' ? (
-            <Text style={styles.stageHint}>Quick mode: no customer code is needed.</Text>
+            <Text style={styles.stageHint}>
+              Quick mode: no customer code is needed.
+            </Text>
           ) : (
             <>
-              <Text style={styles.stageHint}>Ask the customer for their 4-digit check-in code.</Text>
+              <Text style={styles.stageHint}>
+                Ask the customer for their 4-digit check-in code.
+              </Text>
               <TextInput
                 value={checkInCode}
-                onChangeText={(value) => setCheckInCode(value.replace(/\D/g, '').slice(0, 4))}
+                onChangeText={(value) =>
+                  setCheckInCode(value.replace(/\D/g, '').slice(0, 4))
+                }
                 placeholder="4-digit check-in code"
                 keyboardType="number-pad"
                 maxLength={4}
@@ -457,7 +570,11 @@ export function JobRequestCard({
       {variant !== 'pending' && request.status === 'IN_PROGRESS' && (
         <View style={styles.stagePanel}>
           <View style={styles.timerRow}>
-            <Ionicons name="timer-outline" size={20} color={colors.primary[600]} />
+            <Ionicons
+              name="timer-outline"
+              size={20}
+              color={colors.primary[600]}
+            />
             <View style={styles.timerCopy}>
               <Text style={styles.stageTitle}>Job in progress</Text>
               <Text style={styles.timerValue}>{elapsedTime}</Text>
@@ -476,7 +593,9 @@ export function JobRequestCard({
           {request.verificationMode !== 'QUICK' && (
             <TextInput
               value={checkOutCode}
-              onChangeText={(value) => setCheckOutCode(value.replace(/\D/g, '').slice(0, 4))}
+              onChangeText={(value) =>
+                setCheckOutCode(value.replace(/\D/g, '').slice(0, 4))
+              }
               placeholder="4-digit check-out code"
               keyboardType="number-pad"
               maxLength={4}

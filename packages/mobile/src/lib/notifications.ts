@@ -13,9 +13,12 @@ export async function registerForPush() {
 
   // Get the Expo push token
   const projectId =
-    Constants.easConfig?.projectId ?? Constants.expoConfig?.extra?.eas?.projectId;
+    Constants.easConfig?.projectId ??
+    Constants.expoConfig?.extra?.eas?.projectId;
   if (!projectId) {
-    console.warn('Push notifications need an EAS project ID in the Expo app config.');
+    console.warn(
+      'Push notifications need an EAS project ID in the Expo app config.',
+    );
     return null;
   }
 

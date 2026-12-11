@@ -42,7 +42,9 @@ export class NotificationProcessor extends WorkerHost {
   async process(job: Job): Promise<any> {
     switch (job.name) {
       case NotificationJobType.SEND_BOOKING_NOTIFICATION:
-        return this.handleSendBookingNotification(job as Job<SendBookingNotificationData>);
+        return this.handleSendBookingNotification(
+          job as Job<SendBookingNotificationData>,
+        );
       case NotificationJobType.SEND_BOOKING_UPDATE:
         return this.handleSendBookingUpdate(job as Job<SendBookingUpdateData>);
       case NotificationJobType.SEND_OTP_SMS:
@@ -74,7 +76,9 @@ export class NotificationProcessor extends WorkerHost {
       userId,
     } = job.data;
 
-    this.logger.log(`Sending booking notification for request ${requestNumber}`);
+    this.logger.log(
+      `Sending booking notification for request ${requestNumber}`,
+    );
 
     const [workerPrefs, userPrefs] = await Promise.all([
       this.preferences.getOrCreate(job.data.workerId),
@@ -127,7 +131,8 @@ export class NotificationProcessor extends WorkerHost {
   // ============================================
 
   async handleSendBookingUpdate(job: Job<SendBookingUpdateData>) {
-    const { userPhone, workerPhone, status, title, message, userId, workerId } = job.data;
+    const { userPhone, workerPhone, status, title, message, userId, workerId } =
+      job.data;
 
     this.logger.log(`Sending booking update: ${status}`);
 

@@ -121,7 +121,9 @@ interface TestimonialCarouselProps {
   testimonials: Testimonial[];
 }
 
-export function TestimonialCarousel({ testimonials }: TestimonialCarouselProps) {
+export function TestimonialCarousel({
+  testimonials,
+}: TestimonialCarouselProps) {
   const [currentIndex, setCurrentIndex] = React.useState(0);
 
   React.useEffect(() => {
@@ -139,10 +141,7 @@ export function TestimonialCarousel({ testimonials }: TestimonialCarouselProps) 
           style={{ transform: `translateX(-${currentIndex * 100}%)` }}
         >
           {testimonials.map((testimonial) => (
-            <div
-              key={testimonial.id}
-              className="w-full flex-shrink-0 px-4"
-            >
+            <div key={testimonial.id} className="w-full flex-shrink-0 px-4">
               <div className="bg-white rounded-2xl p-8 shadow-lg max-w-2xl mx-auto">
                 <div className="flex items-center gap-1 mb-4">
                   {[...Array(5)].map((_, i) => (

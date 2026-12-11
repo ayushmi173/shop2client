@@ -41,7 +41,12 @@ interface WorkerDocumentState {
 }
 
 interface WorkerDocument {
-  documentType: 'SELFIE' | 'AADHAAR_FRONT' | 'AADHAAR_BACK' | 'PAN_CARD' | string;
+  documentType:
+    | 'SELFIE'
+    | 'AADHAAR_FRONT'
+    | 'AADHAAR_BACK'
+    | 'PAN_CARD'
+    | string;
   documentUrl: string;
   aadhaarNumber?: string | null;
   panNumber?: string | null;
@@ -78,7 +83,9 @@ export default function WorkerDocumentsPage() {
 
   const fetchDocuments = async () => {
     try {
-      const response = await api.get<WorkerDocument[]>('/api/v1/workers/me/documents');
+      const response = await api.get<WorkerDocument[]>(
+        '/api/v1/workers/me/documents',
+      );
       if (response.success && Array.isArray(response.data)) {
         const next: WorkerDocumentState = {
           selfieImage: null,
@@ -89,12 +96,14 @@ export default function WorkerDocumentsPage() {
           panNumber: '',
         };
         for (const document of response.data) {
-          if (document.documentType === 'SELFIE') next.selfieImage = document.documentUrl;
+          if (document.documentType === 'SELFIE')
+            next.selfieImage = document.documentUrl;
           if (document.documentType === 'AADHAAR_FRONT') {
             next.frontImage = document.documentUrl;
             next.aadhaarNumber = document.aadhaarNumber ?? '';
           }
-          if (document.documentType === 'AADHAAR_BACK') next.backImage = document.documentUrl;
+          if (document.documentType === 'AADHAAR_BACK')
+            next.backImage = document.documentUrl;
           if (document.documentType === 'PAN_CARD') {
             next.panImage = document.documentUrl;
             next.panNumber = document.panNumber ?? '';
@@ -125,7 +134,9 @@ export default function WorkerDocumentsPage() {
         panNumber: documents.panNumber.trim().toUpperCase() || undefined,
       });
       if (response.success) {
-        setSuccess('Documents submitted. Re-verification usually takes 24–48 hours.');
+        setSuccess(
+          'Documents submitted. Re-verification usually takes 24–48 hours.',
+        );
       }
     } catch (err: any) {
       setError(err?.error?.message || 'Failed to update documents');
@@ -178,12 +189,17 @@ export default function WorkerDocumentsPage() {
     );
   }
 
-  const canSubmit = Boolean(documents.selfieImage && documents.frontImage && confirmed);
+  const canSubmit = Boolean(
+    documents.selfieImage && documents.frontImage && confirmed,
+  );
 
   return (
     <main className="mx-auto grid w-full max-w-6xl grid-cols-1 gap-6 p-4 pb-8 sm:gap-8 sm:p-8 lg:grid-cols-[minmax(0,1.8fr)_minmax(16rem,0.8fr)]">
       <div className="flex min-w-0 flex-col gap-6">
-        <section aria-label="Verification progress" className="flex flex-col gap-3">
+        <section
+          aria-label="Verification progress"
+          className="flex flex-col gap-3"
+        >
           <div className="flex items-center justify-between gap-4 text-sm">
             <span className="font-semibold text-primary">Step 2 of 3</span>
             <span className="text-muted-foreground">Identity verification</span>
@@ -193,7 +209,9 @@ export default function WorkerDocumentsPage() {
 
         <div className="flex items-start justify-between gap-4">
           <section className="flex flex-col gap-1">
-            <h1 className="text-2xl font-semibold tracking-tight">Let&apos;s verify it&apos;s you</h1>
+            <h1 className="text-2xl font-semibold tracking-tight">
+              Let&apos;s verify it&apos;s you
+            </h1>
             <p className="text-sm text-muted-foreground">
               We verify every worker to help keep bookings safe.
             </p>
@@ -229,7 +247,9 @@ export default function WorkerDocumentsPage() {
             <CardDescription>Required</CardDescription>
           </CardHeader>
           <CameraCapture
-            onCapture={(image) => setDocuments((prev) => ({ ...prev, selfieImage: image }))}
+            onCapture={(image) =>
+              setDocuments((prev) => ({ ...prev, selfieImage: image }))
+            }
             capturedImage={documents.selfieImage}
           />
         </Card>
@@ -238,7 +258,8 @@ export default function WorkerDocumentsPage() {
           <CardHeader className="p-0">
             <CardTitle className="text-lg">Aadhaar ID</CardTitle>
             <CardDescription>
-              Your Aadhaar number is masked after review. Save the details once both sides are ready.
+              Your Aadhaar number is masked after review. Save the details once
+              both sides are ready.
             </CardDescription>
           </CardHeader>
           <AadhaarUpload
@@ -273,7 +294,11 @@ export default function WorkerDocumentsPage() {
                   variant="ghost"
                   size="sm"
                   onClick={() =>
-                    setDocuments((prev) => ({ ...prev, panImage: null, panNumber: '' }))
+                    setDocuments((prev) => ({
+                      ...prev,
+                      panImage: null,
+                      panNumber: '',
+                    }))
                   }
                 >
                   <X className="mr-1 h-4 w-4" /> Remove
@@ -298,9 +323,18 @@ export default function WorkerDocumentsPage() {
             ) : (
               <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-border p-6 text-center hover:border-primary hover:bg-primary/5">
                 <Upload className="h-6 w-6 text-muted-foreground" />
-                <span className="text-sm font-medium">Upload PAN card image</span>
-                <span className="text-xs text-muted-foreground">JPG or PNG up to 5MB</span>
-                <input type="file" accept="image/*" className="hidden" onChange={handlePanFile} />
+                <span className="text-sm font-medium">
+                  Upload PAN card image
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  JPG or PNG up to 5MB
+                </span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={handlePanFile}
+                />
               </label>
             )}
 
@@ -327,7 +361,9 @@ export default function WorkerDocumentsPage() {
             onChange={(event) => setConfirmed(event.target.checked)}
             className="mt-0.5 size-5 shrink-0 rounded border-border accent-primary"
           />
-          <span>I confirm these documents are mine and the information is accurate.</span>
+          <span>
+            I confirm these documents are mine and the information is accurate.
+          </span>
         </label>
 
         <div className="flex flex-col gap-2">
@@ -343,7 +379,8 @@ export default function WorkerDocumentsPage() {
             )}
           </Button>
           <p className={cn('text-center text-sm text-muted-foreground')}>
-            Upload your selfie, both Aadhaar sides, and save the Aadhaar details to continue.
+            Upload your selfie, both Aadhaar sides, and save the Aadhaar details
+            to continue.
           </p>
         </div>
       </div>
@@ -365,7 +402,10 @@ export default function WorkerDocumentsPage() {
             <Shield className="h-4 w-4" />
             Secure and private
           </div>
-          <Link href="/support" className="mt-4 inline-block text-sm font-medium text-primary">
+          <Link
+            href="/support"
+            className="mt-4 inline-block text-sm font-medium text-primary"
+          >
             Support
           </Link>
         </Card>

@@ -1,10 +1,10 @@
 import { create } from 'zustand';
 import { api } from '../lib/api';
 import { DEFAULT_RADIUS_KM } from '../lib/location';
-import { 
-  WorkerListItem, 
-  WorkerDetail, 
-  Profession, 
+import {
+  WorkerListItem,
+  WorkerDetail,
+  Profession,
   ServiceRequest,
   WorkerDashboardData,
 } from '../types';
@@ -30,34 +30,38 @@ interface WorkerState {
   hasMore: boolean;
   page: number;
   filters: WorkerFilters;
-  
+
   // Selected worker detail
   selectedWorker: WorkerDetail | null;
   isLoadingDetail: boolean;
-  
+
   // Professions
   professions: Profession[];
   isLoadingProfessions: boolean;
-  
+
   // Worker dashboard (for worker role)
   dashboardData: WorkerDashboardData | null;
   isLoadingDashboard: boolean;
   pendingRequests: ServiceRequest[];
-  
+
   // Actions
   fetchWorkers: (reset?: boolean) => Promise<void>;
   fetchWorkerById: (id: string) => Promise<void>;
   fetchProfessions: () => Promise<void>;
   setFilters: (filters: Partial<WorkerFilters>) => void;
   clearFilters: () => void;
-  
+
   // Worker dashboard actions
   fetchDashboard: () => Promise<void>;
   updateAvailability: (isAvailable: boolean) => Promise<boolean>;
   acceptRequest: (requestId: string) => Promise<boolean>;
   rejectRequest: (requestId: string, reason?: string) => Promise<boolean>;
   startWork: (requestId: string, otp?: string) => Promise<boolean>;
-  completeWork: (requestId: string, finalPrice: number, otp?: string) => Promise<boolean>;
+  completeWork: (
+    requestId: string,
+    finalPrice: number,
+    otp?: string,
+  ) => Promise<boolean>;
 }
 
 export const useWorkerStore = create<WorkerState>((set, get) => ({
@@ -67,51 +71,56 @@ export const useWorkerStore = create<WorkerState>((set, get) => ({
   hasMore: true,
   page: 1,
   filters: {},
-  
+
   selectedWorker: null,
   isLoadingDetail: false,
-  
+
   professions: [],
   isLoadingProfessions: false,
-  
+
   dashboardData: null,
   isLoadingDashboard: false,
   pendingRequests: [],
 
   fetchWorkers: async (reset = false) => {
     const { page, filters, isLoadingWorkers, hasMore } = get();
-    
+
     if (isLoadingWorkers || (!reset && !hasMore)) return;
-    
+
     const currentPage = reset ? 1 : page;
     set({ isLoadingWorkers: true });
-    
+
     try {
       const params = new URLSearchParams({
         page: currentPage.toString(),
         limit: '10',
       });
-      
-      if (filters.profession) params.append('professionSlug', filters.profession);
+
+      if (filters.profession)
+        params.append('professionSlug', filters.profession);
       if (filters.city) params.append('city', filters.city);
       if (filters.latitude != null && filters.longitude != null) {
         params.append('latitude', String(filters.latitude));
         params.append('longitude', String(filters.longitude));
-        params.append('radiusKm', String(filters.radiusKm ?? DEFAULT_RADIUS_KM));
+        params.append(
+          'radiusKm',
+          String(filters.radiusKm ?? DEFAULT_RADIUS_KM),
+        );
       }
-      if (filters.minRating) params.append('minRating', filters.minRating.toString());
+      if (filters.minRating)
+        params.append('minRating', filters.minRating.toString());
       if (filters.verified) params.append('isVerified', 'true');
       if (filters.available) params.append('isAvailable', 'true');
       if (filters.sortBy) params.append('sortBy', filters.sortBy);
       if (filters.search) params.append('search', filters.search);
-      
+
       const response = await api.get<WorkerListItem[]>(
-        `/workers/search?${params.toString()}`
+        `/workers/search?${params.toString()}`,
       );
-      
+
       if (response.success && response.data) {
         const newWorkers = Array.isArray(response.data) ? response.data : [];
-        
+
         set({
           workers: reset ? newWorkers : [...get().workers, ...newWorkers],
           page: currentPage + 1,
@@ -127,10 +136,10 @@ export const useWorkerStore = create<WorkerState>((set, get) => ({
 
   fetchWorkerById: async (id: string) => {
     set({ isLoadingDetail: true, selectedWorker: null });
-    
+
     try {
       const response = await api.get<WorkerDetail>(`/workers/${id}`);
-      
+
       if (response.success && response.data) {
         set({ selectedWorker: response.data as WorkerDetail });
       }
@@ -143,12 +152,12 @@ export const useWorkerStore = create<WorkerState>((set, get) => ({
 
   fetchProfessions: async () => {
     if (get().professions.length > 0) return;
-    
+
     set({ isLoadingProfessions: true });
-    
+
     try {
       const response = await api.get<Profession[]>('/professions');
-      
+
       if (response.success && response.data) {
         const professions = Array.isArray(response.data) ? response.data : [];
         set({ professions });
@@ -176,19 +185,24 @@ export const useWorkerStore = create<WorkerState>((set, get) => ({
   // Worker Dashboard Actions
   fetchDashboard: async () => {
     set({ isLoadingDashboard: true });
-    
+
     try {
       const [profileResponse, requestsResponse] = await Promise.all([
         api.get<WorkerDetail>('/workers/me/profile'),
-        api.get<ServiceRequest[]>('/service-requests/worker-requests?page=1&limit=50'),
+        api.get<ServiceRequest[]>(
+          '/service-requests/worker-requests?page=1&limit=50',
+        ),
       ]);
       const profile = profileResponse.data;
       if (!profile) throw new Error('Worker profile was not returned');
 
       const requests = requestsResponse.data ?? [];
-      const pendingRequests = requests.filter((request) => request.status === 'PENDING');
+      const pendingRequests = requests.filter(
+        (request) => request.status === 'PENDING',
+      );
       const activeJobs = requests.filter(
-        (request) => request.status === 'ACCEPTED' || request.status === 'IN_PROGRESS',
+        (request) =>
+          request.status === 'ACCEPTED' || request.status === 'IN_PROGRESS',
       );
       const today = new Date().toISOString().slice(0, 10);
 
@@ -197,7 +211,8 @@ export const useWorkerStore = create<WorkerState>((set, get) => ({
           todayJobs: requests.filter(
             (request) =>
               request.preferredDate?.slice(0, 10) === today &&
-              (request.status === 'ACCEPTED' || request.status === 'IN_PROGRESS'),
+              (request.status === 'ACCEPTED' ||
+                request.status === 'IN_PROGRESS'),
           ).length,
           totalEarnings: 0,
           completedJobs: profile.completedJobs,
@@ -221,10 +236,10 @@ export const useWorkerStore = create<WorkerState>((set, get) => ({
   updateAvailability: async (isAvailable: boolean) => {
     try {
       const response = await api.put('/workers/me/profile', { isAvailable });
-      
+
       if (response.success) {
         set((state) => ({
-          dashboardData: state.dashboardData 
+          dashboardData: state.dashboardData
             ? { ...state.dashboardData, isAvailable }
             : null,
         }));
@@ -239,11 +254,13 @@ export const useWorkerStore = create<WorkerState>((set, get) => ({
   acceptRequest: async (requestId: string) => {
     try {
       const response = await api.post(`/service-requests/${requestId}/accept`);
-      
+
       if (response.success) {
         // Remove from pending, add to active
         set((state) => ({
-          pendingRequests: state.pendingRequests.filter((r) => r.id !== requestId),
+          pendingRequests: state.pendingRequests.filter(
+            (r) => r.id !== requestId,
+          ),
         }));
         void get().fetchDashboard();
         return true;
@@ -256,11 +273,15 @@ export const useWorkerStore = create<WorkerState>((set, get) => ({
 
   rejectRequest: async (requestId: string, reason?: string) => {
     try {
-      const response = await api.post(`/service-requests/${requestId}/reject`, { reason });
-      
+      const response = await api.post(`/service-requests/${requestId}/reject`, {
+        reason,
+      });
+
       if (response.success) {
         set((state) => ({
-          pendingRequests: state.pendingRequests.filter((r) => r.id !== requestId),
+          pendingRequests: state.pendingRequests.filter(
+            (r) => r.id !== requestId,
+          ),
         }));
         void get().fetchDashboard();
         return true;
@@ -273,7 +294,10 @@ export const useWorkerStore = create<WorkerState>((set, get) => ({
 
   startWork: async (requestId: string, otp?: string) => {
     try {
-      const response = await api.post(`/service-requests/${requestId}/start`, otp ? { otp } : {});
+      const response = await api.post(
+        `/service-requests/${requestId}/start`,
+        otp ? { otp } : {},
+      );
       if (!response.success) return false;
       void get().fetchDashboard();
       return true;
@@ -285,10 +309,13 @@ export const useWorkerStore = create<WorkerState>((set, get) => ({
 
   completeWork: async (requestId: string, finalPrice: number, otp?: string) => {
     try {
-      const response = await api.post(`/service-requests/${requestId}/complete`, {
-        finalPrice,
-        ...(otp ? { otp } : {}),
-      });
+      const response = await api.post(
+        `/service-requests/${requestId}/complete`,
+        {
+          finalPrice,
+          ...(otp ? { otp } : {}),
+        },
+      );
       if (!response.success) return false;
       void get().fetchDashboard();
       return true;

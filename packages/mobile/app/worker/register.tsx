@@ -23,7 +23,12 @@ import { useWorkerStore } from '../../src/stores/worker';
 import { useAuthStore } from '../../src/stores/auth';
 import { api } from '../../src/lib/api';
 import { colors } from '../../src/theme/colors';
-import { spacing, fontSize, fontWeight, borderRadius } from '../../src/theme/spacing';
+import {
+  spacing,
+  fontSize,
+  fontWeight,
+  borderRadius,
+} from '../../src/theme/spacing';
 import { Profession, AuthResponse } from '../../src/types';
 
 type Step = 'services' | 'profile' | 'location' | 'verification' | 'review';
@@ -36,26 +41,55 @@ interface StepConfig {
 }
 
 const STEPS: StepConfig[] = [
-  { key: 'services', title: 'Services', subtitle: 'What do you offer?', icon: 'construct' },
-  { key: 'profile', title: 'Profile', subtitle: 'Tell us about you', icon: 'person' },
-  { key: 'location', title: 'Location', subtitle: 'Where do you work?', icon: 'location' },
-  { key: 'verification', title: 'Verify', subtitle: 'Identity verification', icon: 'shield-checkmark' },
-  { key: 'review', title: 'Review', subtitle: 'Confirm details', icon: 'checkmark-circle' },
+  {
+    key: 'services',
+    title: 'Services',
+    subtitle: 'What do you offer?',
+    icon: 'construct',
+  },
+  {
+    key: 'profile',
+    title: 'Profile',
+    subtitle: 'Tell us about you',
+    icon: 'person',
+  },
+  {
+    key: 'location',
+    title: 'Location',
+    subtitle: 'Where do you work?',
+    icon: 'location',
+  },
+  {
+    key: 'verification',
+    title: 'Verify',
+    subtitle: 'Identity verification',
+    icon: 'shield-checkmark',
+  },
+  {
+    key: 'review',
+    title: 'Review',
+    subtitle: 'Confirm details',
+    icon: 'checkmark-circle',
+  },
 ];
 
 // Step indicator component
-const StepIndicator = ({ 
-  steps, 
-  currentIndex, 
-  onStepPress 
-}: { 
-  steps: StepConfig[]; 
+const StepIndicator = ({
+  steps,
+  currentIndex,
+  onStepPress,
+}: {
+  steps: StepConfig[];
   currentIndex: number;
   onStepPress: (index: number) => void;
 }) => {
   return (
     <View style={stepStyles.container}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={stepStyles.scrollContent}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={stepStyles.scrollContent}
+      >
         {steps.map((step, index) => {
           const isActive = index === currentIndex;
           const isCompleted = index < currentIndex;
@@ -77,7 +111,12 @@ const StepIndicator = ({
                   {isCompleted ? (
                     <Ionicons name="checkmark" size={14} color={colors.white} />
                   ) : (
-                    <Text style={[stepStyles.stepNumber, isActive && stepStyles.stepNumberActive]}>
+                    <Text
+                      style={[
+                        stepStyles.stepNumber,
+                        isActive && stepStyles.stepNumberActive,
+                      ]}
+                    >
                       {index + 1}
                     </Text>
                   )}
@@ -94,7 +133,12 @@ const StepIndicator = ({
                 </Text>
               </Pressable>
               {index < steps.length - 1 && (
-                <View style={[stepStyles.line, isCompleted && stepStyles.lineCompleted]} />
+                <View
+                  style={[
+                    stepStyles.line,
+                    isCompleted && stepStyles.lineCompleted,
+                  ]}
+                />
               )}
             </React.Fragment>
           );
@@ -171,24 +215,24 @@ const stepStyles = StyleSheet.create({
 // Icon mapping for professions
 const getProfessionIcon = (name: string): keyof typeof Ionicons.glyphMap => {
   const iconMap: Record<string, keyof typeof Ionicons.glyphMap> = {
-    'plumber': 'water',
-    'electrician': 'flash',
-    'carpenter': 'hammer',
-    'painter': 'color-palette',
-    'mechanic': 'car',
-    'maid': 'home',
-    'cook': 'restaurant',
-    'cleaner': 'sparkles',
-    'ac': 'snow',
-    'gardener': 'leaf',
-    'driver': 'car-sport',
-    'security': 'shield',
-    'tailor': 'cut',
-    'teacher': 'school',
-    'nurse': 'medkit',
-    'babysitter': 'happy',
+    plumber: 'water',
+    electrician: 'flash',
+    carpenter: 'hammer',
+    painter: 'color-palette',
+    mechanic: 'car',
+    maid: 'home',
+    cook: 'restaurant',
+    cleaner: 'sparkles',
+    ac: 'snow',
+    gardener: 'leaf',
+    driver: 'car-sport',
+    security: 'shield',
+    tailor: 'cut',
+    teacher: 'school',
+    nurse: 'medkit',
+    babysitter: 'happy',
   };
-  
+
   const lowerName = name.toLowerCase();
   for (const [key, icon] of Object.entries(iconMap)) {
     if (lowerName.includes(key)) return icon;
@@ -207,7 +251,7 @@ const ServiceCard = ({
   onPress: () => void;
 }) => {
   const icon = getProfessionIcon(profession.name);
-  
+
   return (
     <Pressable
       onPress={onPress}
@@ -217,14 +261,22 @@ const ServiceCard = ({
         pressed && serviceStyles.cardPressed,
       ]}
     >
-      <View style={[serviceStyles.iconBg, isSelected && serviceStyles.iconBgSelected]}>
+      <View
+        style={[
+          serviceStyles.iconBg,
+          isSelected && serviceStyles.iconBgSelected,
+        ]}
+      >
         <Ionicons
           name={icon}
           size={26}
           color={isSelected ? colors.primary[600] : colors.secondary[500]}
         />
       </View>
-      <Text style={[serviceStyles.name, isSelected && serviceStyles.nameSelected]} numberOfLines={2}>
+      <Text
+        style={[serviceStyles.name, isSelected && serviceStyles.nameSelected]}
+        numberOfLines={2}
+      >
         {profession.name}
       </Text>
       {isSelected && (
@@ -326,7 +378,12 @@ const VerificationCard = ({
 }) => (
   <Card style={verifyStyles.card}>
     <View style={verifyStyles.header}>
-      <View style={[verifyStyles.iconContainer, isCompleted && verifyStyles.iconCompleted]}>
+      <View
+        style={[
+          verifyStyles.iconContainer,
+          isCompleted && verifyStyles.iconCompleted,
+        ]}
+      >
         <Ionicons
           name={isCompleted ? 'checkmark' : icon}
           size={24}
@@ -341,7 +398,7 @@ const VerificationCard = ({
       </View>
       {isUploading && <ActivityIndicator color={colors.primary[600]} />}
     </View>
-    
+
     {imageUri ? (
       <View style={verifyStyles.imageContainer}>
         <Image source={{ uri: imageUri }} style={verifyStyles.image} />
@@ -454,7 +511,7 @@ export default function WorkerRegisterScreen() {
   const [city, setCity] = useState('');
   const [state, setState] = useState('');
   const [serviceRadius, setServiceRadius] = useState('5');
-  
+
   // Verification state
   const [selfieUri, setSelfieUri] = useState<string | null>(null);
   const [aadhaarFrontUri, setAadhaarFrontUri] = useState<string | null>(null);
@@ -465,7 +522,7 @@ export default function WorkerRegisterScreen() {
   const [uploadingType, setUploadingType] = useState<
     'selfie' | 'aadhaar-front' | 'aadhaar-back' | null
   >(null);
-  
+
   // Search state
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -541,10 +598,15 @@ export default function WorkerRegisterScreen() {
     return response.data.url;
   };
 
-  const pickImage = async (type: 'selfie' | 'aadhaar-front' | 'aadhaar-back') => {
+  const pickImage = async (
+    type: 'selfie' | 'aadhaar-front' | 'aadhaar-back',
+  ) => {
     const { status } = await ImagePicker.requestCameraPermissionsAsync();
     if (status !== 'granted') {
-      Alert.alert('Permission Required', 'Camera access is needed for verification');
+      Alert.alert(
+        'Permission Required',
+        'Camera access is needed for verification',
+      );
       return;
     }
 
@@ -599,7 +661,8 @@ export default function WorkerRegisterScreen() {
     } catch (error: any) {
       Alert.alert(
         'Upload Failed',
-        error?.error?.message || 'Could not upload the image. Please try again.',
+        error?.error?.message ||
+          'Could not upload the image. Please try again.',
       );
     } finally {
       setUploadingType(null);
@@ -636,11 +699,17 @@ export default function WorkerRegisterScreen() {
           return false;
         }
         if (!aadhaarFrontUri || !aadhaarBackUri) {
-          Alert.alert('Required', 'Please capture both sides of your Aadhaar card');
+          Alert.alert(
+            'Required',
+            'Please capture both sides of your Aadhaar card',
+          );
           return false;
         }
         if (uploadingType) {
-          Alert.alert('Upload in progress', 'Please wait for the images to finish uploading');
+          Alert.alert(
+            'Upload in progress',
+            'Please wait for the images to finish uploading',
+          );
           return false;
         }
         if (!selfieUrl || !aadhaarFrontUrl || !aadhaarBackUrl) {
@@ -658,7 +727,7 @@ export default function WorkerRegisterScreen() {
 
   const handleNext = () => {
     if (!validateStep()) return;
-    
+
     const stepIndex = STEPS.findIndex((s) => s.key === currentStep);
     if (stepIndex < STEPS.length - 1) {
       animateTransition(() => setCurrentStep(STEPS[stepIndex + 1].key));
@@ -733,8 +802,8 @@ export default function WorkerRegisterScreen() {
 
         Alert.alert(
           'Registration Successful!',
-          'Your profile is under review. We\'ll notify you once verified.',
-          [{ text: 'Go to Home', onPress: () => router.replace('/(tabs)') }]
+          "Your profile is under review. We'll notify you once verified.",
+          [{ text: 'Go to Home', onPress: () => router.replace('/(tabs)') }],
         );
       } else {
         throw new Error('Registration failed');
@@ -742,7 +811,7 @@ export default function WorkerRegisterScreen() {
     } catch (error: any) {
       Alert.alert(
         'Registration Failed',
-        error.error?.message || 'Please try again later'
+        error.error?.message || 'Please try again later',
       );
     } finally {
       setIsLoading(false);
@@ -757,9 +826,11 @@ export default function WorkerRegisterScreen() {
   };
 
   // Filter professions based on search query
-  const filteredProfessions = professions.filter((p) =>
-    p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    (p.description && p.description.toLowerCase().includes(searchQuery.toLowerCase()))
+  const filteredProfessions = professions.filter(
+    (p) =>
+      p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (p.description &&
+        p.description.toLowerCase().includes(searchQuery.toLowerCase())),
   );
 
   const renderStepContent = () => {
@@ -769,20 +840,30 @@ export default function WorkerRegisterScreen() {
           <View style={styles.stepContent}>
             <View style={styles.stepHeader}>
               <View style={styles.stepIconContainer}>
-                <Ionicons name="briefcase" size={28} color={colors.primary[600]} />
+                <Ionicons
+                  name="briefcase"
+                  size={28}
+                  color={colors.primary[600]}
+                />
               </View>
               <View style={styles.stepHeaderText}>
-                <Text style={styles.stepTitle}>What services do you offer?</Text>
+                <Text style={styles.stepTitle}>
+                  What services do you offer?
+                </Text>
                 <Text style={styles.stepSubtitle}>
                   Select up to 5 services you're skilled in
                 </Text>
               </View>
             </View>
-            
+
             {/* Search Bar */}
             <View style={styles.searchBar}>
               <View style={styles.searchIconWrapper}>
-                <Ionicons name="search" size={18} color={colors.secondary[500]} />
+                <Ionicons
+                  name="search"
+                  size={18}
+                  color={colors.secondary[500]}
+                />
               </View>
               <TextInput
                 placeholder="Search services..."
@@ -792,12 +873,16 @@ export default function WorkerRegisterScreen() {
                 style={styles.searchTextInput}
               />
               {searchQuery.length > 0 && (
-                <Pressable 
-                  onPress={() => setSearchQuery('')} 
+                <Pressable
+                  onPress={() => setSearchQuery('')}
                   hitSlop={8}
                   style={styles.clearButton}
                 >
-                  <Ionicons name="close-circle" size={20} color={colors.secondary[400]} />
+                  <Ionicons
+                    name="close-circle"
+                    size={20}
+                    color={colors.secondary[400]}
+                  />
                 </Pressable>
               )}
             </View>
@@ -806,7 +891,11 @@ export default function WorkerRegisterScreen() {
             {selectedProfessions.length > 0 && (
               <View style={styles.selectedPreview}>
                 <Text style={styles.selectedPreviewLabel}>Selected:</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.selectedChips}>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  style={styles.selectedChips}
+                >
                   {professions
                     .filter((p) => selectedProfessions.includes(p.id))
                     .map((p) => (
@@ -816,7 +905,11 @@ export default function WorkerRegisterScreen() {
                         onPress={() => handleProfessionToggle(p.id)}
                       >
                         <Text style={styles.selectedChipText}>{p.name}</Text>
-                        <Ionicons name="close" size={14} color={colors.primary[600]} />
+                        <Ionicons
+                          name="close"
+                          size={14}
+                          color={colors.primary[600]}
+                        />
                       </Pressable>
                     ))}
                 </ScrollView>
@@ -836,18 +929,29 @@ export default function WorkerRegisterScreen() {
                 ))
               ) : (
                 <View style={styles.noResults}>
-                  <Ionicons name="search-outline" size={48} color={colors.secondary[300]} />
+                  <Ionicons
+                    name="search-outline"
+                    size={48}
+                    color={colors.secondary[300]}
+                  />
                   <Text style={styles.noResultsText}>No services found</Text>
-                  <Text style={styles.noResultsSubtext}>Try a different search term</Text>
+                  <Text style={styles.noResultsSubtext}>
+                    Try a different search term
+                  </Text>
                 </View>
               )}
             </View>
-            
+
             {selectedProfessions.length > 0 && (
               <View style={styles.selectionInfo}>
-                <Ionicons name="checkmark-circle" size={16} color={colors.success[600]} />
+                <Ionicons
+                  name="checkmark-circle"
+                  size={16}
+                  color={colors.success[600]}
+                />
                 <Text style={styles.selectionText}>
-                  {selectedProfessions.length} service{selectedProfessions.length > 1 ? 's' : ''} selected
+                  {selectedProfessions.length} service
+                  {selectedProfessions.length > 1 ? 's' : ''} selected
                 </Text>
               </View>
             )}
@@ -859,7 +963,11 @@ export default function WorkerRegisterScreen() {
           <View style={styles.stepContent}>
             <View style={styles.stepHeader}>
               <View style={styles.stepIconContainer}>
-                <Ionicons name="person-circle" size={28} color={colors.primary[600]} />
+                <Ionicons
+                  name="person-circle"
+                  size={28}
+                  color={colors.primary[600]}
+                />
               </View>
               <View style={styles.stepHeaderText}>
                 <Text style={styles.stepTitle}>Tell us about yourself</Text>
@@ -868,7 +976,7 @@ export default function WorkerRegisterScreen() {
                 </Text>
               </View>
             </View>
-            
+
             {/* Name, phone and email already live on the account that is being
                 upgraded, so show them read-only instead of asking again. */}
             <Card style={styles.identityCard}>
@@ -880,13 +988,18 @@ export default function WorkerRegisterScreen() {
                       style={styles.identityAvatarImage}
                     />
                   ) : (
-                    <Ionicons name="person" size={22} color={colors.primary[600]} />
+                    <Ionicons
+                      name="person"
+                      size={22}
+                      color={colors.primary[600]}
+                    />
                   )}
                 </View>
                 <View style={styles.identityText}>
                   <Text style={styles.identityName} numberOfLines={1}>
-                    {[user?.firstName, user?.lastName].filter(Boolean).join(' ') ||
-                      'Your account'}
+                    {[user?.firstName, user?.lastName]
+                      .filter(Boolean)
+                      .join(' ') || 'Your account'}
                   </Text>
                   <Text style={styles.identityMeta} numberOfLines={2}>
                     {[user?.phone, user?.email].filter(Boolean).join('  ·  ')}
@@ -894,9 +1007,14 @@ export default function WorkerRegisterScreen() {
                 </View>
               </View>
               <View style={styles.identityNote}>
-                <Ionicons name="checkmark-circle" size={16} color={colors.success[600]} />
+                <Ionicons
+                  name="checkmark-circle"
+                  size={16}
+                  color={colors.success[600]}
+                />
                 <Text style={styles.identityNoteText}>
-                  Taken from your MistriPe account — no need to enter these again.
+                  Taken from your MistriPe account — no need to enter these
+                  again.
                 </Text>
               </View>
             </Card>
@@ -911,7 +1029,7 @@ export default function WorkerRegisterScreen() {
                 numberOfLines={5}
                 textAlignVertical="top"
               />
-              
+
               <View style={styles.inputRow}>
                 <View style={styles.inputHalf}>
                   <Input
@@ -934,11 +1052,16 @@ export default function WorkerRegisterScreen() {
                   />
                 </View>
               </View>
-              
+
               <View style={styles.tipBox}>
-                <Ionicons name="bulb-outline" size={18} color={colors.warning[600]} />
+                <Ionicons
+                  name="bulb-outline"
+                  size={18}
+                  color={colors.warning[600]}
+                />
                 <Text style={styles.tipText}>
-                  A detailed bio helps customers understand your expertise better
+                  A detailed bio helps customers understand your expertise
+                  better
                 </Text>
               </View>
             </Card>
@@ -950,7 +1073,11 @@ export default function WorkerRegisterScreen() {
           <View style={styles.stepContent}>
             <View style={styles.stepHeader}>
               <View style={styles.stepIconContainer}>
-                <Ionicons name="location" size={28} color={colors.primary[600]} />
+                <Ionicons
+                  name="location"
+                  size={28}
+                  color={colors.primary[600]}
+                />
               </View>
               <View style={styles.stepHeaderText}>
                 <Text style={styles.stepTitle}>Where do you work?</Text>
@@ -959,7 +1086,7 @@ export default function WorkerRegisterScreen() {
                 </Text>
               </View>
             </View>
-            
+
             <Card style={styles.formCard}>
               <Input
                 label="Street Address"
@@ -968,7 +1095,7 @@ export default function WorkerRegisterScreen() {
                 onChangeText={setAddress}
                 leftIcon="home-outline"
               />
-              
+
               <View style={styles.inputRow}>
                 <View style={styles.inputHalf}>
                   <Input
@@ -989,7 +1116,7 @@ export default function WorkerRegisterScreen() {
                   />
                 </View>
               </View>
-              
+
               <Input
                 label="Service Radius"
                 placeholder="e.g., 10"
@@ -1000,15 +1127,20 @@ export default function WorkerRegisterScreen() {
                 hint="Distance in km you're willing to travel for work"
               />
             </Card>
-            
+
             <View style={styles.infoCard}>
               <View style={styles.infoCardIcon}>
-                <Ionicons name="shield-checkmark" size={20} color={colors.success[600]} />
+                <Ionicons
+                  name="shield-checkmark"
+                  size={20}
+                  color={colors.success[600]}
+                />
               </View>
               <View style={styles.infoCardContent}>
                 <Text style={styles.infoCardTitle}>Your privacy matters</Text>
                 <Text style={styles.infoCardText}>
-                  Your exact address is never shared. Customers only see your service area.
+                  Your exact address is never shared. Customers only see your
+                  service area.
                 </Text>
               </View>
             </View>
@@ -1022,7 +1154,7 @@ export default function WorkerRegisterScreen() {
             <Text style={styles.stepSubtitle}>
               This helps build trust with customers
             </Text>
-            
+
             <VerificationCard
               title="Face Verification"
               description="Take a clear selfie of your face"
@@ -1054,9 +1186,14 @@ export default function WorkerRegisterScreen() {
             />
 
             <View style={styles.privacyNote}>
-              <Ionicons name="lock-closed" size={16} color={colors.secondary[500]} />
+              <Ionicons
+                name="lock-closed"
+                size={16}
+                color={colors.secondary[500]}
+              />
               <Text style={styles.privacyText}>
-                Your documents are encrypted and stored securely. We never share your personal information.
+                Your documents are encrypted and stored securely. We never share
+                your personal information.
               </Text>
             </View>
           </View>
@@ -1069,21 +1206,31 @@ export default function WorkerRegisterScreen() {
             <Text style={styles.stepSubtitle}>
               Make sure everything looks good
             </Text>
-            
+
             <Card style={styles.reviewCard}>
               <View style={styles.reviewSection}>
                 <View style={styles.reviewHeader}>
-                  <Ionicons name="construct" size={20} color={colors.primary[600]} />
+                  <Ionicons
+                    name="construct"
+                    size={20}
+                    color={colors.primary[600]}
+                  />
                   <Text style={styles.reviewLabel}>Services</Text>
                 </View>
-                <Text style={styles.reviewValue}>{getSelectedProfessionNames()}</Text>
+                <Text style={styles.reviewValue}>
+                  {getSelectedProfessionNames()}
+                </Text>
               </View>
 
               <View style={styles.divider} />
 
               <View style={styles.reviewSection}>
                 <View style={styles.reviewHeader}>
-                  <Ionicons name="person" size={20} color={colors.primary[600]} />
+                  <Ionicons
+                    name="person"
+                    size={20}
+                    color={colors.primary[600]}
+                  />
                   <Text style={styles.reviewLabel}>Profile</Text>
                 </View>
                 <Text style={styles.reviewValue}>
@@ -1107,7 +1254,11 @@ export default function WorkerRegisterScreen() {
 
               <View style={styles.reviewSection}>
                 <View style={styles.reviewHeader}>
-                  <Ionicons name="location" size={20} color={colors.primary[600]} />
+                  <Ionicons
+                    name="location"
+                    size={20}
+                    color={colors.primary[600]}
+                  />
                   <Text style={styles.reviewLabel}>Location</Text>
                 </View>
                 <Text style={styles.reviewValue}>
@@ -1122,27 +1273,45 @@ export default function WorkerRegisterScreen() {
 
               <View style={styles.reviewSection}>
                 <View style={styles.reviewHeader}>
-                  <Ionicons name="shield-checkmark" size={20} color={colors.primary[600]} />
+                  <Ionicons
+                    name="shield-checkmark"
+                    size={20}
+                    color={colors.primary[600]}
+                  />
                   <Text style={styles.reviewLabel}>Verification</Text>
                 </View>
                 <View style={styles.verificationPreview}>
                   {selfieUri && (
-                    <Image source={{ uri: selfieUri }} style={styles.previewImage} />
+                    <Image
+                      source={{ uri: selfieUri }}
+                      style={styles.previewImage}
+                    />
                   )}
                   {aadhaarFrontUri && (
-                    <Image source={{ uri: aadhaarFrontUri }} style={styles.previewImage} />
+                    <Image
+                      source={{ uri: aadhaarFrontUri }}
+                      style={styles.previewImage}
+                    />
                   )}
                   {aadhaarBackUri && (
-                    <Image source={{ uri: aadhaarBackUri }} style={styles.previewImage} />
+                    <Image
+                      source={{ uri: aadhaarBackUri }}
+                      style={styles.previewImage}
+                    />
                   )}
                 </View>
               </View>
             </Card>
 
             <View style={styles.termsNote}>
-              <Ionicons name="information-circle" size={16} color={colors.secondary[500]} />
+              <Ionicons
+                name="information-circle"
+                size={16}
+                color={colors.secondary[500]}
+              />
               <Text style={styles.termsText}>
-                By registering, you agree to our Terms of Service and Privacy Policy
+                By registering, you agree to our Terms of Service and Privacy
+                Policy
               </Text>
             </View>
           </View>

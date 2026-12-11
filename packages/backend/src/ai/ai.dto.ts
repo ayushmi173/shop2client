@@ -1,7 +1,11 @@
 import { z } from 'zod';
 
 export const AiIntakeSchema = z.object({
-  text: z.string().trim().min(3, 'Describe the problem in a little more detail').max(600),
+  text: z
+    .string()
+    .trim()
+    .min(3, 'Describe the problem in a little more detail')
+    .max(600),
   language: z.enum(['auto', 'en', 'hi']).default('auto'),
   city: z.string().trim().max(80).optional(),
   latitude: z.coerce.number().min(-90).max(90).optional(),

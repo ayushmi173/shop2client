@@ -62,7 +62,9 @@ export function Footer() {
   const pathname = usePathname() ?? '';
   const user = useAuthStore((state) => state.user);
   const isAppRoute = APP_ROUTES.some((route) => route.test(pathname));
-  const isMarketingRoute = MARKETING_ROUTES.some((route) => route.test(pathname));
+  const isMarketingRoute = MARKETING_ROUTES.some((route) =>
+    route.test(pathname),
+  );
 
   if (user?.role === 'ADMIN') return null;
 
@@ -76,10 +78,13 @@ export function Footer() {
         <div className="flex flex-col gap-3 border-b border-border pb-6 md:border-0 md:pb-0">
           <Link href="/" className="flex items-center gap-2 text-foreground">
             <Sparkles className="h-4 w-4 text-primary" />
-            <span className="text-lg font-semibold tracking-tight">MistriPe</span>
+            <span className="text-lg font-semibold tracking-tight">
+              MistriPe
+            </span>
           </Link>
           <p className="max-w-xs text-sm text-muted-foreground">
-            Trusted help, right at home. Book verified local professionals with confidence.
+            Trusted help, right at home. Book verified local professionals with
+            confidence.
           </p>
         </div>
 

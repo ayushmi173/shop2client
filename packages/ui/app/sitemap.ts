@@ -10,14 +10,12 @@ export default function sitemap(): MetadataRoute.Sitemap {
     '/support',
     '/workers',
     '/auth',
-  ].map(
-    (route): MetadataRoute.Sitemap[number] => ({
-      url: `${baseUrl}${route}`,
-      lastModified: new Date().toISOString(),
-      changeFrequency: 'weekly' as const,
-      priority: route === '' ? 1 : 0.8,
-    }),
-  );
+  ].map((route): MetadataRoute.Sitemap[number] => ({
+    url: `${baseUrl}${route}`,
+    lastModified: new Date().toISOString(),
+    changeFrequency: 'weekly' as const,
+    priority: route === '' ? 1 : 0.8,
+  }));
 
   return [...routes];
 }

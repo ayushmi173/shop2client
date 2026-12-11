@@ -1,0 +1,14 @@
+node_modules
+dist
+build
+coverage
+.next
+.expo
+.git
+uploads
+yarn.lock
+package-lock.json
+packages/ui/index.css
+*.min.js
+*.tsbuildinfo
+packages/backend/.babelrc

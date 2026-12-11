@@ -30,7 +30,9 @@ export class NotificationsService {
   @Trace()
   async notify(input: CreateNotificationInput) {
     try {
-      const notification = await this.prisma.notification.create({ data: input });
+      const notification = await this.prisma.notification.create({
+        data: input,
+      });
       this.realtime.emitToUser(input.userId, 'notification', {
         id: notification.id,
         type: notification.type,
@@ -44,7 +46,9 @@ export class NotificationsService {
       return notification;
     } catch (error) {
       this.logger.error(
-        `Failed to create notification for ${input.userId}: ${(error as Error).message}`,
+        `Failed to create notification for ${input.userId}: ${
+          (error as Error).message
+        }`,
       );
       return null;
     }

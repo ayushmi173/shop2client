@@ -1,4 +1,8 @@
-import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  BadRequestException,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma';
 import { createLogger } from '../common/logger/app-logger';
 import { Trace } from '../common/logger/trace.decorator';
@@ -20,12 +24,28 @@ export class NotificationPreferenceService {
     }
 
     return this.prisma.notificationPreference.create({
-      data: { userId, sms: true, whatsapp: true, push: true, inApp: true, marketing: false },
+      data: {
+        userId,
+        sms: true,
+        whatsapp: true,
+        push: true,
+        inApp: true,
+        marketing: false,
+      },
     });
   }
 
   @Trace()
-  async update(userId: string, dto: { sms?: boolean; whatsapp?: boolean; push?: boolean; inApp?: boolean; marketing?: boolean }) {
+  async update(
+    userId: string,
+    dto: {
+      sms?: boolean;
+      whatsapp?: boolean;
+      push?: boolean;
+      inApp?: boolean;
+      marketing?: boolean;
+    },
+  ) {
     // Check if at least one field is different from default
     const hasUpdates = Object.values(dto).some((v) => v !== undefined);
     if (!hasUpdates) {
@@ -49,7 +69,9 @@ export class NotificationPreferenceService {
     });
 
     this.logger.log(
-      `Notification preferences updated for user ${userId}: ${Object.keys(dto).join(', ')}`,
+      `Notification preferences updated for user ${userId}: ${Object.keys(
+        dto,
+      ).join(', ')}`,
     );
 
     return updated;

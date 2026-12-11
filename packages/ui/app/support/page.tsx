@@ -76,8 +76,8 @@ export default function SupportPage() {
             How can we help?
           </h2>
           <p className="text-sm text-muted-foreground sm:text-base">
-            Find quick answers or send us a request. We’re here to help you connect with
-            confidence.
+            Find quick answers or send us a request. We’re here to help you
+            connect with confidence.
           </p>
         </div>
 
@@ -94,7 +94,9 @@ export default function SupportPage() {
 
         <Card>
           <CardHeader className="gap-2">
-            <CardTitle className="text-xl">Frequently asked questions</CardTitle>
+            <CardTitle className="text-xl">
+              Frequently asked questions
+            </CardTitle>
           </CardHeader>
           <CardContent>
             <Accordion>
@@ -108,7 +110,8 @@ export default function SupportPage() {
               ))}
               {filtered.length === 0 && (
                 <p className="py-4 text-sm text-muted-foreground">
-                  No help topics match “{query}”. Try another search or send us a request.
+                  No help topics match “{query}”. Try another search or send us
+                  a request.
                 </p>
               )}
             </Accordion>
@@ -120,7 +123,9 @@ export default function SupportPage() {
         <Card>
           <CardHeader className="gap-2">
             <CardTitle className="text-xl">Contact support</CardTitle>
-            <CardDescription>Choose how you’d like to reach our support team.</CardDescription>
+            <CardDescription>
+              Choose how you’d like to reach our support team.
+            </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
             <div className="flex flex-wrap gap-3">
@@ -137,7 +142,9 @@ export default function SupportPage() {
         <Card>
           <CardHeader className="gap-2">
             <CardTitle className="text-xl">Send a request</CardTitle>
-            <CardDescription>Tell us a little about what you need help with.</CardDescription>
+            <CardDescription>
+              Tell us a little about what you need help with.
+            </CardDescription>
           </CardHeader>
           <CardContent>
             <div className="flex flex-col gap-5">
@@ -186,8 +193,8 @@ export default function SupportPage() {
               </Button>
               {sent && (
                 <Alert className="border-emerald-200 bg-emerald-50 text-emerald-800">
-                  Thanks — your {category.toLowerCase()} request has been noted. Our support team
-                  will follow up.
+                  Thanks — your {category.toLowerCase()} request has been noted.
+                  Our support team will follow up.
                 </Alert>
               )}
             </div>

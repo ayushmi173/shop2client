@@ -1,4 +1,9 @@
-import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+  ForbiddenException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import Razorpay from 'razorpay';
 import { PrismaService } from '../prisma';
@@ -45,11 +50,7 @@ import {
   randomInt,
   timingSafeEqual,
 } from 'crypto';
-import {
-  SafetyIncidentActionDto,
-  SosAlertDto,
-  WorkStageOtpDto,
-} from './dto';
+import { SafetyIncidentActionDto, SosAlertDto, WorkStageOtpDto } from './dto';
 import { createLogger } from '../common/logger/app-logger';
 import { Trace } from '../common/logger/trace.decorator';
 
@@ -61,10 +62,23 @@ export class ServiceRequestsService {
   private readonly logger = createLogger(ServiceRequestsService.name);
 
   // Valid status transitions
-  private readonly STATUS_TRANSITIONS: Record<ServiceRequestStatus, ServiceRequestStatus[]> = {
-    [ServiceRequestStatus.PENDING]: [ServiceRequestStatus.ACCEPTED, ServiceRequestStatus.REJECTED, ServiceRequestStatus.CANCELLED],
-    [ServiceRequestStatus.ACCEPTED]: [ServiceRequestStatus.IN_PROGRESS, ServiceRequestStatus.CANCELLED],
-    [ServiceRequestStatus.IN_PROGRESS]: [ServiceRequestStatus.COMPLETED, ServiceRequestStatus.CANCELLED],
+  private readonly STATUS_TRANSITIONS: Record<
+    ServiceRequestStatus,
+    ServiceRequestStatus[]
+  > = {
+    [ServiceRequestStatus.PENDING]: [
+      ServiceRequestStatus.ACCEPTED,
+      ServiceRequestStatus.REJECTED,
+      ServiceRequestStatus.CANCELLED,
+    ],
+    [ServiceRequestStatus.ACCEPTED]: [
+      ServiceRequestStatus.IN_PROGRESS,
+      ServiceRequestStatus.CANCELLED,
+    ],
+    [ServiceRequestStatus.IN_PROGRESS]: [
+      ServiceRequestStatus.COMPLETED,
+      ServiceRequestStatus.CANCELLED,
+    ],
     [ServiceRequestStatus.COMPLETED]: [],
     [ServiceRequestStatus.CANCELLED]: [],
     [ServiceRequestStatus.REJECTED]: [],
@@ -127,7 +141,9 @@ export class ServiceRequestsService {
       });
 
       if (!workerProfile) {
-        throw new BadRequestException('Worker not found or does not offer this service');
+        throw new BadRequestException(
+          'Worker not found or does not offer this service',
+        );
       }
     }
 
@@ -137,7 +153,9 @@ export class ServiceRequestsService {
     const sitePhotos = dto.sitePhotos?.length
       ? (
           await optimizeDataUrlImages(
-            dto.sitePhotos.slice(0, 4).map((value) => ({ value, kind: 'site' as const })),
+            dto.sitePhotos
+              .slice(0, 4)
+              .map((value) => ({ value, kind: 'site' as const })),
           )
         ).filter((v): v is string => Boolean(v))
       : [];
@@ -206,7 +224,9 @@ export class ServiceRequestsService {
         userId,
         type: NotificationType.SERVICE_REQUEST,
         title: 'Booking request sent',
-        message: `Your request for ${request.title} has been sent to ${request.worker?.firstName ?? 'the worker'}.`,
+        message: `Your request for ${request.title} has been sent to ${
+          request.worker?.firstName ?? 'the worker'
+        }.`,
         data: { requestId: request.id, requestNumber: request.requestNumber },
       });
 
@@ -217,8 +237,12 @@ export class ServiceRequestsService {
         workerId: dto.workerId,
         userPhone: request.user.phone ?? '',
         workerPhone: request.worker?.phone || '',
-        userName: `${request.user.firstName} ${request.user.lastName || ''}`.trim(),
-        workerName: `${request.worker?.firstName} ${request.worker?.lastName || ''}`.trim(),
+        userName: `${request.user.firstName} ${
+          request.user.lastName || ''
+        }`.trim(),
+        workerName: `${request.worker?.firstName} ${
+          request.worker?.lastName || ''
+        }`.trim(),
         requestTitle: request.title,
         requestDescription: request.description,
         requestNumber: request.requestNumber,
@@ -245,7 +269,11 @@ export class ServiceRequestsService {
             type: NotificationType.SERVICE_REQUEST,
             title: `New open ${profession.name} lead nearby`,
             message: `${request.title} (${request.urgency}) — claim this lead before another pro takes it.`,
-            data: { requestId: request.id, requestNumber: request.requestNumber, openLead: true },
+            data: {
+              requestId: request.id,
+              requestNumber: request.requestNumber,
+              openLead: true,
+            },
           }),
         ),
       );
@@ -253,7 +281,9 @@ export class ServiceRequestsService {
 
     this.logger.log(
       `Request ${request.requestNumber} created by ${userId}` +
-        `${dto.workerId ? ` for worker ${dto.workerId}` : ' (open to workers)'}`,
+        `${
+          dto.workerId ? ` for worker ${dto.workerId}` : ' (open to workers)'
+        }`,
     );
 
     return this.mapToListItem(request, userId);
@@ -358,7 +388,13 @@ export class ServiceRequestsService {
         include: {
           profession: true,
           user: {
-            select: { id: true, firstName: true, lastName: true, phone: true, avatarUrl: true },
+            select: {
+              id: true,
+              firstName: true,
+              lastName: true,
+              phone: true,
+              avatarUrl: true,
+            },
           },
         },
       }),
@@ -374,7 +410,12 @@ export class ServiceRequestsService {
   }
 
   /** Straight-line distance in km between two points. */
-  private kmBetween(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  private kmBetween(
+    lat1: number,
+    lon1: number,
+    lat2: number,
+    lon2: number,
+  ): number {
     const R = 6371;
     const dLat = ((lat2 - lat1) * Math.PI) / 180;
     const dLon = ((lon2 - lon1) * Math.PI) / 180;
@@ -384,7 +425,9 @@ export class ServiceRequestsService {
         Math.cos((lat2 * Math.PI) / 180) *
         Math.sin(dLon / 2) *
         Math.sin(dLon / 2);
-    return parseFloat((R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))).toFixed(1));
+    return parseFloat(
+      (R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))).toFixed(1),
+    );
   }
 
   /**
@@ -401,7 +444,13 @@ export class ServiceRequestsService {
       where: { userId: workerUserId },
       include: {
         professions: { select: { professionId: true } },
-        user: { select: { location: { select: { latitude: true, longitude: true, city: true } } } },
+        user: {
+          select: {
+            location: {
+              select: { latitude: true, longitude: true, city: true },
+            },
+          },
+        },
       },
     });
 
@@ -429,51 +478,72 @@ export class ServiceRequestsService {
       include: {
         profession: true,
         user: {
-          select: { id: true, firstName: true, lastName: true, avatarUrl: true },
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            avatarUrl: true,
+          },
         },
       },
     });
 
     const workerLoc = profile.user?.location;
     const maxKm = Math.max(profile.serviceRadius || 10, 15);
-    const urgencyRank: Record<string, number> = { EMERGENCY: 3, URGENT: 2, NORMAL: 1 };
+    const urgencyRank: Record<string, number> = {
+      EMERGENCY: 3,
+      URGENT: 2,
+      NORMAL: 1,
+    };
 
-    const withDistance = requests
-      .map((request) => {
-        let distanceKm: number | undefined;
-        if (
-          workerLoc &&
-          request.serviceLatitude != null &&
-          request.serviceLongitude != null
-        ) {
-          const R = 6371;
-          const dLat = ((request.serviceLatitude - workerLoc.latitude) * Math.PI) / 180;
-          const dLon = ((request.serviceLongitude - workerLoc.longitude) * Math.PI) / 180;
-          const a =
-            Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-            Math.cos((workerLoc.latitude * Math.PI) / 180) *
-              Math.cos((request.serviceLatitude * Math.PI) / 180) *
-              Math.sin(dLon / 2) *
-              Math.sin(dLon / 2);
-          distanceKm = parseFloat((R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))).toFixed(1));
-        }
-        return { request, distanceKm };
-      });
+    const withDistance = requests.map((request) => {
+      let distanceKm: number | undefined;
+      if (
+        workerLoc &&
+        request.serviceLatitude != null &&
+        request.serviceLongitude != null
+      ) {
+        const R = 6371;
+        const dLat =
+          ((request.serviceLatitude - workerLoc.latitude) * Math.PI) / 180;
+        const dLon =
+          ((request.serviceLongitude - workerLoc.longitude) * Math.PI) / 180;
+        const a =
+          Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+          Math.cos((workerLoc.latitude * Math.PI) / 180) *
+            Math.cos((request.serviceLatitude * Math.PI) / 180) *
+            Math.sin(dLon / 2) *
+            Math.sin(dLon / 2);
+        distanceKm = parseFloat(
+          (R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))).toFixed(1),
+        );
+      }
+      return { request, distanceKm };
+    });
 
     // A pro only sees jobs they can actually reach inside their own service
     // radius. Jobs far away are useless to them, so the list stays empty and
     // the customer is told that no pro covers the area.
     const filtered = withDistance
-      .filter(({ distanceKm }) => distanceKm === undefined || distanceKm <= maxKm)
+      .filter(
+        ({ distanceKm }) => distanceKm === undefined || distanceKm <= maxKm,
+      )
       .sort((a, b) => {
         const uDiff =
-          (urgencyRank[b.request.urgency] ?? 1) - (urgencyRank[a.request.urgency] ?? 1);
+          (urgencyRank[b.request.urgency] ?? 1) -
+          (urgencyRank[a.request.urgency] ?? 1);
         if (uDiff !== 0) return uDiff;
-        return new Date(b.request.createdAt).getTime() - new Date(a.request.createdAt).getTime();
+        return (
+          new Date(b.request.createdAt).getTime() -
+          new Date(a.request.createdAt).getTime()
+        );
       });
 
     const total = filtered.length;
-    const paged = filtered.slice((safePage - 1) * safeLimit, safePage * safeLimit);
+    const paged = filtered.slice(
+      (safePage - 1) * safeLimit,
+      safePage * safeLimit,
+    );
 
     return createPaginatedResponse(
       paged.map(({ request, distanceKm }) => ({
@@ -490,7 +560,11 @@ export class ServiceRequestsService {
    * Get service request by ID
    */
   @Trace()
-  async getRequestById(requestId: string, userId: string, userRole: UserRole): Promise<ServiceRequestDetail> {
+  async getRequestById(
+    requestId: string,
+    userId: string,
+    userRole: UserRole,
+  ): Promise<ServiceRequestDetail> {
     const request = await this.prisma.serviceRequest.findFirst({
       where: { id: requestId, deletedAt: null },
       include: {
@@ -568,12 +642,20 @@ export class ServiceRequestsService {
    * Worker accepts request
    */
   @Trace()
-  async acceptRequest(requestId: string, workerId: string, dto: WorkerActionDto) {
+  async acceptRequest(
+    requestId: string,
+    workerId: string,
+    dto: WorkerActionDto,
+  ) {
     const request = await this.getRequestForWorkerAction(requestId, workerId);
 
-    this.validateStatusTransition(request.status, ServiceRequestStatus.ACCEPTED);
+    this.validateStatusTransition(
+      request.status,
+      ServiceRequestStatus.ACCEPTED,
+    );
     const now = new Date();
-    const checkInOtp = request.verificationMode === 'VERIFIED' ? this.generateOtp() : null;
+    const checkInOtp =
+      request.verificationMode === 'VERIFIED' ? this.generateOtp() : null;
     const history = this.addStatusHistory(
       request.statusHistory as any[],
       'ACCEPTED',
@@ -582,7 +664,9 @@ export class ServiceRequestsService {
     history.push({
       event: 'CHECK_IN_OTP_GENERATED',
       timestamp: now.toISOString(),
-      note: checkInOtp ? 'Customer check-in code generated' : 'Quick mode selected; no OTP required',
+      note: checkInOtp
+        ? 'Customer check-in code generated'
+        : 'Quick mode selected; no OTP required',
     });
 
     // Atomically transition from PENDING so two concurrent accept/cancel calls
@@ -609,7 +693,9 @@ export class ServiceRequestsService {
       },
     });
     if (claimed.count === 0) {
-      throw new BadRequestException('This request is no longer available to accept');
+      throw new BadRequestException(
+        'This request is no longer available to accept',
+      );
     }
 
     const updated = await this.prisma.serviceRequest.findUniqueOrThrow({
@@ -625,7 +711,9 @@ export class ServiceRequestsService {
       userId: updated.userId,
       type: NotificationType.REQUEST_ACCEPTED,
       title: 'Request accepted',
-      message: `${updated.worker?.firstName || 'Your worker'} accepted "${updated.title}"${dto.estimatedPrice ? ` at ₹${dto.estimatedPrice}` : ''}.`,
+      message: `${updated.worker?.firstName || 'Your worker'} accepted "${
+        updated.title
+      }"${dto.estimatedPrice ? ` at ₹${dto.estimatedPrice}` : ''}.`,
       data: { requestId: updated.id },
     });
 
@@ -646,7 +734,10 @@ export class ServiceRequestsService {
   async rejectRequest(requestId: string, workerId: string, note?: string) {
     const request = await this.getRequestForWorkerAction(requestId, workerId);
 
-    this.validateStatusTransition(request.status, ServiceRequestStatus.REJECTED);
+    this.validateStatusTransition(
+      request.status,
+      ServiceRequestStatus.REJECTED,
+    );
 
     const claimed = await this.prisma.serviceRequest.updateMany({
       where: {
@@ -677,7 +768,9 @@ export class ServiceRequestsService {
       userId: request.userId,
       type: NotificationType.REQUEST_REJECTED,
       title: 'Request declined',
-      message: `Your request "${request.title}" was declined${note ? `: ${note}` : '.'}`,
+      message: `Your request "${request.title}" was declined${
+        note ? `: ${note}` : '.'
+      }`,
       data: { requestId: request.id },
     });
 
@@ -705,7 +798,9 @@ export class ServiceRequestsService {
     }
 
     if (request.status !== ServiceRequestStatus.ACCEPTED) {
-      throw new BadRequestException('The request must be accepted before confirming a price');
+      throw new BadRequestException(
+        'The request must be accepted before confirming a price',
+      );
     }
 
     if (request.estimatedPrice === null) {
@@ -735,7 +830,9 @@ export class ServiceRequestsService {
         userId: request.workerId,
         type: NotificationType.SYSTEM,
         title: 'Price confirmed',
-        message: `The customer accepted your quote of ₹${Number(request.estimatedPrice)} for "${request.title}".`,
+        message: `The customer accepted your quote of ₹${Number(
+          request.estimatedPrice,
+        )} for "${request.title}".`,
         data: { requestId: request.id },
       });
     }
@@ -762,11 +859,16 @@ export class ServiceRequestsService {
     }
 
     if (request.status !== ServiceRequestStatus.COMPLETED) {
-      throw new BadRequestException('Only a completed request can be confirmed');
+      throw new BadRequestException(
+        'Only a completed request can be confirmed',
+      );
     }
 
     if (request.customerConfirmedAt) {
-      return { success: true, customerConfirmedAt: request.customerConfirmedAt };
+      return {
+        success: true,
+        customerConfirmedAt: request.customerConfirmedAt,
+      };
     }
 
     const confirmedAt = new Date();
@@ -825,7 +927,9 @@ export class ServiceRequestsService {
     }
 
     if (request.status !== ServiceRequestStatus.COMPLETED) {
-      throw new BadRequestException('Only completed requests can be booked again');
+      throw new BadRequestException(
+        'Only completed requests can be booked again',
+      );
     }
 
     if (!request.workerId) {
@@ -837,11 +941,18 @@ export class ServiceRequestsService {
     }
 
     const workerUser = await this.prisma.user.findFirst({
-      where: { id: request.workerId, isActive: true, isBlocked: false, deletedAt: null },
+      where: {
+        id: request.workerId,
+        isActive: true,
+        isBlocked: false,
+        deletedAt: null,
+      },
       select: { id: true, firstName: true, lastName: true, phone: true },
     });
     if (!workerUser) {
-      throw new BadRequestException('This professional is no longer available on MistriPe');
+      throw new BadRequestException(
+        'This professional is no longer available on MistriPe',
+      );
     }
 
     const requestNumber = await this.generateRequestNumber();
@@ -890,8 +1001,12 @@ export class ServiceRequestsService {
       workerId: request.workerId,
       userPhone: created.user?.phone ?? '',
       workerPhone: created.worker?.phone ?? '',
-      userName: `${created.user?.firstName ?? ''} ${created.user?.lastName || ''}`.trim(),
-      workerName: `${created.worker?.firstName ?? ''} ${created.worker?.lastName || ''}`.trim(),
+      userName: `${created.user?.firstName ?? ''} ${
+        created.user?.lastName || ''
+      }`.trim(),
+      workerName: `${created.worker?.firstName ?? ''} ${
+        created.worker?.lastName || ''
+      }`.trim(),
       requestTitle: created.title,
       requestDescription: created.description,
       requestNumber: created.requestNumber,
@@ -905,11 +1020,17 @@ export class ServiceRequestsService {
    * new amount before work can start, so the previous confirmation is cleared.
    */
   @Trace()
-  async quoteRequest(requestId: string, workerId: string, dto: QuoteRequestDto) {
+  async quoteRequest(
+    requestId: string,
+    workerId: string,
+    dto: QuoteRequestDto,
+  ) {
     const request = await this.getRequestForWorkerAction(requestId, workerId);
 
     if (request.status !== ServiceRequestStatus.ACCEPTED) {
-      throw new BadRequestException('A quote can only be updated after accepting the request');
+      throw new BadRequestException(
+        'A quote can only be updated after accepting the request',
+      );
     }
 
     if (request.paymentStatus === PaymentStatus.PAID) {
@@ -977,7 +1098,9 @@ export class ServiceRequestsService {
       request.status !== ServiceRequestStatus.PENDING &&
       request.status !== ServiceRequestStatus.ACCEPTED
     ) {
-      throw new BadRequestException('Only pending or accepted bookings can be rescheduled');
+      throw new BadRequestException(
+        'Only pending or accepted bookings can be rescheduled',
+      );
     }
 
     const preferredDate = new Date(dto.preferredDate);
@@ -988,7 +1111,11 @@ export class ServiceRequestsService {
       throw new BadRequestException('The new date cannot be in the past');
     }
 
-    const changedBy = isUser ? 'Customer' : isWorker ? 'Professional' : 'Support';
+    const changedBy = isUser
+      ? 'Customer'
+      : isWorker
+      ? 'Professional'
+      : 'Support';
     const updated = await this.prisma.serviceRequest.update({
       where: { id: requestId },
       data: {
@@ -997,9 +1124,9 @@ export class ServiceRequestsService {
         statusHistory: this.addStatusHistory(
           request.statusHistory as any[],
           'RESCHEDULED',
-          `${changedBy} proposed ${preferredDate.toISOString().slice(0, 10)} ${dto.preferredTimeSlot}${
-            dto.note ? `: ${dto.note}` : ''
-          }`,
+          `${changedBy} proposed ${preferredDate.toISOString().slice(0, 10)} ${
+            dto.preferredTimeSlot
+          }${dto.note ? `: ${dto.note}` : ''}`,
         ),
       },
     });
@@ -1010,7 +1137,11 @@ export class ServiceRequestsService {
         userId: counterpartId,
         type: NotificationType.SYSTEM,
         title: 'Booking rescheduled',
-        message: `"${request.title}" was moved to ${preferredDate.toDateString()} · ${dto.preferredTimeSlot}.`,
+        message: `"${
+          request.title
+        }" was moved to ${preferredDate.toDateString()} · ${
+          dto.preferredTimeSlot
+        }.`,
         data: { requestId: request.id },
       });
     }
@@ -1023,7 +1154,11 @@ export class ServiceRequestsService {
    * admin can review it and issue a refund through the payment ledger.
    */
   @Trace()
-  async createDispute(requestId: string, userId: string, dto: CreateDisputeDto) {
+  async createDispute(
+    requestId: string,
+    userId: string,
+    dto: CreateDisputeDto,
+  ) {
     const request = await this.prisma.serviceRequest.findUnique({
       where: { id: requestId },
     });
@@ -1039,7 +1174,9 @@ export class ServiceRequestsService {
     }
 
     if (request.status === ServiceRequestStatus.PENDING) {
-      throw new BadRequestException('A dispute can be raised after the booking is accepted');
+      throw new BadRequestException(
+        'A dispute can be raised after the booking is accepted',
+      );
     }
 
     const existing = await this.prisma.dispute.findFirst({
@@ -1050,12 +1187,16 @@ export class ServiceRequestsService {
       },
     });
     if (existing) {
-      throw new BadRequestException('You already have an open dispute for this booking');
+      throw new BadRequestException(
+        'You already have an open dispute for this booking',
+      );
     }
 
     const againstUserId = isUser ? request.workerId : request.userId;
     if (!againstUserId) {
-      throw new BadRequestException('This booking has no other participant to dispute');
+      throw new BadRequestException(
+        'This booking has no other participant to dispute',
+      );
     }
 
     const dispute = await this.prisma.dispute.create({
@@ -1112,8 +1253,12 @@ export class ServiceRequestsService {
         serviceRequest: {
           select: { id: true, requestNumber: true, title: true, status: true },
         },
-        raisedBy: { select: { id: true, firstName: true, lastName: true, phone: true } },
-        against: { select: { id: true, firstName: true, lastName: true, phone: true } },
+        raisedBy: {
+          select: { id: true, firstName: true, lastName: true, phone: true },
+        },
+        against: {
+          select: { id: true, firstName: true, lastName: true, phone: true },
+        },
       },
     });
 
@@ -1148,20 +1293,27 @@ export class ServiceRequestsService {
           id: disputeId,
           status: { in: [DisputeStatus.OPEN, DisputeStatus.UNDER_REVIEW] },
         },
-        data: { status: DisputeStatus.UNDER_REVIEW, resolution: dto.resolution },
+        data: {
+          status: DisputeStatus.UNDER_REVIEW,
+          resolution: dto.resolution,
+        },
       });
       if (updated.count === 0) {
         throw new BadRequestException('This dispute is already closed');
       }
       return {
         success: true,
-        data: await this.prisma.dispute.findUniqueOrThrow({ where: { id: disputeId } }),
+        data: await this.prisma.dispute.findUniqueOrThrow({
+          where: { id: disputeId },
+        }),
       };
     }
 
     const now = new Date();
     const targetStatus =
-      dto.action === 'RESOLVE' ? DisputeStatus.RESOLVED : DisputeStatus.REJECTED;
+      dto.action === 'RESOLVE'
+        ? DisputeStatus.RESOLVED
+        : DisputeStatus.REJECTED;
 
     // Atomically close the dispute before calling Razorpay so concurrent admin
     // requests cannot trigger a double refund.
@@ -1196,13 +1348,19 @@ export class ServiceRequestsService {
         // Restore UNDER_REVIEW so support can retry if Razorpay failed.
         await this.prisma.dispute.update({
           where: { id: disputeId },
-          data: { status: DisputeStatus.UNDER_REVIEW, resolvedAt: null, resolvedById: null },
+          data: {
+            status: DisputeStatus.UNDER_REVIEW,
+            resolvedAt: null,
+            resolvedById: null,
+          },
         });
         throw error;
       }
     }
 
-    const updated = await this.prisma.dispute.findUniqueOrThrow({ where: { id: disputeId } });
+    const updated = await this.prisma.dispute.findUniqueOrThrow({
+      where: { id: disputeId },
+    });
 
     await Promise.all(
       [dispute.raisedByUserId, dispute.againstUserId].map((participantId) =>
@@ -1226,7 +1384,10 @@ export class ServiceRequestsService {
   async startWork(requestId: string, workerId: string, dto: WorkStageOtpDto) {
     const request = await this.getRequestForWorkerAction(requestId, workerId);
 
-    this.validateStatusTransition(request.status, ServiceRequestStatus.IN_PROGRESS);
+    this.validateStatusTransition(
+      request.status,
+      ServiceRequestStatus.IN_PROGRESS,
+    );
 
     const hasRequote =
       Array.isArray(request.statusHistory) &&
@@ -1248,7 +1409,8 @@ export class ServiceRequestsService {
       );
     }
     const now = new Date();
-    const checkOutOtp = request.verificationMode === 'VERIFIED' ? this.generateOtp() : null;
+    const checkOutOtp =
+      request.verificationMode === 'VERIFIED' ? this.generateOtp() : null;
     const history = this.addStatusHistory(
       request.statusHistory as any[],
       'IN_PROGRESS',
@@ -1259,7 +1421,9 @@ export class ServiceRequestsService {
     history.push({
       event: 'CHECK_OUT_OTP_GENERATED',
       timestamp: now.toISOString(),
-      note: checkOutOtp ? 'Customer check-out code generated' : 'Quick mode; no OTP required',
+      note: checkOutOtp
+        ? 'Customer check-out code generated'
+        : 'Quick mode; no OTP required',
     });
 
     const claimed = await this.prisma.serviceRequest.updateMany({
@@ -1274,13 +1438,17 @@ export class ServiceRequestsService {
         startedAt: now,
         checkedInAt: now,
         checkInOtpVerified: request.verificationMode === 'VERIFIED',
-        checkOutOtpCiphertext: checkOutOtp ? this.encryptOtp(checkOutOtp) : null,
+        checkOutOtpCiphertext: checkOutOtp
+          ? this.encryptOtp(checkOutOtp)
+          : null,
         checkOutOtpAttempts: 0,
         statusHistory: history,
       },
     });
     if (claimed.count === 0) {
-      throw new BadRequestException('This request is no longer in accepted state');
+      throw new BadRequestException(
+        'This request is no longer in accepted state',
+      );
     }
 
     const updated = await this.prisma.serviceRequest.findUniqueOrThrow({
@@ -1300,7 +1468,9 @@ export class ServiceRequestsService {
       data: { requestId: request.id },
     });
 
-    this.logger.log(`Request ${request.requestNumber} started by worker ${workerId}`);
+    this.logger.log(
+      `Request ${request.requestNumber} started by worker ${workerId}`,
+    );
 
     return {
       success: true,
@@ -1314,10 +1484,17 @@ export class ServiceRequestsService {
    * Worker completes work
    */
   @Trace()
-  async completeWork(requestId: string, workerId: string, dto: CompleteRequestDto) {
+  async completeWork(
+    requestId: string,
+    workerId: string,
+    dto: CompleteRequestDto,
+  ) {
     const request = await this.getRequestForWorkerAction(requestId, workerId);
 
-    this.validateStatusTransition(request.status, ServiceRequestStatus.COMPLETED);
+    this.validateStatusTransition(
+      request.status,
+      ServiceRequestStatus.COMPLETED,
+    );
     if (request.verificationMode === 'VERIFIED') {
       await this.verifyServiceOtp(
         requestId,
@@ -1338,7 +1515,12 @@ export class ServiceRequestsService {
 
     const checkedOutAt = new Date();
     const duration = request.checkedInAt
-      ? Math.max(0, Math.floor((checkedOutAt.getTime() - request.checkedInAt.getTime()) / 60_000))
+      ? Math.max(
+          0,
+          Math.floor(
+            (checkedOutAt.getTime() - request.checkedInAt.getTime()) / 60_000,
+          ),
+        )
       : null;
     const history = this.addStatusHistory(
       request.statusHistory as any[],
@@ -1348,9 +1530,10 @@ export class ServiceRequestsService {
     history.push({
       event: 'CHECK_OUT',
       timestamp: checkedOutAt.toISOString(),
-      note: request.verificationMode === 'VERIFIED'
-        ? 'Worker checked out; customer OTP verified'
-        : 'Worker checked out in Quick mode (no OTP)',
+      note:
+        request.verificationMode === 'VERIFIED'
+          ? 'Worker checked out; customer OTP verified'
+          : 'Worker checked out in Quick mode (no OTP)',
       verificationMode: request.verificationMode,
       durationMinutes: duration,
     });
@@ -1403,7 +1586,9 @@ export class ServiceRequestsService {
 
     // Auto-share MistriPe invoice/quotation PDF to customer WhatsApp on checkout.
     this.shareQuotationWhatsApp(requestId, workerId).catch((err) => {
-      this.logger.warn(`Auto WhatsApp quotation share skipped: ${(err as Error).message}`);
+      this.logger.warn(
+        `Auto WhatsApp quotation share skipped: ${(err as Error).message}`,
+      );
     });
 
     return { success: true, status: updated.status };
@@ -1415,7 +1600,11 @@ export class ServiceRequestsService {
    * webhook, never by a client-supplied reference.
    */
   @Trace()
-  async recordPayment(requestId: string, userId: string, paymentReference?: string) {
+  async recordPayment(
+    requestId: string,
+    userId: string,
+    paymentReference?: string,
+  ) {
     const request = await this.prisma.serviceRequest.findUnique({
       where: { id: requestId },
     });
@@ -1435,7 +1624,9 @@ export class ServiceRequestsService {
     }
 
     if (request.status !== ServiceRequestStatus.COMPLETED) {
-      throw new BadRequestException('Mark the job complete before recording a payment');
+      throw new BadRequestException(
+        'Mark the job complete before recording a payment',
+      );
     }
 
     if (request.paymentStatus === PaymentStatus.PAID) {
@@ -1453,7 +1644,9 @@ export class ServiceRequestsService {
         statusHistory: this.addStatusHistory(
           request.statusHistory as any[],
           'PAYMENT_RECORDED',
-          `Offline payment recorded${paymentReference ? ` (reference: ${paymentReference})` : ''}`,
+          `Offline payment recorded${
+            paymentReference ? ` (reference: ${paymentReference})` : ''
+          }`,
         ),
       },
       include: { profession: true },
@@ -1464,7 +1657,9 @@ export class ServiceRequestsService {
         userId: request.workerId,
         type: NotificationType.SYSTEM,
         title: 'Payment recorded',
-        message: `The customer recorded an offline payment for "${request.title}"${paymentReference ? ` (${paymentReference})` : ''}.`,
+        message: `The customer recorded an offline payment for "${
+          request.title
+        }"${paymentReference ? ` (${paymentReference})` : ''}.`,
         data: { requestId: request.id },
       });
     }
@@ -1479,7 +1674,11 @@ export class ServiceRequestsService {
    * duration. A client can never choose the amount.
    */
   @Trace()
-  async createPaymentOrder(requestId: string, userId: string, durationHours = 2) {
+  async createPaymentOrder(
+    requestId: string,
+    userId: string,
+    durationHours = 2,
+  ) {
     const request = await this.prisma.serviceRequest.findUnique({
       where: { id: requestId },
     });
@@ -1500,7 +1699,9 @@ export class ServiceRequestsService {
       request.status === ServiceRequestStatus.CANCELLED ||
       request.status === ServiceRequestStatus.REJECTED
     ) {
-      throw new BadRequestException('A cancelled or rejected request cannot be paid');
+      throw new BadRequestException(
+        'A cancelled or rejected request cannot be paid',
+      );
     }
 
     const amount = await this.resolvePaymentAmount(request, durationHours);
@@ -1579,7 +1780,9 @@ export class ServiceRequestsService {
     });
 
     if (!paymentRecord || paymentRecord.requestId !== requestId) {
-      throw new BadRequestException('Payment order does not belong to this booking');
+      throw new BadRequestException(
+        'Payment order does not belong to this booking',
+      );
     }
 
     // Razorpay retries callbacks; return the paid booking instead of failing.
@@ -1626,10 +1829,17 @@ export class ServiceRequestsService {
     }
 
     if (Number(payment.amount) !== Number(paymentRecord.amount)) {
-      throw new BadRequestException('Payment amount does not match the booking order');
+      throw new BadRequestException(
+        'Payment amount does not match the booking order',
+      );
     }
 
-    await this.markPaymentPaid(paymentRecord.orderId, razorpayPaymentId, payment.method, razorpaySignature);
+    await this.markPaymentPaid(
+      paymentRecord.orderId,
+      razorpayPaymentId,
+      payment.method,
+      razorpaySignature,
+    );
 
     const updated = await this.prisma.serviceRequest.findUniqueOrThrow({
       where: { id: requestId },
@@ -1651,9 +1861,13 @@ export class ServiceRequestsService {
     const secret = this.config.get<string>('RAZORPAY_WEBHOOK_SECRET');
     if (!secret) {
       if (this.config.get('NODE_ENV') === 'production') {
-        throw new BadRequestException('Razorpay webhook secret is not configured');
+        throw new BadRequestException(
+          'Razorpay webhook secret is not configured',
+        );
       }
-      this.logger.warn('RAZORPAY_WEBHOOK_SECRET is not configured; skipping booking webhook');
+      this.logger.warn(
+        'RAZORPAY_WEBHOOK_SECRET is not configured; skipping booking webhook',
+      );
       return { success: true };
     }
 
@@ -1682,7 +1896,8 @@ export class ServiceRequestsService {
       case 'payment.captured':
       case 'order.paid': {
         const paymentEntity = payload?.payload?.payment?.entity;
-        const orderId = paymentEntity?.order_id ?? payload?.payload?.order?.entity?.id;
+        const orderId =
+          paymentEntity?.order_id ?? payload?.payload?.order?.entity?.id;
         if (orderId) {
           await this.markPaymentPaid(
             orderId,
@@ -1742,7 +1957,9 @@ export class ServiceRequestsService {
     const paymentRecord = await this.prisma.servicePayment.findFirst({
       where: {
         requestId,
-        status: { in: [ServicePaymentStatus.PAID, ServicePaymentStatus.RELEASED] },
+        status: {
+          in: [ServicePaymentStatus.PAID, ServicePaymentStatus.RELEASED],
+        },
         providerPaymentId: { not: null },
       },
       orderBy: { createdAt: 'desc' },
@@ -1770,7 +1987,9 @@ export class ServiceRequestsService {
       );
 
       this.logger.log(
-        `Refund ${refund.id} issued for request ${requestId} (₹${Number(refund.amount) / 100})`,
+        `Refund ${refund.id} issued for request ${requestId} (₹${
+          Number(refund.amount) / 100
+        })`,
       );
 
       return { id: refund.id, amount: Number(refund.amount) / 100 };
@@ -1891,7 +2110,9 @@ export class ServiceRequestsService {
         userId: request.workerId,
         type: NotificationType.SYSTEM,
         title: 'Payment received',
-        message: `The customer paid ₹${paymentRecord.amount / 100} online for "${request.title}".`,
+        message: `The customer paid ₹${
+          paymentRecord.amount / 100
+        } online for "${request.title}".`,
         data: {
           requestId: request.id,
           paymentReference: providerId,
@@ -1915,7 +2136,9 @@ export class ServiceRequestsService {
       where: { providerPaymentId },
     });
     if (!paymentRecord) {
-      this.logger.warn(`Refund received for unknown payment ${providerPaymentId}`);
+      this.logger.warn(
+        `Refund received for unknown payment ${providerPaymentId}`,
+      );
       return null;
     }
 
@@ -1930,14 +2153,18 @@ export class ServiceRequestsService {
       return null;
     }
 
-    const totalRefunded = (paymentRecord.refundAmount ?? 0) + (refundAmount ?? paymentRecord.amount);
+    const totalRefunded =
+      (paymentRecord.refundAmount ?? 0) +
+      (refundAmount ?? paymentRecord.amount);
     const isFullRefund = totalRefunded >= paymentRecord.amount;
 
     const [updatedPayment] = await this.prisma.$transaction([
       this.prisma.servicePayment.update({
         where: { id: paymentRecord.id },
         data: {
-          status: isFullRefund ? ServicePaymentStatus.REFUNDED : paymentRecord.status,
+          status: isFullRefund
+            ? ServicePaymentStatus.REFUNDED
+            : paymentRecord.status,
           refundId: refundId ?? paymentRecord.refundId,
           refundAmount: Math.min(paymentRecord.amount, totalRefunded),
           refundedAt: new Date(),
@@ -1956,7 +2183,9 @@ export class ServiceRequestsService {
           statusHistory: this.addStatusHistory(
             request.statusHistory as any[],
             'PAYMENT_REFUNDED',
-            `Online payment refunded${refundAmount ? ` (₹${(refundAmount / 100).toFixed(0)})` : ''}${refundId ? ` (${refundId})` : ''}`,
+            `Online payment refunded${
+              refundAmount ? ` (₹${(refundAmount / 100).toFixed(0)})` : ''
+            }${refundId ? ` (${refundId})` : ''}`,
           ),
         },
       }),
@@ -2021,8 +2250,7 @@ export class ServiceRequestsService {
           status: ServicePaymentStatus.RELEASED,
           releasedAt: new Date(),
           metadata: {
-            routeTransferId:
-              transfer?.items?.[0]?.id ?? transfer?.id ?? null,
+            routeTransferId: transfer?.items?.[0]?.id ?? transfer?.id ?? null,
           },
         },
       });
@@ -2049,7 +2277,9 @@ export class ServiceRequestsService {
       throw new ForbiddenException('You are not a participant in this booking');
     }
     if (request.status !== ServiceRequestStatus.IN_PROGRESS) {
-      throw new BadRequestException('SOS is available only while a service is active');
+      throw new BadRequestException(
+        'SOS is available only while a service is active',
+      );
     }
 
     // Avoid flooding support with duplicate taps for the same active booking.
@@ -2085,14 +2315,16 @@ export class ServiceRequestsService {
         locationAccuracy: dto.accuracy,
         locationAddress: dto.address,
         message: dto.message,
-        actions: [{
-          action: 'CREATED',
-          timestamp: new Date().toISOString(),
-          note:
-            userId === request.userId
-              ? 'Customer triggered SOS'
-              : 'Professional triggered SOS',
-        }],
+        actions: [
+          {
+            action: 'CREATED',
+            timestamp: new Date().toISOString(),
+            note:
+              userId === request.userId
+                ? 'Customer triggered SOS'
+                : 'Professional triggered SOS',
+          },
+        ],
       },
     });
 
@@ -2105,20 +2337,24 @@ export class ServiceRequestsService {
         `SOS incident ${incident.id} has no active admin to notify. Immediate manual monitoring is required.`,
       );
     }
-    await Promise.all(admins.map((admin) => this.notifications.notify({
-      userId: admin.id,
-      type: NotificationType.SYSTEM,
-      title: `SOS alert · ${request.requestNumber}`,
-      message: `A participant requested emergency assistance during "${request.title}". Call emergency services (112) directly when required.`,
-      data: {
-        incidentId: incident.id,
-        requestId: request.id,
-        requestNumber: request.requestNumber,
-        latitude: dto.latitude,
-        longitude: dto.longitude,
-        locationAddress: dto.address,
-      },
-    })));
+    await Promise.all(
+      admins.map((admin) =>
+        this.notifications.notify({
+          userId: admin.id,
+          type: NotificationType.SYSTEM,
+          title: `SOS alert · ${request.requestNumber}`,
+          message: `A participant requested emergency assistance during "${request.title}". Call emergency services (112) directly when required.`,
+          data: {
+            incidentId: incident.id,
+            requestId: request.id,
+            requestNumber: request.requestNumber,
+            latitude: dto.latitude,
+            longitude: dto.longitude,
+            locationAddress: dto.address,
+          },
+        }),
+      ),
+    );
 
     this.logger.warn(
       `SOS incident ${incident.id} created for request ${request.requestNumber} by ${userId}`,
@@ -2138,9 +2374,16 @@ export class ServiceRequestsService {
   }
 
   @Trace()
-  async listSafetyIncidents(page = 1, limit = 20, status?: string, search?: string) {
+  async listSafetyIncidents(
+    page = 1,
+    limit = 20,
+    status?: string,
+    search?: string,
+  ) {
     const safePage = Number.isFinite(page) ? Math.max(1, Math.floor(page)) : 1;
-    const safeLimit = Number.isFinite(limit) ? Math.min(100, Math.max(1, Math.floor(limit))) : 20;
+    const safeLimit = Number.isFinite(limit)
+      ? Math.min(100, Math.max(1, Math.floor(limit)))
+      : 20;
     const normalizedSearch = search?.trim();
     const where: Prisma.ServiceSafetyIncidentWhereInput = {};
     if (status && ['OPEN', 'ACKNOWLEDGED', 'RESOLVED'].includes(status)) {
@@ -2149,48 +2392,128 @@ export class ServiceRequestsService {
     if (normalizedSearch) {
       where.OR = [
         { message: { contains: normalizedSearch, mode: 'insensitive' } },
-        { locationAddress: { contains: normalizedSearch, mode: 'insensitive' } },
+        {
+          locationAddress: { contains: normalizedSearch, mode: 'insensitive' },
+        },
         {
           serviceRequest: {
             is: {
               OR: [
-                { requestNumber: { contains: normalizedSearch, mode: 'insensitive' } },
+                {
+                  requestNumber: {
+                    contains: normalizedSearch,
+                    mode: 'insensitive',
+                  },
+                },
                 { title: { contains: normalizedSearch, mode: 'insensitive' } },
-                { user: { firstName: { contains: normalizedSearch, mode: 'insensitive' } } },
-                { user: { lastName: { contains: normalizedSearch, mode: 'insensitive' } } },
-                { user: { phone: { contains: normalizedSearch, mode: 'insensitive' } } },
-                { worker: { is: { firstName: { contains: normalizedSearch, mode: 'insensitive' } } } },
-                { worker: { is: { lastName: { contains: normalizedSearch, mode: 'insensitive' } } } },
-                { worker: { is: { phone: { contains: normalizedSearch, mode: 'insensitive' } } } },
+                {
+                  user: {
+                    firstName: {
+                      contains: normalizedSearch,
+                      mode: 'insensitive',
+                    },
+                  },
+                },
+                {
+                  user: {
+                    lastName: {
+                      contains: normalizedSearch,
+                      mode: 'insensitive',
+                    },
+                  },
+                },
+                {
+                  user: {
+                    phone: { contains: normalizedSearch, mode: 'insensitive' },
+                  },
+                },
+                {
+                  worker: {
+                    is: {
+                      firstName: {
+                        contains: normalizedSearch,
+                        mode: 'insensitive',
+                      },
+                    },
+                  },
+                },
+                {
+                  worker: {
+                    is: {
+                      lastName: {
+                        contains: normalizedSearch,
+                        mode: 'insensitive',
+                      },
+                    },
+                  },
+                },
+                {
+                  worker: {
+                    is: {
+                      phone: {
+                        contains: normalizedSearch,
+                        mode: 'insensitive',
+                      },
+                    },
+                  },
+                },
               ],
             },
           },
         },
-        { reportedBy: { firstName: { contains: normalizedSearch, mode: 'insensitive' } } },
-        { reportedBy: { lastName: { contains: normalizedSearch, mode: 'insensitive' } } },
-        { reportedBy: { phone: { contains: normalizedSearch, mode: 'insensitive' } } },
+        {
+          reportedBy: {
+            firstName: { contains: normalizedSearch, mode: 'insensitive' },
+          },
+        },
+        {
+          reportedBy: {
+            lastName: { contains: normalizedSearch, mode: 'insensitive' },
+          },
+        },
+        {
+          reportedBy: {
+            phone: { contains: normalizedSearch, mode: 'insensitive' },
+          },
+        },
       ];
     }
 
     const [incidents, total] = await Promise.all([
       this.prisma.serviceSafetyIncident.findMany({
-      where,
-      orderBy: [{ status: 'asc' }, { createdAt: 'asc' }],
-      skip: (safePage - 1) * safeLimit,
-      take: safeLimit,
-      include: {
-        serviceRequest: {
-          select: {
-            id: true,
-            requestNumber: true,
-            title: true,
-            status: true,
-            user: { select: { id: true, firstName: true, lastName: true, phone: true } },
-            worker: { select: { id: true, firstName: true, lastName: true, phone: true } },
+        where,
+        orderBy: [{ status: 'asc' }, { createdAt: 'asc' }],
+        skip: (safePage - 1) * safeLimit,
+        take: safeLimit,
+        include: {
+          serviceRequest: {
+            select: {
+              id: true,
+              requestNumber: true,
+              title: true,
+              status: true,
+              user: {
+                select: {
+                  id: true,
+                  firstName: true,
+                  lastName: true,
+                  phone: true,
+                },
+              },
+              worker: {
+                select: {
+                  id: true,
+                  firstName: true,
+                  lastName: true,
+                  phone: true,
+                },
+              },
+            },
+          },
+          reportedBy: {
+            select: { id: true, firstName: true, lastName: true, phone: true },
           },
         },
-        reportedBy: { select: { id: true, firstName: true, lastName: true, phone: true } },
-      },
       }),
       this.prisma.serviceSafetyIncident.count({ where }),
     ]);
@@ -2215,7 +2538,9 @@ export class ServiceRequestsService {
     }
 
     const now = new Date();
-    const actions = Array.isArray(incident.actions) ? incident.actions as any[] : [];
+    const actions = Array.isArray(incident.actions)
+      ? (incident.actions as any[])
+      : [];
     actions.push({
       action: dto.action,
       timestamp: now.toISOString(),
@@ -2227,8 +2552,14 @@ export class ServiceRequestsService {
       data: {
         status: dto.action === 'RESOLVE' ? 'RESOLVED' : 'ACKNOWLEDGED',
         actions,
-        ...(dto.action === 'ACKNOWLEDGE' && { acknowledgedById: adminId, acknowledgedAt: now }),
-        ...(dto.action === 'RESOLVE' && { resolvedById: adminId, resolvedAt: now }),
+        ...(dto.action === 'ACKNOWLEDGE' && {
+          acknowledgedById: adminId,
+          acknowledgedAt: now,
+        }),
+        ...(dto.action === 'RESOLVE' && {
+          resolvedById: adminId,
+          resolvedAt: now,
+        }),
       },
     });
     return { success: true, data: updated };
@@ -2238,7 +2569,12 @@ export class ServiceRequestsService {
    * Cancel request (by user or worker)
    */
   @Trace()
-  async cancelRequest(requestId: string, userId: string, userRole: UserRole, dto: CancelRequestDto) {
+  async cancelRequest(
+    requestId: string,
+    userId: string,
+    userRole: UserRole,
+    dto: CancelRequestDto,
+  ) {
     const request = await this.prisma.serviceRequest.findUnique({
       where: { id: requestId },
     });
@@ -2256,15 +2592,24 @@ export class ServiceRequestsService {
       throw new ForbiddenException('You cannot cancel this request');
     }
 
-    this.validateStatusTransition(request.status, ServiceRequestStatus.CANCELLED);
+    this.validateStatusTransition(
+      request.status,
+      ServiceRequestStatus.CANCELLED,
+    );
 
     const cancelledBy = isUser ? 'USER' : isWorker ? 'WORKER' : 'ADMIN';
 
     // Policy: free while pending/accepted; a customer cancelling once work has
     // started owes a share of the quoted price (recorded, not yet collected).
     const cancellationFee =
-      isUser && request.status === ServiceRequestStatus.IN_PROGRESS && request.estimatedPrice
-        ? Number((Number(request.estimatedPrice) * LATE_CANCELLATION_FEE_RATE).toFixed(2))
+      isUser &&
+      request.status === ServiceRequestStatus.IN_PROGRESS &&
+      request.estimatedPrice
+        ? Number(
+            (
+              Number(request.estimatedPrice) * LATE_CANCELLATION_FEE_RATE
+            ).toFixed(2),
+          )
         : null;
 
     const claimed = await this.prisma.serviceRequest.updateMany({
@@ -2305,21 +2650,29 @@ export class ServiceRequestsService {
     // Refund a captured online payment (net of any applicable late cancellation fee).
     let refund: { id: string; amount: number } | null = null;
     let refundError: string | null = null;
-    if (request.paymentStatus === PaymentStatus.PAID && request.paymentMethod === 'ONLINE') {
+    if (
+      request.paymentStatus === PaymentStatus.PAID &&
+      request.paymentMethod === 'ONLINE'
+    ) {
       try {
         let refundRupees: number | undefined;
         if (cancellationFee !== null && cancellationFee > 0) {
           const paidPayment = await this.prisma.servicePayment.findFirst({
             where: {
               requestId,
-              status: { in: [ServicePaymentStatus.PAID, ServicePaymentStatus.RELEASED] },
+              status: {
+                in: [ServicePaymentStatus.PAID, ServicePaymentStatus.RELEASED],
+              },
             },
             orderBy: { createdAt: 'desc' },
             select: { amount: true },
           });
           if (paidPayment) {
             const paidRupees = paidPayment.amount / 100;
-            refundRupees = Math.max(0, Number((paidRupees - cancellationFee).toFixed(2)));
+            refundRupees = Math.max(
+              0,
+              Number((paidRupees - cancellationFee).toFixed(2)),
+            );
           }
         }
         if (refundRupees === undefined || refundRupees > 0) {
@@ -2327,7 +2680,9 @@ export class ServiceRequestsService {
         }
       } catch (error) {
         refundError =
-          error instanceof Error ? error.message : 'The refund could not be processed';
+          error instanceof Error
+            ? error.message
+            : 'The refund could not be processed';
         this.logger.error(
           `Cancellation refund failed for request ${request.requestNumber}`,
           refundError,
@@ -2343,7 +2698,9 @@ export class ServiceRequestsService {
         type: NotificationType.SYSTEM,
         title: 'Request cancelled',
         message: `"${request.title}" was cancelled: ${dto.reason}${
-          cancellationFee !== null ? ` A cancellation fee of ₹${cancellationFee} applies.` : ''
+          cancellationFee !== null
+            ? ` A cancellation fee of ₹${cancellationFee} applies.`
+            : ''
         }${refund ? ` ₹${refund.amount} was refunded to the customer.` : ''}${
           refundError ? ' The refund is pending support review.' : ''
         }`,
@@ -2353,7 +2710,9 @@ export class ServiceRequestsService {
 
     this.logger.log(
       `Request ${request.requestNumber} cancelled by ${cancelledBy}` +
-        `${cancellationFee !== null ? ` (fee ₹${cancellationFee})` : ''}: ${dto.reason}`,
+        `${cancellationFee !== null ? ` (fee ₹${cancellationFee})` : ''}: ${
+          dto.reason
+        }`,
     );
 
     return {
@@ -2367,145 +2726,172 @@ export class ServiceRequestsService {
 
   // ============================================
   // HELPERS
-// ============================================
-// Transparent Digital Estimates
-// ============================================
+  // ============================================
+  // Transparent Digital Estimates
+  // ============================================
 
-/**
- * Create the initial estimate for a service request when a worker provides a quote
- */
-async createEstimate(requestId: string, dto: EstimateDto, workerId: string) {
-  const existing = await this.prisma.serviceRequest.findUnique({
-    where: { id: requestId },
-    select: { id: true, workerId: true, userId: true, status: true, title: true, estimatedPrice: true },
-  });
-  if (!existing) {
-    throw new NotFoundException('Service request not found');
-  }
-  if (existing.workerId !== workerId) {
-    throw new ForbiddenException('Only the assigned worker can provide an estimate');
-  }
-  if (
-    existing.status !== ServiceRequestStatus.ACCEPTED &&
-    existing.status !== ServiceRequestStatus.IN_PROGRESS
-  ) {
-    throw new BadRequestException('Estimates can only be updated on accepted or active bookings');
-  }
+  /**
+   * Create the initial estimate for a service request when a worker provides a quote
+   */
+  async createEstimate(requestId: string, dto: EstimateDto, workerId: string) {
+    const existing = await this.prisma.serviceRequest.findUnique({
+      where: { id: requestId },
+      select: {
+        id: true,
+        workerId: true,
+        userId: true,
+        status: true,
+        title: true,
+        estimatedPrice: true,
+      },
+    });
+    if (!existing) {
+      throw new NotFoundException('Service request not found');
+    }
+    if (existing.workerId !== workerId) {
+      throw new ForbiddenException(
+        'Only the assigned worker can provide an estimate',
+      );
+    }
+    if (
+      existing.status !== ServiceRequestStatus.ACCEPTED &&
+      existing.status !== ServiceRequestStatus.IN_PROGRESS
+    ) {
+      throw new BadRequestException(
+        'Estimates can only be updated on accepted or active bookings',
+      );
+    }
 
-  const labour = dto.labourCharges ?? 0;
-  const material = dto.materialCharges ?? 0;
-  const visiting = dto.visitingCharges ?? 0;
-  const additional = dto.additionalCharges ?? 0;
-  const total = labour + material + visiting + additional;
+    const labour = dto.labourCharges ?? 0;
+    const material = dto.materialCharges ?? 0;
+    const visiting = dto.visitingCharges ?? 0;
+    const additional = dto.additionalCharges ?? 0;
+    const total = labour + material + visiting + additional;
 
-  const updated = await this.prisma.serviceRequest.update({
-    where: { id: requestId },
-    data: {
-      labourCharges: dto.labourCharges ?? 0,
-      materialCharges: dto.materialCharges ?? 0,
-      visitingCharges: dto.visitingCharges ?? 0,
-      additionalCharges: dto.additionalCharges ?? 0,
-      warrantyMonths: dto.warrantyMonths ?? 0,
-      estimatedPrice: total > 0 ? total : existing.estimatedPrice,
-      estimateApprovedByWorker: true,
-      estimateApprovedByCustomer: false,
-    },
-    include: {
-      profession: true,
-      user: { select: { firstName: true, lastName: true } },
-      worker: { select: { firstName: true, lastName: true } },
-    },
-  });
+    const updated = await this.prisma.serviceRequest.update({
+      where: { id: requestId },
+      data: {
+        labourCharges: dto.labourCharges ?? 0,
+        materialCharges: dto.materialCharges ?? 0,
+        visitingCharges: dto.visitingCharges ?? 0,
+        additionalCharges: dto.additionalCharges ?? 0,
+        warrantyMonths: dto.warrantyMonths ?? 0,
+        estimatedPrice: total > 0 ? total : existing.estimatedPrice,
+        estimateApprovedByWorker: true,
+        estimateApprovedByCustomer: false,
+      },
+      include: {
+        profession: true,
+        user: { select: { firstName: true, lastName: true } },
+        worker: { select: { firstName: true, lastName: true } },
+      },
+    });
 
-  // Notify the customer that the worker has provided an estimate
-  await this.notifications.notify({
-    userId: updated.userId,
-    type: NotificationType.SYSTEM,
-    title: 'New digital estimate ready',
-    message: `Estimate for "${updated.title}": ₹${total} (Labour ₹${labour}, Material ₹${material}, Visiting ₹${visiting}${additional ? `, Additional ₹${additional}` : ''})${dto.warrantyMonths ? ` · ${dto.warrantyMonths} mo warranty` : ''}. Please review and approve.`,
-    data: { requestId, action: 'review-estimate' },
-  }).catch(() => undefined);
+    // Notify the customer that the worker has provided an estimate
+    await this.notifications
+      .notify({
+        userId: updated.userId,
+        type: NotificationType.SYSTEM,
+        title: 'New digital estimate ready',
+        message: `Estimate for "${
+          updated.title
+        }": ₹${total} (Labour ₹${labour}, Material ₹${material}, Visiting ₹${visiting}${
+          additional ? `, Additional ₹${additional}` : ''
+        })${
+          dto.warrantyMonths ? ` · ${dto.warrantyMonths} mo warranty` : ''
+        }. Please review and approve.`,
+        data: { requestId, action: 'review-estimate' },
+      })
+      .catch(() => undefined);
 
-  this.logger.log(`Estimate created for request ${requestId} by worker ${workerId}`);
+    this.logger.log(
+      `Estimate created for request ${requestId} by worker ${workerId}`,
+    );
 
-  return this.mapToDetail(updated, workerId);
-}
-
-/**
- * Approve the estimate by the customer
- */
-async approveEstimateByCustomer(requestId: string, customerId: string) {
-  const existing = await this.prisma.serviceRequest.findUnique({
-    where: { id: requestId },
-    select: { id: true, userId: true, workerId: true, status: true },
-  });
-  if (!existing) {
-    throw new NotFoundException('Service request not found');
-  }
-  if (existing.userId !== customerId) {
-    throw new ForbiddenException('Only the customer can approve this estimate');
-  }
-
-  const updated = await this.prisma.serviceRequest.update({
-    where: { id: requestId },
-    data: {
-      estimateApprovedByCustomer: true,
-      priceConfirmedAt: new Date(),
-    },
-    include: {
-      profession: true,
-      user: { select: { firstName: true, lastName: true } },
-      worker: { select: { firstName: true, lastName: true } },
-    },
-  });
-
-  // Notify the worker that the customer has approved the estimate
-  if (updated.workerId) {
-    await this.notifications.notify({
-      userId: updated.workerId,
-      type: NotificationType.SYSTEM,
-      title: 'Estimate approved by customer',
-      message: `The customer has digitally approved the estimate for "${updated.title}".`,
-      data: { requestId, action: 'estimate-approved' },
-    }).catch(() => undefined);
+    return this.mapToDetail(updated, workerId);
   }
 
-  this.logger.log(`Estimate approved by customer for request ${requestId}`);
+  /**
+   * Approve the estimate by the customer
+   */
+  async approveEstimateByCustomer(requestId: string, customerId: string) {
+    const existing = await this.prisma.serviceRequest.findUnique({
+      where: { id: requestId },
+      select: { id: true, userId: true, workerId: true, status: true },
+    });
+    if (!existing) {
+      throw new NotFoundException('Service request not found');
+    }
+    if (existing.userId !== customerId) {
+      throw new ForbiddenException(
+        'Only the customer can approve this estimate',
+      );
+    }
 
-  return this.mapToDetail(updated, customerId);
-}
+    const updated = await this.prisma.serviceRequest.update({
+      where: { id: requestId },
+      data: {
+        estimateApprovedByCustomer: true,
+        priceConfirmedAt: new Date(),
+      },
+      include: {
+        profession: true,
+        user: { select: { firstName: true, lastName: true } },
+        worker: { select: { firstName: true, lastName: true } },
+      },
+    });
 
-/**
- * Approve the estimate by the worker (re-approval or confirmation)
- */
-async approveEstimateByWorker(requestId: string, workerId: string) {
-  const existing = await this.prisma.serviceRequest.findUnique({
-    where: { id: requestId },
-    select: { id: true, workerId: true },
-  });
-  if (!existing) {
-    throw new NotFoundException('Service request not found');
+    // Notify the worker that the customer has approved the estimate
+    if (updated.workerId) {
+      await this.notifications
+        .notify({
+          userId: updated.workerId,
+          type: NotificationType.SYSTEM,
+          title: 'Estimate approved by customer',
+          message: `The customer has digitally approved the estimate for "${updated.title}".`,
+          data: { requestId, action: 'estimate-approved' },
+        })
+        .catch(() => undefined);
+    }
+
+    this.logger.log(`Estimate approved by customer for request ${requestId}`);
+
+    return this.mapToDetail(updated, customerId);
   }
-  if (existing.workerId !== workerId) {
-    throw new ForbiddenException('Only the assigned worker can approve this estimate');
+
+  /**
+   * Approve the estimate by the worker (re-approval or confirmation)
+   */
+  async approveEstimateByWorker(requestId: string, workerId: string) {
+    const existing = await this.prisma.serviceRequest.findUnique({
+      where: { id: requestId },
+      select: { id: true, workerId: true },
+    });
+    if (!existing) {
+      throw new NotFoundException('Service request not found');
+    }
+    if (existing.workerId !== workerId) {
+      throw new ForbiddenException(
+        'Only the assigned worker can approve this estimate',
+      );
+    }
+
+    const updated = await this.prisma.serviceRequest.update({
+      where: { id: requestId },
+      data: {
+        estimateApprovedByWorker: true,
+      },
+      include: {
+        profession: true,
+        user: { select: { firstName: true, lastName: true } },
+        worker: { select: { firstName: true, lastName: true } },
+      },
+    });
+
+    this.logger.log(`Estimate approved by worker for request ${requestId}`);
+
+    return this.mapToDetail(updated, workerId);
   }
-
-  const updated = await this.prisma.serviceRequest.update({
-    where: { id: requestId },
-    data: {
-      estimateApprovedByWorker: true,
-    },
-    include: {
-      profession: true,
-      user: { select: { firstName: true, lastName: true } },
-      worker: { select: { firstName: true, lastName: true } },
-    },
-  });
-
-  this.logger.log(`Estimate approved by worker for request ${requestId}`);
-
-  return this.mapToDetail(updated, workerId);
-}
   // ============================================
 
   /**
@@ -2513,7 +2899,11 @@ async approveEstimateByWorker(requestId: string, workerId: string) {
    * first so the customer never pays more than the worker asked for.
    */
   private async resolvePaymentAmount(
-    request: { estimatedPrice: unknown; finalPrice: unknown; workerId: string | null },
+    request: {
+      estimatedPrice: unknown;
+      finalPrice: unknown;
+      workerId: string | null;
+    },
     durationHours: number,
   ): Promise<number> {
     const quoted = request.estimatedPrice ?? request.finalPrice;
@@ -2568,17 +2958,26 @@ async approveEstimateByWorker(requestId: string, workerId: string) {
     return request;
   }
 
-  private validateStatusTransition(current: ServiceRequestStatus, next: ServiceRequestStatus) {
+  private validateStatusTransition(
+    current: ServiceRequestStatus,
+    next: ServiceRequestStatus,
+  ) {
     const validTransitions = this.STATUS_TRANSITIONS[current];
-    
+
     if (!validTransitions.includes(next)) {
       throw new BadRequestException(
-        `Cannot transition from ${current} to ${next}. Valid transitions: ${validTransitions.join(', ') || 'none'}`,
+        `Cannot transition from ${current} to ${next}. Valid transitions: ${
+          validTransitions.join(', ') || 'none'
+        }`,
       );
     }
   }
 
-  private addStatusHistory(history: any[], status: string, note: string): any[] {
+  private addStatusHistory(
+    history: any[],
+    status: string,
+    note: string,
+  ): any[] {
     return [
       ...(history || []),
       {
@@ -2594,9 +2993,12 @@ async approveEstimateByWorker(requestId: string, workerId: string) {
   }
 
   private encryptionKey(): Buffer {
-    const secret = this.config.get<string>('JWT_SECRET_KEY') ?? process.env.JWT_SECRET_KEY;
+    const secret =
+      this.config.get<string>('JWT_SECRET_KEY') ?? process.env.JWT_SECRET_KEY;
     if (!secret || secret.length < 32) {
-      throw new BadRequestException('Service OTP encryption key is not properly configured');
+      throw new BadRequestException(
+        'Service OTP encryption key is not properly configured',
+      );
     }
     return createHash('sha256').update(secret).digest();
   }
@@ -2604,15 +3006,24 @@ async approveEstimateByWorker(requestId: string, workerId: string) {
   private encryptOtp(otp: string): string {
     const iv = randomBytes(12);
     const cipher = createCipheriv('aes-256-gcm', this.encryptionKey(), iv);
-    const encrypted = Buffer.concat([cipher.update(otp, 'utf8'), cipher.final()]);
-    return `${iv.toString('base64url')}.${cipher.getAuthTag().toString('base64url')}.${encrypted.toString('base64url')}`;
+    const encrypted = Buffer.concat([
+      cipher.update(otp, 'utf8'),
+      cipher.final(),
+    ]);
+    return `${iv.toString('base64url')}.${cipher
+      .getAuthTag()
+      .toString('base64url')}.${encrypted.toString('base64url')}`;
   }
 
   private decryptOtp(value: string | null): string | undefined {
     if (!value) return undefined;
     const [ivText, tagText, encryptedText] = value.split('.');
     if (!ivText || !tagText || !encryptedText) return undefined;
-    const decipher = createDecipheriv('aes-256-gcm', this.encryptionKey(), Buffer.from(ivText, 'base64url'));
+    const decipher = createDecipheriv(
+      'aes-256-gcm',
+      this.encryptionKey(),
+      Buffer.from(ivText, 'base64url'),
+    );
     decipher.setAuthTag(Buffer.from(tagText, 'base64url'));
     return Buffer.concat([
       decipher.update(Buffer.from(encryptedText, 'base64url')),
@@ -2626,7 +3037,8 @@ async approveEstimateByWorker(requestId: string, workerId: string) {
     encrypted: string | null,
     stage: 'check-in' | 'check-out',
   ) {
-    if (!entered) throw new BadRequestException(`Customer ${stage} OTP is required`);
+    if (!entered)
+      throw new BadRequestException(`Customer ${stage} OTP is required`);
     const expected = this.decryptOtp(encrypted);
     if (!expected || entered !== expected) {
       const updated = await this.prisma.serviceRequest.updateMany({
@@ -2636,12 +3048,15 @@ async approveEstimateByWorker(requestId: string, workerId: string) {
             ? { checkInOtpAttempts: { lt: 5 } }
             : { checkOutOtpAttempts: { lt: 5 } }),
         },
-        data: stage === 'check-in'
-          ? { checkInOtpAttempts: { increment: 1 } }
-          : { checkOutOtpAttempts: { increment: 1 } },
+        data:
+          stage === 'check-in'
+            ? { checkInOtpAttempts: { increment: 1 } }
+            : { checkOutOtpAttempts: { increment: 1 } },
       });
       if (updated.count === 0) {
-        throw new BadRequestException(`Too many incorrect ${stage} codes. Contact the customer or support.`);
+        throw new BadRequestException(
+          `Too many incorrect ${stage} codes. Contact the customer or support.`,
+        );
       }
       throw new BadRequestException(`Incorrect customer ${stage} OTP`);
     }
@@ -2656,13 +3071,21 @@ async approveEstimateByWorker(requestId: string, workerId: string) {
       },
     });
     if (allowed === 0) {
-      throw new BadRequestException(`Too many incorrect ${stage} codes. Contact the customer or support.`);
+      throw new BadRequestException(
+        `Too many incorrect ${stage} codes. Contact the customer or support.`,
+      );
     }
   }
 
-  private mapToListItem(request: any, viewerUserId?: string): ServiceRequestListItem {
+  private mapToListItem(
+    request: any,
+    viewerUserId?: string,
+  ): ServiceRequestListItem {
     const isCustomer = viewerUserId === request.userId;
-    const isActive = [ServiceRequestStatus.ACCEPTED, ServiceRequestStatus.IN_PROGRESS].includes(request.status);
+    const isActive = [
+      ServiceRequestStatus.ACCEPTED,
+      ServiceRequestStatus.IN_PROGRESS,
+    ].includes(request.status);
     return {
       id: request.id,
       requestNumber: request.requestNumber,
@@ -2675,25 +3098,33 @@ async approveEstimateByWorker(requestId: string, workerId: string) {
         name: request.profession.name,
         slug: request.profession.slug,
       },
-      user: request.user ? {
-        id: request.user.id,
-        firstName: request.user.firstName,
-        lastName: request.user.lastName,
-        avatarUrl: request.user.avatarUrl ?? undefined,
-        // Share contact details only after the worker accepts the request.
-        phone: isActive ? request.user.phone : undefined,
-      } : undefined,
-      worker: request.worker ? {
-        id: request.worker.id,
-        firstName: request.worker.firstName,
-        lastName: request.worker.lastName,
-        phone: isActive ? request.worker.phone : undefined,
-        professions: request.worker.workerProfile?.professions?.map((entry: any) => ({
-          name: entry.profession?.name,
-          isPrimary: entry.isPrimary,
-        })),
-      } : undefined,
-      estimatedPrice: request.estimatedPrice ? parseFloat(request.estimatedPrice) : undefined,
+      user: request.user
+        ? {
+            id: request.user.id,
+            firstName: request.user.firstName,
+            lastName: request.user.lastName,
+            avatarUrl: request.user.avatarUrl ?? undefined,
+            // Share contact details only after the worker accepts the request.
+            phone: isActive ? request.user.phone : undefined,
+          }
+        : undefined,
+      worker: request.worker
+        ? {
+            id: request.worker.id,
+            firstName: request.worker.firstName,
+            lastName: request.worker.lastName,
+            phone: isActive ? request.worker.phone : undefined,
+            professions: request.worker.workerProfile?.professions?.map(
+              (entry: any) => ({
+                name: entry.profession?.name,
+                isPrimary: entry.isPrimary,
+              }),
+            ),
+          }
+        : undefined,
+      estimatedPrice: request.estimatedPrice
+        ? parseFloat(request.estimatedPrice)
+        : undefined,
       priceConfirmedAt: request.priceConfirmedAt,
       paymentStatus: request.paymentStatus,
       paymentMethod: request.paymentMethod,
@@ -2702,9 +3133,12 @@ async approveEstimateByWorker(requestId: string, workerId: string) {
       preferredDate: request.preferredDate,
       preferredTimeSlot: request.preferredTimeSlot,
       // Pending leads show the job summary but not the customer's exact address.
-      serviceAddress: isCustomer || isActive ? request.serviceAddress : undefined,
-      serviceLatitude: isCustomer || isActive ? request.serviceLatitude : undefined,
-      serviceLongitude: isCustomer || isActive ? request.serviceLongitude : undefined,
+      serviceAddress:
+        isCustomer || isActive ? request.serviceAddress : undefined,
+      serviceLatitude:
+        isCustomer || isActive ? request.serviceLatitude : undefined,
+      serviceLongitude:
+        isCustomer || isActive ? request.serviceLongitude : undefined,
       createdAt: request.createdAt,
       acceptedAt: request.acceptedAt,
       enRouteAt: request.enRouteAt,
@@ -2718,10 +3152,22 @@ async approveEstimateByWorker(requestId: string, workerId: string) {
       arrivalNotifiedAt: request.arrivalNotifiedAt,
       trackingSharedWith: request.trackingSharedWith ?? [],
       sitePhotos: request.sitePhotos ?? [],
-      labourCharges: request.labourCharges != null ? parseFloat(request.labourCharges) : undefined,
-      materialCharges: request.materialCharges != null ? parseFloat(request.materialCharges) : undefined,
-      visitingCharges: request.visitingCharges != null ? parseFloat(request.visitingCharges) : undefined,
-      additionalCharges: request.additionalCharges != null ? parseFloat(request.additionalCharges) : undefined,
+      labourCharges:
+        request.labourCharges != null
+          ? parseFloat(request.labourCharges)
+          : undefined,
+      materialCharges:
+        request.materialCharges != null
+          ? parseFloat(request.materialCharges)
+          : undefined,
+      visitingCharges:
+        request.visitingCharges != null
+          ? parseFloat(request.visitingCharges)
+          : undefined,
+      additionalCharges:
+        request.additionalCharges != null
+          ? parseFloat(request.additionalCharges)
+          : undefined,
       warrantyMonths: request.warrantyMonths ?? undefined,
       estimateApprovedByWorker: request.estimateApprovedByWorker ?? false,
       estimateApprovedByCustomer: request.estimateApprovedByCustomer ?? false,
@@ -2729,12 +3175,16 @@ async approveEstimateByWorker(requestId: string, workerId: string) {
       completedAt: request.completedAt,
       statusHistory: request.statusHistory,
       verificationMode: request.verificationMode,
-      checkInOtp: isCustomer && isActive && !request.checkInOtpVerified
-        ? this.decryptOtp(request.checkInOtpCiphertext)
-        : undefined,
-      checkOutOtp: isCustomer && request.status === ServiceRequestStatus.IN_PROGRESS && !request.checkOutOtpVerified
-        ? this.decryptOtp(request.checkOutOtpCiphertext)
-        : undefined,
+      checkInOtp:
+        isCustomer && isActive && !request.checkInOtpVerified
+          ? this.decryptOtp(request.checkInOtpCiphertext)
+          : undefined,
+      checkOutOtp:
+        isCustomer &&
+        request.status === ServiceRequestStatus.IN_PROGRESS &&
+        !request.checkOutOtpVerified
+          ? this.decryptOtp(request.checkOutOtpCiphertext)
+          : undefined,
       checkInOtpVerified: request.checkInOtpVerified,
       checkOutOtpVerified: request.checkOutOtpVerified,
       checkedInAt: request.checkedInAt,
@@ -2754,14 +3204,19 @@ async approveEstimateByWorker(requestId: string, workerId: string) {
     };
   }
 
-  private mapToDetail(request: any, viewerUserId?: string): ServiceRequestDetail {
+  private mapToDetail(
+    request: any,
+    viewerUserId?: string,
+  ): ServiceRequestDetail {
     const base = this.mapToListItem(request, viewerUserId);
     return {
       ...base,
       description: request.description,
       preferredTimeSlot: request.preferredTimeSlot,
       serviceAddress: base.serviceAddress,
-      finalPrice: request.finalPrice ? parseFloat(request.finalPrice) : undefined,
+      finalPrice: request.finalPrice
+        ? parseFloat(request.finalPrice)
+        : undefined,
       statusHistory: request.statusHistory,
       acceptedAt: request.acceptedAt,
       startedAt: request.startedAt,
@@ -2770,7 +3225,9 @@ async approveEstimateByWorker(requestId: string, workerId: string) {
       completionPhotos: request.completionPhotos,
       cancelledAt: request.cancelledAt,
       cancellationReason: request.cancellationReason,
-      cancellationFee: request.cancellationFee ? parseFloat(request.cancellationFee) : undefined,
+      cancellationFee: request.cancellationFee
+        ? parseFloat(request.cancellationFee)
+        : undefined,
       paymentStatus: request.paymentStatus,
       paymentMethod: request.paymentMethod,
       paidAt: request.paidAt,
@@ -2790,13 +3247,20 @@ async approveEstimateByWorker(requestId: string, workerId: string) {
   async submitQuote(
     requestId: string,
     workerId: string,
-    body: { amount: number; estimatedHours?: number; bidType?: string; note?: string },
+    body: {
+      amount: number;
+      estimatedHours?: number;
+      bidType?: string;
+      note?: string;
+    },
   ) {
     const amount = Number(body.amount);
     if (!Number.isFinite(amount) || amount <= 0) {
       throw new BadRequestException('Quote amount must be greater than zero');
     }
-    const estimatedHours = body.estimatedHours ? Math.min(24, Math.max(1, Math.round(body.estimatedHours))) : 2;
+    const estimatedHours = body.estimatedHours
+      ? Math.min(24, Math.max(1, Math.round(body.estimatedHours)))
+      : 2;
     const bidType = this.normalizeBidType(body.bidType);
     if (!bidType) {
       throw new BadRequestException('Bid type must be FIXED, HOURLY or VISIT');
@@ -2805,13 +3269,21 @@ async approveEstimateByWorker(requestId: string, workerId: string) {
 
     const request = await this.prisma.serviceRequest.findUnique({
       where: { id: requestId },
-      select: { id: true, userId: true, workerId: true, status: true, title: true },
+      select: {
+        id: true,
+        userId: true,
+        workerId: true,
+        status: true,
+        title: true,
+      },
     });
     if (!request) {
       throw new NotFoundException('Service request not found');
     }
     if (request.status !== ServiceRequestStatus.PENDING || request.workerId) {
-      throw new BadRequestException('This request is no longer open for quotes');
+      throw new BadRequestException(
+        'This request is no longer open for quotes',
+      );
     }
 
     const quote = await this.prisma.serviceQuote.upsert({
@@ -2820,15 +3292,17 @@ async approveEstimateByWorker(requestId: string, workerId: string) {
       create: { requestId, workerId, amount, estimatedHours, bidType, note },
     });
 
-    await this.prisma.notification.create({
-      data: {
-        userId: request.userId,
-        type: 'REQUEST_ACCEPTED',
-        title: 'New quote received',
-        message: `A pro quoted ₹${Math.round(amount)} for "${request.title}"`,
-        data: { requestId, quoteId: quote.id },
-      },
-    }).catch(() => undefined);
+    await this.prisma.notification
+      .create({
+        data: {
+          userId: request.userId,
+          type: 'REQUEST_ACCEPTED',
+          title: 'New quote received',
+          message: `A pro quoted ₹${Math.round(amount)} for "${request.title}"`,
+          data: { requestId, quoteId: quote.id },
+        },
+      })
+      .catch(() => undefined);
 
     return {
       ...quote,
@@ -2837,9 +3311,13 @@ async approveEstimateByWorker(requestId: string, workerId: string) {
   }
 
   /** Keep the bid type to the three supported values. */
-  private normalizeBidType(value?: string): 'FIXED' | 'HOURLY' | 'VISIT' | null {
+  private normalizeBidType(
+    value?: string,
+  ): 'FIXED' | 'HOURLY' | 'VISIT' | null {
     const type = (value ?? 'FIXED').toUpperCase();
-    return type === 'FIXED' || type === 'HOURLY' || type === 'VISIT' ? type : null;
+    return type === 'FIXED' || type === 'HOURLY' || type === 'VISIT'
+      ? type
+      : null;
   }
 
   async getQuotes(requestId: string, requesterId: string) {
@@ -2851,7 +3329,8 @@ async approveEstimateByWorker(requestId: string, workerId: string) {
       throw new NotFoundException('Service request not found');
     }
 
-    const isOwner = request.userId === requesterId || request.workerId === requesterId;
+    const isOwner =
+      request.userId === requesterId || request.workerId === requesterId;
     const quotes = await this.prisma.serviceQuote.findMany({
       where: isOwner ? { requestId } : { requestId, workerId: requesterId },
       orderBy: { amount: 'asc' },
@@ -2900,7 +3379,9 @@ async approveEstimateByWorker(requestId: string, workerId: string) {
       where: {
         userId,
         deletedAt: null,
-        status: { in: [ServiceRequestStatus.PENDING, ServiceRequestStatus.ACCEPTED] },
+        status: {
+          in: [ServiceRequestStatus.PENDING, ServiceRequestStatus.ACCEPTED],
+        },
       },
       orderBy: { createdAt: 'desc' },
       take: 50,
@@ -2967,12 +3448,15 @@ async approveEstimateByWorker(requestId: string, workerId: string) {
       worker
         ? {
             id: worker.id,
-            name: `${worker.firstName ?? ''} ${worker.lastName ?? ''}`.trim() || 'Professional',
+            name:
+              `${worker.firstName ?? ''} ${worker.lastName ?? ''}`.trim() ||
+              'Professional',
             avatarUrl: worker.avatarUrl ?? null,
             rating: worker.workerProfile?.averageRating ?? 0,
             totalReviews: worker.workerProfile?.totalReviews ?? 0,
             completedJobs: worker.workerProfile?.completedJobs ?? 0,
-            verificationStatus: worker.workerProfile?.verificationStatus ?? null,
+            verificationStatus:
+              worker.workerProfile?.verificationStatus ?? null,
             hourlyRate:
               worker.workerProfile?.hourlyRate != null
                 ? Number(worker.workerProfile.hourlyRate)
@@ -2996,7 +3480,9 @@ async approveEstimateByWorker(requestId: string, workerId: string) {
     const items: Array<Record<string, any>> = [];
 
     for (const request of requests) {
-      const pendingBids = request.quotes.filter((quote) => quote.status === 'PENDING');
+      const pendingBids = request.quotes.filter(
+        (quote) => quote.status === 'PENDING',
+      );
       const lowestBid = pendingBids.length
         ? Math.min(...pendingBids.map((quote) => Number(quote.amount)))
         : null;
@@ -3052,7 +3538,8 @@ async approveEstimateByWorker(requestId: string, workerId: string) {
     }
 
     items.sort(
-      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+      (a, b) =>
+        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
     );
 
     // An open job with no bid may simply have no pro in range. Check coverage
@@ -3061,7 +3548,8 @@ async approveEstimateByWorker(requestId: string, workerId: string) {
       (request) =>
         request.status === ServiceRequestStatus.PENDING &&
         !request.workerId &&
-        request.quotes.filter((quote) => quote.status === 'PENDING').length === 0,
+        request.quotes.filter((quote) => quote.status === 'PENDING').length ===
+          0,
     );
 
     const uncoveredProfessionIds = Array.from(
@@ -3071,7 +3559,9 @@ async approveEstimateByWorker(requestId: string, workerId: string) {
     const professionals = uncoveredProfessionIds.length
       ? await this.prisma.workerProfile.findMany({
           where: {
-            professions: { some: { professionId: { in: uncoveredProfessionIds } } },
+            professions: {
+              some: { professionId: { in: uncoveredProfessionIds } },
+            },
           },
           select: {
             serviceRadius: true,
@@ -3097,7 +3587,12 @@ async approveEstimateByWorker(requestId: string, workerId: string) {
       for (const pro of inTrade) {
         const location = pro.user?.location;
         if (!location || lat == null || lng == null) continue;
-        const km = this.kmBetween(lat, lng, location.latitude, location.longitude);
+        const km = this.kmBetween(
+          lat,
+          lng,
+          location.latitude,
+          location.longitude,
+        );
         if (nearestKm === null || km < nearestKm) nearestKm = km;
         if (km <= (pro.serviceRadius || 10)) prosInRadius += 1;
       }
@@ -3126,15 +3621,21 @@ async approveEstimateByWorker(requestId: string, workerId: string) {
         bids: bids.length,
         openRequests: requests.filter(
           (request) =>
-            request.status === ServiceRequestStatus.PENDING && !request.workerId,
+            request.status === ServiceRequestStatus.PENDING &&
+            !request.workerId,
         ).length,
         requestsWithQuotes: new Set(
-          bids.filter((item) => item.quoteStatus === 'PENDING').map((item) => item.requestId),
+          bids
+            .filter((item) => item.quoteStatus === 'PENDING')
+            .map((item) => item.requestId),
         ).size,
         totalRequests: requests.length,
         bestBid: pendingAmounts.length ? Math.min(...pendingAmounts) : null,
         averageBid: pendingAmounts.length
-          ? Math.round(pendingAmounts.reduce((sum, amount) => sum + amount, 0) / pendingAmounts.length)
+          ? Math.round(
+              pendingAmounts.reduce((sum, amount) => sum + amount, 0) /
+                pendingAmounts.length,
+            )
           : null,
       },
     };
@@ -3183,15 +3684,17 @@ async approveEstimateByWorker(requestId: string, workerId: string) {
       });
     });
 
-    await this.prisma.notification.create({
-      data: {
-        userId: updated.workerId!,
-        type: 'REQUEST_ACCEPTED',
-        title: 'Your quote was accepted!',
-        message: `Customer booked you for "${updated.title}".`,
-        data: { requestId: updated.id },
-      },
-    }).catch(() => undefined);
+    await this.prisma.notification
+      .create({
+        data: {
+          userId: updated.workerId!,
+          type: 'REQUEST_ACCEPTED',
+          title: 'Your quote was accepted!',
+          message: `Customer booked you for "${updated.title}".`,
+          data: { requestId: updated.id },
+        },
+      })
+      .catch(() => undefined);
 
     return updated;
   }
@@ -3205,13 +3708,19 @@ async approveEstimateByWorker(requestId: string, workerId: string) {
       throw new NotFoundException('Service request not found');
     }
     if (request.workerId !== workerId) {
-      throw new ForbiddenException('Only the assigned worker can send an arrival alert');
+      throw new ForbiddenException(
+        'Only the assigned worker can send an arrival alert',
+      );
     }
     if (request.status !== ServiceRequestStatus.ACCEPTED) {
-      throw new BadRequestException('ETA alert can only be sent before starting work');
+      throw new BadRequestException(
+        'ETA alert can only be sent before starting work',
+      );
     }
 
-    const etaMinutes = etaInput ? Math.min(120, Math.max(5, Math.round(etaInput))) : 15;
+    const etaMinutes = etaInput
+      ? Math.min(120, Math.max(5, Math.round(etaInput)))
+      : 15;
     const updated = await this.prisma.serviceRequest.update({
       where: { id: requestId },
       data: {
@@ -3222,15 +3731,17 @@ async approveEstimateByWorker(requestId: string, workerId: string) {
     });
 
     const proName = request.worker?.firstName || 'Your professional';
-    await this.prisma.notification.create({
-      data: {
-        userId: request.userId,
-        type: 'REQUEST_ACCEPTED',
-        title: `${proName} is on the way`,
-        message: `Estimated arrival in ~${etaMinutes} mins for "${request.title}".`,
-        data: { requestId: request.id, etaMinutes },
-      },
-    }).catch(() => undefined);
+    await this.prisma.notification
+      .create({
+        data: {
+          userId: request.userId,
+          type: 'REQUEST_ACCEPTED',
+          title: `${proName} is on the way`,
+          message: `Estimated arrival in ~${etaMinutes} mins for "${request.title}".`,
+          data: { requestId: request.id, etaMinutes },
+        },
+      })
+      .catch(() => undefined);
 
     return updated;
   }
@@ -3246,21 +3757,30 @@ async approveEstimateByWorker(requestId: string, workerId: string) {
       this.config.get<string>('APP_SECRET');
     if (!secret) {
       if (this.config.get<string>('NODE_ENV') === 'production') {
-        throw new Error('TRACKING_SECRET or JWT_SECRET must be set in production');
+        throw new Error(
+          'TRACKING_SECRET or JWT_SECRET must be set in production',
+        );
       }
       return 'mistripe-live-tracking-secret';
     }
     return secret;
   }
 
-  private generateTrackingShareToken(requestId: string, userId: string): string {
+  private generateTrackingShareToken(
+    requestId: string,
+    userId: string,
+  ): string {
     return createHmac('sha256', this.getTrackingSecret())
       .update(`${requestId}:${userId}:tracking`)
       .digest('hex')
       .slice(0, 32);
   }
 
-  private verifyTrackingShareToken(requestId: string, userId: string, token: string): boolean {
+  private verifyTrackingShareToken(
+    requestId: string,
+    userId: string,
+    token: string,
+  ): boolean {
     if (!token) return false;
     const expected = this.generateTrackingShareToken(requestId, userId);
     const a = Buffer.from(expected, 'utf8');
@@ -3268,7 +3788,11 @@ async approveEstimateByWorker(requestId: string, workerId: string) {
     return a.length === b.length && timingSafeEqual(a, b);
   }
 
-  async startTracking(requestId: string, workerId: string, dto: StartTrackingDto) {
+  async startTracking(
+    requestId: string,
+    workerId: string,
+    dto: StartTrackingDto,
+  ) {
     const request = await this.prisma.serviceRequest.findUnique({
       where: { id: requestId },
       include: {
@@ -3285,18 +3809,28 @@ async approveEstimateByWorker(requestId: string, workerId: string) {
       throw new NotFoundException('Service request not found');
     }
     if (request.workerId !== workerId) {
-      throw new ForbiddenException('Only the assigned worker can start live tracking');
+      throw new ForbiddenException(
+        'Only the assigned worker can start live tracking',
+      );
     }
     if (request.status !== ServiceRequestStatus.ACCEPTED) {
-      throw new BadRequestException('Live tracking can only be started before starting work');
+      throw new BadRequestException(
+        'Live tracking can only be started before starting work',
+      );
     }
 
     const now = new Date();
-    const etaMinutes = dto.etaMinutes ? Math.min(180, Math.max(1, Math.round(dto.etaMinutes))) : 15;
+    const etaMinutes = dto.etaMinutes
+      ? Math.min(180, Math.max(1, Math.round(dto.etaMinutes)))
+      : 15;
     const estimatedArrivalAt = new Date(now.getTime() + etaMinutes * 60_000);
-    const fullName = `${request.worker?.firstName ?? ''} ${request.worker?.lastName ?? ''}`.trim();
+    const fullName = `${request.worker?.firstName ?? ''} ${
+      request.worker?.lastName ?? ''
+    }`.trim();
     const verifiedLabel =
-      request.worker?.workerProfile?.verificationStatus === 'VERIFIED' ? ' · Aadhaar Verified' : '';
+      request.worker?.workerProfile?.verificationStatus === 'VERIFIED'
+        ? ' · Aadhaar Verified'
+        : '';
     const workerIdentity =
       dto.workerIdentity?.trim() ||
       request.workerIdentity ||
@@ -3310,9 +3844,13 @@ async approveEstimateByWorker(requestId: string, workerId: string) {
         estimatedArrivalAt,
         workerLatitude: dto.latitude ?? request.workerLatitude,
         workerLongitude: dto.longitude ?? request.workerLongitude,
-        workerLocationUpdatedAt: dto.latitude != null && dto.longitude != null ? now : request.workerLocationUpdatedAt,
+        workerLocationUpdatedAt:
+          dto.latitude != null && dto.longitude != null
+            ? now
+            : request.workerLocationUpdatedAt,
         workerIdentity,
-        vehicleDetails: dto.vehicleDetails?.trim() || request.vehicleDetails || null,
+        vehicleDetails:
+          dto.vehicleDetails?.trim() || request.vehicleDetails || null,
         arrivalNotifiedAt: null,
       },
       select: {
@@ -3356,16 +3894,26 @@ async approveEstimateByWorker(requestId: string, workerId: string) {
   ) {
     const request = await this.prisma.serviceRequest.findUnique({
       where: { id: requestId },
-      select: { id: true, userId: true, workerId: true, status: true, etaMinutes: true },
+      select: {
+        id: true,
+        userId: true,
+        workerId: true,
+        status: true,
+        etaMinutes: true,
+      },
     });
     if (!request) {
       throw new NotFoundException('Service request not found');
     }
     if (request.workerId !== workerId) {
-      throw new ForbiddenException('Only the assigned worker can update live location');
+      throw new ForbiddenException(
+        'Only the assigned worker can update live location',
+      );
     }
     if (request.status !== ServiceRequestStatus.ACCEPTED) {
-      throw new BadRequestException('Live location can only be updated while travelling');
+      throw new BadRequestException(
+        'Live location can only be updated while travelling',
+      );
     }
 
     const now = new Date();
@@ -3410,10 +3958,14 @@ async approveEstimateByWorker(requestId: string, workerId: string) {
       throw new NotFoundException('Service request not found');
     }
     if (request.workerId !== workerId) {
-      throw new ForbiddenException('Only the assigned worker can send arrival notification');
+      throw new ForbiddenException(
+        'Only the assigned worker can send arrival notification',
+      );
     }
     if (request.status !== ServiceRequestStatus.ACCEPTED) {
-      throw new BadRequestException('Arrival alert can only be sent before starting work');
+      throw new BadRequestException(
+        'Arrival alert can only be sent before starting work',
+      );
     }
 
     const now = new Date();
@@ -3452,7 +4004,11 @@ async approveEstimateByWorker(requestId: string, workerId: string) {
     return updated;
   }
 
-  async shareTracking(requestId: string, customerId: string, dto: ShareTrackingDto) {
+  async shareTracking(
+    requestId: string,
+    customerId: string,
+    dto: ShareTrackingDto,
+  ) {
     const request = await this.prisma.serviceRequest.findUnique({
       where: { id: requestId },
       select: { id: true, userId: true },
@@ -3461,10 +4017,14 @@ async approveEstimateByWorker(requestId: string, workerId: string) {
       throw new NotFoundException('Service request not found');
     }
     if (request.userId !== customerId) {
-      throw new ForbiddenException('Only the customer can share tracking with family members');
+      throw new ForbiddenException(
+        'Only the customer can share tracking with family members',
+      );
     }
 
-    const contacts = Array.from(new Set(dto.contacts.map((c) => c.trim()).filter(Boolean)));
+    const contacts = Array.from(
+      new Set(dto.contacts.map((c) => c.trim()).filter(Boolean)),
+    );
     const updated = await this.prisma.serviceRequest.update({
       where: { id: requestId },
       data: { trackingSharedWith: contacts },
@@ -3500,7 +4060,9 @@ async approveEstimateByWorker(requestId: string, workerId: string) {
       throw new NotFoundException('Service request not found');
     }
     if (request.userId !== viewerUserId && request.workerId !== viewerUserId) {
-      throw new ForbiddenException('You do not have access to tracking for this booking');
+      throw new ForbiddenException(
+        'You do not have access to tracking for this booking',
+      );
     }
 
     const shareToken =
@@ -3529,7 +4091,9 @@ async approveEstimateByWorker(requestId: string, workerId: string) {
       trackingSharedWith: request.trackingSharedWith ?? [],
       sitePhotos: request.sitePhotos ?? [],
       shareToken,
-      sharePath: shareToken ? `/track/${request.id}?token=${shareToken}` : undefined,
+      sharePath: shareToken
+        ? `/track/${request.id}?token=${shareToken}`
+        : undefined,
       worker: request.worker
         ? {
             id: request.worker.id,
@@ -3537,7 +4101,8 @@ async approveEstimateByWorker(requestId: string, workerId: string) {
             lastName: request.worker.lastName,
             avatarUrl: request.worker.avatarUrl,
             phone: request.worker.phone,
-            isVerified: request.worker.workerProfile?.verificationStatus === 'VERIFIED',
+            isVerified:
+              request.worker.workerProfile?.verificationStatus === 'VERIFIED',
           }
         : null,
     };
@@ -3587,7 +4152,8 @@ async approveEstimateByWorker(requestId: string, workerId: string) {
             firstName: request.worker.firstName,
             lastName: request.worker.lastName,
             avatarUrl: request.worker.avatarUrl,
-            isVerified: request.worker.workerProfile?.verificationStatus === 'VERIFIED',
+            isVerified:
+              request.worker.workerProfile?.verificationStatus === 'VERIFIED',
           }
         : null,
     };
@@ -3604,7 +4170,11 @@ async approveEstimateByWorker(requestId: string, workerId: string) {
       .slice(0, 32);
   }
 
-  private verifyQuotationToken(requestId: string, userId: string, token: string): boolean {
+  private verifyQuotationToken(
+    requestId: string,
+    userId: string,
+    token: string,
+  ): boolean {
     if (!token) return false;
     const expected = this.generateQuotationToken(requestId, userId);
     const a = Buffer.from(expected, 'utf8');
@@ -3620,7 +4190,9 @@ async approveEstimateByWorker(requestId: string, workerId: string) {
       where: { id: requestId },
       include: {
         profession: { select: { name: true } },
-        user: { select: { id: true, firstName: true, lastName: true, phone: true } },
+        user: {
+          select: { id: true, firstName: true, lastName: true, phone: true },
+        },
         worker: {
           select: {
             id: true,
@@ -3638,31 +4210,40 @@ async approveEstimateByWorker(requestId: string, workerId: string) {
 
     const authorizedByUser =
       opts.viewerUserId &&
-      (request.userId === opts.viewerUserId || request.workerId === opts.viewerUserId);
+      (request.userId === opts.viewerUserId ||
+        request.workerId === opts.viewerUserId);
     const authorizedByToken =
-      opts.token && this.verifyQuotationToken(request.id, request.userId, opts.token);
+      opts.token &&
+      this.verifyQuotationToken(request.id, request.userId, opts.token);
 
     if (!authorizedByUser && !authorizedByToken) {
-      throw new ForbiddenException('You do not have access to this quotation PDF');
+      throw new ForbiddenException(
+        'You do not have access to this quotation PDF',
+      );
     }
 
-    const labour = request.labourCharges != null ? Number(request.labourCharges) : 0;
-    const material = request.materialCharges != null ? Number(request.materialCharges) : 0;
-    const visiting = request.visitingCharges != null ? Number(request.visitingCharges) : 0;
-    const additional = request.additionalCharges != null ? Number(request.additionalCharges) : 0;
+    const labour =
+      request.labourCharges != null ? Number(request.labourCharges) : 0;
+    const material =
+      request.materialCharges != null ? Number(request.materialCharges) : 0;
+    const visiting =
+      request.visitingCharges != null ? Number(request.visitingCharges) : 0;
+    const additional =
+      request.additionalCharges != null ? Number(request.additionalCharges) : 0;
     const itemizedSum = labour + material + visiting + additional;
     const fallbackAmount =
       request.finalPrice != null
         ? Number(request.finalPrice)
         : request.estimatedPrice != null
-          ? Number(request.estimatedPrice)
-          : 0;
+        ? Number(request.estimatedPrice)
+        : 0;
     const totalAmount =
-      request.status === ServiceRequestStatus.COMPLETED && request.finalPrice != null
+      request.status === ServiceRequestStatus.COMPLETED &&
+      request.finalPrice != null
         ? Number(request.finalPrice)
         : itemizedSum > 0
-          ? itemizedSum
-          : fallbackAmount;
+        ? itemizedSum
+        : fallbackAmount;
 
     const buffer = await buildQuotationPdf({
       requestNumber: request.requestNumber,
@@ -3672,13 +4253,21 @@ async approveEstimateByWorker(requestId: string, workerId: string) {
       status: request.status,
       createdAt: request.createdAt,
       completedAt: request.completedAt,
-      customerName: `${request.user?.firstName ?? ''} ${request.user?.lastName ?? ''}`.trim() || 'Customer',
+      customerName:
+        `${request.user?.firstName ?? ''} ${
+          request.user?.lastName ?? ''
+        }`.trim() || 'Customer',
       customerPhone: request.user?.phone,
       serviceAddress: request.serviceAddress,
-      workerName: `${request.worker?.firstName ?? ''} ${request.worker?.lastName ?? ''}`.trim() || 'Assigned Pro',
+      workerName:
+        `${request.worker?.firstName ?? ''} ${
+          request.worker?.lastName ?? ''
+        }`.trim() || 'Assigned Pro',
       workerPhone: request.worker?.phone,
-      workerVerified: request.worker?.workerProfile?.verificationStatus === 'VERIFIED',
-      labourCharges: itemizedSum === 0 && fallbackAmount > 0 ? fallbackAmount : labour,
+      workerVerified:
+        request.worker?.workerProfile?.verificationStatus === 'VERIFIED',
+      labourCharges:
+        itemizedSum === 0 && fallbackAmount > 0 ? fallbackAmount : labour,
       materialCharges: material,
       visitingCharges: visiting,
       additionalCharges: additional,
@@ -3724,15 +4313,22 @@ async approveEstimateByWorker(requestId: string, workerId: string) {
       request.finalPrice != null
         ? Number(request.finalPrice)
         : request.estimatedPrice != null
-          ? Number(request.estimatedPrice)
-          : Number(request.labourCharges ?? 0) +
-            Number(request.materialCharges ?? 0) +
-            Number(request.visitingCharges ?? 0) +
-            Number(request.additionalCharges ?? 0);
+        ? Number(request.estimatedPrice)
+        : Number(request.labourCharges ?? 0) +
+          Number(request.materialCharges ?? 0) +
+          Number(request.visitingCharges ?? 0) +
+          Number(request.additionalCharges ?? 0);
 
-    const label = request.status === ServiceRequestStatus.COMPLETED ? 'Final Bill & Warranty' : 'Digital Quotation';
-    const message = `MistriPe ${label} (#${request.requestNumber}) for "${request.title}" — Total: Rs. ${total}${
-      request.warrantyMonths ? ` | Warranty: ${request.warrantyMonths} months` : ''
+    const label =
+      request.status === ServiceRequestStatus.COMPLETED
+        ? 'Final Bill & Warranty'
+        : 'Digital Quotation';
+    const message = `MistriPe ${label} (#${request.requestNumber}) for "${
+      request.title
+    }" — Total: Rs. ${total}${
+      request.warrantyMonths
+        ? ` | Warranty: ${request.warrantyMonths} months`
+        : ''
     }. Download PDF: ${pdfUrl}`;
 
     const rawPhone = (request.user?.phone || '').replace(/\D/g, '');

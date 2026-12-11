@@ -12,7 +12,13 @@ import {
   Req,
 } from '@nestjs/common';
 import { Response, Request } from 'express';
-import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
+import {
+  ApiTags,
+  ApiOperation,
+  ApiResponse,
+  ApiBearerAuth,
+  ApiQuery,
+} from '@nestjs/swagger';
 import { ConfigService } from '@nestjs/config';
 import { SubscriptionService } from './subscription.service';
 import {
@@ -63,13 +69,19 @@ export class SubscriptionController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Create a Razorpay order for subscription' })
   @ApiResponse({ status: 200, description: 'Order created' })
-  @ApiResponse({ status: 400, description: 'Already subscribed or invalid plan' })
+  @ApiResponse({
+    status: 400,
+    description: 'Already subscribed or invalid plan',
+  })
   @ApiResponse({ status: 403, description: 'Only workers can subscribe' })
   async createOrder(
     @CurrentUser() user: { id: string },
     @Body(ZodValidate(CreateOrderSchema)) dto: CreateOrderDto,
   ): Promise<{ success: true; data: CreateOrderResponse }> {
-    const order = await this.subscriptionService.createOrder(user.id, dto.planId);
+    const order = await this.subscriptionService.createOrder(
+      user.id,
+      dto.planId,
+    );
     return {
       success: true,
       data: order,
@@ -84,7 +96,9 @@ export class SubscriptionController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.WORKER)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Verify Razorpay payment and activate subscription' })
+  @ApiOperation({
+    summary: 'Verify Razorpay payment and activate subscription',
+  })
   @ApiResponse({ status: 200, description: 'Subscription activated' })
   @ApiResponse({ status: 400, description: 'Invalid signature or payment' })
   async verifyPayment(
@@ -241,7 +255,9 @@ export class SubscriptionController {
     const callbackUrl = this.resolveSafeCallbackUrl(redirectUrl);
     const parsedAmount = Number(amount);
     const safeAmount =
-      Number.isFinite(parsedAmount) && parsedAmount > 0 ? Math.round(parsedAmount) : 0;
+      Number.isFinite(parsedAmount) && parsedAmount > 0
+        ? Math.round(parsedAmount)
+        : 0;
     const safeCurrency = /^[A-Z]{3}$/.test(currency ?? '') ? currency : 'INR';
     const optionsPayload = this.safeJsonForScript({
       key: keyId ?? '',
@@ -314,10 +330,16 @@ export class SubscriptionController {
     @Res() res: Response,
   ) {
     if (error) {
-      return res.redirect(`mistripe://payment-callback?error=${encodeURIComponent(error)}`);
+      return res.redirect(
+        `mistripe://payment-callback?error=${encodeURIComponent(error)}`,
+      );
     }
     return res.redirect(
-      `mistripe://payment-callback?razorpay_payment_id=${encodeURIComponent(paymentId ?? '')}&razorpay_signature=${encodeURIComponent(signature ?? '')}&razorpay_order_id=${encodeURIComponent(orderId ?? '')}`,
+      `mistripe://payment-callback?razorpay_payment_id=${encodeURIComponent(
+        paymentId ?? '',
+      )}&razorpay_signature=${encodeURIComponent(
+        signature ?? '',
+      )}&razorpay_order_id=${encodeURIComponent(orderId ?? '')}`,
     );
   }
 }

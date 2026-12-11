@@ -2,7 +2,13 @@
 
 import React from 'react';
 
-export function Spinner({ className = '', size = 24 }: { className?: string; size?: number }) {
+export function Spinner({
+  className = '',
+  size = 24,
+}: {
+  className?: string;
+  size?: number;
+}) {
   return (
     <span
       className={`inline-block animate-spin rounded-full border-2 border-current border-t-transparent ${className}`}

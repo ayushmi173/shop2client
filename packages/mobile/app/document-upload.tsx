@@ -17,7 +17,12 @@ import * as ImagePicker from 'expo-image-picker';
 import { Card, Button } from '../src/components/ui';
 import { api } from '../src/lib/api';
 import { colors } from '../src/theme/colors';
-import { spacing, fontSize, fontWeight, borderRadius } from '../src/theme/spacing';
+import {
+  spacing,
+  fontSize,
+  fontWeight,
+  borderRadius,
+} from '../src/theme/spacing';
 
 interface WorkerDocument {
   id: string;
@@ -31,12 +36,18 @@ interface WorkerDocument {
 
 export default function DocumentUploadScreen() {
   const [selfieUri, setSelfieUri] = React.useState<string | null>(null);
-  const [aadhaarFrontUri, setAadhaarFrontUri] = React.useState<string | null>(null);
-  const [aadhaarBackUri, setAadhaarBackUri] = React.useState<string | null>(null);
+  const [aadhaarFrontUri, setAadhaarFrontUri] = React.useState<string | null>(
+    null,
+  );
+  const [aadhaarBackUri, setAadhaarBackUri] = React.useState<string | null>(
+    null,
+  );
   const [panUri, setPanUri] = React.useState<string | null>(null);
   const [panNumber, setPanNumber] = React.useState('');
   const [termsChecked, setTermsChecked] = React.useState(false);
-  const [uploading, setUploading] = React.useState<'selfie' | 'front' | 'back' | 'pan' | null>(null);
+  const [uploading, setUploading] = React.useState<
+    'selfie' | 'front' | 'back' | 'pan' | null
+  >(null);
   const [documents, setDocuments] = React.useState<WorkerDocument[]>([]);
   const [uploadedUrls, setUploadedUrls] = React.useState<
     Partial<Record<'selfie' | 'front' | 'back' | 'pan', string>>
@@ -54,21 +65,28 @@ export default function DocumentUploadScreen() {
   };
 
   React.useEffect(() => {
-    api.get<WorkerDocument[]>('/workers/me/documents')
+    api
+      .get<WorkerDocument[]>('/workers/me/documents')
       .then((response) => {
         const existing = response.data ?? [];
         setDocuments(existing);
-        const newest = (type: string) => existing.find((document) => document.documentType === type)?.documentUrl;
+        const newest = (type: string) =>
+          existing.find((document) => document.documentType === type)
+            ?.documentUrl;
         setSelfieUri(newest('SELFIE') ?? null);
         setAadhaarFrontUri(newest('AADHAAR_FRONT') ?? null);
         setAadhaarBackUri(newest('AADHAAR_BACK') ?? null);
         setPanUri(newest('PAN_CARD') ?? null);
         setPanNumber(
-          existing.find((document) => document.documentType === 'PAN_CARD')?.panNumber ?? '',
+          existing.find((document) => document.documentType === 'PAN_CARD')
+            ?.panNumber ?? '',
         );
       })
       .catch((error: any) => {
-        Alert.alert('Could not load documents', error?.error?.message || 'Please try again.');
+        Alert.alert(
+          'Could not load documents',
+          error?.error?.message || 'Please try again.',
+        );
       })
       .finally(() => setLoadingDocuments(false));
   }, []);
@@ -86,23 +104,36 @@ export default function DocumentUploadScreen() {
         type: 'image/jpeg',
       } as any);
     }
-    const response = await api.upload<{ url: string }>(`/uploads/${kind}`, formData);
-    if (!response.success || !response.data?.url) throw new Error('Upload failed');
+    const response = await api.upload<{ url: string }>(
+      `/uploads/${kind}`,
+      formData,
+    );
+    if (!response.success || !response.data?.url)
+      throw new Error('Upload failed');
     return response.data.url;
   };
 
-  const pickImage = async (type: 'selfie' | 'front' | 'back' | 'pan', useCamera = true) => {
+  const pickImage = async (
+    type: 'selfie' | 'front' | 'back' | 'pan',
+    useCamera = true,
+  ) => {
     if (useCamera) {
       const { status } = await ImagePicker.requestCameraPermissionsAsync();
       if (status !== 'granted') {
-        Alert.alert('Permission Required', 'Camera access is needed to take a document photo.');
+        Alert.alert(
+          'Permission Required',
+          'Camera access is needed to take a document photo.',
+        );
         return;
       }
     }
     const options = {
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       allowsEditing: true,
-      aspect: type === 'selfie' ? [1, 1] as [number, number] : [16, 10] as [number, number],
+      aspect:
+        type === 'selfie'
+          ? ([1, 1] as [number, number])
+          : ([16, 10] as [number, number]),
       quality: 0.8,
     };
     const result = useCamera
@@ -116,10 +147,16 @@ export default function DocumentUploadScreen() {
     else setPanUri(uri);
     setUploading(type);
     try {
-      const url = await uploadImage(uri, type === 'selfie' ? 'avatar' : 'document');
+      const url = await uploadImage(
+        uri,
+        type === 'selfie' ? 'avatar' : 'document',
+      );
       setUploadedUrls((current) => ({ ...current, [type]: url }));
     } catch (error: any) {
-      Alert.alert('Upload failed', error?.error?.message || 'Could not upload this image. Please retry.');
+      Alert.alert(
+        'Upload failed',
+        error?.error?.message || 'Could not upload this image. Please retry.',
+      );
     } finally {
       setUploading(null);
     }
@@ -139,7 +176,9 @@ export default function DocumentUploadScreen() {
     try {
       await api.patch('/workers/me/documents', {
         ...(uploadedUrls.selfie ? { selfieImage: uploadedUrls.selfie } : {}),
-        ...(uploadedUrls.front ? { aadhaarFrontImage: uploadedUrls.front } : {}),
+        ...(uploadedUrls.front
+          ? { aadhaarFrontImage: uploadedUrls.front }
+          : {}),
         ...(uploadedUrls.back ? { aadhaarBackImage: uploadedUrls.back } : {}),
         ...(uploadedUrls.pan ? { panImage: uploadedUrls.pan } : {}),
         ...(panNumber.trim()
@@ -152,7 +191,10 @@ export default function DocumentUploadScreen() {
         [{ text: 'OK', onPress: () => router.back() }],
       );
     } catch (error: any) {
-      Alert.alert('Submission failed', error?.error?.message || 'Could not submit documents.');
+      Alert.alert(
+        'Submission failed',
+        error?.error?.message || 'Could not submit documents.',
+      );
     } finally {
       setSubmitting(false);
     }
@@ -160,13 +202,22 @@ export default function DocumentUploadScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.content}
+      >
         <View style={styles.headerBar}>
           <Pressable
             style={styles.backButton}
-            onPress={() => (router.canGoBack() ? router.back() : router.replace('/profile'))}
+            onPress={() =>
+              router.canGoBack() ? router.back() : router.replace('/profile')
+            }
           >
-            <Ionicons name="chevron-back-outline" size={20} color={colors.primary[600]} />
+            <Ionicons
+              name="chevron-back-outline"
+              size={20}
+              color={colors.primary[600]}
+            />
             <Text style={styles.backText}>Your profile</Text>
           </Pressable>
           <Text style={styles.headerTitle}>Verify identity</Text>
@@ -177,7 +228,9 @@ export default function DocumentUploadScreen() {
           <View style={styles.progressRow}>
             <Text style={styles.progressLabel}>Identity documents</Text>
             <Text style={styles.progressSub}>
-              {loadingDocuments ? 'Loading saved documents…' : 'Your saved documents are shown below'}
+              {loadingDocuments
+                ? 'Loading saved documents…'
+                : 'Your saved documents are shown below'}
             </Text>
           </View>
           <View style={styles.progressTrack}>
@@ -193,7 +246,11 @@ export default function DocumentUploadScreen() {
         </View>
 
         <View style={styles.alertBox}>
-          <Ionicons name="shield-checkmark-outline" size={16} color={colors.primary[600]} />
+          <Ionicons
+            name="shield-checkmark-outline"
+            size={16}
+            color={colors.primary[600]}
+          />
           <Text style={styles.alertText}>
             Your documents are encrypted and only used for verification.
           </Text>
@@ -207,21 +264,39 @@ export default function DocumentUploadScreen() {
           <View style={styles.uploadPreview}>
             {selfieUri ? (
               <View style={styles.previewWrapper}>
-                <Image source={{ uri: selfieUri }} style={styles.previewImage} />
-                <Pressable style={styles.retakeButton} onPress={() => pickImage('selfie')}>
+                <Image
+                  source={{ uri: selfieUri }}
+                  style={styles.previewImage}
+                />
+                <Pressable
+                  style={styles.retakeButton}
+                  onPress={() => pickImage('selfie')}
+                >
                   <Ionicons name="refresh" size={16} color={colors.white} />
                   <Text style={styles.retakeText}>Retake</Text>
                 </Pressable>
               </View>
             ) : (
               <View style={styles.emptyPreview}>
-                <Ionicons name="camera-outline" size={32} color={colors.text.tertiary} />
-                <Ionicons name="person-outline" size={32} color={colors.text.tertiary} />
+                <Ionicons
+                  name="camera-outline"
+                  size={32}
+                  color={colors.text.tertiary}
+                />
+                <Ionicons
+                  name="person-outline"
+                  size={32}
+                  color={colors.text.tertiary}
+                />
               </View>
             )}
-            <Text style={styles.uploadHint}>Take a clear selfie in good light</Text>
-                <Button
-              title={uploading === 'selfie' ? 'Uploading…' : 'Take or replace selfie'}
+            <Text style={styles.uploadHint}>
+              Take a clear selfie in good light
+            </Text>
+            <Button
+              title={
+                uploading === 'selfie' ? 'Uploading…' : 'Take or replace selfie'
+              }
               variant="primary"
               size="sm"
               fullWidth
@@ -230,7 +305,9 @@ export default function DocumentUploadScreen() {
             />
           </View>
           {existingDocument('SELFIE')?.rejectionReason ? (
-            <Text style={styles.rejectionText}>{existingDocument('SELFIE')?.rejectionReason}</Text>
+            <Text style={styles.rejectionText}>
+              {existingDocument('SELFIE')?.rejectionReason}
+            </Text>
           ) : null}
         </Card>
 
@@ -238,18 +315,28 @@ export default function DocumentUploadScreen() {
           <View style={styles.cardHeader}>
             <Text style={styles.cardTitle}>Aadhaar ID</Text>
             <Text style={styles.cardSubtitle}>
-              Saved images are shown here. Replace only the side that needs an update.
+              Saved images are shown here. Replace only the side that needs an
+              update.
             </Text>
           </View>
           <View style={styles.sidesGrid}>
             <View style={styles.sideCard}>
-              <Text style={styles.sideTitle}>Front · {documentStatus('AADHAAR_FRONT')}</Text>
+              <Text style={styles.sideTitle}>
+                Front · {documentStatus('AADHAAR_FRONT')}
+              </Text>
               <View style={styles.sidePreview}>
                 {aadhaarFrontUri ? (
-                  <Image source={{ uri: aadhaarFrontUri }} style={styles.sideImage} />
+                  <Image
+                    source={{ uri: aadhaarFrontUri }}
+                    style={styles.sideImage}
+                  />
                 ) : (
                   <View style={styles.sideEmpty}>
-                    <Ionicons name="cloud-upload-outline" size={24} color={colors.text.tertiary} />
+                    <Ionicons
+                      name="cloud-upload-outline"
+                      size={24}
+                      color={colors.text.tertiary}
+                    />
                     <Text style={styles.sideEmptyText}>Not uploaded</Text>
                   </View>
                 )}
@@ -271,13 +358,22 @@ export default function DocumentUploadScreen() {
               />
             </View>
             <View style={styles.sideCard}>
-              <Text style={styles.sideTitle}>Back · {documentStatus('AADHAAR_BACK')}</Text>
+              <Text style={styles.sideTitle}>
+                Back · {documentStatus('AADHAAR_BACK')}
+              </Text>
               <View style={styles.sidePreview}>
                 {aadhaarBackUri ? (
-                  <Image source={{ uri: aadhaarBackUri }} style={styles.sideImage} />
+                  <Image
+                    source={{ uri: aadhaarBackUri }}
+                    style={styles.sideImage}
+                  />
                 ) : (
                   <View style={styles.sideEmpty}>
-                    <Ionicons name="cloud-upload-outline" size={24} color={colors.text.tertiary} />
+                    <Ionicons
+                      name="cloud-upload-outline"
+                      size={24}
+                      color={colors.text.tertiary}
+                    />
                     <Text style={styles.sideEmptyText}>Not uploaded</Text>
                   </View>
                 )}
@@ -323,13 +419,19 @@ export default function DocumentUploadScreen() {
               <Image source={{ uri: panUri }} style={styles.sideImage} />
             ) : (
               <View style={styles.sideEmpty}>
-                <Ionicons name="card-outline" size={24} color={colors.text.tertiary} />
+                <Ionicons
+                  name="card-outline"
+                  size={24}
+                  color={colors.text.tertiary}
+                />
                 <Text style={styles.sideEmptyText}>Not uploaded</Text>
               </View>
             )}
           </View>
           <Button
-            title={uploading === 'pan' ? 'Uploading…' : 'Take or choose PAN photo'}
+            title={
+              uploading === 'pan' ? 'Uploading…' : 'Take or choose PAN photo'
+            }
             variant="outline"
             size="sm"
             fullWidth
@@ -338,7 +440,9 @@ export default function DocumentUploadScreen() {
           />
           <TextInput
             value={panNumber}
-            onChangeText={(value) => setPanNumber(value.toUpperCase().slice(0, 10))}
+            onChangeText={(value) =>
+              setPanNumber(value.toUpperCase().slice(0, 10))
+            }
             placeholder="ABCDE1234F"
             autoCapitalize="characters"
             maxLength={10}
@@ -346,17 +450,24 @@ export default function DocumentUploadScreen() {
             placeholderTextColor={colors.text.tertiary}
           />
           <Text style={styles.termsHint}>
-            Used for payouts and tax details. It is reviewed with your identity documents.
+            Used for payouts and tax details. It is reviewed with your identity
+            documents.
           </Text>
         </Card>
 
         <View style={styles.termsCard}>
           <View style={styles.termsRow}>
-            <Pressable style={[styles.checkbox, termsChecked && styles.checkboxChecked]} onPress={() => setTermsChecked(!termsChecked)}>
-              {termsChecked && <Ionicons name="checkmark" size={16} color={colors.white} />}
+            <Pressable
+              style={[styles.checkbox, termsChecked && styles.checkboxChecked]}
+              onPress={() => setTermsChecked(!termsChecked)}
+            >
+              {termsChecked && (
+                <Ionicons name="checkmark" size={16} color={colors.white} />
+              )}
             </Pressable>
             <Text style={styles.termsLabel} numberOfLines={2}>
-              I confirm these documents are mine and the information is accurate.
+              I confirm these documents are mine and the information is
+              accurate.
             </Text>
           </View>
           <View style={styles.termsActions}>
@@ -368,7 +479,9 @@ export default function DocumentUploadScreen() {
               onPress={() => void handleSubmit()}
               disabled={!canSubmit}
             />
-            <Text style={styles.termsHint}>Upload your selfie and both Aadhaar sides to continue.</Text>
+            <Text style={styles.termsHint}>
+              Upload your selfie and both Aadhaar sides to continue.
+            </Text>
           </View>
         </View>
       </ScrollView>

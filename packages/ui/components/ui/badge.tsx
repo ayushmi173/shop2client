@@ -9,20 +9,14 @@ const badgeVariants = cva(
       variant: {
         default:
           'border-transparent bg-primary text-primary-foreground shadow-sm',
-        secondary:
-          'border-transparent bg-secondary text-secondary-foreground',
+        secondary: 'border-transparent bg-secondary text-secondary-foreground',
         destructive:
           'border-transparent bg-destructive text-destructive-foreground shadow-sm',
-        outline: 
-          'text-foreground border-border',
-        success:
-          'border-transparent bg-green-100 text-green-800',
-        warning:
-          'border-transparent bg-yellow-100 text-yellow-800',
-        info:
-          'border-transparent bg-blue-100 text-blue-800',
-        purple:
-          'border-transparent bg-purple-100 text-purple-800',
+        outline: 'text-foreground border-border',
+        success: 'border-transparent bg-green-100 text-green-800',
+        warning: 'border-transparent bg-yellow-100 text-yellow-800',
+        info: 'border-transparent bg-blue-100 text-blue-800',
+        purple: 'border-transparent bg-purple-100 text-purple-800',
         gradient:
           'border-transparent bg-gradient-to-r from-indigo-400 to-purple-400 text-white',
       },
@@ -46,7 +40,14 @@ export interface BadgeProps
   dotColor?: string;
 }
 
-function Badge({ className, variant, size, dot, dotColor = 'bg-current', ...props }: BadgeProps) {
+function Badge({
+  className,
+  variant,
+  size,
+  dot,
+  dotColor = 'bg-current',
+  ...props
+}: BadgeProps) {
   return (
     <div className={cn(badgeVariants({ variant, size }), className)} {...props}>
       {dot && (

@@ -100,9 +100,12 @@ export async function reverseGeocode(
       lang: 'en',
     });
 
-    const res = await fetch(`https://photon.komoot.io/reverse?${params.toString()}`, {
-      headers: { Accept: 'application/json' },
-    });
+    const res = await fetch(
+      `https://photon.komoot.io/reverse?${params.toString()}`,
+      {
+        headers: { Accept: 'application/json' },
+      },
+    );
 
     if (!res.ok) return null;
 
@@ -127,7 +130,12 @@ export async function reverseGeocode(
 
     return {
       displayName: formatPhotonDisplayName(props),
-      city: props.city || props.town || props.village || props.district || props.county,
+      city:
+        props.city ||
+        props.town ||
+        props.village ||
+        props.district ||
+        props.county,
       state: props.state,
       country: props.country,
       latitude,
@@ -158,5 +166,7 @@ export const SUGGESTED_CITIES = [
 export function getMatchingCities(query: string, limit = 8): string[] {
   const q = query.trim().toLowerCase();
   if (!q) return [...SUGGESTED_CITIES].slice(0, limit);
-  return SUGGESTED_CITIES.filter((city) => city.toLowerCase().includes(q)).slice(0, limit);
+  return SUGGESTED_CITIES.filter((city) =>
+    city.toLowerCase().includes(q),
+  ).slice(0, limit);
 }

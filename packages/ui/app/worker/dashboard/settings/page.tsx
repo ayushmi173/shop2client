@@ -17,7 +17,13 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/design/ui';
 import { Input } from '@/components/design/ui';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/design/ui';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/design/ui';
 import { Badge } from '@/components/design/ui';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/stores/auth';
@@ -56,7 +62,12 @@ const maskAadhaar = (value: string | null | undefined) => {
 
 export default function WorkerSettingsPage() {
   const router = useRouter();
-  const { user, isAuthenticated, isLoading: authLoading, hydrated } = useAuthStore();
+  const {
+    user,
+    isAuthenticated,
+    isLoading: authLoading,
+    hydrated,
+  } = useAuthStore();
 
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -94,7 +105,9 @@ export default function WorkerSettingsPage() {
 
   const fetchDocuments = async () => {
     try {
-      const response = await api.get<WorkerDocument[]>('/api/v1/workers/me/documents');
+      const response = await api.get<WorkerDocument[]>(
+        '/api/v1/workers/me/documents',
+      );
       if (response.success && response.data) {
         setDocuments(response.data);
       }
@@ -105,7 +118,9 @@ export default function WorkerSettingsPage() {
 
   const fetchProfile = async () => {
     try {
-      const response = await api.get<WorkerProfile>('/api/v1/workers/me/profile');
+      const response = await api.get<WorkerProfile>(
+        '/api/v1/workers/me/profile',
+      );
 
       await fetchDocuments();
 
@@ -140,22 +155,34 @@ export default function WorkerSettingsPage() {
 
     const experienceValue = experience === '' ? undefined : Number(experience);
     const hourlyRateValue = hourlyRate === '' ? undefined : Number(hourlyRate);
-    const minimumChargeValue = minimumCharge === '' ? undefined : Number(minimumCharge);
-    const serviceRadiusValue = serviceRadius === '' ? undefined : Number(serviceRadius);
+    const minimumChargeValue =
+      minimumCharge === '' ? undefined : Number(minimumCharge);
+    const serviceRadiusValue =
+      serviceRadius === '' ? undefined : Number(serviceRadius);
 
-    if (experienceValue !== undefined && (!Number.isInteger(experienceValue) || experienceValue < 0 || experienceValue > 50)) {
+    if (
+      experienceValue !== undefined &&
+      (!Number.isInteger(experienceValue) ||
+        experienceValue < 0 ||
+        experienceValue > 50)
+    ) {
       setError('Experience must be a whole number between 0 and 50');
       return;
     }
 
-    if (serviceRadiusValue !== undefined && (serviceRadiusValue < 1 || serviceRadiusValue > 50)) {
+    if (
+      serviceRadiusValue !== undefined &&
+      (serviceRadiusValue < 1 || serviceRadiusValue > 50)
+    ) {
       setError('Service radius must be between 1 and 50 km');
       return;
     }
 
     if (
-      (hourlyRateValue !== undefined && (Number.isNaN(hourlyRateValue) || hourlyRateValue < 0)) ||
-      (minimumChargeValue !== undefined && (Number.isNaN(minimumChargeValue) || minimumChargeValue < 0))
+      (hourlyRateValue !== undefined &&
+        (Number.isNaN(hourlyRateValue) || hourlyRateValue < 0)) ||
+      (minimumChargeValue !== undefined &&
+        (Number.isNaN(minimumChargeValue) || minimumChargeValue < 0))
     ) {
       setError('Rates must be positive numbers');
       return;
@@ -196,17 +223,26 @@ export default function WorkerSettingsPage() {
     <div className="container py-8 max-w-3xl">
       <div className="mb-6 flex flex-col gap-3 sm:mb-8 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">
-          <Button variant="outline" size="sm" className="size-10 shrink-0" onClick={() => router.push('/worker/dashboard')}>
+          <Button
+            variant="outline"
+            size="sm"
+            className="size-10 shrink-0"
+            onClick={() => router.push('/worker/dashboard')}
+          >
             <ArrowLeft className="w-4 h-4" />
           </Button>
           <div>
-            <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">Worker Settings</h1>
+            <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
+              Worker Settings
+            </h1>
             <p className="text-sm text-muted-foreground sm:text-base">
               Manage your profile, rates and availability
             </p>
           </div>
         </div>
-        <Badge variant={verificationStatus === 'VERIFIED' ? 'default' : 'secondary'}>
+        <Badge
+          variant={verificationStatus === 'VERIFIED' ? 'default' : 'secondary'}
+        >
           {verificationStatus}
         </Badge>
       </div>
@@ -214,7 +250,9 @@ export default function WorkerSettingsPage() {
       <Card>
         <CardHeader>
           <CardTitle>Profile Details</CardTitle>
-          <CardDescription>These details are shown to customers</CardDescription>
+          <CardDescription>
+            These details are shown to customers
+          </CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSave} className="space-y-5">
@@ -227,7 +265,9 @@ export default function WorkerSettingsPage() {
                 className="w-full mt-1.5 p-3 border rounded-xl min-h-[120px] focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
                 placeholder="Describe your experience, skills, and what makes you stand out..."
               />
-              <p className="text-xs text-muted-foreground mt-1">{bio.length}/500</p>
+              <p className="text-xs text-muted-foreground mt-1">
+                {bio.length}/500
+              </p>
             </div>
 
             <div className="grid grid-cols-2 gap-4">
@@ -321,10 +361,15 @@ export default function WorkerSettingsPage() {
                   className="w-5 h-5 rounded"
                 />
                 <div>
-                  <label htmlFor="emergencyAvailable" className="text-sm font-medium">
+                  <label
+                    htmlFor="emergencyAvailable"
+                    className="text-sm font-medium"
+                  >
                     Available for emergency services
                   </label>
-                  <p className="text-xs text-muted-foreground">You may receive urgent requests 24/7</p>
+                  <p className="text-xs text-muted-foreground">
+                    You may receive urgent requests 24/7
+                  </p>
                 </div>
               </div>
               <div className="flex items-center gap-3 rounded-xl border border-amber-200 bg-amber-50/60 p-4">
@@ -336,11 +381,16 @@ export default function WorkerSettingsPage() {
                   className="h-5 w-5 rounded"
                 />
                 <div>
-                  <label htmlFor="leaderboardOptIn" className="text-sm font-medium">
+                  <label
+                    htmlFor="leaderboardOptIn"
+                    className="text-sm font-medium"
+                  >
                     Appear on the Great Work leaderboard
                   </label>
                   <p className="text-xs text-muted-foreground">
-                    If enabled, your public name, profile photo, service, city, rating and period job counts may appear. You can opt out any time.
+                    If enabled, your public name, profile photo, service, city,
+                    rating and period job counts may appear. You can opt out any
+                    time.
                   </p>
                 </div>
               </div>
@@ -388,9 +438,16 @@ export default function WorkerSettingsPage() {
         <CardHeader className="flex flex-row items-center justify-between">
           <div>
             <CardTitle>Identity Documents</CardTitle>
-            <CardDescription>Your uploaded Aadhaar card and live photo</CardDescription>
+            <CardDescription>
+              Your uploaded Aadhaar card and live photo
+            </CardDescription>
           </div>
-          <Button variant="outline" size="sm" className="h-9 shrink-0" onClick={() => router.push('/worker/documents')}>
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-9 shrink-0"
+            onClick={() => router.push('/worker/documents')}
+          >
             Update docs
           </Button>
         </CardHeader>
@@ -399,13 +456,17 @@ export default function WorkerSettingsPage() {
             <div className="text-center py-8">
               <Shield className="w-8 h-8 mx-auto text-muted-foreground mb-3" />
               <p className="text-sm text-muted-foreground">
-                No identity documents uploaded yet. Add your Aadhaar and a live photo to get verified.
+                No identity documents uploaded yet. Add your Aadhaar and a live
+                photo to get verified.
               </p>
             </div>
           ) : (
             <div className="grid gap-4 sm:grid-cols-3">
               {documents.map((doc) => (
-                <div key={doc.id} className="overflow-hidden rounded-xl border border-border">
+                <div
+                  key={doc.id}
+                  className="overflow-hidden rounded-xl border border-border"
+                >
                   <div className="relative h-32 bg-muted">
                     <img
                       src={doc.documentUrl}
@@ -432,10 +493,10 @@ export default function WorkerSettingsPage() {
                       {doc.documentType === 'SELFIE'
                         ? 'Live Photo'
                         : doc.documentType === 'AADHAAR_FRONT'
-                          ? 'Aadhaar Front'
-                          : doc.documentType === 'AADHAAR_BACK'
-                            ? 'Aadhaar Back'
-                            : doc.documentType}
+                        ? 'Aadhaar Front'
+                        : doc.documentType === 'AADHAAR_BACK'
+                        ? 'Aadhaar Back'
+                        : doc.documentType}
                     </p>
                     {doc.aadhaarNumber && (
                       <p className="text-xs text-muted-foreground mt-1 font-mono">

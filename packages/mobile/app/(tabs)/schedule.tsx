@@ -1,5 +1,13 @@
 import React, { useCallback, useState } from 'react';
-import { Alert, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  Alert,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -9,7 +17,12 @@ import { JobRequestCard } from '../../src/components/workers';
 import { api } from '../../src/lib/api';
 import { useWorkerStore } from '../../src/stores/worker';
 import { colors } from '../../src/theme/colors';
-import { borderRadius, fontSize, fontWeight, spacing } from '../../src/theme/spacing';
+import {
+  borderRadius,
+  fontSize,
+  fontWeight,
+  spacing,
+} from '../../src/theme/spacing';
 
 interface OpenLeadItem {
   id: string;
@@ -21,8 +34,14 @@ interface OpenLeadItem {
 }
 
 export default function WorkerScheduleScreen() {
-  const { dashboardData, fetchDashboard, isLoadingDashboard, startWork, completeWork, acceptRequest } =
-    useWorkerStore();
+  const {
+    dashboardData,
+    fetchDashboard,
+    isLoadingDashboard,
+    startWork,
+    completeWork,
+    acceptRequest,
+  } = useWorkerStore();
   const [refreshing, setRefreshing] = useState(false);
   const [openLeads, setOpenLeads] = useState<OpenLeadItem[]>([]);
   const [leadsLoaded, setLeadsLoaded] = useState(false);
@@ -50,9 +69,15 @@ export default function WorkerScheduleScreen() {
       setQuotingLeadId(null);
       setQuoteAmount('');
       setQuoteNote('');
-      Alert.alert('Quote sent', 'The customer can now compare your quote and book you.');
+      Alert.alert(
+        'Quote sent',
+        'The customer can now compare your quote and book you.',
+      );
     } catch (err: any) {
-      Alert.alert('Could not send quote', err?.error?.message || 'Please try again.');
+      Alert.alert(
+        'Could not send quote',
+        err?.error?.message || 'Please try again.',
+      );
     } finally {
       setClaimingId(null);
     }
@@ -60,7 +85,9 @@ export default function WorkerScheduleScreen() {
 
   const loadOpenLeads = useCallback(async () => {
     try {
-      const res = await api.get<OpenLeadItem[]>('/service-requests/open-leads?limit=10');
+      const res = await api.get<OpenLeadItem[]>(
+        '/service-requests/open-leads?limit=10',
+      );
       setOpenLeads(Array.isArray(res.data) ? res.data : []);
       setLeadsLoaded(true);
     } catch {
@@ -86,10 +113,16 @@ export default function WorkerScheduleScreen() {
     try {
       const ok = await acceptRequest(leadId);
       if (ok) {
-        Alert.alert('Lead claimed', 'This job has been added to your active schedule.');
+        Alert.alert(
+          'Lead claimed',
+          'This job has been added to your active schedule.',
+        );
         await refresh();
       } else {
-        Alert.alert('Unavailable', 'Another professional may have already claimed this lead.');
+        Alert.alert(
+          'Unavailable',
+          'Another professional may have already claimed this lead.',
+        );
       }
     } finally {
       setClaimingId(null);
@@ -101,8 +134,12 @@ export default function WorkerScheduleScreen() {
   }
 
   const jobs = [...(dashboardData?.activeJobs ?? [])].sort((a, b) => {
-    const aDate = a.preferredDate ? new Date(a.preferredDate).getTime() : Number.MAX_SAFE_INTEGER;
-    const bDate = b.preferredDate ? new Date(b.preferredDate).getTime() : Number.MAX_SAFE_INTEGER;
+    const aDate = a.preferredDate
+      ? new Date(a.preferredDate).getTime()
+      : Number.MAX_SAFE_INTEGER;
+    const bDate = b.preferredDate
+      ? new Date(b.preferredDate).getTime()
+      : Number.MAX_SAFE_INTEGER;
     return aDate - bDate;
   });
 
@@ -110,25 +147,39 @@ export default function WorkerScheduleScreen() {
     <SafeAreaView style={styles.container} edges={['top']}>
       <ScrollView
         contentContainerStyle={styles.content}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} />}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void refresh()}
+          />
+        }
       >
         <Text style={styles.eyebrow}>YOUR WORK</Text>
         <Text style={styles.title}>Schedule</Text>
-        <Text style={styles.subtitle}>Accepted jobs and work in progress, in date order.</Text>
+        <Text style={styles.subtitle}>
+          Accepted jobs and work in progress, in date order.
+        </Text>
 
         {openLeads.length === 0 && leadsLoaded && (
           <View style={styles.noLeadsCard}>
-            <Ionicons name="navigate-outline" size={22} color={colors.text.tertiary} />
+            <Ionicons
+              name="navigate-outline"
+              size={22}
+              color={colors.text.tertiary}
+            />
             <Text style={styles.noLeadsTitle}>No open jobs in your area</Text>
             <Text style={styles.noLeadsText}>
-              Only jobs inside your service radius appear here. Jobs farther away are not shown.
+              Only jobs inside your service radius appear here. Jobs farther
+              away are not shown.
             </Text>
           </View>
         )}
 
         {openLeads.length > 0 && (
           <View style={styles.leadsSection}>
-            <Text style={styles.leadsHeading}>Open leads nearby ({openLeads.length})</Text>
+            <Text style={styles.leadsHeading}>
+              Open leads nearby ({openLeads.length})
+            </Text>
             {openLeads.map((lead) => (
               <Card key={lead.id} variant="outlined" style={styles.leadCard}>
                 <View style={styles.leadMetaRow}>
@@ -219,7 +270,11 @@ export default function WorkerScheduleScreen() {
                     size="sm"
                     onPress={() => {
                       setQuotingLeadId(lead.id);
-                      setQuoteAmount(quoteSentIds[lead.id] ? String(quoteSentIds[lead.id]) : '');
+                      setQuoteAmount(
+                        quoteSentIds[lead.id]
+                          ? String(quoteSentIds[lead.id])
+                          : '',
+                      );
                     }}
                     style={styles.claimBtn}
                   />
@@ -241,7 +296,11 @@ export default function WorkerScheduleScreen() {
           ))
         ) : (
           <View style={styles.emptyCard}>
-            <Ionicons name="calendar-outline" size={30} color={colors.primary[600]} />
+            <Ionicons
+              name="calendar-outline"
+              size={30}
+              color={colors.primary[600]}
+            />
             <Text style={styles.emptyTitle}>Nothing scheduled yet</Text>
             <Text style={styles.emptyText}>
               When you accept a request, its time and address will appear here.
@@ -323,10 +382,30 @@ const styles = StyleSheet.create({
     color: colors.text.primary,
   },
   leadCard: { padding: spacing.md, borderRadius: borderRadius.xl },
-  leadMetaRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 },
-  leadTrade: { fontSize: fontSize.xs, fontWeight: fontWeight.semibold, color: colors.primary[600] },
-  leadUrgency: { fontSize: fontSize.xs, fontWeight: fontWeight.bold, color: colors.warning[600] },
-  leadTitle: { fontSize: fontSize.base, fontWeight: fontWeight.semibold, color: colors.text.primary },
-  leadDesc: { fontSize: fontSize.sm, color: colors.text.secondary, marginTop: 4 },
+  leadMetaRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 4,
+  },
+  leadTrade: {
+    fontSize: fontSize.xs,
+    fontWeight: fontWeight.semibold,
+    color: colors.primary[600],
+  },
+  leadUrgency: {
+    fontSize: fontSize.xs,
+    fontWeight: fontWeight.bold,
+    color: colors.warning[600],
+  },
+  leadTitle: {
+    fontSize: fontSize.base,
+    fontWeight: fontWeight.semibold,
+    color: colors.text.primary,
+  },
+  leadDesc: {
+    fontSize: fontSize.sm,
+    color: colors.text.secondary,
+    marginTop: 4,
+  },
   claimBtn: { marginTop: spacing.sm },
 });

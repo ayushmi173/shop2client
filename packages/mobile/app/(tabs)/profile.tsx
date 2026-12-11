@@ -11,12 +11,23 @@ import {
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Card, Avatar, Badge, Button, VerifiedBadge } from '../../src/components/ui';
+import {
+  Card,
+  Avatar,
+  Badge,
+  Button,
+  VerifiedBadge,
+} from '../../src/components/ui';
 import { BrandHeader } from '../../src/components/layout/BrandHeader';
 import { api } from '../../src/lib/api';
 import { useAuthStore } from '../../src/stores/auth';
 import { colors } from '../../src/theme/colors';
-import { spacing, fontSize, fontWeight, borderRadius } from '../../src/theme/spacing';
+import {
+  spacing,
+  fontSize,
+  fontWeight,
+  borderRadius,
+} from '../../src/theme/spacing';
 
 interface RowProps {
   icon: keyof typeof Ionicons.glyphMap;
@@ -73,13 +84,15 @@ function QuickAction({
 
 export default function ProfileScreen() {
   const { user, isAuthenticated, logout, appMode, setAppMode } = useAuthStore();
-  const [savedAddresses, setSavedAddresses] = React.useState<Array<{
-    id: string;
-    label: string;
-    address: string;
-    latitude?: number | null;
-    longitude?: number | null;
-  }>>([]);
+  const [savedAddresses, setSavedAddresses] = React.useState<
+    Array<{
+      id: string;
+      label: string;
+      address: string;
+      latitude?: number | null;
+      longitude?: number | null;
+    }>
+  >([]);
   const [addrLabel, setAddrLabel] = React.useState('Home');
   const [addrText, setAddrText] = React.useState('');
   const [addrBusy, setAddrBusy] = React.useState(false);
@@ -180,7 +193,11 @@ export default function ProfileScreen() {
             <Card variant="outlined" padding="none">
               <View style={styles.benefitRow}>
                 <View style={styles.benefitIcon}>
-                  <Ionicons name="heart-outline" size={18} color={colors.primary[600]} />
+                  <Ionicons
+                    name="heart-outline"
+                    size={18}
+                    color={colors.primary[600]}
+                  />
                 </View>
                 <View style={styles.benefitBody}>
                   <Text style={styles.benefitTitle}>Save trusted pros</Text>
@@ -192,7 +209,11 @@ export default function ProfileScreen() {
               <View style={styles.divider} />
               <View style={styles.benefitRow}>
                 <View style={styles.benefitIcon}>
-                  <Ionicons name="calendar-outline" size={18} color={colors.primary[600]} />
+                  <Ionicons
+                    name="calendar-outline"
+                    size={18}
+                    color={colors.primary[600]}
+                  />
                 </View>
                 <View style={styles.benefitBody}>
                   <Text style={styles.benefitTitle}>Track your bookings</Text>
@@ -204,10 +225,16 @@ export default function ProfileScreen() {
               <View style={styles.divider} />
               <View style={styles.benefitRow}>
                 <View style={styles.benefitIcon}>
-                  <Ionicons name="chatbubbles-outline" size={18} color={colors.primary[600]} />
+                  <Ionicons
+                    name="chatbubbles-outline"
+                    size={18}
+                    color={colors.primary[600]}
+                  />
                 </View>
                 <View style={styles.benefitBody}>
-                  <Text style={styles.benefitTitle}>Message or call directly</Text>
+                  <Text style={styles.benefitTitle}>
+                    Message or call directly
+                  </Text>
                   <Text style={styles.benefitText}>
                     Agree the job and the price before work starts.
                   </Text>
@@ -289,7 +316,11 @@ export default function ProfileScreen() {
               </View>
               {user?.phone ? (
                 <View style={styles.heroPhoneRow}>
-                  <Ionicons name="call-outline" size={13} color={colors.text.secondary} />
+                  <Ionicons
+                    name="call-outline"
+                    size={13}
+                    color={colors.text.secondary}
+                  />
                   <Text style={styles.heroPhone}>{user.phone}</Text>
                 </View>
               ) : null}
@@ -304,7 +335,11 @@ export default function ProfileScreen() {
           </View>
 
           <View style={styles.heroFooter}>
-            <Ionicons name="shield-checkmark-outline" size={14} color={colors.primary[700]} />
+            <Ionicons
+              name="shield-checkmark-outline"
+              size={14}
+              color={colors.primary[700]}
+            />
             <Text style={styles.heroFooterText}>
               Your number stays private — pros never see it until you call.
             </Text>
@@ -370,7 +405,9 @@ export default function ProfileScreen() {
             <Card variant="outlined" padding="none">
               <ListRow
                 icon={isWorker ? 'person-outline' : 'briefcase-outline'}
-                label={isWorker ? 'Switch to customer view' : 'Switch to worker view'}
+                label={
+                  isWorker ? 'Switch to customer view' : 'Switch to worker view'
+                }
                 hint={
                   isWorker
                     ? 'Browse and book services with this same account.'
@@ -379,7 +416,9 @@ export default function ProfileScreen() {
                 onPress={() => {
                   const nextMode = isWorker ? 'USER' : 'WORKER';
                   void setAppMode(nextMode).then(() =>
-                    router.replace(nextMode === 'WORKER' ? '/(tabs)/dashboard' : '/(tabs)'),
+                    router.replace(
+                      nextMode === 'WORKER' ? '/(tabs)/dashboard' : '/(tabs)',
+                    ),
                   );
                 }}
               />
@@ -388,9 +427,16 @@ export default function ProfileScreen() {
         )}
 
         {!isWorker && user?.role !== 'WORKER' && (
-          <Pressable style={styles.proCta} onPress={() => router.push('/become-a-pro')}>
+          <Pressable
+            style={styles.proCta}
+            onPress={() => router.push('/become-a-pro')}
+          >
             <View style={styles.proIcon}>
-              <Ionicons name="briefcase-outline" size={20} color={colors.primary[700]} />
+              <Ionicons
+                name="briefcase-outline"
+                size={20}
+                color={colors.primary[700]}
+              />
             </View>
             <View style={styles.proBody}>
               <Text style={styles.proTitle}>Earn with MistriPe</Text>
@@ -398,7 +444,11 @@ export default function ProfileScreen() {
                 List your services and get local customers.
               </Text>
             </View>
-            <Ionicons name="chevron-forward" size={18} color={colors.primary[600]} />
+            <Ionicons
+              name="chevron-forward"
+              size={18}
+              color={colors.primary[600]}
+            />
           </Pressable>
         )}
 
@@ -411,8 +461,15 @@ export default function ProfileScreen() {
                   <Text style={styles.savedAddrLabel}>{item.label}</Text>
                   <Text style={styles.savedAddrText}>{item.address}</Text>
                 </View>
-                <Pressable onPress={() => void handleDeleteAddress(item.id)} disabled={addrBusy}>
-                  <Ionicons name="trash-outline" size={18} color={colors.text.tertiary} />
+                <Pressable
+                  onPress={() => void handleDeleteAddress(item.id)}
+                  disabled={addrBusy}
+                >
+                  <Ionicons
+                    name="trash-outline"
+                    size={18}
+                    color={colors.text.tertiary}
+                  />
                 </Pressable>
               </View>
             ))}

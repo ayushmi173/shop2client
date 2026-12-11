@@ -12,7 +12,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Button, Card } from '../src/components/ui';
 import { colors } from '../src/theme/colors';
-import { spacing, fontSize, fontWeight, borderRadius } from '../src/theme/spacing';
+import {
+  spacing,
+  fontSize,
+  fontWeight,
+  borderRadius,
+} from '../src/theme/spacing';
 
 const STEPS = [
   {
@@ -38,13 +43,22 @@ const STEPS = [
 export default function HowItWorksScreen() {
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.content}
+      >
         <View style={styles.headerBar}>
           <Pressable
             style={styles.backButton}
-            onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+            onPress={() =>
+              router.canGoBack() ? router.back() : router.replace('/')
+            }
           >
-            <Ionicons name="chevron-back-outline" size={20} color={colors.primary[600]} />
+            <Ionicons
+              name="chevron-back-outline"
+              size={20}
+              color={colors.primary[600]}
+            />
             <Text style={styles.backText}>Back</Text>
           </Pressable>
           <Text style={styles.headerTitle}>How it works</Text>
@@ -60,7 +74,10 @@ export default function HowItWorksScreen() {
 
         <View style={styles.tabsContainer}>
           <View style={styles.tabRow}>
-            <Pressable style={[styles.tab, styles.tabActive]} onPress={() => {}}>
+            <Pressable
+              style={[styles.tab, styles.tabActive]}
+              onPress={() => {}}
+            >
               <Text style={styles.tabLabel}>Customer</Text>
             </Pressable>
             <Pressable style={styles.tab} onPress={() => {}}>
@@ -79,7 +96,9 @@ export default function HowItWorksScreen() {
                   </View>
                   <View style={styles.stepBody}>
                     <Text style={styles.stepTitle}>{step.title}</Text>
-                    <Text style={styles.stepDescription}>{step.description}</Text>
+                    <Text style={styles.stepDescription}>
+                      {step.description}
+                    </Text>
                   </View>
                 </View>
               </Card>
@@ -88,7 +107,11 @@ export default function HowItWorksScreen() {
         </View>
 
         <View style={styles.infoBox}>
-          <Ionicons name="information-circle-outline" size={16} color={colors.text.secondary} />
+          <Ionicons
+            name="information-circle-outline"
+            size={16}
+            color={colors.text.secondary}
+          />
           <Text style={styles.infoText}>
             No booking payment required to make a direct call.
           </Text>

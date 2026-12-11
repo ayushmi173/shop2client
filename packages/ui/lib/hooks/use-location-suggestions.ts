@@ -1,7 +1,11 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { fetchLocationSuggestions, getMatchingCities, type LocationSuggestionItem } from '@/lib/location-suggestions';
+import {
+  fetchLocationSuggestions,
+  getMatchingCities,
+  type LocationSuggestionItem,
+} from '@/lib/location-suggestions';
 import { useDebouncedValue } from './use-debounced-value';
 
 const DEBOUNCE_MS = 350;
@@ -25,7 +29,9 @@ export function useLocationSuggestions(
   const enabled = options?.enabled ?? true;
   const debouncedQuery = useDebouncedValue(query.trim(), DEBOUNCE_MS);
 
-  const [apiSuggestions, setApiSuggestions] = useState<LocationSuggestionItem[]>([]);
+  const [apiSuggestions, setApiSuggestions] = useState<
+    LocationSuggestionItem[]
+  >([]);
   const [isLoading, setIsLoading] = useState(false);
 
   const staticSuggestions = getMatchingCities(query, 6);

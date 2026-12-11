@@ -43,8 +43,14 @@ function Row({
     >
       <span className="shrink-0 text-muted-foreground">{icon}</span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate font-medium text-foreground">{label}</span>
-        {hint && <span className="block truncate text-xs text-muted-foreground">{hint}</span>}
+        <span className="block truncate font-medium text-foreground">
+          {label}
+        </span>
+        {hint && (
+          <span className="block truncate text-xs text-muted-foreground">
+            {hint}
+          </span>
+        )}
       </span>
       {active && <Check className="size-4 shrink-0 text-primary" />}
     </button>
@@ -66,9 +72,10 @@ export function LocationPicker({
   const [locating, setLocating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const { apiSuggestions, staticSuggestions, isLoading } = useLocationSuggestions(query, {
-    enabled: open,
-  });
+  const { apiSuggestions, staticSuggestions, isLoading } =
+    useLocationSuggestions(query, {
+      enabled: open,
+    });
 
   useEffect(() => {
     if (!open) {
@@ -87,7 +94,9 @@ export function LocationPicker({
 
   const useCurrentLocation = () => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      setError('Your browser does not share location. Search for your city below.');
+      setError(
+        'Your browser does not share location. Search for your city below.',
+      );
       return;
     }
 
@@ -100,7 +109,9 @@ export function LocationPicker({
         setLocating(false);
 
         if (!place?.city) {
-          setError("We couldn't find your city from your location. Search for it below.");
+          setError(
+            "We couldn't find your city from your location. Search for it below.",
+          );
           return;
         }
 
@@ -121,7 +132,12 @@ export function LocationPicker({
   const groupingLabel = query.trim() ? 'Cities' : 'Popular cities';
 
   return (
-    <Dialog open={open} onOpenChange={(nextOpen) => { if (!nextOpen) onClose(); }}>
+    <Dialog
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) onClose();
+      }}
+    >
       <DialogContent className="max-w-md p-0">
         <DialogHeader className="px-5 py-4">
           <DialogTitle>Choose location</DialogTitle>
@@ -164,7 +180,9 @@ export function LocationPicker({
             />
 
             {isLoading && (
-              <p className="px-2 py-2 text-sm text-muted-foreground">Searching places…</p>
+              <p className="px-2 py-2 text-sm text-muted-foreground">
+                Searching places…
+              </p>
             )}
 
             {apiSuggestions.length > 0 && (

@@ -61,7 +61,8 @@ export class NotificationQueue implements OnModuleInit, OnModuleDestroy {
       this.config.get<string>('BULLMQ_REDIS_HOST') ||
       this.config.get<string>('REDIS_HOST', 'localhost');
     const port = Number(
-      this.config.get('BULLMQ_REDIS_PORT') ?? this.config.get('REDIS_PORT', 6379),
+      this.config.get('BULLMQ_REDIS_PORT') ??
+        this.config.get('REDIS_PORT', 6379),
     );
     const password =
       this.config.get<string>('BULLMQ_REDIS_PASSWORD') ||
@@ -98,19 +99,17 @@ export class NotificationQueue implements OnModuleInit, OnModuleDestroy {
   }
 
   async addBookingNotification(data: SendBookingNotificationData) {
-    await this.queue.add(
-      NotificationJobType.SEND_BOOKING_NOTIFICATION,
-      data,
-      { attempts: 3, backoff: { type: 'exponential', delay: 1000 } },
-    );
+    await this.queue.add(NotificationJobType.SEND_BOOKING_NOTIFICATION, data, {
+      attempts: 3,
+      backoff: { type: 'exponential', delay: 1000 },
+    });
   }
 
   async addBookingUpdate(data: SendBookingUpdateData) {
-    await this.queue.add(
-      NotificationJobType.SEND_BOOKING_UPDATE,
-      data,
-      { attempts: 3, backoff: { type: 'exponential', delay: 1000 } },
-    );
+    await this.queue.add(NotificationJobType.SEND_BOOKING_UPDATE, data, {
+      attempts: 3,
+      backoff: { type: 'exponential', delay: 1000 },
+    });
   }
 
   async addOTP(data: SendOTPData) {
@@ -124,10 +123,9 @@ export class NotificationQueue implements OnModuleInit, OnModuleDestroy {
   }
 
   async addPush(data: SendPushData) {
-    await this.queue.add(
-      NotificationJobType.SEND_PUSH_NOTIFICATION,
-      data,
-      { attempts: 3, backoff: { type: 'exponential', delay: 1000 } },
-    );
+    await this.queue.add(NotificationJobType.SEND_PUSH_NOTIFICATION, data, {
+      attempts: 3,
+      backoff: { type: 'exponential', delay: 1000 },
+    });
   }
 }

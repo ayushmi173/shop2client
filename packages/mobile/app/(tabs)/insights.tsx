@@ -1,12 +1,26 @@
 import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, RefreshControl, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  View,
+} from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { api } from '../../src/lib/api';
 import { useWorkerStore } from '../../src/stores/worker';
 import { colors } from '../../src/theme/colors';
-import { borderRadius, fontSize, fontWeight, spacing } from '../../src/theme/spacing';
+import {
+  borderRadius,
+  fontSize,
+  fontWeight,
+  spacing,
+} from '../../src/theme/spacing';
 
 interface CallStats {
   totalCalls: number;
@@ -29,7 +43,9 @@ export default function WorkerInsightsScreen() {
       // Keep the other insights independent from call logging.
     }
     try {
-      const profile = await api.get<{ leaderboardOptIn?: boolean }>('/workers/me/profile');
+      const profile = await api.get<{ leaderboardOptIn?: boolean }>(
+        '/workers/me/profile',
+      );
       setLeaderboardOptIn(Boolean(profile.data?.leaderboardOptIn));
     } catch {
       // Preference failures should not block the rest of Insights.
@@ -68,11 +84,18 @@ export default function WorkerInsightsScreen() {
     <SafeAreaView style={styles.container} edges={['top']}>
       <ScrollView
         contentContainerStyle={styles.content}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} />}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void refresh()}
+          />
+        }
       >
         <Text style={styles.eyebrow}>YOUR BUSINESS</Text>
         <Text style={styles.title}>Insights</Text>
-        <Text style={styles.subtitle}>See how requests and customer calls are coming in.</Text>
+        <Text style={styles.subtitle}>
+          See how requests and customer calls are coming in.
+        </Text>
 
         <Text style={styles.sectionTitle}>Customer calls</Text>
         <View style={styles.grid}>
@@ -86,7 +109,9 @@ export default function WorkerInsightsScreen() {
           <MetricCard
             icon="calendar-outline"
             label="Last 7 days"
-            value={loading || !callStats ? '—' : String(callStats.callsLast7Days)}
+            value={
+              loading || !callStats ? '—' : String(callStats.callsLast7Days)
+            }
             tint={colors.primary[50]}
             iconColor={colors.primary[600]}
           />
@@ -101,7 +126,8 @@ export default function WorkerInsightsScreen() {
           <View style={styles.preferenceCopy}>
             <Text style={styles.preferenceTitle}>Great Work leaderboard</Text>
             <Text style={styles.note}>
-              Opt in to show your profile and recent work stats on public weekly, monthly and yearly boards. You can opt out anytime.
+              Opt in to show your profile and recent work stats on public
+              weekly, monthly and yearly boards. You can opt out anytime.
             </Text>
           </View>
           <Switch
@@ -109,7 +135,10 @@ export default function WorkerInsightsScreen() {
             onValueChange={(value) => void toggleLeaderboard(value)}
             disabled={savingLeaderboard}
             accessibilityLabel="Show me on the Great Work leaderboard"
-            trackColor={{ false: colors.secondary[200], true: colors.primary[300] }}
+            trackColor={{
+              false: colors.secondary[200],
+              true: colors.primary[300],
+            }}
             thumbColor={leaderboardOptIn ? colors.primary[600] : colors.white}
           />
         </View>
@@ -250,6 +279,10 @@ const styles = StyleSheet.create({
     backgroundColor: colors.white,
   },
   preferenceCopy: { flex: 1 },
-  preferenceTitle: { color: colors.text.primary, fontSize: fontSize.sm, fontWeight: fontWeight.semibold },
+  preferenceTitle: {
+    color: colors.text.primary,
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.semibold,
+  },
   loading: { padding: spacing.lg },
 });

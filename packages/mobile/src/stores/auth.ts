@@ -9,12 +9,22 @@ interface AuthState {
   appMode: 'USER' | 'WORKER';
   isLoading: boolean;
   isAuthenticated: boolean;
-  
+
   // Actions
   initialize: () => Promise<void>;
-  sendOTP: (phone: string) => Promise<{ success: boolean; message?: string; devOtp?: string }>;
-  verifyOTP: (phone: string, otp: string) => Promise<{ success: boolean; isNewUser?: boolean; message?: string }>;
-  updateProfile: (data: { firstName: string; lastName?: string; email?: string; avatarUrl?: string }) => Promise<boolean>;
+  sendOTP: (
+    phone: string,
+  ) => Promise<{ success: boolean; message?: string; devOtp?: string }>;
+  verifyOTP: (
+    phone: string,
+    otp: string,
+  ) => Promise<{ success: boolean; isNewUser?: boolean; message?: string }>;
+  updateProfile: (data: {
+    firstName: string;
+    lastName?: string;
+    email?: string;
+    avatarUrl?: string;
+  }) => Promise<boolean>;
   logout: () => Promise<void>;
   setUser: (user: User | null) => void;
   setAppMode: (mode: 'USER' | 'WORKER') => Promise<void>;
@@ -73,7 +83,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
       const token = await api.getAccessToken();
       const userJson = await safeGetItem(USER_KEY);
-      
+
       if (token && userJson) {
         try {
           const user = JSON.parse(userJson);
@@ -82,8 +92,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             user.role === 'WORKER' && savedMode === 'USER'
               ? 'USER'
               : user.role === 'WORKER'
-                ? 'WORKER'
-                : 'USER';
+              ? 'WORKER'
+              : 'USER';
           set({ user, appMode, isAuthenticated: true, isLoading: false });
         } catch {
           set({ isLoading: false });
@@ -101,40 +111,57 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     try {
       // The API returns the code as `data.otp` only when the SMS provider is
       // not live (development or mock), so the app can show it on screen.
-      const response = await api.post<{ expiresIn: number; otp?: string }>('/auth/otp/send', { phone });
-      return { success: response.success, message: response.message, devOtp: response.data?.otp };
+      const response = await api.post<{ expiresIn: number; otp?: string }>(
+        '/auth/otp/send',
+        {
+          phone,
+        },
+      );
+      return {
+        success: response.success,
+        message: response.message,
+        devOtp: response.data?.otp,
+      };
     } catch (error: any) {
-      return { 
-        success: false, 
-        message: error.error?.message || 'Failed to send OTP' 
+      return {
+        success: false,
+        message: error.error?.message || 'Failed to send OTP',
       };
     }
   },
 
   verifyOTP: async (phone: string, otp: string) => {
     try {
-      const response = await api.post<AuthResponse>('/auth/otp/verify', { phone, otp });
-      
+      const response = await api.post<AuthResponse>('/auth/otp/verify', {
+        phone,
+        otp,
+      });
+
       if (response.success && response.data) {
         const { user, tokens, isNewUser } = response.data;
-        
+
         await api.setAccessToken(tokens.accessToken, tokens.refreshToken);
         await safeSetItem(USER_KEY, JSON.stringify(user));
-        
+
         const appMode = user.role === 'WORKER' ? 'WORKER' : 'USER';
         await safeSetItem(APP_MODE_KEY, appMode);
         set({ user, appMode, isAuthenticated: true });
-        
+
         return { success: true, isNewUser };
       }
-      
-      return { success: false, message: 'Invalid or expired OTP. Please check the code and try again.' };
+
+      return {
+        success: false,
+        message: 'Invalid or expired OTP. Please check the code and try again.',
+      };
     } catch (error: any) {
       // Keep the API reason so the OTP screen can show it.
       return {
         success: false,
         message:
-          error?.error?.message || error?.message || 'Could not verify the code. Please try again.',
+          error?.error?.message ||
+          error?.message ||
+          'Could not verify the code. Please try again.',
       };
     }
   },
@@ -142,14 +169,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   updateProfile: async (data) => {
     try {
       const response = await api.put<User>('/auth/me', data);
-      
+
       if (response.success && response.data) {
         const user = response.data;
         await safeSetItem(USER_KEY, JSON.stringify(user));
         set({ user });
         return true;
       }
-      
+
       return false;
     } catch {
       return false;
@@ -158,7 +185,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   logout: async () => {
     try {
-      await api.post('/auth/logout', { refreshToken: await api.getRefreshToken() });
+      await api.post('/auth/logout', {
+        refreshToken: await api.getRefreshToken(),
+      });
     } catch {
       // Ignore logout errors
     } finally {
@@ -192,5 +221,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
 api.setAuthExpiredHandler(() => {
   safeRemoveItem(USER_KEY);
-  useAuthStore.setState({ user: null, isAuthenticated: false, isLoading: false });
+  useAuthStore.setState({
+    user: null,
+    isAuthenticated: false,
+    isLoading: false,
+  });
 });

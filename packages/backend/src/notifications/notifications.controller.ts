@@ -10,7 +10,12 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { Observable } from 'rxjs';
-import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiOperation,
+  ApiQuery,
+  ApiTags,
+} from '@nestjs/swagger';
 import { User } from '@prisma/client';
 import { NotificationsService } from './notifications.service';
 import { RealtimeEventsService } from './realtime-events.service';
@@ -28,7 +33,10 @@ export class NotificationsController {
   ) {}
 
   @Sse('stream')
-  @ApiOperation({ summary: 'Real-time Server-Sent Events stream for notifications and messages' })
+  @ApiOperation({
+    summary:
+      'Real-time Server-Sent Events stream for notifications and messages',
+  })
   stream(@CurrentUser() user: User): Observable<MessageEvent> {
     return this.realtimeEvents.subscribeForUser(user.id);
   }
@@ -49,7 +57,9 @@ export class NotificationsController {
     const result = await this.notificationsService.list(
       user.id,
       Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1,
-      Number.isFinite(parsedLimit) && parsedLimit > 0 ? Math.min(50, parsedLimit) : 20,
+      Number.isFinite(parsedLimit) && parsedLimit > 0
+        ? Math.min(50, parsedLimit)
+        : 20,
       unread === 'true',
     );
 

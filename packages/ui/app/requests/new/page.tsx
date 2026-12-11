@@ -73,7 +73,12 @@ function toIsoDate(date: Date) {
 function NewRequestPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { isAuthenticated, isLoading: authLoading, hydrated, user } = useAuthStore();
+  const {
+    isAuthenticated,
+    isLoading: authLoading,
+    hydrated,
+    user,
+  } = useAuthStore();
   const workerParam = searchParams.get('worker');
   const slotParam = searchParams.get('slot');
   const dateParam = searchParams.get('date');
@@ -92,14 +97,25 @@ function NewRequestPage() {
   const [customTime, setCustomTime] = useState('');
   const [duration, setDuration] = useState(2);
   const [address, setAddress] = useState('');
-  const [coords, setCoords] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [coords, setCoords] = useState<{
+    latitude: number;
+    longitude: number;
+  } | null>(null);
   const [locating, setLocating] = useState(false);
   const [title, setTitle] = useState('');
-  const [urgency, setUrgency] = useState<'NORMAL' | 'URGENT' | 'EMERGENCY'>('NORMAL');
-  const [selectedProfessionId, setSelectedProfessionId] = useState(professionParam || '');
+  const [urgency, setUrgency] = useState<'NORMAL' | 'URGENT' | 'EMERGENCY'>(
+    'NORMAL',
+  );
+  const [selectedProfessionId, setSelectedProfessionId] = useState(
+    professionParam || '',
+  );
   const [description, setDescription] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState<'ONLINE' | 'LATER'>('LATER');
-  const [verificationMode, setVerificationMode] = useState<'VERIFIED' | 'QUICK'>('VERIFIED');
+  const [paymentMethod, setPaymentMethod] = useState<'ONLINE' | 'LATER'>(
+    'LATER',
+  );
+  const [verificationMode, setVerificationMode] = useState<
+    'VERIFIED' | 'QUICK'
+  >('VERIFIED');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -157,13 +173,15 @@ function NewRequestPage() {
   const { data: savedAddresses = [] } = useQuery({
     queryKey: ['saved-addresses'],
     queryFn: async () => {
-      const res = await api.get<Array<{
-        id: string;
-        label: string;
-        address: string;
-        latitude?: number | null;
-        longitude?: number | null;
-      }>>('/api/v1/auth/addresses');
+      const res = await api.get<
+        Array<{
+          id: string;
+          label: string;
+          address: string;
+          latitude?: number | null;
+          longitude?: number | null;
+        }>
+      >('/api/v1/auth/addresses');
       return Array.isArray(res.data) ? res.data : [];
     },
     enabled: isAuthenticated,
@@ -172,7 +190,9 @@ function NewRequestPage() {
   const { data: professions = [] } = useQuery({
     queryKey: ['professions-list'],
     queryFn: async () => {
-      const response = await api.get<Array<{ id: string; name: string; slug: string }>>('/api/v1/professions');
+      const response = await api.get<
+        Array<{ id: string; name: string; slug: string }>
+      >('/api/v1/professions');
       return response.data ?? [];
     },
     enabled: !workerParam,
@@ -187,7 +207,9 @@ function NewRequestPage() {
   const { data: worker, isLoading } = useQuery({
     queryKey: ['worker-booking', workerParam],
     queryFn: async () => {
-      const response = await api.get<WorkerDetail>(`/api/v1/workers/${workerParam}`);
+      const response = await api.get<WorkerDetail>(
+        `/api/v1/workers/${workerParam}`,
+      );
       return response.data;
     },
     enabled: Boolean(workerParam),
@@ -213,7 +235,10 @@ function NewRequestPage() {
       const [hour, minute] = slot.startTime.split(':').map(Number);
       const date = new Date();
       date.setHours(hour, minute ?? 0, 0, 0);
-      const label = date.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+      const label = date.toLocaleTimeString('en-IN', {
+        hour: 'numeric',
+        minute: '2-digit',
+      });
       unique.set(label, { label, value: `${slot.startTime}-${slot.endTime}` });
     }
     return Array.from(unique.values());
@@ -222,7 +247,10 @@ function NewRequestPage() {
   useEffect(() => {
     // A custom time is not in the published list, so keep it as it is.
     if (selectedTime === 'custom') return;
-    if (timeOptions.length > 0 && !timeOptions.some((option) => option.value === selectedTime)) {
+    if (
+      timeOptions.length > 0 &&
+      !timeOptions.some((option) => option.value === selectedTime)
+    ) {
       setSelectedTime(timeOptions[0].value);
     } else if (timeOptions.length === 0) {
       setSelectedTime('');
@@ -242,7 +270,9 @@ function NewRequestPage() {
     }
     const time = raw.split('-').slice(1).join('-');
     if (time) {
-      const matching = timeOptions.find((option) => option.value.startsWith(time));
+      const matching = timeOptions.find((option) =>
+        option.value.startsWith(time),
+      );
       setSelectedTime(matching?.value ?? '');
     }
   }, [slotParam, selectedTime, timeOptions]);
@@ -272,12 +302,15 @@ function NewRequestPage() {
     }
   }, []);
 
-  const primary = worker?.professions.find((p) => p.isPrimary) ?? worker?.professions[0];
+  const primary =
+    worker?.professions.find((p) => p.isPrimary) ?? worker?.professions[0];
 
   useEffect(() => {
     if (!worker?.professions.length) return;
     const matched = professionParam
-      ? worker.professions.find((p) => p.id === professionParam || p.slug === professionParam)
+      ? worker.professions.find(
+          (p) => p.id === professionParam || p.slug === professionParam,
+        )
       : undefined;
     setSelectedProfessionId((prev) => {
       if (prev && worker.professions.some((p) => p.id === prev)) return prev;
@@ -288,7 +321,8 @@ function NewRequestPage() {
   const hourlyRate = worker?.hourlyRate ?? 0;
   const total = hourlyRate * duration;
   const minimumCharge = worker?.minimumCharge ?? 0;
-  const estimatedTotal = worker && hourlyRate > 0 ? Math.max(total, minimumCharge) : total;
+  const estimatedTotal =
+    worker && hourlyRate > 0 ? Math.max(total, minimumCharge) : total;
 
   const handleUseCurrentLocation = () => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
@@ -302,11 +336,16 @@ function NewRequestPage() {
         const { latitude, longitude } = pos.coords;
         setCoords({ latitude, longitude });
         const place = await reverseGeocode(latitude, longitude);
-        setAddress(place?.displayName || `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`);
+        setAddress(
+          place?.displayName ||
+            `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`,
+        );
         setLocating(false);
       },
       () => {
-        setError('Could not access your location. Please enter your address manually.');
+        setError(
+          'Could not access your location. Please enter your address manually.',
+        );
         setLocating(false);
       },
       { enableHighAccuracy: true, timeout: 10000 },
@@ -318,7 +357,14 @@ function NewRequestPage() {
       try {
         sessionStorage.setItem(
           'mistripe:booking-draft',
-          JSON.stringify({ address, title, description, duration, urgency, paymentMethod }),
+          JSON.stringify({
+            address,
+            title,
+            description,
+            duration,
+            urgency,
+            paymentMethod,
+          }),
         );
       } catch {
         // Ignore storage errors
@@ -329,7 +375,9 @@ function NewRequestPage() {
       return;
     }
     if (!worker && workerParam) return;
-    const targetProfessionId = worker ? (selectedProfessionId || primary?.id) : selectedProfessionId;
+    const targetProfessionId = worker
+      ? selectedProfessionId || primary?.id
+      : selectedProfessionId;
     if (!targetProfessionId) {
       setError('Please select a service category.');
       return;
@@ -360,26 +408,40 @@ function NewRequestPage() {
         primary?.name ??
         professions.find((p) => p.id === targetProfessionId)?.name ??
         'service';
-      const durationNote = `Estimated duration: ${duration} ${duration === 1 ? 'hour' : 'hours'}.`;
-      const response = await api.post<{ id: string }>('/api/v1/service-requests', {
-        ...(worker ? { workerId: worker.userId } : {}),
-        professionId: targetProfessionId,
-        title: title.trim() || `Service request for ${professionName}`,
-        description: `${description.trim()}\n\n${durationNote}`,
-        preferredDate: toIsoDate(selectedDate),
-        preferredTimeSlot:
-          selectedTime === 'custom' ? customTime || undefined : selectedTime || undefined,
-        urgency,
-        verificationMode,
-        serviceAddress: address.trim(),
-        ...(coords ? { serviceLatitude: coords.latitude, serviceLongitude: coords.longitude } : {}),
-        ...(sitePhotos.length > 0 ? { sitePhotos } : {}),
-        paymentMethod: worker ? paymentMethod : 'LATER',
-      });
+      const durationNote = `Estimated duration: ${duration} ${
+        duration === 1 ? 'hour' : 'hours'
+      }.`;
+      const response = await api.post<{ id: string }>(
+        '/api/v1/service-requests',
+        {
+          ...(worker ? { workerId: worker.userId } : {}),
+          professionId: targetProfessionId,
+          title: title.trim() || `Service request for ${professionName}`,
+          description: `${description.trim()}\n\n${durationNote}`,
+          preferredDate: toIsoDate(selectedDate),
+          preferredTimeSlot:
+            selectedTime === 'custom'
+              ? customTime || undefined
+              : selectedTime || undefined,
+          urgency,
+          verificationMode,
+          serviceAddress: address.trim(),
+          ...(coords
+            ? {
+                serviceLatitude: coords.latitude,
+                serviceLongitude: coords.longitude,
+              }
+            : {}),
+          ...(sitePhotos.length > 0 ? { sitePhotos } : {}),
+          paymentMethod: worker ? paymentMethod : 'LATER',
+        },
+      );
 
       bookingId = response.data?.id;
       if (!response.success || !bookingId) {
-        throw { error: { message: 'Could not create the booking. Please try again.' } };
+        throw {
+          error: { message: 'Could not create the booking. Please try again.' },
+        };
       }
 
       if (paymentMethod !== 'ONLINE') {
@@ -406,7 +468,9 @@ function NewRequestPage() {
         name: 'MistriPe',
         description: order.description,
         prefill: {
-          name: user ? `${user.firstName} ${user.lastName ?? ''}`.trim() : undefined,
+          name: user
+            ? `${user.firstName} ${user.lastName ?? ''}`.trim()
+            : undefined,
           contact: user?.phone ?? undefined,
         },
       });
@@ -460,7 +524,9 @@ function NewRequestPage() {
   }
 
   const isBroadcast = !worker;
-  const name = worker ? `${worker.user.firstName} ${worker.user.lastName ?? ''}`.trim() : 'Nearby verified pros';
+  const name = worker
+    ? `${worker.user.firstName} ${worker.user.lastName ?? ''}`.trim()
+    : 'Nearby verified pros';
 
   return (
     <main className="mx-auto w-full max-w-7xl px-4 pb-32 pt-3 sm:p-8 lg:pb-8">
@@ -480,25 +546,38 @@ function NewRequestPage() {
         </h1>
       </header>
 
-      <nav aria-label="Breadcrumb" className="mb-6 hidden flex-wrap items-center gap-1 text-sm sm:flex">
-        <Link href="/workers" className="text-muted-foreground hover:text-foreground">
+      <nav
+        aria-label="Breadcrumb"
+        className="mb-6 hidden flex-wrap items-center gap-1 text-sm sm:flex"
+      >
+        <Link
+          href="/workers"
+          className="text-muted-foreground hover:text-foreground"
+        >
           Discover
         </Link>
         <ChevronRight className="h-4 w-4 text-muted-foreground" />
         {worker ? (
           <>
-            <Link href={`/worker/${worker.id}`} className="text-muted-foreground hover:text-foreground">
+            <Link
+              href={`/worker/${worker.id}`}
+              className="text-muted-foreground hover:text-foreground"
+            >
               {name}
             </Link>
             <ChevronRight className="h-4 w-4 text-muted-foreground" />
           </>
         ) : null}
-        <span className="font-medium">{isBroadcast ? 'Broadcast lead' : 'Book service'}</span>
+        <span className="font-medium">
+          {isBroadcast ? 'Broadcast lead' : 'Book service'}
+        </span>
       </nav>
 
       <div className="mb-6 sm:mb-8">
         <h1 className="hidden text-3xl font-semibold tracking-tight sm:block">
-          {isBroadcast ? 'Post an open job to nearby pros' : 'Book your service'}
+          {isBroadcast
+            ? 'Post an open job to nearby pros'
+            : 'Book your service'}
         </h1>
         <p className="text-sm text-muted-foreground sm:mt-2 sm:text-base">
           {isBroadcast
@@ -514,7 +593,11 @@ function NewRequestPage() {
               <CardContent className="flex flex-col gap-4 p-5">
                 <div className="flex items-center gap-4">
                   {worker.user.avatarUrl ? (
-                    <img src={worker.user.avatarUrl} alt={name} className="h-16 w-16 rounded-lg object-cover" />
+                    <img
+                      src={worker.user.avatarUrl}
+                      alt={name}
+                      className="h-16 w-16 rounded-lg object-cover"
+                    />
                   ) : (
                     <div className="flex h-16 w-16 items-center justify-center rounded-lg bg-primary/10 text-xl font-semibold text-primary">
                       {name.charAt(0)}
@@ -523,9 +606,14 @@ function NewRequestPage() {
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <h2 className="text-base font-semibold">{name}</h2>
-                      {worker.verificationStatus === 'VERIFIED' && <VerifiedBadge size={16} />}
+                      {worker.verificationStatus === 'VERIFIED' && (
+                        <VerifiedBadge size={16} />
+                      )}
                       {!worker.isAvailable && (
-                        <Badge variant="outline" className="border-amber-500/40 text-amber-700 dark:text-amber-300">
+                        <Badge
+                          variant="outline"
+                          className="border-amber-500/40 text-amber-700 dark:text-amber-300"
+                        >
                           Currently unavailable
                         </Badge>
                       )}
@@ -533,17 +621,25 @@ function NewRequestPage() {
                     <div className="mt-1 flex flex-wrap items-center gap-1 text-sm text-muted-foreground">
                       <Star className="h-4 w-4 fill-chart-3 text-chart-3" />
                       <span className="font-medium text-foreground">
-                        {worker.averageRating ? worker.averageRating.toFixed(1) : 'New'}
+                        {worker.averageRating
+                          ? worker.averageRating.toFixed(1)
+                          : 'New'}
                       </span>
                       <span>({worker.totalReviews})</span>
                       <span className="px-1">·</span>
-                      <span>{worker.hourlyRate != null ? `₹${Math.round(worker.hourlyRate)}/hr` : 'Rate on request'}</span>
+                      <span>
+                        {worker.hourlyRate != null
+                          ? `₹${Math.round(worker.hourlyRate)}/hr`
+                          : 'Rate on request'}
+                      </span>
                     </div>
                   </div>
                 </div>
                 {worker.professions.length > 1 && (
                   <Field>
-                    <FieldLabel htmlFor="worker-profession">Service needed</FieldLabel>
+                    <FieldLabel htmlFor="worker-profession">
+                      Service needed
+                    </FieldLabel>
                     <Select
                       id="worker-profession"
                       value={selectedProfessionId}
@@ -559,17 +655,19 @@ function NewRequestPage() {
                 <Field>
                   <FieldLabel>Urgency</FieldLabel>
                   <div className="mt-1.5 flex flex-wrap gap-2">
-                    {(['NORMAL', 'URGENT', 'EMERGENCY'] as const).map((level) => (
-                      <Button
-                        key={level}
-                        type="button"
-                        size="sm"
-                        variant={urgency === level ? 'default' : 'outline'}
-                        onClick={() => setUrgency(level)}
-                      >
-                        {level}
-                      </Button>
-                    ))}
+                    {(['NORMAL', 'URGENT', 'EMERGENCY'] as const).map(
+                      (level) => (
+                        <Button
+                          key={level}
+                          type="button"
+                          size="sm"
+                          variant={urgency === level ? 'default' : 'outline'}
+                          onClick={() => setUrgency(level)}
+                        >
+                          {level}
+                        </Button>
+                      ),
+                    )}
                   </div>
                 </Field>
               </CardContent>
@@ -578,7 +676,9 @@ function NewRequestPage() {
             <Card className="rounded-xl border-border shadow-none">
               <CardContent className="flex flex-col gap-4 p-5">
                 <Field>
-                  <FieldLabel htmlFor="broadcast-profession">Service category</FieldLabel>
+                  <FieldLabel htmlFor="broadcast-profession">
+                    Service category
+                  </FieldLabel>
                   <Select
                     id="broadcast-profession"
                     value={selectedProfessionId}
@@ -593,24 +693,29 @@ function NewRequestPage() {
                 <Field>
                   <FieldLabel>Urgency</FieldLabel>
                   <div className="mt-1.5 flex gap-2">
-                    {(['NORMAL', 'URGENT', 'EMERGENCY'] as const).map((level) => (
-                      <Button
-                        key={level}
-                        type="button"
-                        size="sm"
-                        variant={urgency === level ? 'default' : 'outline'}
-                        onClick={() => setUrgency(level)}
-                      >
-                        {level}
-                      </Button>
-                    ))}
+                    {(['NORMAL', 'URGENT', 'EMERGENCY'] as const).map(
+                      (level) => (
+                        <Button
+                          key={level}
+                          type="button"
+                          size="sm"
+                          variant={urgency === level ? 'default' : 'outline'}
+                          onClick={() => setUrgency(level)}
+                        >
+                          {level}
+                        </Button>
+                      ),
+                    )}
                   </div>
                 </Field>
               </CardContent>
             </Card>
           )}
 
-          <section aria-labelledby="choose-date" className="flex flex-col gap-3">
+          <section
+            aria-labelledby="choose-date"
+            className="flex flex-col gap-3"
+          >
             <div className="flex items-center justify-between gap-3">
               <h2 id="choose-date" className="text-lg font-semibold">
                 Choose a date
@@ -619,7 +724,12 @@ function NewRequestPage() {
                 <Button
                   type="button"
                   size="sm"
-                  variant={selectedDate && toIsoDate(selectedDate) === toIsoDate(new Date()) ? 'default' : 'outline'}
+                  variant={
+                    selectedDate &&
+                    toIsoDate(selectedDate) === toIsoDate(new Date())
+                      ? 'default'
+                      : 'outline'
+                  }
                   onClick={() => setSelectedDate(new Date())}
                 >
                   Today
@@ -630,7 +740,10 @@ function NewRequestPage() {
                   variant={(() => {
                     const tmr = new Date();
                     tmr.setDate(tmr.getDate() + 1);
-                    return selectedDate && toIsoDate(selectedDate) === toIsoDate(tmr) ? 'default' : 'outline';
+                    return selectedDate &&
+                      toIsoDate(selectedDate) === toIsoDate(tmr)
+                      ? 'default'
+                      : 'outline';
                   })()}
                   onClick={() => {
                     const tmr = new Date();
@@ -663,7 +776,9 @@ function NewRequestPage() {
                 {timeOptions.map((time) => (
                   <Button
                     key={time.value}
-                    variant={selectedTime === time.value ? 'default' : 'outline'}
+                    variant={
+                      selectedTime === time.value ? 'default' : 'outline'
+                    }
                     className="h-11 flex-1"
                     onClick={() => setSelectedTime(time.value)}
                   >
@@ -681,13 +796,18 @@ function NewRequestPage() {
             ) : (
               <p className="rounded-lg bg-muted px-3 py-3 text-sm text-muted-foreground">
                 {slots.length === 0
-                  ? `${worker?.user.firstName ?? 'This professional'} hasn't published availability yet. You can still pick a custom time.`
+                  ? `${
+                      worker?.user.firstName ?? 'This professional'
+                    } hasn't published availability yet. You can still pick a custom time.`
                   : 'No published times on this date. You can still pick a custom time.'}
               </p>
             )}
             {selectedTime === 'custom' && (
               <div className="rounded-xl border border-border bg-card p-4">
-                <label htmlFor="custom-start-time" className="text-sm font-medium">
+                <label
+                  htmlFor="custom-start-time"
+                  className="text-sm font-medium"
+                >
                   Your preferred start time
                 </label>
                 <Input
@@ -787,12 +907,20 @@ function NewRequestPage() {
                         key={saved.id}
                         type="button"
                         size="sm"
-                        variant={address === saved.address ? 'default' : 'outline'}
+                        variant={
+                          address === saved.address ? 'default' : 'outline'
+                        }
                         className="h-7 rounded-full px-3 text-xs"
                         onClick={() => {
                           setAddress(saved.address);
-                          if (typeof saved.latitude === 'number' && typeof saved.longitude === 'number') {
-                            setCoords({ latitude: saved.latitude, longitude: saved.longitude });
+                          if (
+                            typeof saved.latitude === 'number' &&
+                            typeof saved.longitude === 'number'
+                          ) {
+                            setCoords({
+                              latitude: saved.latitude,
+                              longitude: saved.longitude,
+                            });
                           } else {
                             setCoords(null);
                           }
@@ -829,7 +957,9 @@ function NewRequestPage() {
                   id="service-description"
                   value={description}
                   onChange={(event) => setDescription(event.target.value)}
-                  placeholder={`e.g. ${primary?.name ?? 'Service'} visit for a repair`}
+                  placeholder={`e.g. ${
+                    primary?.name ?? 'Service'
+                  } visit for a repair`}
                   className="mt-2 min-h-28 rounded-xl"
                 />
                 <p className="mt-1.5 text-xs text-muted-foreground">
@@ -861,7 +991,9 @@ function NewRequestPage() {
                         type="button"
                         aria-label={`Remove site photo ${idx + 1}`}
                         onClick={() =>
-                          setSitePhotos((prev) => prev.filter((_, i) => i !== idx))
+                          setSitePhotos((prev) =>
+                            prev.filter((_, i) => i !== idx),
+                          )
                         }
                         className="absolute right-1 top-1 inline-flex size-5 items-center justify-center rounded-full bg-black/70 text-white hover:bg-black"
                       >
@@ -892,7 +1024,8 @@ function NewRequestPage() {
                   )}
                 </div>
                 <p className="mt-1.5 text-xs text-muted-foreground">
-                  Upload up to 4 photos of the issue so pros can give accurate quotes.
+                  Upload up to 4 photos of the issue so pros can give accurate
+                  quotes.
                 </p>
               </Field>
             </CardContent>
@@ -906,8 +1039,8 @@ function NewRequestPage() {
               <div className="flex items-center justify-between gap-4 text-sm text-muted-foreground">
                 <span>Estimated labour</span>
                 <span>
-                  ₹{Math.round(hourlyRate)} × {duration} {duration === 1 ? 'hour' : 'hours'} = ₹
-                  {Math.round(total)}
+                  ₹{Math.round(hourlyRate)} × {duration}{' '}
+                  {duration === 1 ? 'hour' : 'hours'} = ₹{Math.round(total)}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-4 text-sm text-muted-foreground">
@@ -921,71 +1054,150 @@ function NewRequestPage() {
                 </div>
               )}
               <Separator />
-               <div className="flex items-center justify-between gap-4">
-                 <span className="text-sm font-medium">Estimated service amount</span>
-                 <span className="text-xl font-semibold">₹{Math.round(estimatedTotal)}</span>
-               </div>
-               <p className="text-sm text-muted-foreground">
-                 The final amount is confirmed with the professional before work begins.
-               </p>
+              <div className="flex items-center justify-between gap-4">
+                <span className="text-sm font-medium">
+                  Estimated service amount
+                </span>
+                <span className="text-xl font-semibold">
+                  ₹{Math.round(estimatedTotal)}
+                </span>
+              </div>
+              <p className="text-sm text-muted-foreground">
+                The final amount is confirmed with the professional before work
+                begins.
+              </p>
 
+              <div className="flex items-end justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-semibold">Payment preference</h3>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Choose how you want to settle this booking.
+                  </p>
+                </div>
+                <Wallet className="size-5 text-muted-foreground" />
+              </div>
+              <div className="grid grid-cols-1 gap-3">
+                {[
+                  {
+                    id: 'ONLINE' as const,
+                    icon: CreditCard,
+                    title: 'Pay online now',
+                    description: 'UPI, cards or netbanking via Razorpay',
+                    disabled: Math.round(total) < 1,
+                  },
+                  {
+                    id: 'LATER' as const,
+                    icon: Wallet,
+                    title: 'Pay after the service',
+                    description: 'Pay the professional by cash or UPI',
+                    disabled: false,
+                  },
+                ].map((option) => {
+                  const selected = paymentMethod === option.id;
+                  const Icon = option.icon;
+                  return (
+                    <button
+                      key={option.id}
+                      type="button"
+                      aria-pressed={selected}
+                      disabled={option.disabled}
+                      onClick={() => setPaymentMethod(option.id)}
+                      className={`flex min-h-[68px] items-center gap-3 rounded-xl border px-3.5 py-3 text-left transition-colors ${
+                        selected
+                          ? 'border-primary bg-primary/5 ring-1 ring-primary/20'
+                          : 'border-border bg-background hover:border-primary/40 hover:bg-muted/30'
+                      } ${
+                        option.disabled ? 'cursor-not-allowed opacity-50' : ''
+                      }`}
+                    >
+                      <span
+                        className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${
+                          selected
+                            ? 'bg-primary text-primary-foreground'
+                            : 'bg-muted text-muted-foreground'
+                        }`}
+                      >
+                        <Icon className="size-4" />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm font-medium">
+                          {option.title}
+                        </span>
+                        <span className="mt-0.5 block text-xs text-muted-foreground">
+                          {option.description}
+                        </span>
+                      </span>
+                      <span
+                        className={`flex size-5 shrink-0 items-center justify-center rounded-full border ${
+                          selected
+                            ? 'border-primary bg-primary text-primary-foreground'
+                            : 'border-border'
+                        }`}
+                      >
+                        {selected && <Check className="size-3.5" />}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              {paymentMethod === 'ONLINE' && Math.round(total) < 1 && (
+                <p className="text-xs text-muted-foreground">
+                  Online payment needs an hourly rate. Ask the professional to
+                  quote a price first.
+                </p>
+              )}
+
+              <Separator />
+              <div>
                 <div className="flex items-end justify-between gap-3">
                   <div>
-                    <h3 className="text-sm font-semibold">Payment preference</h3>
+                    <h3 className="text-sm font-semibold">Service safety</h3>
                     <p className="mt-1 text-xs text-muted-foreground">
-                      Choose how you want to settle this booking.
+                      OTPs help both sides verify the start and finish of the
+                      job.
                     </p>
                   </div>
-                  <Wallet className="size-5 text-muted-foreground" />
+                  <CheckCircle className="size-5 text-primary" />
                 </div>
-                <div className="grid grid-cols-1 gap-3">
+                <div className="mt-3 grid grid-cols-1 gap-3">
                   {[
                     {
-                      id: 'ONLINE' as const,
-                      icon: CreditCard,
-                      title: 'Pay online now',
-                      description: 'UPI, cards or netbanking via Razorpay',
-                      disabled: Math.round(total) < 1,
+                      id: 'VERIFIED' as const,
+                      title: 'Verified mode',
+                      description: 'Check-in and check-out OTPs required',
                     },
                     {
-                      id: 'LATER' as const,
-                      icon: Wallet,
-                      title: 'Pay after the service',
-                      description: 'Pay the professional by cash or UPI',
-                      disabled: false,
+                      id: 'QUICK' as const,
+                      title: 'Quick mode',
+                      description: 'Skip OTPs; timestamps are still recorded',
                     },
                   ].map((option) => {
-                    const selected = paymentMethod === option.id;
-                    const Icon = option.icon;
+                    const selected = verificationMode === option.id;
                     return (
                       <button
                         key={option.id}
                         type="button"
                         aria-pressed={selected}
-                        disabled={option.disabled}
-                        onClick={() => setPaymentMethod(option.id)}
-                        className={`flex min-h-[68px] items-center gap-3 rounded-xl border px-3.5 py-3 text-left transition-colors ${
+                        onClick={() => setVerificationMode(option.id)}
+                        className={`flex min-h-[62px] items-center gap-3 rounded-xl border px-3.5 py-3 text-left transition-colors ${
                           selected
                             ? 'border-primary bg-primary/5 ring-1 ring-primary/20'
                             : 'border-border bg-background hover:border-primary/40 hover:bg-muted/30'
-                        } ${option.disabled ? 'cursor-not-allowed opacity-50' : ''}`}
+                        }`}
                       >
-                        <span
-                          className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${
-                            selected ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'
-                          }`}
-                        >
-                          <Icon className="size-4" />
-                        </span>
                         <span className="min-w-0 flex-1">
-                          <span className="block text-sm font-medium">{option.title}</span>
+                          <span className="block text-sm font-medium">
+                            {option.title}
+                          </span>
                           <span className="mt-0.5 block text-xs text-muted-foreground">
                             {option.description}
                           </span>
                         </span>
                         <span
                           className={`flex size-5 shrink-0 items-center justify-center rounded-full border ${
-                            selected ? 'border-primary bg-primary text-primary-foreground' : 'border-border'
+                            selected
+                              ? 'border-primary bg-primary text-primary-foreground'
+                              : 'border-border'
                           }`}
                         >
                           {selected && <Check className="size-3.5" />}
@@ -994,70 +1206,12 @@ function NewRequestPage() {
                     );
                   })}
                 </div>
-               {paymentMethod === 'ONLINE' && Math.round(total) < 1 && (
-                 <p className="text-xs text-muted-foreground">
-                   Online payment needs an hourly rate. Ask the professional to quote a price first.
-                 </p>
-               )}
-
-              <Separator />
-              <div>
-                 <div className="flex items-end justify-between gap-3">
-                   <div>
-                     <h3 className="text-sm font-semibold">Service safety</h3>
-                     <p className="mt-1 text-xs text-muted-foreground">
-                       OTPs help both sides verify the start and finish of the job.
-                     </p>
-                   </div>
-                   <CheckCircle className="size-5 text-primary" />
-                 </div>
-                 <div className="mt-3 grid grid-cols-1 gap-3">
-                   {[
-                     {
-                       id: 'VERIFIED' as const,
-                       title: 'Verified mode',
-                       description: 'Check-in and check-out OTPs required',
-                     },
-                     {
-                       id: 'QUICK' as const,
-                       title: 'Quick mode',
-                       description: 'Skip OTPs; timestamps are still recorded',
-                     },
-                   ].map((option) => {
-                     const selected = verificationMode === option.id;
-                     return (
-                       <button
-                         key={option.id}
-                         type="button"
-                         aria-pressed={selected}
-                         onClick={() => setVerificationMode(option.id)}
-                         className={`flex min-h-[62px] items-center gap-3 rounded-xl border px-3.5 py-3 text-left transition-colors ${
-                           selected
-                             ? 'border-primary bg-primary/5 ring-1 ring-primary/20'
-                             : 'border-border bg-background hover:border-primary/40 hover:bg-muted/30'
-                         }`}
-                       >
-                         <span className="min-w-0 flex-1">
-                           <span className="block text-sm font-medium">{option.title}</span>
-                           <span className="mt-0.5 block text-xs text-muted-foreground">
-                             {option.description}
-                           </span>
-                         </span>
-                         <span
-                           className={`flex size-5 shrink-0 items-center justify-center rounded-full border ${
-                             selected ? 'border-primary bg-primary text-primary-foreground' : 'border-border'
-                           }`}
-                         >
-                           {selected && <Check className="size-3.5" />}
-                         </span>
-                       </button>
-                     );
-                   })}
-                 </div>
               </div>
 
               {error && (
-                <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>
+                <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                  {error}
+                </p>
               )}
 
               <Button
@@ -1068,9 +1222,11 @@ function NewRequestPage() {
                 {submitting ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
-                  <>{paymentMethod === 'ONLINE'
-                    ? `Confirm booking & pay · ₹${Math.round(estimatedTotal)}`
-                    : `Book without payment · Pay later`}</>
+                  <>
+                    {paymentMethod === 'ONLINE'
+                      ? `Confirm booking & pay · ₹${Math.round(estimatedTotal)}`
+                      : `Book without payment · Pay later`}
+                  </>
                 )}
               </Button>
               {!isAuthenticated && (
@@ -1123,9 +1279,11 @@ function NewRequestPage() {
           </p>
         )}
         <div className="flex items-center justify-between gap-3">
-           <div>
-             <p className="text-xs text-muted-foreground">Estimated amount</p>
-            <p className="text-lg font-semibold">₹{Math.round(estimatedTotal)}</p>
+          <div>
+            <p className="text-xs text-muted-foreground">Estimated amount</p>
+            <p className="text-lg font-semibold">
+              ₹{Math.round(estimatedTotal)}
+            </p>
           </div>
           <Button
             className="h-11 flex-1 font-semibold"
@@ -1151,7 +1309,13 @@ function NewRequestPage() {
 export default function Page() {
   return (
     <div className="bg-background text-foreground">
-      <Suspense fallback={<div className="mx-auto flex min-h-[50vh] w-full max-w-7xl items-center justify-center px-4 sm:px-8"><Loader2 className="h-7 w-7 animate-spin text-primary" /></div>}>
+      <Suspense
+        fallback={
+          <div className="mx-auto flex min-h-[50vh] w-full max-w-7xl items-center justify-center px-4 sm:px-8">
+            <Loader2 className="h-7 w-7 animate-spin text-primary" />
+          </div>
+        }
+      >
         <NewRequestPage />
       </Suspense>
     </div>

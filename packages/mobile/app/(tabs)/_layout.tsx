@@ -15,8 +15,10 @@ const TabIcon = ({
   color: string;
   focused: boolean;
 }) => {
-  const iconName = focused ? name.replace('-outline', '') as keyof typeof Ionicons.glyphMap : name;
-  
+  const iconName = focused
+    ? (name.replace('-outline', '') as keyof typeof Ionicons.glyphMap)
+    : name;
+
   return (
     <View style={[styles.iconContainer, focused && styles.iconContainerActive]}>
       <Ionicons name={iconName} size={22} color={color} />
@@ -78,7 +80,11 @@ export default function TabsLayout() {
           headerShown: false,
           href: isWorker ? null : undefined,
           tabBarIcon: ({ color, focused }) => (
-            <TabIcon name="home-outline" color={String(color)} focused={focused} />
+            <TabIcon
+              name="home-outline"
+              color={String(color)}
+              focused={focused}
+            />
           ),
         }}
       />
@@ -89,7 +95,11 @@ export default function TabsLayout() {
           headerShown: false,
           href: isWorker ? null : undefined,
           tabBarIcon: ({ color, focused }) => (
-            <TabIcon name="search-outline" color={String(color)} focused={focused} />
+            <TabIcon
+              name="search-outline"
+              color={String(color)}
+              focused={focused}
+            />
           ),
         }}
       />
@@ -102,7 +112,11 @@ export default function TabsLayout() {
           // conditionally breaks the Tabs layout (children must be Screens).
           href: isWorker ? undefined : null,
           tabBarIcon: ({ color, focused }) => (
-            <TabIcon name="stats-chart-outline" color={String(color)} focused={focused} />
+            <TabIcon
+              name="stats-chart-outline"
+              color={String(color)}
+              focused={focused}
+            />
           ),
         }}
       />
@@ -113,7 +127,11 @@ export default function TabsLayout() {
           headerShown: false,
           href: isWorker ? null : undefined,
           tabBarIcon: ({ color, focused }) => (
-            <TabIcon name="receipt-outline" color={String(color)} focused={focused} />
+            <TabIcon
+              name="receipt-outline"
+              color={String(color)}
+              focused={focused}
+            />
           ),
         }}
       />
@@ -123,7 +141,11 @@ export default function TabsLayout() {
           title: 'Messages',
           headerShown: false,
           tabBarIcon: ({ color, focused }) => (
-            <TabIcon name="chatbubble-ellipses-outline" color={String(color)} focused={focused} />
+            <TabIcon
+              name="chatbubble-ellipses-outline"
+              color={String(color)}
+              focused={focused}
+            />
           ),
         }}
       />
@@ -134,7 +156,11 @@ export default function TabsLayout() {
           headerShown: false,
           href: isWorker ? undefined : null,
           tabBarIcon: ({ color, focused }) => (
-            <TabIcon name="calendar-outline" color={String(color)} focused={focused} />
+            <TabIcon
+              name="calendar-outline"
+              color={String(color)}
+              focused={focused}
+            />
           ),
         }}
       />
@@ -145,7 +171,11 @@ export default function TabsLayout() {
           headerShown: false,
           href: isWorker ? undefined : null,
           tabBarIcon: ({ color, focused }) => (
-            <TabIcon name="stats-chart-outline" color={String(color)} focused={focused} />
+            <TabIcon
+              name="stats-chart-outline"
+              color={String(color)}
+              focused={focused}
+            />
           ),
         }}
       />
@@ -156,7 +186,11 @@ export default function TabsLayout() {
           headerShown: false,
           href: isWorker ? null : undefined,
           tabBarIcon: ({ color, focused }) => (
-            <TabIcon name="bookmark-outline" color={String(color)} focused={focused} />
+            <TabIcon
+              name="bookmark-outline"
+              color={String(color)}
+              focused={focused}
+            />
           ),
         }}
       />
@@ -166,7 +200,11 @@ export default function TabsLayout() {
           title: 'Profile',
           headerShown: false,
           tabBarIcon: ({ color, focused }) => (
-            <TabIcon name="person-outline" color={String(color)} focused={focused} />
+            <TabIcon
+              name="person-outline"
+              color={String(color)}
+              focused={focused}
+            />
           ),
         }}
       />

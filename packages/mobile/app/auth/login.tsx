@@ -19,7 +19,12 @@ import { useAuthStore } from '../../src/stores/auth';
 import { useTranslation } from '../../src/hooks/useTranslation';
 import { BrandMark } from '../../src/components/layout/BrandMark';
 import { colors } from '../../src/theme/colors';
-import { spacing, fontSize, fontWeight, borderRadius } from '../../src/theme/spacing';
+import {
+  spacing,
+  fontSize,
+  fontWeight,
+  borderRadius,
+} from '../../src/theme/spacing';
 
 export default function LoginScreen() {
   const [phone, setPhone] = useState('');
@@ -46,7 +51,10 @@ export default function LoginScreen() {
       if (result.success) {
         router.push({
           pathname: '/auth/otp',
-          params: { phone: digits, ...(result.devOtp ? { devOtp: result.devOtp } : {}) },
+          params: {
+            phone: digits,
+            ...(result.devOtp ? { devOtp: result.devOtp } : {}),
+          },
         });
       } else {
         Alert.alert(t('common.error'), result.message ?? t('common.tryAgain'));
@@ -68,13 +76,23 @@ export default function LoginScreen() {
         <View style={styles.topBar}>
           <Pressable
             style={styles.backButton}
-            onPress={() => (router.canGoBack() ? router.back() : router.replace('/welcome'))}
+            onPress={() =>
+              router.canGoBack() ? router.back() : router.replace('/welcome')
+            }
             hitSlop={8}
           >
-            <Ionicons name="chevron-back" size={24} color={colors.text.primary} />
+            <Ionicons
+              name="chevron-back"
+              size={24}
+              color={colors.text.primary}
+            />
           </Pressable>
           <Pressable style={styles.languageButton} onPress={toggleLanguage}>
-            <Ionicons name="globe-outline" size={16} color={colors.text.primary} />
+            <Ionicons
+              name="globe-outline"
+              size={16}
+              color={colors.text.primary}
+            />
             <Text style={styles.languageText}>{t('auth.language')}</Text>
           </Pressable>
         </View>
@@ -91,17 +109,20 @@ export default function LoginScreen() {
           </View>
 
           <View style={styles.hero}>
-            <Image source={require('../../assets/hero.jpg')} style={styles.heroImage} />
+            <Image
+              source={require('../../assets/hero.jpg')}
+              style={styles.heroImage}
+            />
           </View>
 
           <View style={styles.main}>
             <Text style={styles.title}>{t('auth.welcomeBack')}</Text>
-            <Text style={styles.subtitle}>
-              {t('auth.signInSubtitle')}
-            </Text>
+            <Text style={styles.subtitle}>{t('auth.signInSubtitle')}</Text>
 
             <Text style={styles.label}>{t('auth.mobileNumber')}</Text>
-            <View style={[styles.inputGroup, isFocused && styles.inputGroupFocused]}>
+            <View
+              style={[styles.inputGroup, isFocused && styles.inputGroupFocused]}
+            >
               <Text style={styles.prefix}>+91</Text>
               <TextInput
                 style={styles.textInput}
@@ -117,15 +138,21 @@ export default function LoginScreen() {
                 onSubmitEditing={handleContinue}
               />
             </View>
-            <Text style={styles.helper}>
-              {t('auth.otpSent')}
-            </Text>
+            <Text style={styles.helper}>{t('auth.otpSent')}</Text>
 
             <View style={styles.buttonSpacer} />
-            <AuthButton title={t('auth.continueOTP')} onPress={handleContinue} loading={isLoading} />
+            <AuthButton
+              title={t('auth.continueOTP')}
+              onPress={handleContinue}
+              loading={isLoading}
+            />
 
             <View style={styles.privacyRow}>
-              <Ionicons name="lock-closed-outline" size={14} color={colors.text.secondary} />
+              <Ionicons
+                name="lock-closed-outline"
+                size={14}
+                color={colors.text.secondary}
+              />
               <Text style={styles.privacyText}>{t('auth.numberPrivate')}</Text>
             </View>
 
@@ -139,12 +166,15 @@ export default function LoginScreen() {
               style={styles.secondaryButton}
               onPress={() => router.push('/auth/signup')}
             >
-              <Text style={styles.secondaryButtonText}>{t('auth.createAnAccount')}</Text>
+              <Text style={styles.secondaryButtonText}>
+                {t('auth.createAnAccount')}
+              </Text>
             </Pressable>
           </View>
 
           <Text style={styles.legal}>
-            {t('auth.agreeTerms')} {t('auth.termsOfService')} {t('auth.and')} {t('auth.privacyPolicy')}.
+            {t('auth.agreeTerms')} {t('auth.termsOfService')} {t('auth.and')}{' '}
+            {t('auth.privacyPolicy')}.
           </Text>
         </ScrollView>
       </KeyboardAvoidingView>

@@ -17,7 +17,9 @@ const DEFAULT_ZOOM = 5;
 function createMarkerIcon(isSelected: boolean) {
   return L.divIcon({
     html: `<span class="inline-flex items-center justify-center rounded-full shadow-lg transition-transform ${
-      isSelected ? 'scale-125 bg-primary text-white ring-4 ring-primary/40' : 'bg-white text-primary border-2 border-primary'
+      isSelected
+        ? 'scale-125 bg-primary text-white ring-4 ring-primary/40'
+        : 'bg-white text-primary border-2 border-primary'
     }" style="width: 40px; height: 40px;"><svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"/></svg></span>`,
     className: 'border-0 bg-transparent',
     iconSize: [40, 40],
@@ -27,7 +29,14 @@ function createMarkerIcon(isSelected: boolean) {
 
 function FitBounds({ workers }: { workers: WorkerListItem[] }) {
   const map = useMap();
-  const coords = useMemo(() => workers.map((w) => getWorkerCoords(w)).filter(Boolean) as { lat: number; lng: number }[], [workers]);
+  const coords = useMemo(
+    () =>
+      workers.map((w) => getWorkerCoords(w)).filter(Boolean) as {
+        lat: number;
+        lng: number;
+      }[],
+    [workers],
+  );
 
   useEffect(() => {
     if (coords.length === 0) return;
@@ -56,7 +65,13 @@ export function WorkersMapLeaflet({
   className,
 }: WorkersMapLeafletProps) {
   const workersWithCoords = useMemo(
-    () => workers.map((w) => ({ worker: w, coords: getWorkerCoords(w) })).filter((x) => x.coords != null) as { worker: WorkerListItem; coords: { lat: number; lng: number } }[],
+    () =>
+      workers
+        .map((w) => ({ worker: w, coords: getWorkerCoords(w) }))
+        .filter((x) => x.coords != null) as {
+        worker: WorkerListItem;
+        coords: { lat: number; lng: number };
+      }[],
     [workers],
   );
 
@@ -71,7 +86,12 @@ export function WorkersMapLeaflet({
   }
 
   return (
-    <div className={cn('h-full w-full rounded-2xl overflow-hidden shadow-md leaflet-container-custom', className)}>
+    <div
+      className={cn(
+        'h-full w-full rounded-2xl overflow-hidden shadow-md leaflet-container-custom',
+        className,
+      )}
+    >
       <MapContainer
         center={center}
         zoom={DEFAULT_ZOOM}
@@ -98,7 +118,8 @@ export function WorkersMapLeaflet({
                 {worker.user.firstName} {worker.user.lastName}
               </div>
               <div className="text-xs text-gray-500">
-                {worker.professions.find((p) => p.isPrimary)?.name ?? worker.professions[0]?.name}
+                {worker.professions.find((p) => p.isPrimary)?.name ??
+                  worker.professions[0]?.name}
               </div>
             </Popup>
           </Marker>

@@ -12,7 +12,12 @@
  *
  * Usage: npx ts-node prisma/scripts/seed-reviews.ts
  */
-import { PrismaClient, UserRole, ReviewStatus, ServiceRequestStatus } from '@prisma/client';
+import {
+  PrismaClient,
+  UserRole,
+  ReviewStatus,
+  ServiceRequestStatus,
+} from '@prisma/client';
 
 const prisma = new PrismaClient();
 
@@ -42,27 +47,32 @@ const REVIEW_POOL = [
   {
     rating: 4,
     title: 'Good work',
-    comment: 'Arrived about 20 minutes late but called ahead and finished everything properly.',
+    comment:
+      'Arrived about 20 minutes late but called ahead and finished everything properly.',
   },
   {
     rating: 4,
     title: 'Fair price',
-    comment: 'Reasonably priced and tidy. Would book again for the next repair.',
+    comment:
+      'Reasonably priced and tidy. Would book again for the next repair.',
   },
   {
     rating: 4,
     title: 'Job done, finish could be better',
-    comment: 'The work was completed, though the finish on the wall could have been neater.',
+    comment:
+      'The work was completed, though the finish on the wall could have been neater.',
   },
   {
     rating: 5,
     title: 'Explained everything',
-    comment: 'Very polite and explained what needed to be replaced before starting the job.',
+    comment:
+      'Very polite and explained what needed to be replaced before starting the job.',
   },
   {
     rating: 4,
     title: 'Took two visits',
-    comment: 'Needed two visits to fix the same problem and communication in between was slow.',
+    comment:
+      'Needed two visits to fix the same problem and communication in between was slow.',
   },
   {
     rating: 4,
@@ -71,7 +81,8 @@ const REVIEW_POOL = [
   },
 ];
 
-const WORKER_RESPONSE = 'Thank you for the feedback — happy to help again anytime.';
+const WORKER_RESPONSE =
+  'Thank you for the feedback — happy to help again anytime.';
 
 async function main() {
   console.log('Seeding reviews...');
@@ -99,7 +110,10 @@ async function main() {
     },
     include: {
       user: true,
-      professions: { include: { profession: true }, orderBy: { isPrimary: 'desc' } },
+      professions: {
+        include: { profession: true },
+        orderBy: { isPrimary: 'desc' },
+      },
     },
     orderBy: { createdAt: 'asc' },
   });
@@ -123,7 +137,9 @@ async function main() {
       const poolIndex = (workerIndex * 3 + n) % REVIEW_POOL.length;
       const entry = REVIEW_POOL[poolIndex];
       const customer = customers[(workerIndex + n) % customers.length];
-      const completedAt = new Date(Date.now() - (n + 1) * 9 * 24 * 60 * 60 * 1000);
+      const completedAt = new Date(
+        Date.now() - (n + 1) * 9 * 24 * 60 * 60 * 1000,
+      );
       const requestNumber = `SR-SEED-${workerIndex + 1}-${n + 1}`;
 
       const request = await prisma.serviceRequest.upsert({
@@ -171,13 +187,19 @@ async function main() {
           helpfulCount: n === 0 ? 3 : n === 1 ? 1 : 0,
           isVerifiedPurchase: true,
           workerResponse: !isFlagged && n === 1 ? WORKER_RESPONSE : null,
-          workerRespondedAt: !isFlagged && n === 1 ? new Date(completedAt.getTime() + 86400000) : null,
+          workerRespondedAt:
+            !isFlagged && n === 1
+              ? new Date(completedAt.getTime() + 86400000)
+              : null,
           createdAt: new Date(completedAt.getTime() + 2 * 86400000),
           reports: isFlagged
             ? {
                 create: [
                   { reporterId: customers[0].id, reason: 'Abusive language' },
-                  { reporterId: customers[1].id, reason: 'Suspected fake review' },
+                  {
+                    reporterId: customers[1].id,
+                    reason: 'Suspected fake review',
+                  },
                 ],
               }
             : undefined,
@@ -195,12 +217,19 @@ async function main() {
 
       requestsCreated++;
       reviewsCreated++;
-      jobsByWorkerUserId.set(worker.userId, (jobsByWorkerUserId.get(worker.userId) || 0) + 1);
+      jobsByWorkerUserId.set(
+        worker.userId,
+        (jobsByWorkerUserId.get(worker.userId) || 0) + 1,
+      );
     }
 
     // Refresh the worker's public rating cache from approved, live reviews.
     const aggregate = await prisma.review.aggregate({
-      where: { targetId: worker.userId, status: ReviewStatus.APPROVED, deletedAt: null },
+      where: {
+        targetId: worker.userId,
+        status: ReviewStatus.APPROVED,
+        deletedAt: null,
+      },
       _avg: { rating: true },
       _count: { _all: true },
     });
@@ -215,7 +244,9 @@ async function main() {
 
     console.log(
       `  ${worker.user.firstName} ${worker.user.lastName || ''}: ` +
-        `${aggregate._count._all} published review(s), rating ${aggregate._avg.rating ?? 0}`,
+        `${aggregate._count._all} published review(s), rating ${
+          aggregate._avg.rating ?? 0
+        }`,
     );
   }
 
@@ -224,11 +255,16 @@ async function main() {
   for (const [userId, created] of jobsByWorkerUserId) {
     await prisma.workerProfile.update({
       where: { userId },
-      data: { completedJobs: { increment: created }, totalJobs: { increment: created } },
+      data: {
+        completedJobs: { increment: created },
+        totalJobs: { increment: created },
+      },
     });
   }
 
-  console.log(`Done: ${reviewsCreated} review(s) seeded, ${requestsCreated} completed job(s) created.`);
+  console.log(
+    `Done: ${reviewsCreated} review(s) seeded, ${requestsCreated} completed job(s) created.`,
+  );
 }
 
 main()

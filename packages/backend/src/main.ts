@@ -51,7 +51,8 @@ async function bootstrap() {
   // Allow all origins in development for mobile app testing; restrict in production.
   const isProduction = configService.get('NODE_ENV') === 'production';
   const configuredOrigins = [
-    configService.get<string>('FRONTEND_URL') || configService.get<string>('UI_URL'),
+    configService.get<string>('FRONTEND_URL') ||
+      configService.get<string>('UI_URL'),
     ...(configService.get<string>('OAUTH_ALLOWED_ORIGINS', '') || '')
       .split(',')
       .map((s) => s.trim())
@@ -59,7 +60,8 @@ async function bootstrap() {
   ].filter(Boolean) as string[];
 
   app.enableCors({
-    origin: isProduction && configuredOrigins.length > 0 ? configuredOrigins : true,
+    origin:
+      isProduction && configuredOrigins.length > 0 ? configuredOrigins : true,
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
@@ -123,7 +125,9 @@ async function bootstrap() {
 process.on('unhandledRejection', (reason) => {
   const logger = new Logger('Process');
   logger.error(
-    `Unhandled promise rejection: ${reason instanceof Error ? reason.message : String(reason)}`,
+    `Unhandled promise rejection: ${
+      reason instanceof Error ? reason.message : String(reason)
+    }`,
     reason instanceof Error ? reason.stack : undefined,
   );
 });
@@ -136,7 +140,9 @@ process.on('uncaughtException', (error) => {
 bootstrap().catch((error) => {
   const logger = new Logger('Bootstrap');
   logger.error(
-    `Failed to start application: ${error instanceof Error ? error.message : String(error)}`,
+    `Failed to start application: ${
+      error instanceof Error ? error.message : String(error)
+    }`,
     error instanceof Error ? error.stack : undefined,
   );
   process.exit(1);

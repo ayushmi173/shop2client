@@ -1,11 +1,5 @@
 import React from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  Pressable,
-  Platform,
-} from 'react-native';
+import { View, Text, StyleSheet, Pressable, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as WebBrowser from 'expo-web-browser';
@@ -13,7 +7,12 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { Button } from '../src/components/ui';
 import { Spinner, PageLoader } from '../src/components/ui';
 import { colors } from '../src/theme/colors';
-import { spacing, fontSize, fontWeight, borderRadius } from '../src/theme/spacing';
+import {
+  spacing,
+  fontSize,
+  fontWeight,
+  borderRadius,
+} from '../src/theme/spacing';
 import { api } from '../src/lib/api';
 
 export default function PaymentScreen() {
@@ -53,7 +52,15 @@ export default function PaymentScreen() {
 
     try {
       const redirectUri = 'mistripe://payment-callback';
-      const checkoutUrl = `${API_BASE_URL}/subscription/checkout?order_id=${encodeURIComponent(orderId)}&key_id=${encodeURIComponent(keyId)}&amount=${amount}&currency=${encodeURIComponent(currency)}&plan_name=${encodeURIComponent(planName)}&redirect_url=${encodeURIComponent(redirectUri)}`;
+      const checkoutUrl = `${API_BASE_URL}/subscription/checkout?order_id=${encodeURIComponent(
+        orderId,
+      )}&key_id=${encodeURIComponent(
+        keyId,
+      )}&amount=${amount}&currency=${encodeURIComponent(
+        currency,
+      )}&plan_name=${encodeURIComponent(
+        planName,
+      )}&redirect_url=${encodeURIComponent(redirectUri)}`;
 
       const result = await WebBrowser.openAuthSessionAsync(
         checkoutUrl,
@@ -105,7 +112,14 @@ export default function PaymentScreen() {
       }
 
       await api.post<{
-        data: { subscription: { id: string; tier: string; status: string; endsAt: string } };
+        data: {
+          subscription: {
+            id: string;
+            tier: string;
+            status: string;
+            endsAt: string;
+          };
+        };
       }>('/subscription/verify', {
         orderId,
         razorpayPaymentId: paymentId,
@@ -129,7 +143,11 @@ export default function PaymentScreen() {
     return (
       <SafeAreaView style={styles.container} edges={['top']}>
         <View style={styles.content}>
-          <Ionicons name="alert-circle-outline" size={48} color={colors.error[600]} />
+          <Ionicons
+            name="alert-circle-outline"
+            size={48}
+            color={colors.error[600]}
+          />
           <Text style={styles.errorTitle}>Payment Error</Text>
           <Text style={styles.errorText}>{error}</Text>
           <Button
@@ -151,9 +169,7 @@ export default function PaymentScreen() {
         <View style={styles.header}>
           <Ionicons name="card-outline" size={32} color={colors.primary[600]} />
           <Text style={styles.title}>Processing Payment</Text>
-          <Text style={styles.subtitle}>
-            Secure checkout via Razorpay
-          </Text>
+          <Text style={styles.subtitle}>Secure checkout via Razorpay</Text>
         </View>
 
         <View style={styles.orderCard}>
@@ -174,7 +190,8 @@ export default function PaymentScreen() {
 // The mobile API client and checkout page both use the versioned API prefix.
 // Keep it here as well so checkout requests do not accidentally hit the
 // backend root (`/subscription/checkout` instead of `/api/v1/subscription/checkout`).
-const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
+const API_BASE_URL =
+  process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
 
 const styles = StyleSheet.create({
   container: {

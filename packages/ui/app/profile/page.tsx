@@ -52,7 +52,13 @@ import type { User } from '@/types';
 
 export default function ProfilePage() {
   const router = useRouter();
-  const { user, isAuthenticated, isLoading: authLoading, hydrated, logout } = useAuthStore();
+  const {
+    user,
+    isAuthenticated,
+    isLoading: authLoading,
+    hydrated,
+    logout,
+  } = useAuthStore();
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isSavingPhoto, setIsSavingPhoto] = useState(false);
@@ -65,21 +71,28 @@ export default function ProfilePage() {
     lastName: '',
     email: '',
   });
-  const [savedAddresses, setSavedAddresses] = useState<Array<{
-    id: string;
-    label: string;
-    address: string;
-    latitude?: number | null;
-    longitude?: number | null;
-  }>>([]);
+  const [savedAddresses, setSavedAddresses] = useState<
+    Array<{
+      id: string;
+      label: string;
+      address: string;
+      latitude?: number | null;
+      longitude?: number | null;
+    }>
+  >([]);
   const [newAddrLabel, setNewAddrLabel] = useState('Home');
   const [newAddrText, setNewAddrText] = useState('');
-  const [newAddrCoords, setNewAddrCoords] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [newAddrCoords, setNewAddrCoords] = useState<{
+    latitude: number;
+    longitude: number;
+  } | null>(null);
   const [addrBusy, setAddrBusy] = useState(false);
 
   const loadAddresses = async () => {
     try {
-      const res = await api.get<typeof savedAddresses>('/api/v1/auth/addresses');
+      const res = await api.get<typeof savedAddresses>(
+        '/api/v1/auth/addresses',
+      );
       if (Array.isArray(res.data)) setSavedAddresses(res.data);
     } catch {
       // Ignore if unavailable
@@ -95,9 +108,16 @@ export default function ProfilePage() {
   const handleCaptureLocation = () => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) return;
     navigator.geolocation.getCurrentPosition((pos) => {
-      setNewAddrCoords({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
+      setNewAddrCoords({
+        latitude: pos.coords.latitude,
+        longitude: pos.coords.longitude,
+      });
       if (!newAddrText.trim()) {
-        setNewAddrText(`${pos.coords.latitude.toFixed(5)}, ${pos.coords.longitude.toFixed(5)}`);
+        setNewAddrText(
+          `${pos.coords.latitude.toFixed(5)}, ${pos.coords.longitude.toFixed(
+            5,
+          )}`,
+        );
       }
     });
   };
@@ -185,7 +205,9 @@ export default function ProfilePage() {
       setIsEditing(false);
     } catch (error: any) {
       setProfileError(
-        error?.error?.message || error?.message || 'Could not save your profile. Please try again.',
+        error?.error?.message ||
+          error?.message ||
+          'Could not save your profile. Please try again.',
       );
     } finally {
       setIsSaving(false);
@@ -227,7 +249,8 @@ export default function ProfilePage() {
 
   if (!user) return null;
 
-  const fullName = `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim() || 'Your profile';
+  const fullName =
+    `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim() || 'Your profile';
   const isWorker = user.role === 'WORKER';
   const isAdmin = user.role === 'ADMIN';
 
@@ -235,8 +258,14 @@ export default function ProfilePage() {
     <main className="mx-auto w-full max-w-5xl px-4 pb-24 pt-4 sm:px-8 sm:py-10">
       <header className="flex flex-col gap-3">
         <div className="flex items-start justify-between gap-3">
-          <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">Your profile</h1>
-          <Button variant="outline" className="h-10 shrink-0" onClick={handleLogout}>
+          <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
+            Your profile
+          </h1>
+          <Button
+            variant="outline"
+            className="h-10 shrink-0"
+            onClick={handleLogout}
+          >
             <LogOut className="size-4" />
             Sign out
           </Button>
@@ -252,13 +281,17 @@ export default function ProfilePage() {
             <CardContent className="flex flex-wrap items-center gap-5">
               <div className="relative size-20 shrink-0 rounded-full">
                 <div className="size-full overflow-hidden rounded-full bg-muted ring-1 ring-foreground/10">
-                {user.avatarUrl ? (
-                  <img src={user.avatarUrl} alt="" className="size-full object-cover" />
-                ) : (
-                  <span className="flex size-full items-center justify-center text-2xl font-semibold text-muted-foreground">
-                    {user.firstName?.[0] ?? 'U'}
-                  </span>
-                )}
+                  {user.avatarUrl ? (
+                    <img
+                      src={user.avatarUrl}
+                      alt=""
+                      className="size-full object-cover"
+                    />
+                  ) : (
+                    <span className="flex size-full items-center justify-center text-2xl font-semibold text-muted-foreground">
+                      {user.firstName?.[0] ?? 'U'}
+                    </span>
+                  )}
                 </div>
                 <button
                   type="button"
@@ -278,7 +311,9 @@ export default function ProfilePage() {
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="text-xl font-semibold">{fullName}</h2>
                   {user.isVerified && <VerifiedBadge size={18} />}
-                  <Badge variant="outline">{isWorker ? 'Worker' : 'Customer'}</Badge>
+                  <Badge variant="outline">
+                    {isWorker ? 'Worker' : 'Customer'}
+                  </Badge>
                 </div>
                 <div className="mt-2 flex flex-col gap-1 text-sm text-muted-foreground">
                   <span className="inline-flex items-center gap-2">
@@ -299,14 +334,20 @@ export default function ProfilePage() {
               <CardTitle>Personal information</CardTitle>
               <CardDescription>Used on bookings and messages.</CardDescription>
               {!isEditing && (
-                <Button variant="ghost" size="sm" onClick={() => setIsEditing(true)}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setIsEditing(true)}
+                >
                   <Pencil className="size-3.5" />
                   Edit
                 </Button>
               )}
             </CardHeader>
             <CardContent className="flex flex-col gap-4">
-              {profileError && <Alert variant="destructive">{profileError}</Alert>}
+              {profileError && (
+                <Alert variant="destructive">{profileError}</Alert>
+              )}
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field>
                   <FieldLabel htmlFor="firstName">First name</FieldLabel>
@@ -315,7 +356,10 @@ export default function ProfilePage() {
                       id="firstName"
                       value={formData.firstName}
                       onChange={(e) =>
-                        setFormData((prev) => ({ ...prev, firstName: e.target.value }))
+                        setFormData((prev) => ({
+                          ...prev,
+                          firstName: e.target.value,
+                        }))
                       }
                     />
                   ) : (
@@ -329,7 +373,10 @@ export default function ProfilePage() {
                       id="lastName"
                       value={formData.lastName}
                       onChange={(e) =>
-                        setFormData((prev) => ({ ...prev, lastName: e.target.value }))
+                        setFormData((prev) => ({
+                          ...prev,
+                          lastName: e.target.value,
+                        }))
                       }
                     />
                   ) : (
@@ -346,7 +393,10 @@ export default function ProfilePage() {
                     type="email"
                     value={formData.email}
                     onChange={(e) =>
-                      setFormData((prev) => ({ ...prev, email: e.target.value }))
+                      setFormData((prev) => ({
+                        ...prev,
+                        email: e.target.value,
+                      }))
                     }
                   />
                 ) : (
@@ -386,7 +436,8 @@ export default function ProfilePage() {
                   Saved addresses
                 </CardTitle>
                 <CardDescription>
-                  Save Home, Office, or Parents&apos; Home to pick in 1 tap when booking.
+                  Save Home, Office, or Parents&apos; Home to pick in 1 tap when
+                  booking.
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
@@ -401,7 +452,9 @@ export default function ProfilePage() {
                           <span className="inline-flex items-center rounded-md bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">
                             {item.label}
                           </span>
-                          <p className="mt-1 text-sm text-foreground">{item.address}</p>
+                          <p className="mt-1 text-sm text-foreground">
+                            {item.address}
+                          </p>
                         </div>
                         <Button
                           variant="ghost"
@@ -424,7 +477,9 @@ export default function ProfilePage() {
                         key={preset}
                         type="button"
                         size="sm"
-                        variant={newAddrLabel === preset ? 'default' : 'outline'}
+                        variant={
+                          newAddrLabel === preset ? 'default' : 'outline'
+                        }
                         onClick={() => setNewAddrLabel(preset)}
                       >
                         {preset}
@@ -460,7 +515,9 @@ export default function ProfilePage() {
                       type="button"
                       size="sm"
                       onClick={() => void handleAddAddress()}
-                      disabled={addrBusy || !newAddrLabel.trim() || !newAddrText.trim()}
+                      disabled={
+                        addrBusy || !newAddrLabel.trim() || !newAddrText.trim()
+                      }
                     >
                       Save address
                     </Button>
@@ -469,7 +526,6 @@ export default function ProfilePage() {
               </CardContent>
             </Card>
           )}
-
         </div>
 
         <aside className="flex flex-col gap-6">
@@ -477,14 +533,18 @@ export default function ProfilePage() {
             <CardHeader>
               <CardTitle>Account status</CardTitle>
               <CardDescription>
-                {isAdmin ? 'Administrative account details.' : 'What customers can see.'}
+                {isAdmin
+                  ? 'Administrative account details.'
+                  : 'What customers can see.'}
               </CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-3">
               {!isAdmin && (
                 <>
                   <div className="flex items-center justify-between gap-3">
-                    <span className="text-sm text-muted-foreground">Identity</span>
+                    <span className="text-sm text-muted-foreground">
+                      Identity
+                    </span>
                     <span className="inline-flex items-center gap-1 text-sm font-medium text-primary">
                       {user.isVerified ? (
                         <>
@@ -501,7 +561,9 @@ export default function ProfilePage() {
                 </>
               )}
               <div className="flex items-center justify-between gap-3">
-                <span className="text-sm text-muted-foreground">Account type</span>
+                <span className="text-sm text-muted-foreground">
+                  Account type
+                </span>
                 <span className="text-sm font-medium">
                   {isAdmin ? 'Admin' : isWorker ? 'Worker' : 'Customer'}
                 </span>
@@ -510,7 +572,9 @@ export default function ProfilePage() {
                 <>
                   <Separator />
                   <div className="flex items-center justify-between gap-3">
-                    <span className="text-sm text-muted-foreground">Verification docs</span>
+                    <span className="text-sm text-muted-foreground">
+                      Verification docs
+                    </span>
                     <Link
                       href="/worker/documents"
                       className="text-sm font-medium text-primary hover:underline"

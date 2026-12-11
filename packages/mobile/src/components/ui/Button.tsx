@@ -8,7 +8,12 @@ import {
   TextStyle,
 } from 'react-native';
 import { colors } from '../../theme/colors';
-import { spacing, borderRadius, fontSize, fontWeight } from '../../theme/spacing';
+import {
+  spacing,
+  borderRadius,
+  fontSize,
+  fontWeight,
+} from '../../theme/spacing';
 
 type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger';
 type ButtonSize = 'sm' | 'md' | 'lg';

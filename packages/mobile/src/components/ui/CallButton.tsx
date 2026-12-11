@@ -9,7 +9,13 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme/colors';
-import { spacing, borderRadius, fontSize, fontWeight, shadows } from '../../theme/spacing';
+import {
+  spacing,
+  borderRadius,
+  fontSize,
+  fontWeight,
+  shadows,
+} from '../../theme/spacing';
 import { makeCall, formatPhone } from '../../lib/utils';
 
 interface CallButtonProps {
@@ -56,12 +62,7 @@ export function CallButton({
 
   return (
     <TouchableOpacity
-      style={[
-        styles.base,
-        styles[variant],
-        styles[`${size}Size`],
-        style,
-      ]}
+      style={[styles.base, styles[variant], styles[`${size}Size`], style]}
       onPress={handlePress}
       activeOpacity={0.8}
     >
@@ -70,7 +71,7 @@ export function CallButton({
         size={iconSize}
         color={variant === 'primary' ? colors.white : colors.success[600]}
       />
-      
+
       {(showPhone || label) && (
         <View style={styles.textContainer}>
           {label && (

@@ -110,7 +110,13 @@ export interface ServiceRequestListItem {
   id: string;
   requestNumber: string;
   title: string;
-  status: 'PENDING' | 'ACCEPTED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED' | 'REJECTED';
+  status:
+    | 'PENDING'
+    | 'ACCEPTED'
+    | 'IN_PROGRESS'
+    | 'COMPLETED'
+    | 'CANCELLED'
+    | 'REJECTED';
   urgency: 'NORMAL' | 'URGENT' | 'EMERGENCY';
   profession: {
     id: string;

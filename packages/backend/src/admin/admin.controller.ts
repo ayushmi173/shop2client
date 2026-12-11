@@ -9,7 +9,13 @@ import {
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
+import {
+  ApiTags,
+  ApiOperation,
+  ApiResponse,
+  ApiBearerAuth,
+  ApiQuery,
+} from '@nestjs/swagger';
 import { z } from 'zod';
 import { AdminService } from './admin.service';
 import {
@@ -49,13 +55,17 @@ export class AdminController {
   ) {}
 
   @Get('operations/summary')
-  @ApiOperation({ summary: 'Payments, disputes, SOS and notification health snapshot' })
+  @ApiOperation({
+    summary: 'Payments, disputes, SOS and notification health snapshot',
+  })
   async operationsSummary() {
     return this.adminService.getOperationsSummary();
   }
 
   @Get('operations/payments')
-  @ApiOperation({ summary: 'Online payments that failed or need reconciliation' })
+  @ApiOperation({
+    summary: 'Online payments that failed or need reconciliation',
+  })
   @ApiQuery({ name: 'status', required: false })
   @ApiQuery({ name: 'page', required: false })
   @ApiQuery({ name: 'limit', required: false })
@@ -94,7 +104,11 @@ export class AdminController {
   @ApiResponse({ status: 200, description: 'All workers list' })
   @ApiQuery({ name: 'page', required: false, type: Number })
   @ApiQuery({ name: 'limit', required: false, type: Number })
-  @ApiQuery({ name: 'status', required: false, enum: ['PENDING', 'VERIFIED', 'REJECTED'] })
+  @ApiQuery({
+    name: 'status',
+    required: false,
+    enum: ['PENDING', 'VERIFIED', 'REJECTED'],
+  })
   @ApiQuery({ name: 'search', required: false, type: String })
   async listAllWorkers(
     @Query('page') page?: string,
@@ -128,14 +142,19 @@ export class AdminController {
   async verifyWorker(
     @CurrentUser() user: User,
     @Param('workerId') workerId: string,
-    @Body(ZodValidate(WorkerVerificationActionSchema)) dto: WorkerVerificationActionDto,
+    @Body(ZodValidate(WorkerVerificationActionSchema))
+    dto: WorkerVerificationActionDto,
   ) {
     return this.adminService.verifyWorker(workerId, user.id, dto);
   }
 
   @Get('reviews')
   @ApiOperation({ summary: 'List reviews for moderation' })
-  @ApiQuery({ name: 'status', required: false, enum: ['PENDING', 'APPROVED', 'FLAGGED', 'REMOVED'] })
+  @ApiQuery({
+    name: 'status',
+    required: false,
+    enum: ['PENDING', 'APPROVED', 'FLAGGED', 'REMOVED'],
+  })
   @ApiQuery({ name: 'page', required: false, type: Number })
   @ApiQuery({ name: 'limit', required: false, type: Number })
   @ApiQuery({ name: 'search', required: false, type: String })

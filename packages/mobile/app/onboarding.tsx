@@ -15,13 +15,19 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AuthButton } from '../src/components/auth';
 import { colors } from '../src/theme/colors';
-import { spacing, fontSize, fontWeight, borderRadius } from '../src/theme/spacing';
+import {
+  spacing,
+  fontSize,
+  fontWeight,
+  borderRadius,
+} from '../src/theme/spacing';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 // Expo web is often opened in a desktop browser while representing a phone
 // layout. Keep onboarding at a comfortable mobile width instead of stretching
 // each slide across the entire desktop viewport.
-const CONTENT_WIDTH = Platform.OS === 'web' ? Math.min(SCREEN_WIDTH, 480) : SCREEN_WIDTH;
+const CONTENT_WIDTH =
+  Platform.OS === 'web' ? Math.min(SCREEN_WIDTH, 480) : SCREEN_WIDTH;
 
 interface OnboardingSlide {
   id: string;
@@ -29,7 +35,11 @@ interface OnboardingSlide {
   title: string;
   subtitle: string;
   accentColor: string;
-  shapes: { type: 'circle' | 'square' | 'triangle'; color: string; position: { top?: number; left?: number; right?: number; bottom?: number } }[];
+  shapes: {
+    type: 'circle' | 'square' | 'triangle';
+    color: string;
+    position: { top?: number; left?: number; right?: number; bottom?: number };
+  }[];
 }
 
 const SLIDES: OnboardingSlide[] = [
@@ -37,24 +47,46 @@ const SLIDES: OnboardingSlide[] = [
     id: '1',
     icon: 'people',
     title: 'Find Local Workers',
-    subtitle: 'Connect with trusted service professionals in your neighborhood. Quality help is just a tap away.',
+    subtitle:
+      'Connect with trusted service professionals in your neighborhood. Quality help is just a tap away.',
     accentColor: colors.primary[500],
     shapes: [
-      { type: 'circle', color: colors.primary[200], position: { top: 20, left: 30 } },
-      { type: 'square', color: colors.warning[200], position: { top: 80, right: 40 } },
-      { type: 'triangle', color: colors.error[200], position: { bottom: 40, left: 50 } },
+      {
+        type: 'circle',
+        color: colors.primary[200],
+        position: { top: 20, left: 30 },
+      },
+      {
+        type: 'square',
+        color: colors.warning[200],
+        position: { top: 80, right: 40 },
+      },
+      {
+        type: 'triangle',
+        color: colors.error[200],
+        position: { bottom: 40, left: 50 },
+      },
     ],
   },
   {
     id: '2',
     icon: 'calendar',
     title: 'Easy Booking',
-    subtitle: 'Schedule appointments with real-time availability. No more waiting for callbacks.',
+    subtitle:
+      'Schedule appointments with real-time availability. No more waiting for callbacks.',
     accentColor: '#10B981',
     shapes: [
       { type: 'circle', color: '#D1FAE5', position: { top: 30, right: 40 } },
-      { type: 'square', color: colors.primary[200], position: { bottom: 60, left: 30 } },
-      { type: 'triangle', color: colors.warning[200], position: { top: 90, left: 60 } },
+      {
+        type: 'square',
+        color: colors.primary[200],
+        position: { bottom: 60, left: 30 },
+      },
+      {
+        type: 'triangle',
+        color: colors.warning[200],
+        position: { top: 90, left: 60 },
+      },
     ],
   },
   {
@@ -64,9 +96,21 @@ const SLIDES: OnboardingSlide[] = [
     subtitle: 'Every worker is background-verified and rated by the community.',
     accentColor: colors.warning[500],
     shapes: [
-      { type: 'circle', color: colors.warning[200], position: { top: 40, left: 40 } },
-      { type: 'square', color: colors.primary[200], position: { top: 100, right: 30 } },
-      { type: 'triangle', color: '#D1FAE5', position: { bottom: 30, right: 60 } },
+      {
+        type: 'circle',
+        color: colors.warning[200],
+        position: { top: 40, left: 40 },
+      },
+      {
+        type: 'square',
+        color: colors.primary[200],
+        position: { top: 100, right: 30 },
+      },
+      {
+        type: 'triangle',
+        color: '#D1FAE5',
+        position: { bottom: 30, right: 60 },
+      },
     ],
   },
 ];
@@ -74,14 +118,14 @@ const SLIDES: OnboardingSlide[] = [
 const ONBOARDING_KEY = 'hasSeenOnboarding';
 
 // Floating Shape Component
-const FloatingShape = ({ 
-  type, 
-  color, 
+const FloatingShape = ({
+  type,
+  color,
   position,
   delay = 0,
-}: { 
-  type: 'circle' | 'square' | 'triangle'; 
-  color: string; 
+}: {
+  type: 'circle' | 'square' | 'triangle';
+  color: string;
   position: any;
   delay?: number;
 }) => {
@@ -93,11 +137,23 @@ const FloatingShape = ({
       Animated.loop(
         Animated.parallel([
           Animated.sequence([
-            Animated.timing(floatAnim, { toValue: -8, duration: 2000, useNativeDriver: true }),
-            Animated.timing(floatAnim, { toValue: 0, duration: 2000, useNativeDriver: true }),
+            Animated.timing(floatAnim, {
+              toValue: -8,
+              duration: 2000,
+              useNativeDriver: true,
+            }),
+            Animated.timing(floatAnim, {
+              toValue: 0,
+              duration: 2000,
+              useNativeDriver: true,
+            }),
           ]),
-          Animated.timing(rotateAnim, { toValue: 1, duration: 6000, useNativeDriver: true }),
-        ])
+          Animated.timing(rotateAnim, {
+            toValue: 1,
+            duration: 6000,
+            useNativeDriver: true,
+          }),
+        ]),
       ).start();
     }, delay);
     return () => clearTimeout(timeout);
@@ -160,15 +216,15 @@ const FloatingShape = ({
 };
 
 // Illustration Component
-const OnboardingIllustration = ({ 
-  icon, 
-  accentColor, 
+const OnboardingIllustration = ({
+  icon,
+  accentColor,
   shapes,
   scrollX,
   index,
-}: { 
+}: {
   icon: keyof typeof Ionicons.glyphMap;
-  accentColor: string; 
+  accentColor: string;
   shapes: OnboardingSlide['shapes'];
   scrollX: Animated.Value;
   index: number;
@@ -192,27 +248,38 @@ const OnboardingIllustration = ({
   });
 
   return (
-    <Animated.View style={[styles.illustrationContainer, { transform: [{ scale }], opacity }]}>
+    <Animated.View
+      style={[
+        styles.illustrationContainer,
+        { transform: [{ scale }], opacity },
+      ]}
+    >
       {/* Floating shapes */}
       {shapes.map((shape, i) => (
-        <FloatingShape 
-          key={i} 
-          type={shape.type} 
-          color={shape.color} 
+        <FloatingShape
+          key={i}
+          type={shape.type}
+          color={shape.color}
           position={shape.position}
           delay={i * 200}
         />
       ))}
-      
+
       {/* Main illustration circle */}
-      <View style={[styles.mainCircle, { backgroundColor: `${accentColor}15` }]}>
-        <View style={[styles.innerCircle, { backgroundColor: `${accentColor}25` }]}>
-          <View style={[styles.iconContainer, { backgroundColor: accentColor }]}>
+      <View
+        style={[styles.mainCircle, { backgroundColor: `${accentColor}15` }]}
+      >
+        <View
+          style={[styles.innerCircle, { backgroundColor: `${accentColor}25` }]}
+        >
+          <View
+            style={[styles.iconContainer, { backgroundColor: accentColor }]}
+          >
             <Ionicons name={icon} size={48} color={colors.white} />
           </View>
         </View>
       </View>
-      
+
       {/* Person silhouettes */}
       <View style={styles.personsContainer}>
         <View style={[styles.person, styles.personLeft]}>
@@ -221,7 +288,12 @@ const OnboardingIllustration = ({
         </View>
         <View style={[styles.person, styles.personRight]}>
           <View style={[styles.personHead, { backgroundColor: '#C4A77D' }]} />
-          <View style={[styles.personBody, { backgroundColor: colors.secondary[400] }]} />
+          <View
+            style={[
+              styles.personBody,
+              { backgroundColor: colors.secondary[400] },
+            ]}
+          />
         </View>
       </View>
     </Animated.View>
@@ -229,12 +301,12 @@ const OnboardingIllustration = ({
 };
 
 // Slide Component
-const OnboardingSlideComponent = ({ 
-  item, 
+const OnboardingSlideComponent = ({
+  item,
   index,
   scrollX,
-}: { 
-  item: OnboardingSlide; 
+}: {
+  item: OnboardingSlide;
   index: number;
   scrollX: Animated.Value;
 }) => {
@@ -258,7 +330,7 @@ const OnboardingSlideComponent = ({
 
   return (
     <View style={styles.slide}>
-      <OnboardingIllustration 
+      <OnboardingIllustration
         icon={item.icon}
         accentColor={item.accentColor}
         shapes={item.shapes}
@@ -266,7 +338,9 @@ const OnboardingSlideComponent = ({
         index={index}
       />
 
-      <Animated.View style={[styles.textContainer, { transform: [{ translateY }], opacity }]}>
+      <Animated.View
+        style={[styles.textContainer, { transform: [{ translateY }], opacity }]}
+      >
         <Text style={styles.title}>{item.title}</Text>
         <Text style={styles.subtitle}>{item.subtitle}</Text>
       </Animated.View>
@@ -275,7 +349,13 @@ const OnboardingSlideComponent = ({
 };
 
 // Pagination Dot Component
-const PaginationDot = ({ index, scrollX }: { index: number; scrollX: Animated.Value }) => {
+const PaginationDot = ({
+  index,
+  scrollX,
+}: {
+  index: number;
+  scrollX: Animated.Value;
+}) => {
   const inputRange = [
     (index - 1) * CONTENT_WIDTH,
     index * CONTENT_WIDTH,
@@ -290,18 +370,15 @@ const PaginationDot = ({ index, scrollX }: { index: number; scrollX: Animated.Va
 
   const backgroundColor = scrollX.interpolate({
     inputRange,
-    outputRange: [colors.secondary[300], colors.primary[600], colors.secondary[300]],
+    outputRange: [
+      colors.secondary[300],
+      colors.primary[600],
+      colors.secondary[300],
+    ],
     extrapolate: 'clamp',
   });
 
-  return (
-    <Animated.View
-      style={[
-        styles.dot,
-        { width, backgroundColor },
-      ]}
-    />
-  );
+  return <Animated.View style={[styles.dot, { width, backgroundColor }]} />;
 };
 
 export default function OnboardingScreen() {
@@ -318,7 +395,7 @@ export default function OnboardingScreen() {
       if (viewableItems[0]) {
         setCurrentIndex(viewableItems[0].index ?? 0);
       }
-    }
+    },
   ).current;
 
   const handleNext = () => {
@@ -365,7 +442,9 @@ export default function OnboardingScreen() {
         bounces={false}
         onScroll={Animated.event(
           [{ nativeEvent: { contentOffset: { x: scrollX } } }],
-          { useNativeDriver: true }
+          {
+            useNativeDriver: true,
+          },
         )}
         scrollEventThrottle={16}
         viewabilityConfig={viewabilityConfig}

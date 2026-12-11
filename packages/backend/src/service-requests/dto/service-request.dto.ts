@@ -20,10 +20,15 @@ export const CreateServiceRequestSchema = z.object({
   sitePhotos: z.array(z.string().min(1).max(15_000_000)).max(4).optional(),
 });
 
-export type CreateServiceRequestDto = z.infer<typeof CreateServiceRequestSchema>;
+export type CreateServiceRequestDto = z.infer<
+  typeof CreateServiceRequestSchema
+>;
 
 export const WorkStageOtpSchema = z.object({
-  otp: z.string().regex(/^\d{4}$/, 'Enter the 4-digit customer code').optional(),
+  otp: z
+    .string()
+    .regex(/^\d{4}$/, 'Enter the 4-digit customer code')
+    .optional(),
 });
 
 export type WorkStageOtpDto = z.infer<typeof WorkStageOtpSchema>;
@@ -43,7 +48,9 @@ export const SafetyIncidentActionSchema = z.object({
   note: z.string().min(1).max(1000),
 });
 
-export type SafetyIncidentActionDto = z.infer<typeof SafetyIncidentActionSchema>;
+export type SafetyIncidentActionDto = z.infer<
+  typeof SafetyIncidentActionSchema
+>;
 
 // ============================================
 // Scheduling & Quotes
@@ -113,7 +120,9 @@ export const VerifyBookingPaymentSchema = z.object({
   razorpaySignature: z.string().min(1, 'Signature is required'),
 });
 
-export type VerifyBookingPaymentDto = z.infer<typeof VerifyBookingPaymentSchema>;
+export type VerifyBookingPaymentDto = z.infer<
+  typeof VerifyBookingPaymentSchema
+>;
 
 // ============================================
 // Update Service Request
@@ -127,7 +136,9 @@ export const UpdateServiceRequestSchema = z.object({
   serviceAddress: z.string().max(500).optional(),
 });
 
-export type UpdateServiceRequestDto = z.infer<typeof UpdateServiceRequestSchema>;
+export type UpdateServiceRequestDto = z.infer<
+  typeof UpdateServiceRequestSchema
+>;
 
 // ============================================
 // Worker Actions
@@ -142,7 +153,10 @@ export type WorkerActionDto = z.infer<typeof WorkerActionSchema>;
 
 export const CompleteRequestSchema = z.object({
   finalPrice: z.number().min(0),
-  otp: z.string().regex(/^\d{4}$/, 'Enter the 4-digit customer code').optional(),
+  otp: z
+    .string()
+    .regex(/^\d{4}$/, 'Enter the 4-digit customer code')
+    .optional(),
   note: z.string().max(500).optional(),
   // Optional proof of work, as base64 data URLs or hosted URLs.
   photos: z.array(z.string().min(1).max(40_000_000)).max(6).optional(),
@@ -197,7 +211,9 @@ export const UpdateTrackingLocationSchema = z.object({
   etaMinutes: z.coerce.number().int().min(1).max(180).optional(),
 });
 
-export type UpdateTrackingLocationDto = z.infer<typeof UpdateTrackingLocationSchema>;
+export type UpdateTrackingLocationDto = z.infer<
+  typeof UpdateTrackingLocationSchema
+>;
 
 export const ShareTrackingSchema = z.object({
   contacts: z.array(z.string().trim().min(1).max(120)).max(10),
@@ -210,9 +226,16 @@ export type ShareTrackingDto = z.infer<typeof ShareTrackingSchema>;
 // ============================================
 
 export const ServiceRequestQuerySchema = z.object({
-  status: z.enum([
-    'PENDING', 'ACCEPTED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED', 'REJECTED'
-  ]).optional(),
+  status: z
+    .enum([
+      'PENDING',
+      'ACCEPTED',
+      'IN_PROGRESS',
+      'COMPLETED',
+      'CANCELLED',
+      'REJECTED',
+    ])
+    .optional(),
   professionId: z.string().uuid().optional(),
   fromDate: z.string().datetime().optional(),
   toDate: z.string().datetime().optional(),

@@ -3,8 +3,25 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, CheckCircle2, Crown, Loader2, ShieldCheck, Sparkles, XCircle } from 'lucide-react';
-import { Alert, Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/design/ui';
+import {
+  ArrowLeft,
+  CheckCircle2,
+  Crown,
+  Loader2,
+  ShieldCheck,
+  Sparkles,
+  XCircle,
+} from 'lucide-react';
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/design/ui';
 import { api } from '@/lib/api';
 import { openRazorpayCheckout } from '@/lib/razorpay';
 import { useAuthStore } from '@/stores/auth';
@@ -34,7 +51,12 @@ interface SubscriptionStatus {
 
 export default function WorkerSubscriptionPage() {
   const router = useRouter();
-  const { user, isAuthenticated, hydrated, isLoading: authLoading } = useAuthStore();
+  const {
+    user,
+    isAuthenticated,
+    hydrated,
+    isLoading: authLoading,
+  } = useAuthStore();
   const [plans, setPlans] = useState<SubscriptionPlan[]>([]);
   const [status, setStatus] = useState<SubscriptionStatus | null>(null);
   const [loading, setLoading] = useState(true);
@@ -66,12 +88,18 @@ export default function WorkerSubscriptionPage() {
         api.get<SubscriptionPlan[]>('/api/v1/subscription/plans'),
         api.get<SubscriptionStatus | null>('/api/v1/subscription/status'),
       ]);
-      if (plansOutcome.status === 'fulfilled' && Array.isArray(plansOutcome.value.data)) {
+      if (
+        plansOutcome.status === 'fulfilled' &&
+        Array.isArray(plansOutcome.value.data)
+      ) {
         setPlans(plansOutcome.value.data);
       } else {
         setPlans([]);
         if (plansOutcome.status === 'rejected') {
-          setError(plansOutcome.reason?.error?.message || 'Could not load subscription plans.');
+          setError(
+            plansOutcome.reason?.error?.message ||
+              'Could not load subscription plans.',
+          );
         }
       }
       if (statusOutcome.status === 'fulfilled') {
@@ -110,7 +138,9 @@ export default function WorkerSubscriptionPage() {
         name: 'MistriPe Pro',
         description: `${order.planName} monthly subscription`,
         prefill: {
-          name: user ? `${user.firstName} ${user.lastName ?? ''}`.trim() : undefined,
+          name: user
+            ? `${user.firstName} ${user.lastName ?? ''}`.trim()
+            : undefined,
           contact: user?.phone ?? undefined,
         },
       });
@@ -126,7 +156,11 @@ export default function WorkerSubscriptionPage() {
       setMessage(`Your ${plan.name} plan is now active!`);
       await loadData();
     } catch (err: any) {
-      setError(err?.error?.message || err?.message || 'Could not activate subscription.');
+      setError(
+        err?.error?.message ||
+          err?.message ||
+          'Could not activate subscription.',
+      );
     } finally {
       setBusyPlanId(null);
     }
@@ -178,17 +212,21 @@ export default function WorkerSubscriptionPage() {
           Boost your visibility and win more local jobs
         </h1>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground sm:text-base">
-          Stand out in local search results, unlock profile analytics, and get priority visibility with nearby customers.
+          Stand out in local search results, unlock profile analytics, and get
+          priority visibility with nearby customers.
         </p>
         <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-xs font-medium text-muted-foreground">
           <span className="inline-flex items-center gap-1.5">
-            <CheckCircle2 className="size-3.5 text-emerald-600" /> Instant activation
+            <CheckCircle2 className="size-3.5 text-emerald-600" /> Instant
+            activation
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <CheckCircle2 className="size-3.5 text-emerald-600" /> UPI, Cards &amp; Netbanking
+            <CheckCircle2 className="size-3.5 text-emerald-600" /> UPI, Cards
+            &amp; Netbanking
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <CheckCircle2 className="size-3.5 text-emerald-600" /> Cancel anytime
+            <CheckCircle2 className="size-3.5 text-emerald-600" /> Cancel
+            anytime
           </span>
         </div>
       </div>
@@ -214,15 +252,28 @@ export default function WorkerSubscriptionPage() {
               </CardTitle>
               <CardDescription className="mt-1">
                 {isActive
-                  ? `${status.daysRemaining} days remaining · ends ${new Date(status.endsAt).toLocaleDateString('en-IN')}`
+                  ? `${status.daysRemaining} days remaining · ends ${new Date(
+                      status.endsAt,
+                    ).toLocaleDateString('en-IN')}`
                   : `Status: ${status.status}`}
               </CardDescription>
             </div>
             <div className="flex items-center gap-3">
-              <Badge variant={isActive ? 'success' : 'outline'}>{status.status}</Badge>
+              <Badge variant={isActive ? 'success' : 'outline'}>
+                {status.status}
+              </Badge>
               {isActive && (
-                <Button variant="outline" size="sm" onClick={cancelPlan} disabled={canceling}>
-                  {canceling ? <Loader2 className="size-4 animate-spin" /> : <XCircle className="size-4" />}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={cancelPlan}
+                  disabled={canceling}
+                >
+                  {canceling ? (
+                    <Loader2 className="size-4 animate-spin" />
+                  ) : (
+                    <XCircle className="size-4" />
+                  )}
                   Cancel plan
                 </Button>
               )}
@@ -235,11 +286,18 @@ export default function WorkerSubscriptionPage() {
         <Card className="mt-8 rounded-2xl border-dashed">
           <CardContent className="flex flex-col items-center justify-center py-12 text-center">
             <Crown className="size-8 text-muted-foreground/60" />
-            <h2 className="mt-3 text-lg font-semibold">No plans available right now</h2>
+            <h2 className="mt-3 text-lg font-semibold">
+              No plans available right now
+            </h2>
             <p className="mt-1 max-w-md text-sm text-muted-foreground">
-              We couldn&apos;t load the Pro Plans list. Try refreshing to view available tiers.
+              We couldn&apos;t load the Pro Plans list. Try refreshing to view
+              available tiers.
             </p>
-            <Button variant="outline" className="mt-4" onClick={() => void loadData()}>
+            <Button
+              variant="outline"
+              className="mt-4"
+              onClick={() => void loadData()}
+            >
               Refresh plans
             </Button>
           </CardContent>
@@ -258,10 +316,10 @@ export default function WorkerSubscriptionPage() {
                   isCurrent
                     ? 'border-emerald-500/60 bg-gradient-to-b from-emerald-500/[0.05] to-card shadow-lg ring-1 ring-emerald-500/20'
                     : isPopular
-                      ? 'border-primary/50 bg-gradient-to-b from-primary/[0.05] to-card shadow-xl shadow-primary/10 ring-1 ring-primary/20 md:-translate-y-1'
-                      : isPremium
-                        ? 'border-amber-300/70 bg-gradient-to-b from-amber-500/[0.05] to-card shadow-md hover:shadow-xl'
-                        : 'border-border/80 bg-card shadow-sm hover:shadow-lg'
+                    ? 'border-primary/50 bg-gradient-to-b from-primary/[0.05] to-card shadow-xl shadow-primary/10 ring-1 ring-primary/20 md:-translate-y-1'
+                    : isPremium
+                    ? 'border-amber-300/70 bg-gradient-to-b from-amber-500/[0.05] to-card shadow-md hover:shadow-xl'
+                    : 'border-border/80 bg-card shadow-sm hover:shadow-lg'
                 }`}
               >
                 <CardHeader className="pb-5">
@@ -275,58 +333,82 @@ export default function WorkerSubscriptionPage() {
                         Purchased
                       </Badge>
                     ) : isPopular ? (
-                      <Badge variant="default" className="gap-1 rounded-full shadow-xs">
+                      <Badge
+                        variant="default"
+                        className="gap-1 rounded-full shadow-xs"
+                      >
                         <Sparkles className="size-3" />
                         Most Popular
                       </Badge>
                     ) : isPremium ? (
-                      <Badge variant="outline" className="gap-1 rounded-full border-amber-300 bg-amber-50 text-amber-800">
+                      <Badge
+                        variant="outline"
+                        className="gap-1 rounded-full border-amber-300 bg-amber-50 text-amber-800"
+                      >
                         <Crown className="size-3 text-amber-500" />
                         Max Reach
                       </Badge>
                     ) : null}
                   </div>
-                  <CardTitle className="mt-1 text-xl font-bold">{plan.name}</CardTitle>
+                  <CardTitle className="mt-1 text-xl font-bold">
+                    {plan.name}
+                  </CardTitle>
                   <CardDescription className="min-h-[2.5rem] text-sm leading-5">
                     {plan.description}
                   </CardDescription>
                   <div className="mt-3 flex items-baseline gap-1.5 border-t border-border/60 pt-4">
-                    <span className="text-4xl font-extrabold tracking-tight">₹{priceRupees}</span>
-                    <span className="text-sm font-medium text-muted-foreground">/ {plan.interval}</span>
+                    <span className="text-4xl font-extrabold tracking-tight">
+                      ₹{priceRupees}
+                    </span>
+                    <span className="text-sm font-medium text-muted-foreground">
+                      / {plan.interval}
+                    </span>
                   </div>
                 </CardHeader>
 
                 <CardContent className="flex flex-1 flex-col gap-5 pt-0">
                   <ul className="space-y-3 text-sm">
-                    {(Array.isArray(plan.features) ? plan.features : []).map((feature) => (
-                      <li key={feature} className="flex items-start gap-2.5">
-                        <span
-                          className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full ${
-                            isPopular
-                              ? 'bg-primary/10 text-primary'
-                              : isPremium
+                    {(Array.isArray(plan.features) ? plan.features : []).map(
+                      (feature) => (
+                        <li key={feature} className="flex items-start gap-2.5">
+                          <span
+                            className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full ${
+                              isPopular
+                                ? 'bg-primary/10 text-primary'
+                                : isPremium
                                 ? 'bg-amber-500/15 text-amber-700'
                                 : 'bg-emerald-500/10 text-emerald-600'
-                          }`}
-                        >
-                          <CheckCircle2 className="size-3.5" />
-                        </span>
-                        <span className="leading-5 text-foreground/90">{feature}</span>
-                      </li>
-                    ))}
+                            }`}
+                          >
+                            <CheckCircle2 className="size-3.5" />
+                          </span>
+                          <span className="leading-5 text-foreground/90">
+                            {feature}
+                          </span>
+                        </li>
+                      ),
+                    )}
                   </ul>
 
                   <div className="mt-auto space-y-2 pt-3">
                     <Button
                       className="h-11 w-full rounded-xl text-sm font-semibold shadow-sm"
-                      variant={isCurrent ? 'outline' : isPopular ? 'default' : 'secondary'}
+                      variant={
+                        isCurrent
+                          ? 'outline'
+                          : isPopular
+                          ? 'default'
+                          : 'secondary'
+                      }
                       disabled={isActive || busyPlanId === plan.id}
                       onClick={() => void subscribe(plan)}
                     >
                       {busyPlanId === plan.id ? (
                         <Loader2 className="size-4 animate-spin" />
                       ) : isCurrent ? (
-                        `Active until ${new Date(status!.endsAt).toLocaleDateString('en-IN')}`
+                        `Active until ${new Date(
+                          status!.endsAt,
+                        ).toLocaleDateString('en-IN')}`
                       ) : isActive ? (
                         'Another plan is active'
                       ) : (

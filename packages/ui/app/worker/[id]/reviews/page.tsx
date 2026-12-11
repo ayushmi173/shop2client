@@ -12,7 +12,13 @@ import {
   Star,
   ThumbsUp,
 } from 'lucide-react';
-import { Alert, Badge, Button, Card, CardContent } from '@/components/design/ui';
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+} from '@/components/design/ui';
 import { api } from '@/lib/api';
 import type { Review, WorkerDetail } from '@/types';
 
@@ -44,9 +50,18 @@ function initials(name: string) {
     .join('');
 }
 
-function Stars({ rating, className = 'size-4' }: { rating: number; className?: string }) {
+function Stars({
+  rating,
+  className = 'size-4',
+}: {
+  rating: number;
+  className?: string;
+}) {
   return (
-    <div aria-label={`${rating} out of 5 stars`} className="flex items-center gap-1">
+    <div
+      aria-label={`${rating} out of 5 stars`}
+      className="flex items-center gap-1"
+    >
       {[1, 2, 3, 4, 5].map((value) => (
         <Star
           key={value}
@@ -72,7 +87,9 @@ export default function WorkerReviewsPage() {
   const workerQuery = useQuery({
     queryKey: ['worker', workerId],
     queryFn: async () => {
-      const response = await api.get<WorkerDetail>(`/api/v1/workers/${workerId}`);
+      const response = await api.get<WorkerDetail>(
+        `/api/v1/workers/${workerId}`,
+      );
       return response.data;
     },
   });
@@ -104,7 +121,10 @@ export default function WorkerReviewsPage() {
     },
     onSuccess: (reviewId) => {
       setHelpfulError('');
-      setHelpful((current) => ({ ...current, [reviewId]: (current[reviewId] ?? 0) + 1 }));
+      setHelpful((current) => ({
+        ...current,
+        [reviewId]: (current[reviewId] ?? 0) + 1,
+      }));
     },
     onError: () => {
       setHelpfulError('Sign in to mark a review as helpful.');
@@ -115,14 +135,21 @@ export default function WorkerReviewsPage() {
   const reviews = reviewsQuery.data?.reviews ?? [];
   const summary = reviewsQuery.data?.summary ?? null;
   const total = summary?.totalReviews ?? reviewsQuery.data?.total ?? 0;
-  const primary = worker?.professions?.find((profession) => profession.isPrimary) ?? worker?.professions?.[0];
-  const name = worker ? `${worker.user.firstName} ${worker.user.lastName ?? ''}`.trim() : 'Reviews';
+  const primary =
+    worker?.professions?.find((profession) => profession.isPrimary) ??
+    worker?.professions?.[0];
+  const name = worker
+    ? `${worker.user.firstName} ${worker.user.lastName ?? ''}`.trim()
+    : 'Reviews';
   const firstName = worker?.user.firstName ?? 'worker';
 
   return (
     <main className="mx-auto w-full max-w-3xl px-4 pb-10 pt-3 sm:px-8 sm:py-10">
       <div className="mb-6 hidden lg:block">
-        <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1 text-sm text-muted-foreground">
+        <nav
+          aria-label="Breadcrumb"
+          className="flex flex-wrap items-center gap-1 text-sm text-muted-foreground"
+        >
           <Link href="/workers" className="hover:text-primary">
             Discover
           </Link>
@@ -135,16 +162,22 @@ export default function WorkerReviewsPage() {
         </nav>
         <h1 className="mt-3 text-2xl font-semibold tracking-tight">Reviews</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          {total} {total === 1 ? 'review' : 'reviews'} from customers who booked {firstName}.
+          {total} {total === 1 ? 'review' : 'reviews'} from customers who booked{' '}
+          {firstName}.
         </p>
       </div>
 
       <header className="relative mb-4 flex h-12 items-center justify-between border-b border-border lg:hidden">
-        <Link href={`/worker/${workerId}`} className="flex h-11 items-center gap-1 text-primary">
+        <Link
+          href={`/worker/${workerId}`}
+          className="flex h-11 items-center gap-1 text-primary"
+        >
           <ChevronLeft className="size-5" />
           <span className="text-sm">{firstName}</span>
         </Link>
-        <h1 className="absolute left-1/2 -translate-x-1/2 text-base font-semibold">Reviews</h1>
+        <h1 className="absolute left-1/2 -translate-x-1/2 text-base font-semibold">
+          Reviews
+        </h1>
         <span aria-hidden="true" className="w-16" />
       </header>
 
@@ -179,7 +212,9 @@ export default function WorkerReviewsPage() {
             <div className="flex items-center gap-3">
               <Star className="size-7 fill-chart-3 text-chart-3" />
               <span className="text-4xl font-semibold tracking-tight">
-                {summary?.averageRating ? summary.averageRating.toFixed(1) : 'New'}
+                {summary?.averageRating
+                  ? summary.averageRating.toFixed(1)
+                  : 'New'}
               </span>
               <span className="text-sm text-muted-foreground">
                 Based on {total} {total === 1 ? 'review' : 'reviews'}
@@ -188,8 +223,12 @@ export default function WorkerReviewsPage() {
 
             <div className="flex flex-col gap-3">
               {([5, 4, 3, 2, 1] as const).map((value) => {
-                const count = summary?.distribution?.[String(value) as '1' | '2' | '3' | '4' | '5'] ?? 0;
-                const percent = total > 0 ? Math.round((count / total) * 100) : 0;
+                const count =
+                  summary?.distribution?.[
+                    String(value) as '1' | '2' | '3' | '4' | '5'
+                  ] ?? 0;
+                const percent =
+                  total > 0 ? Math.round((count / total) * 100) : 0;
                 return (
                   <div key={value} className="flex items-center gap-3">
                     <span className="w-14 shrink-0 text-sm">
@@ -242,7 +281,8 @@ export default function WorkerReviewsPage() {
               </span>
               <p className="font-semibold">No photo reviews yet</p>
               <p className="text-sm text-muted-foreground">
-                Customers can review {firstName}, but review photos are not collected yet.
+                Customers can review {firstName}, but review photos are not
+                collected yet.
               </p>
             </CardContent>
           </Card>
@@ -269,7 +309,9 @@ export default function WorkerReviewsPage() {
 
             {reviews.map((review) => {
               const extra = helpful[review.id] ?? 0;
-              const pending = helpfulMutation.isPending && helpfulMutation.variables === review.id;
+              const pending =
+                helpfulMutation.isPending &&
+                helpfulMutation.variables === review.id;
               return (
                 <Card key={review.id} className="rounded-xl p-0">
                   <CardContent className="flex flex-col gap-4 p-4 sm:p-5">
@@ -278,24 +320,37 @@ export default function WorkerReviewsPage() {
                         {initials(review.authorName)}
                       </div>
                       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                        <span className="truncate font-medium">{review.authorName}</span>
+                        <span className="truncate font-medium">
+                          {review.authorName}
+                        </span>
                         <span className="text-sm text-muted-foreground">
-                          {review.createdAt ? dateFormat.format(new Date(review.createdAt)) : ''}
+                          {review.createdAt
+                            ? dateFormat.format(new Date(review.createdAt))
+                            : ''}
                         </span>
                       </div>
-                      <Badge variant="secondary" className="shrink-0 px-2 py-1 text-xs font-medium">
+                      <Badge
+                        variant="secondary"
+                        className="shrink-0 px-2 py-1 text-xs font-medium"
+                      >
                         Verified booking
                       </Badge>
                     </div>
 
                     <Stars rating={review.rating} />
 
-                    {review.comment && <p className="text-sm leading-6">{review.comment}</p>}
+                    {review.comment && (
+                      <p className="text-sm leading-6">{review.comment}</p>
+                    )}
 
                     {review.workerResponse && (
                       <div className="rounded-lg bg-muted p-3 text-sm">
-                        <p className="mb-1 font-medium">Reply from {firstName}</p>
-                        <p className="text-muted-foreground">{review.workerResponse}</p>
+                        <p className="mb-1 font-medium">
+                          Reply from {firstName}
+                        </p>
+                        <p className="text-muted-foreground">
+                          {review.workerResponse}
+                        </p>
                       </div>
                     )}
 
@@ -320,7 +375,9 @@ export default function WorkerReviewsPage() {
               );
             })}
 
-            {helpfulError && <Alert variant="destructive">{helpfulError}</Alert>}
+            {helpfulError && (
+              <Alert variant="destructive">{helpfulError}</Alert>
+            )}
 
             {reviewsQuery.data?.hasNextPage && (
               <Button

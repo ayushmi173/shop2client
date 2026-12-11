@@ -10,12 +10,26 @@ import {
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Card, Avatar, Badge, Rating, CallButton, Button, Spinner, VerifiedBadge } from '../../src/components/ui';
+import {
+  Card,
+  Avatar,
+  Badge,
+  Rating,
+  CallButton,
+  Button,
+  Spinner,
+  VerifiedBadge,
+} from '../../src/components/ui';
 import { BrandHeader } from '../../src/components/layout/BrandHeader';
 import { api } from '../../src/lib/api';
 import { useAuthStore } from '../../src/stores/auth';
 import { colors } from '../../src/theme/colors';
-import { spacing, fontSize, fontWeight, borderRadius } from '../../src/theme/spacing';
+import {
+  spacing,
+  fontSize,
+  fontWeight,
+  borderRadius,
+} from '../../src/theme/spacing';
 import { Favorite } from '../../src/types';
 import { getFullName } from '../../src/lib/utils';
 
@@ -64,13 +78,15 @@ export default function FavoritesScreen() {
           onPress: async () => {
             try {
               await api.delete(`/favorites/${workerId}`);
-              setFavorites((prev) => prev.filter((f) => f.worker.id !== workerId));
+              setFavorites((prev) =>
+                prev.filter((f) => f.worker.id !== workerId),
+              );
             } catch (error) {
               Alert.alert('Error', 'Failed to remove favorite');
             }
           },
         },
-      ]
+      ],
     );
   };
 
@@ -80,7 +96,9 @@ export default function FavoritesScreen() {
         signedIn={isAuthenticated}
         avatarUrl={user?.avatarUrl}
         initial={user?.firstName?.charAt(0)?.toUpperCase()}
-        onPressProfile={() => router.push(isAuthenticated ? '/profile' : '/auth')}
+        onPressProfile={() =>
+          router.push(isAuthenticated ? '/profile' : '/auth')
+        }
         onPressLogin={() => router.push('/auth')}
       />
       <Text style={styles.title}>Saved workers</Text>
@@ -110,7 +128,9 @@ export default function FavoritesScreen() {
               <Text style={styles.name} numberOfLines={1}>
                 {fullName}
               </Text>
-              {worker.verificationStatus === 'VERIFIED' && <VerifiedBadge size={15} />}
+              {worker.verificationStatus === 'VERIFIED' && (
+                <VerifiedBadge size={15} />
+              )}
             </View>
 
             <Text style={styles.profession} numberOfLines={1}>
@@ -119,7 +139,11 @@ export default function FavoritesScreen() {
 
             {worker.location && (
               <View style={styles.locationRow}>
-                <Ionicons name="location" size={13} color={colors.text.tertiary} />
+                <Ionicons
+                  name="location"
+                  size={13}
+                  color={colors.text.tertiary}
+                />
                 <Text style={styles.location} numberOfLines={1}>
                   {worker.location.city}, {worker.location.state}
                 </Text>
@@ -136,8 +160,14 @@ export default function FavoritesScreen() {
         </View>
 
         <View style={styles.statsRow}>
-          <Rating rating={worker.averageRating} totalReviews={worker.totalReviews} size="sm" />
-          {worker.isAvailable && <Badge label="Available today" variant="success" size="sm" />}
+          <Rating
+            rating={worker.averageRating}
+            totalReviews={worker.totalReviews}
+            size="sm"
+          />
+          {worker.isAvailable && (
+            <Badge label="Available today" variant="success" size="sm" />
+          )}
         </View>
 
         <View style={styles.cardFooter}>
@@ -159,7 +189,11 @@ export default function FavoritesScreen() {
         <View style={styles.sheet}>
           <BrandHeader onPressLogin={() => router.push('/auth')} />
           <View style={styles.authPrompt}>
-            <Ionicons name="heart-outline" size={44} color={colors.secondary[300]} />
+            <Ionicons
+              name="heart-outline"
+              size={44}
+              color={colors.secondary[300]}
+            />
             <Text style={styles.authTitle}>Save your favourite workers</Text>
             <Text style={styles.authSubtitle}>
               Login to keep the pros you like one tap away.
@@ -179,7 +213,9 @@ export default function FavoritesScreen() {
           keyExtractor={(item) => item.id}
           renderItem={renderItem}
           ListHeaderComponent={renderHeader}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+          }
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
           ListEmptyComponent={
@@ -189,10 +225,15 @@ export default function FavoritesScreen() {
               </View>
             ) : (
               <Card variant="outlined" style={styles.emptyCard}>
-                <Ionicons name="heart-outline" size={40} color={colors.secondary[300]} />
+                <Ionicons
+                  name="heart-outline"
+                  size={40}
+                  color={colors.secondary[300]}
+                />
                 <Text style={styles.emptyTitle}>No saved workers yet</Text>
                 <Text style={styles.emptySubtitle}>
-                  Tap into a profile and save the pros you like for quick access.
+                  Tap into a profile and save the pros you like for quick
+                  access.
                 </Text>
                 <Button
                   title="Browse pros"

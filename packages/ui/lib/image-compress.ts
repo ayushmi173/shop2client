@@ -16,7 +16,9 @@ const PRESETS: Record<CompressKind, Required<CompressOptions>> = {
   site: { maxDimension: 1024, quality: 0.62, mimeType: 'image/webp' },
 };
 
-function resolveOptions(kindOrOptions: CompressKind | CompressOptions = 'site'): Required<CompressOptions> {
+function resolveOptions(
+  kindOrOptions: CompressKind | CompressOptions = 'site',
+): Required<CompressOptions> {
   if (typeof kindOrOptions === 'string') {
     return PRESETS[kindOrOptions];
   }
@@ -36,10 +38,14 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
-function encodeCanvas(img: HTMLImageElement, options: Required<CompressOptions>): string {
+function encodeCanvas(
+  img: HTMLImageElement,
+  options: Required<CompressOptions>,
+): string {
   const ratio = Math.min(
     1,
-    options.maxDimension / Math.max(img.naturalWidth || 1, img.naturalHeight || 1),
+    options.maxDimension /
+      Math.max(img.naturalWidth || 1, img.naturalHeight || 1),
   );
   const width = Math.max(1, Math.round((img.naturalWidth || 1) * ratio));
   const height = Math.max(1, Math.round((img.naturalHeight || 1) * ratio));
@@ -55,7 +61,10 @@ function encodeCanvas(img: HTMLImageElement, options: Required<CompressOptions>)
   ctx.drawImage(img, 0, 0, width, height);
 
   const encoded = canvas.toDataURL(options.mimeType, options.quality);
-  if (options.mimeType === 'image/webp' && !encoded.startsWith('data:image/webp')) {
+  if (
+    options.mimeType === 'image/webp' &&
+    !encoded.startsWith('data:image/webp')
+  ) {
     return canvas.toDataURL('image/jpeg', options.quality);
   }
   return encoded;

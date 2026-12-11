@@ -7,7 +7,10 @@ import { getWorkerCoords } from '@/lib/worker-coords';
 import type { WorkerListItem } from '@/types';
 
 const WorkersMapLeaflet = dynamic(
-  () => import('./workers-map-leaflet').then((m) => ({ default: m.WorkersMapLeaflet })),
+  () =>
+    import('./workers-map-leaflet').then((m) => ({
+      default: m.WorkersMapLeaflet,
+    })),
   { ssr: false, loading: () => <MapSectionSkeleton /> },
 );
 
@@ -27,12 +30,15 @@ function MapSectionSkeleton() {
 }
 
 /** Get mock pin position (percent) when lat/lng not provided */
-function getPinPosition(index: number, total: number): { left: number; top: number } {
+function getPinPosition(
+  index: number,
+  total: number,
+): { left: number; top: number } {
   if (total <= 0) return { left: 50, top: 50 };
   const spread = 32;
   const step = total > 1 ? spread / (total - 1) : 0;
-  const x = 20 + (index * step) % spread;
-  const y = 25 + (index * 11) % 45;
+  const x = 20 + ((index * step) % spread);
+  const y = 25 + ((index * 11) % 45);
   return { left: Math.min(75, x), top: Math.min(70, y) };
 }
 
@@ -57,7 +63,10 @@ function MockMapSection({
       {workers.map((worker, index) => {
         const coords = getWorkerCoords(worker);
         const pos = coords
-          ? { left: 50 + (coords.lng - 78) * 2, top: 50 - (coords.lat - 21) * 2 }
+          ? {
+              left: 50 + (coords.lng - 78) * 2,
+              top: 50 - (coords.lat - 21) * 2,
+            }
           : getPinPosition(index, workers.length);
         const isSelected = selectedWorkerId === worker.id;
 
@@ -70,7 +79,10 @@ function MockMapSection({
               'absolute z-10 -translate-x-1/2 -translate-y-full transition-all duration-200',
               'focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 rounded-full',
             )}
-            style={{ left: `${Math.min(90, Math.max(10, pos.left))}%`, top: `${Math.min(85, Math.max(10, pos.top))}%` }}
+            style={{
+              left: `${Math.min(90, Math.max(10, pos.left))}%`,
+              top: `${Math.min(85, Math.max(10, pos.top))}%`,
+            }}
             aria-label={`${worker.user.firstName} - Show on list`}
             aria-pressed={isSelected}
           >

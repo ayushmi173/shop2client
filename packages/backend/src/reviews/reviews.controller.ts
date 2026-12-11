@@ -9,7 +9,13 @@ import {
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
+import {
+  ApiTags,
+  ApiOperation,
+  ApiResponse,
+  ApiBearerAuth,
+  ApiQuery,
+} from '@nestjs/swagger';
 import { z } from 'zod';
 import {
   ReviewsService,
@@ -44,7 +50,9 @@ export class ReviewsController {
 
   @Public()
   @Get('featured')
-  @ApiOperation({ summary: 'Get top verified reviews for homepage testimonials' })
+  @ApiOperation({
+    summary: 'Get top verified reviews for homepage testimonials',
+  })
   async getFeaturedReviews() {
     const data = await this.reviewsService.getFeaturedReviews(3);
     return { success: true, data };
@@ -52,7 +60,9 @@ export class ReviewsController {
 
   @Public()
   @Get('worker/:workerId/digest')
-  @ApiOperation({ summary: 'Get summarized customer feedback highlights for a worker' })
+  @ApiOperation({
+    summary: 'Get summarized customer feedback highlights for a worker',
+  })
   async getWorkerReviewDigest(@Param('workerId') workerId: string) {
     const data = await this.reviewsService.getWorkerReviewDigest(workerId);
     return { success: true, data };
@@ -60,11 +70,20 @@ export class ReviewsController {
 
   @Public()
   @Get('worker/:workerId')
-  @ApiOperation({ summary: 'Get published reviews for a worker (profile id or user id)' })
-  @ApiResponse({ status: 200, description: 'Reviews with summary and rating distribution' })
+  @ApiOperation({
+    summary: 'Get published reviews for a worker (profile id or user id)',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Reviews with summary and rating distribution',
+  })
   @ApiQuery({ name: 'page', required: false, type: Number })
   @ApiQuery({ name: 'limit', required: false, type: Number })
-  @ApiQuery({ name: 'sort', required: false, enum: ['recent', 'highest', 'lowest'] })
+  @ApiQuery({
+    name: 'sort',
+    required: false,
+    enum: ['recent', 'highest', 'lowest'],
+  })
   @ApiQuery({ name: 'rating', required: false, type: Number })
   async getWorkerReviews(
     @Param('workerId') workerId: string,
@@ -74,7 +93,9 @@ export class ReviewsController {
     @Query('rating') rating?: string,
   ) {
     const sortOption =
-      sort === 'highest' || sort === 'lowest' || sort === 'recent' ? sort : 'recent';
+      sort === 'highest' || sort === 'lowest' || sort === 'recent'
+        ? sort
+        : 'recent';
     const ratingFilter = rating ? parseInt(rating, 10) : undefined;
 
     const result = await this.reviewsService.getWorkerReviews(
@@ -82,7 +103,10 @@ export class ReviewsController {
       parsePosInt(page, 1),
       parsePosInt(limit, 10),
       sortOption,
-      ratingFilter && Number.isFinite(ratingFilter) && ratingFilter >= 1 && ratingFilter <= 5
+      ratingFilter &&
+        Number.isFinite(ratingFilter) &&
+        ratingFilter >= 1 &&
+        ratingFilter <= 5
         ? ratingFilter
         : undefined,
     );
@@ -127,12 +151,17 @@ export class ReviewsController {
   @Get('eligibility/:serviceRequestId')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Whether the current user may review a service request' })
+  @ApiOperation({
+    summary: 'Whether the current user may review a service request',
+  })
   async getEligibility(
     @CurrentUser() user: User,
     @Param('serviceRequestId') serviceRequestId: string,
   ) {
-    const result = await this.reviewsService.getEligibility(serviceRequestId, user.id);
+    const result = await this.reviewsService.getEligibility(
+      serviceRequestId,
+      user.id,
+    );
     return { success: true, data: result };
   }
 

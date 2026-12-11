@@ -8,6 +8,7 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "lint": "eslint .",
+    "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json}\"",
     "build": "tsc --noEmit",
     "typecheck": "tsc --noEmit"
   },

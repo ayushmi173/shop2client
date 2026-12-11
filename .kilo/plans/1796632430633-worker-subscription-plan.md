@@ -1,9 +1,11 @@
 # Paid Worker Subscription Plan
 
 ## Goal
+
 Launch a monthly paid subscription for workers (₹10 / ₹20 / ₹50 per month). Subscribers get profile highlighting and priority placement in search; the platform earns recurring revenue.
 
 ## Context (from codebase)
+
 - **Mobile**: Expo Router + React Native, `packages/mobile`, no payment infra, no subscription UI.
 - **Backend**: NestJS + Prisma + PostgreSQL, `packages/backend`, no payment/subscription models. `FEATURE_MONETIZATION_ENABLED=false` flag exists but is unused.
 - **Worker model**: `User` (role=WORKER) + one-to-one `WorkerProfile`. No `Subscription` model exists.
@@ -14,30 +16,33 @@ Launch a monthly paid subscription for workers (₹10 / ₹20 / ₹50 per month)
 
 ## Decisions (recommended unless noted)
 
-| Decision | Recommendation |
-|----------|----------------|
-| Payment gateway | **Razorpay** — supports INR, has Subscriptions API for auto-renewal, widely used in India. |
-| Billing model | Monthly auto-renewing subscription via Razorpay Subscriptions. Fallback to one-time Razorpay Order if Subscriptions API is unavailable. |
-| Grace period | 3 days after expiry before downgrading to free tier (avoids churn from failed retries). |
-| Trial | 7-day free trial for new workers who just completed verification (encourages conversion). |
-| Enforcement | Backend middleware/service checks `subscription.active && subscription.endsAt > now` before applying highlighting. |
+| Decision        | Recommendation                                                                                                                          |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Payment gateway | **Razorpay** — supports INR, has Subscriptions API for auto-renewal, widely used in India.                                              |
+| Billing model   | Monthly auto-renewing subscription via Razorpay Subscriptions. Fallback to one-time Razorpay Order if Subscriptions API is unavailable. |
+| Grace period    | 3 days after expiry before downgrading to free tier (avoids churn from failed retries).                                                 |
+| Trial           | 7-day free trial for new workers who just completed verification (encourages conversion).                                               |
+| Enforcement     | Backend middleware/service checks `subscription.active && subscription.endsAt > now` before applying highlighting.                      |
 
 ---
 
 ## Subscription Tiers
 
 ### Tier 1 — Basic: ₹10/month
+
 - Verified badge emphasis (gold "Verified Pro" tag on card)
 - Slight priority bump in search results (above free workers)
 - Profile view count analytics
 
 ### Tier 2 — Standard: ₹20/month (recommended default)
+
 - All Basic benefits
 - Highlighted colored border on worker card in listings
 - "Recently active" emphasis label
 - Priority above Basic/free in category filters
 
 ### Tier 3 — Premium: ₹50/month
+
 - All Standard benefits
 - Top 3 slots in search results (always above Standard/Basic/free)
 - Featured banner slot on home screen carousel
@@ -99,11 +104,14 @@ Seed default plans (₹10/₹20/₹50) via `prisma/seed.ts`.
 ## Backend Implementation Tasks
 
 ### 1. Install Razorpay SDK
+
 - `packages/backend`: `npm install razorpay` + `@types/razorpay` (dev)
 - Add env vars: `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`
 
 ### 2. Subscription Module
+
 Create `packages/backend/src/subscription/`:
+
 - `subscription.module.ts` — module with `SubscriptionService`, `SubscriptionController`, `PrismaModule`
 - `subscription.service.ts` — business logic:
   - `getPlans()` — list active plans
@@ -121,10 +129,12 @@ Create `packages/backend/src/subscription/`:
 - `subscription/dto/subscription.dto.ts` — zod validation schemas
 
 ### 3. Register Module
+
 - Add `SubscriptionModule` to `packages/backend/src/app.module.ts` imports.
 - Add env vars to root `.env`.
 
 ### 4. Highlighting Integration
+
 - In `WorkersService.getWorkers()` / search: join `Subscription`, order by tier priority (PREMIUM > STANDARD > BASIC > none), then by rating.
 - Expose `subscriptionTier` on `WorkerListItem` type (mobile type).
 
@@ -133,36 +143,40 @@ Create `packages/backend/src/subscription/`:
 ## Mobile Implementation Tasks
 
 ### 1. Install Razorpay React Native
+
 - `packages/mobile`: `npm install @razorpay/razorpay-react-native-cordova` (or Expo-compatible Razorpay wrapper). Verify Expo compatibility; if no Expo module exists, use `WebView`-based Razorpay checkout or redirect to backend payment page.
 
 ### 2. New Screens
+
 - `app/subscribe.tsx` — tier selection card (₹10/₹20/₹50), feature list per tier, "Subscribe" button → creates backend order.
 - `app/payment.tsx` — Razorpay checkout (amount, plan name), success/failure handling.
 - `app/subscription-success.tsx` — confirmation screen, "View my profile" CTA.
 - `app/subscription-status.tsx` (inside worker profile tab) — current plan, expiry date, auto-renew toggle, cancel option.
 
 ### 3. Highlighting in UI
+
 - `app/worker/[id].tsx` — render tier badge ("Pro ₹50/mo"), colored card border based on tier, emphasize call button for Premium.
 - `app/(tabs)/workers.tsx` — sort workers by subscription tier priority; show featured badge on Premium workers.
 - `app/(tabs)/index.tsx` (home) — featured carousel slot for Premium workers.
 
 ### 4. Types
+
 - Update `src/types/index.ts`: add `subscriptionTier?: 'BASIC' | 'STANDARD' | 'PREMIUM'` to `WorkerListItem` and `WorkerDetail`.
 
 ---
 
 ## Value Proposition (what workers get)
 
-| Benefit | Basic ₹10 | Standard ₹20 | Premium ₹50 |
-|---------|-----------|--------------|-------------|
-| Verified badge emphasis | ✅ | ✅ | ✅ |
-| Search priority (above free) | ✅ (low) | ✅ (medium) | ✅ (top 3) |
-| Colored card border | ❌ | ✅ | ✅ |
-| Category featured placement | ❌ | ✅ | ✅ |
-| Profile view analytics | ✅ | ✅ | ✅ |
-| Home screen banner | ❌ | ❌ | ✅ |
-| Emphasized WhatsApp call | ❌ | ❌ | ✅ |
-| Instant job notifications | ❌ | ❌ | ✅ |
+| Benefit                      | Basic ₹10 | Standard ₹20 | Premium ₹50 |
+| ---------------------------- | --------- | ------------ | ----------- |
+| Verified badge emphasis      | ✅        | ✅           | ✅          |
+| Search priority (above free) | ✅ (low)  | ✅ (medium)  | ✅ (top 3)  |
+| Colored card border          | ❌        | ✅           | ✅          |
+| Category featured placement  | ❌        | ✅           | ✅          |
+| Profile view analytics       | ✅        | ✅           | ✅          |
+| Home screen banner           | ❌        | ❌           | ✅          |
+| Emphasized WhatsApp call     | ❌        | ❌           | ✅          |
+| Instant job notifications    | ❌        | ❌           | ✅          |
 
 ---
 

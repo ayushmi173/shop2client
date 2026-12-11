@@ -29,7 +29,10 @@ export const VerifyOtpSchema = z.object({
 // ============================================
 
 export const RegisterSchema = z.object({
-  firstName: z.string().min(2, 'First name must be at least 2 characters').max(50),
+  firstName: z
+    .string()
+    .min(2, 'First name must be at least 2 characters')
+    .max(50),
   lastName: z.string().max(50).optional(),
   email: z
     .string()
@@ -44,7 +47,9 @@ export const RegisterSchema = z.object({
 export const RegisterWorkerSchema = RegisterSchema.extend({
   role: z.literal('WORKER'),
   bio: z.string().max(500).optional(),
-  professionIds: z.array(z.string().uuid()).min(1, 'At least one profession is required'),
+  professionIds: z
+    .array(z.string().uuid())
+    .min(1, 'At least one profession is required'),
   experience: z.number().int().min(0).max(50).optional(),
   serviceRadius: z.number().min(1).max(50).default(5),
   hourlyRate: z.number().min(0).optional(),
@@ -66,7 +71,11 @@ export const RegisterWorkerSchema = RegisterSchema.extend({
 });
 
 export const UpdateProfileSchema = z.object({
-  firstName: z.string().min(2, 'First name must be at least 2 characters').max(50).optional(),
+  firstName: z
+    .string()
+    .min(2, 'First name must be at least 2 characters')
+    .max(50)
+    .optional(),
   lastName: z.string().max(50).optional(),
   email: z
     .string()

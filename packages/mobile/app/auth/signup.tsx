@@ -19,7 +19,12 @@ import { useAuthStore } from '../../src/stores/auth';
 import { useTranslation } from '../../src/hooks/useTranslation';
 import { BrandMark } from '../../src/components/layout/BrandMark';
 import { colors } from '../../src/theme/colors';
-import { spacing, fontSize, fontWeight, borderRadius } from '../../src/theme/spacing';
+import {
+  spacing,
+  fontSize,
+  fontWeight,
+  borderRadius,
+} from '../../src/theme/spacing';
 
 export default function SignUpScreen() {
   const [fullName, setFullName] = useState('');
@@ -37,7 +42,8 @@ export default function SignUpScreen() {
   };
 
   const digits = phone.replace(/\D/g, '');
-  const canContinue = fullName.trim().length > 1 && digits.length === 10 && agreed;
+  const canContinue =
+    fullName.trim().length > 1 && digits.length === 10 && agreed;
 
   const handleContinue = async () => {
     if (!canContinue) {
@@ -77,13 +83,23 @@ export default function SignUpScreen() {
         <View style={styles.topBar}>
           <Pressable
             style={styles.backButton}
-            onPress={() => (router.canGoBack() ? router.back() : router.replace('/welcome'))}
+            onPress={() =>
+              router.canGoBack() ? router.back() : router.replace('/welcome')
+            }
             hitSlop={8}
           >
-            <Ionicons name="chevron-back" size={24} color={colors.text.primary} />
+            <Ionicons
+              name="chevron-back"
+              size={24}
+              color={colors.text.primary}
+            />
           </Pressable>
           <Pressable style={styles.languageButton} onPress={toggleLanguage}>
-            <Ionicons name="globe-outline" size={16} color={colors.text.primary} />
+            <Ionicons
+              name="globe-outline"
+              size={16}
+              color={colors.text.primary}
+            />
             <Text style={styles.languageText}>{t('auth.language')}</Text>
           </Pressable>
         </View>
@@ -99,17 +115,21 @@ export default function SignUpScreen() {
           </View>
 
           <View style={styles.hero}>
-            <Image source={require('../../assets/hero.jpg')} style={styles.heroImage} />
+            <Image
+              source={require('../../assets/hero.jpg')}
+              style={styles.heroImage}
+            />
           </View>
 
           <Text style={styles.title}>{t('auth.createAccount')}</Text>
-          <Text style={styles.subtitle}>
-            {t('auth.createAccountSubtitle')}
-          </Text>
+          <Text style={styles.subtitle}>{t('auth.createAccountSubtitle')}</Text>
 
           <Text style={styles.label}>{t('auth.fullName')}</Text>
           <TextInput
-            style={[styles.input, focusedField === 'name' && styles.inputFocused]}
+            style={[
+              styles.input,
+              focusedField === 'name' && styles.inputFocused,
+            ]}
             placeholder={t('auth.placeholderName')}
             placeholderTextColor={colors.secondary[400]}
             value={fullName}
@@ -121,7 +141,12 @@ export default function SignUpScreen() {
           />
 
           <Text style={styles.label}>{t('auth.mobileNumber')}</Text>
-          <View style={[styles.inputGroup, focusedField === 'phone' && styles.inputFocused]}>
+          <View
+            style={[
+              styles.inputGroup,
+              focusedField === 'phone' && styles.inputFocused,
+            ]}
+          >
             <Text style={styles.prefix}>+91</Text>
             <TextInput
               style={styles.groupInput}
@@ -138,7 +163,10 @@ export default function SignUpScreen() {
 
           <Text style={styles.label}>{t('auth.emailOptional')}</Text>
           <TextInput
-            style={[styles.input, focusedField === 'email' && styles.inputFocused]}
+            style={[
+              styles.input,
+              focusedField === 'email' && styles.inputFocused,
+            ]}
             placeholder={t('auth.placeholderEmail')}
             placeholderTextColor={colors.secondary[400]}
             value={email}
@@ -151,10 +179,14 @@ export default function SignUpScreen() {
 
           <Pressable style={styles.agreeRow} onPress={() => setAgreed(!agreed)}>
             <View style={[styles.checkbox, agreed && styles.checkboxChecked]}>
-              {agreed && <Ionicons name="checkmark" size={14} color={colors.white} />}
+              {agreed && (
+                <Ionicons name="checkmark" size={14} color={colors.white} />
+              )}
             </View>
             <Text style={styles.agreeText}>
-              {t('auth.agreeTerms')} <Text style={styles.link}>{t('auth.termsOfService')}</Text> {t('auth.and')}{' '}
+              {t('auth.agreeTerms')}{' '}
+              <Text style={styles.link}>{t('auth.termsOfService')}</Text>{' '}
+              {t('auth.and')}{' '}
               <Text style={styles.link}>{t('auth.privacyPolicy')}</Text>
             </Text>
           </Pressable>
@@ -166,21 +198,25 @@ export default function SignUpScreen() {
               loading={isLoading}
               disabled={!canContinue}
             />
-            <Text style={styles.note}>
-              {t('auth.verifyNote')}
-            </Text>
+            <Text style={styles.note}>{t('auth.verifyNote')}</Text>
           </View>
 
           <View style={styles.footer}>
-            <Ionicons name="lock-closed-outline" size={14} color={colors.text.tertiary} />
-            <Text style={styles.footerText}>
-              {t('auth.detailsProtected')}
-            </Text>
+            <Ionicons
+              name="lock-closed-outline"
+              size={14}
+              color={colors.text.tertiary}
+            />
+            <Text style={styles.footerText}>{t('auth.detailsProtected')}</Text>
           </View>
 
-          <Pressable style={styles.signInRow} onPress={() => router.push('/auth/login')}>
+          <Pressable
+            style={styles.signInRow}
+            onPress={() => router.push('/auth/login')}
+          >
             <Text style={styles.signInText}>
-              {t('auth.joinedBefore')} <Text style={styles.link}>{t('auth.signIn')}</Text>
+              {t('auth.joinedBefore')}{' '}
+              <Text style={styles.link}>{t('auth.signIn')}</Text>
             </Text>
           </Pressable>
         </ScrollView>

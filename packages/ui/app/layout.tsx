@@ -5,7 +5,7 @@ import { Header } from '@/components/layout/header';
 import { Footer } from '@/components/layout/footer';
 import { Providers } from './providers';
 
-const inter = Inter({ 
+const inter = Inter({
   subsets: ['latin'],
   display: 'swap',
   variable: '--font-inter',
@@ -23,8 +23,16 @@ export const metadata: Metadata = {
     default: 'MistriPe - Find Trusted Local Service Workers',
     template: '%s | MistriPe',
   },
-  description: 'Connect with verified plumbers, electricians, maids, and other service professionals in your neighborhood. Book instantly, pay securely.',
-  keywords: ['local services', 'plumber', 'electrician', 'maid', 'home services', 'service marketplace'],
+  description:
+    'Connect with verified plumbers, electricians, maids, and other service professionals in your neighborhood. Book instantly, pay securely.',
+  keywords: [
+    'local services',
+    'plumber',
+    'electrician',
+    'maid',
+    'home services',
+    'service marketplace',
+  ],
   authors: [{ name: 'MistriPe' }],
   creator: 'MistriPe',
   metadataBase: new URL('https://mistripe.com'),
@@ -34,7 +42,8 @@ export const metadata: Metadata = {
     url: 'https://mistripe.com',
     siteName: 'MistriPe',
     title: 'MistriPe - Find Trusted Local Service Workers',
-    description: 'Connect with verified service professionals in your neighborhood.',
+    description:
+      'Connect with verified service professionals in your neighborhood.',
     images: [
       {
         url: '/og-image.png',
@@ -47,7 +56,8 @@ export const metadata: Metadata = {
   twitter: {
     card: 'summary_large_image',
     title: 'MistriPe - Find Trusted Local Service Workers',
-    description: 'Connect with verified service professionals in your neighborhood.',
+    description:
+      'Connect with verified service professionals in your neighborhood.',
     images: ['/og-image.png'],
   },
   robots: {
@@ -59,12 +69,30 @@ export const metadata: Metadata = {
     shortcut: '/favicon-16x16.svg',
     apple: '/apple-touch-icon.png',
     other: [
-      { rel: 'icon', type: 'image/png', sizes: '32x32', url: '/favicon-32x32.png' },
-      { rel: 'icon', type: 'image/png', sizes: '48x48', url: '/favicon-48x48.png' },
+      {
+        rel: 'icon',
+        type: 'image/png',
+        sizes: '32x32',
+        url: '/favicon-32x32.png',
+      },
+      {
+        rel: 'icon',
+        type: 'image/png',
+        sizes: '48x48',
+        url: '/favicon-48x48.png',
+      },
       { rel: 'icon', type: 'image/svg+xml', url: '/favicon-16x16.svg' },
       { rel: 'icon', type: 'image/svg+xml', url: '/favicon-32x32.svg' },
-      { rel: 'apple-touch-icon', sizes: '180x180', url: '/apple-touch-icon.png' },
-      { rel: 'apple-touch-icon', sizes: '180x180', url: '/apple-touch-icon.svg' },
+      {
+        rel: 'apple-touch-icon',
+        sizes: '180x180',
+        url: '/apple-touch-icon.png',
+      },
+      {
+        rel: 'apple-touch-icon',
+        sizes: '180x180',
+        url: '/apple-touch-icon.svg',
+      },
     ],
   },
   manifest: '/site.webmanifest',
@@ -97,7 +125,7 @@ export default function RootLayout({
           <a href="#main-content" className="skip-link">
             Skip to main content
           </a>
-          
+
           <div className="min-h-screen flex flex-col">
             <Header />
             <main id="main-content" className="flex-1">

@@ -8,7 +8,9 @@ export const NotificationPreferenceSchema = z.object({
   marketing: z.boolean().default(false),
 });
 
-export type NotificationPreference = z.infer<typeof NotificationPreferenceSchema>;
+export type NotificationPreference = z.infer<
+  typeof NotificationPreferenceSchema
+>;
 
 export const UpdateNotificationPreferenceSchema = z.object({
   sms: z.boolean().optional(),
@@ -18,4 +20,6 @@ export const UpdateNotificationPreferenceSchema = z.object({
   marketing: z.boolean().optional(),
 });
 
-export type UpdateNotificationPreference = z.infer<typeof UpdateNotificationPreferenceSchema>;
+export type UpdateNotificationPreference = z.infer<
+  typeof UpdateNotificationPreferenceSchema
+>;

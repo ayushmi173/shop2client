@@ -76,7 +76,10 @@ function buildMulterOptions(kind: UploadKind) {
       callback: (error: Error | null, acceptFile: boolean) => void,
     ) => {
       if (!ALLOWED_IMAGE_MIME_TYPES.has(file.mimetype.toLowerCase())) {
-        callback(new BadRequestException('Only JPEG, PNG, WebP, or HEIC images are allowed'), false);
+        callback(
+          new BadRequestException('Only JPEG, PNG, WebP, or HEIC images are allowed'),
+          false,
+        );
         return;
       }
       callback(null, true);
@@ -85,8 +88,7 @@ function buildMulterOptions(kind: UploadKind) {
 }
 
 function buildFileUrl(req: Request, kind: UploadKind, filename: string): string {
-  const baseUrl =
-    process.env.BACKEND_URL || `${req.protocol}://${req.get('host')}`;
+  const baseUrl = process.env.BACKEND_URL || `${req.protocol}://${req.get('host')}`;
   return `${baseUrl}/uploads/${kind}/${filename}`;
 }
 
@@ -111,10 +113,7 @@ export class UploadsController {
   @ApiResponse({ status: 201, description: 'Image uploaded successfully' })
   @ApiResponse({ status: 400, description: 'Invalid or missing file' })
   @UseInterceptors(FileInterceptor('file', buildMulterOptions('avatars')))
-  async uploadAvatar(
-    @UploadedFile() file: Express.Multer.File,
-    @Req() req: Request,
-  ) {
+  async uploadAvatar(@UploadedFile() file: Express.Multer.File, @Req() req: Request) {
     if (!file) {
       throw new BadRequestException('No file uploaded');
     }
@@ -148,10 +147,7 @@ export class UploadsController {
   @ApiResponse({ status: 201, description: 'Document uploaded successfully' })
   @ApiResponse({ status: 400, description: 'Invalid or missing file' })
   @UseInterceptors(FileInterceptor('file', buildMulterOptions('documents')))
-  async uploadDocument(
-    @UploadedFile() file: Express.Multer.File,
-    @Req() req: Request,
-  ) {
+  async uploadDocument(@UploadedFile() file: Express.Multer.File, @Req() req: Request) {
     if (!file) {
       throw new BadRequestException('No file uploaded');
     }

@@ -12,7 +12,12 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme/colors';
-import { spacing, borderRadius, fontSize, fontWeight } from '../../theme/spacing';
+import {
+  spacing,
+  borderRadius,
+  fontSize,
+  fontWeight,
+} from '../../theme/spacing';
 
 interface InputProps extends TextInputProps {
   label?: string;
@@ -126,7 +131,7 @@ export function Input({
           )}
         </View>
       )}
-      
+
       {/* Input container with animated styles */}
       <Animated.View
         style={[
@@ -147,10 +152,12 @@ export function Input({
           <View style={styles.leftAdornment}>{leftAdornment}</View>
         ) : leftIcon ? (
           <View style={[styles.iconContainer, styles.leftIcon]}>
-            <View style={[
-              styles.iconBackground,
-              isFocused && styles.iconBackgroundFocused,
-            ]}>
+            <View
+              style={[
+                styles.iconBackground,
+                isFocused && styles.iconBackgroundFocused,
+              ]}
+            >
               <Ionicons
                 name={leftIcon}
                 size={18}
@@ -159,15 +166,21 @@ export function Input({
             </View>
           </View>
         ) : null}
-        
+
         {/* Text input */}
         <TextInput
           style={[
             styles.input,
-            { 
+            {
               paddingVertical: sizeStyles.paddingVertical,
-              paddingLeft: leftAdornment || leftIcon ? spacing.xs : sizeStyles.paddingHorizontal,
-              paddingRight: (isPassword || rightIcon) ? spacing.xs : sizeStyles.paddingHorizontal,
+              paddingLeft:
+                leftAdornment || leftIcon
+                  ? spacing.xs
+                  : sizeStyles.paddingHorizontal,
+              paddingRight:
+                isPassword || rightIcon
+                  ? spacing.xs
+                  : sizeStyles.paddingHorizontal,
               fontSize: sizeStyles.fontSize,
             },
             multiline && styles.multilineInput,
@@ -180,7 +193,7 @@ export function Input({
           value={value}
           {...props}
         />
-        
+
         {/* Password toggle */}
         {isPassword && (
           <Pressable
@@ -197,7 +210,7 @@ export function Input({
             </View>
           </Pressable>
         )}
-        
+
         {/* Right icon */}
         {rightIcon && !isPassword && (
           <Pressable
@@ -216,7 +229,7 @@ export function Input({
           </Pressable>
         )}
       </Animated.View>
-      
+
       {/* Error message */}
       {error && (
         <Animated.View style={styles.messageContainer}>
@@ -226,12 +239,16 @@ export function Input({
           <Text style={styles.errorText}>{error}</Text>
         </Animated.View>
       )}
-      
+
       {/* Hint message */}
       {hint && !error && (
         <View style={styles.messageContainer}>
           <View style={styles.hintIconContainer}>
-            <Ionicons name="information-circle-outline" size={14} color={colors.secondary[500]} />
+            <Ionicons
+              name="information-circle-outline"
+              size={14}
+              color={colors.secondary[500]}
+            />
           </View>
           <Text style={styles.hintText}>{hint}</Text>
         </View>

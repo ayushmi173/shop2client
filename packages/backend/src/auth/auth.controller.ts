@@ -14,7 +14,12 @@ import {
   BadRequestException,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
+import {
+  ApiTags,
+  ApiOperation,
+  ApiResponse,
+  ApiBearerAuth,
+} from '@nestjs/swagger';
 import { Response } from 'express';
 import { z } from 'zod';
 import { AuthService, OAuthService } from './services';
@@ -55,9 +60,7 @@ export class AuthController {
   @ApiOperation({ summary: 'Send OTP to phone number' })
   @ApiResponse({ status: 200, description: 'OTP sent successfully' })
   @ApiResponse({ status: 429, description: 'Too many requests' })
-  async sendOtp(
-    @Body(ZodValidate(SendOtpSchema)) dto: SendOtpDto,
-  ) {
+  async sendOtp(@Body(ZodValidate(SendOtpSchema)) dto: SendOtpDto) {
     const result = await this.authService.requestOtp(dto.phone, dto.channel);
     return {
       success: true,
@@ -72,13 +75,13 @@ export class AuthController {
   @ApiOperation({ summary: 'Verify OTP and login/register' })
   @ApiResponse({ status: 200, description: 'OTP verified successfully' })
   @ApiResponse({ status: 400, description: 'Invalid or expired OTP' })
-  async verifyOtp(
-    @Body(ZodValidate(VerifyOtpSchema)) dto: VerifyOtpDto,
-  ) {
+  async verifyOtp(@Body(ZodValidate(VerifyOtpSchema)) dto: VerifyOtpDto) {
     const result = await this.authService.verifyOtpAndLogin(dto);
     return {
       success: true,
-      message: result.isNewUser ? 'Registration successful' : 'Login successful',
+      message: result.isNewUser
+        ? 'Registration successful'
+        : 'Login successful',
       data: result,
     };
   }
@@ -320,13 +323,24 @@ export class AuthController {
   @ApiOperation({ summary: 'Save a labeled address (Home, Office, etc.)' })
   async addAddress(
     @CurrentUser() user: User,
-    @Body(ZodValidate(z.object({
-      label: z.string().min(1).max(40),
-      address: z.string().min(1).max(300),
-      latitude: z.number().optional(),
-      longitude: z.number().optional(),
-      isDefault: z.boolean().optional(),
-    }))) body: { label: string; address: string; latitude?: number; longitude?: number; isDefault?: boolean },
+    @Body(
+      ZodValidate(
+        z.object({
+          label: z.string().min(1).max(40),
+          address: z.string().min(1).max(300),
+          latitude: z.number().optional(),
+          longitude: z.number().optional(),
+          isDefault: z.boolean().optional(),
+        }),
+      ),
+    )
+    body: {
+      label: string;
+      address: string;
+      latitude?: number;
+      longitude?: number;
+      isDefault?: boolean;
+    },
   ) {
     const data = await this.authService.addSavedAddress(user.id, body);
     return { success: true, message: 'Address saved', data };

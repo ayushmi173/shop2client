@@ -30,13 +30,21 @@ export function Logo({ className, href = '/' }: LogoProps) {
     <Link
       href={href}
       onClick={() => router.push(href)}
-      aria-label={href === '/admin' ? 'MistriPe admin console' : 'MistriPe home'}
-      className={`flex items-center gap-2.5 text-foreground lg:gap-2 ${className ?? ''}`}
+      aria-label={
+        href === '/admin' ? 'MistriPe admin console' : 'MistriPe home'
+      }
+      className={`flex items-center gap-2.5 text-foreground lg:gap-2 ${
+        className ?? ''
+      }`}
     >
       {content}
     </Link>
   ) : (
-    <span className={`flex items-center gap-2.5 text-foreground lg:gap-2 ${className ?? ''}`}>
+    <span
+      className={`flex items-center gap-2.5 text-foreground lg:gap-2 ${
+        className ?? ''
+      }`}
+    >
       {content}
     </span>
   );

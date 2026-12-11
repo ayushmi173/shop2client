@@ -23,7 +23,10 @@ export interface RequestContext {
 const storage = new AsyncLocalStorage<RequestContext>();
 
 /** Runs `callback` so that every nested call sees the same request context. */
-export function runWithRequestContext<T>(context: RequestContext, callback: () => T): T {
+export function runWithRequestContext<T>(
+  context: RequestContext,
+  callback: () => T,
+): T {
   return storage.run(context, callback);
 }
 

@@ -11,7 +11,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { Carousel } from '../ui/Carousel';
 import { colors } from '../../theme/colors';
-import { spacing, fontSize, fontWeight, borderRadius } from '../../theme/spacing';
+import {
+  spacing,
+  fontSize,
+  fontWeight,
+  borderRadius,
+} from '../../theme/spacing';
 
 interface BannerSlide {
   id: string;
@@ -73,12 +78,12 @@ const BANNER_SLIDES: BannerSlide[] = [
 ];
 
 // Animated floating element
-const FloatingElement = ({ 
-  children, 
+const FloatingElement = ({
+  children,
   delay = 0,
   range = 10,
-}: { 
-  children: React.ReactNode; 
+}: {
+  children: React.ReactNode;
   delay?: number;
   range?: number;
 }) => {
@@ -98,7 +103,7 @@ const FloatingElement = ({
           duration: 2000,
           useNativeDriver: true,
         }),
-      ])
+      ]),
     ).start();
   }, []);
 
@@ -179,15 +184,17 @@ const IconDisplay = ({
           duration: 1500,
           useNativeDriver: true,
         }),
-      ])
+      ]),
     ).start();
   }, []);
 
   return (
     <View style={styles.iconDisplayWrapper}>
       {/* Background glow */}
-      <View style={[styles.iconGlow, { backgroundColor: `${gradient[1]}40` }]} />
-      
+      <View
+        style={[styles.iconGlow, { backgroundColor: `${gradient[1]}40` }]}
+      />
+
       {/* Main icon container */}
       <Animated.View
         style={[
@@ -211,13 +218,27 @@ const IconDisplay = ({
 
       {/* Floating dots */}
       <FloatingElement delay={0} range={6}>
-        <View style={[styles.floatingDot, styles.dot1, { backgroundColor: gradient[0] }]} />
+        <View
+          style={[
+            styles.floatingDot,
+            styles.dot1,
+            { backgroundColor: gradient[0] },
+          ]}
+        />
       </FloatingElement>
       <FloatingElement delay={500} range={8}>
-        <View style={[styles.floatingDot, styles.dot2, { backgroundColor: gradient[1] }]} />
+        <View
+          style={[
+            styles.floatingDot,
+            styles.dot2,
+            { backgroundColor: gradient[1] },
+          ]}
+        />
       </FloatingElement>
       <FloatingElement delay={1000} range={5}>
-        <View style={[styles.floatingDot, styles.dot3, { backgroundColor: iconBg }]} />
+        <View
+          style={[styles.floatingDot, styles.dot3, { backgroundColor: iconBg }]}
+        />
       </FloatingElement>
     </View>
   );
@@ -240,14 +261,35 @@ export const HeroCarousel: React.FC = () => {
           <View style={[styles.slide, { backgroundColor: slide.gradient[0] }]}>
             {/* Gradient overlay */}
             <View
-              style={[styles.gradientOverlay, { backgroundColor: slide.gradient[1] }]}
+              style={[
+                styles.gradientOverlay,
+                { backgroundColor: slide.gradient[1] },
+              ]}
             />
 
             {/* Abstract background shapes */}
             <View style={styles.shapesContainer}>
-              <View style={[styles.shape, styles.shape1, { backgroundColor: `${slide.gradient[1]}50` }]} />
-              <View style={[styles.shape, styles.shape2, { backgroundColor: `${slide.gradient[0]}30` }]} />
-              <View style={[styles.shape, styles.shape3, { backgroundColor: `${slide.gradient[1]}25` }]} />
+              <View
+                style={[
+                  styles.shape,
+                  styles.shape1,
+                  { backgroundColor: `${slide.gradient[1]}50` },
+                ]}
+              />
+              <View
+                style={[
+                  styles.shape,
+                  styles.shape2,
+                  { backgroundColor: `${slide.gradient[0]}30` },
+                ]}
+              />
+              <View
+                style={[
+                  styles.shape,
+                  styles.shape3,
+                  { backgroundColor: `${slide.gradient[1]}25` },
+                ]}
+              />
             </View>
 
             {/* Content */}
@@ -255,7 +297,10 @@ export const HeroCarousel: React.FC = () => {
               <View style={styles.textContainer}>
                 <Text style={styles.title}>{slide.title}</Text>
                 <Text style={styles.subtitle}>{slide.subtitle}</Text>
-                <GlassButton title={slide.buttonText} onPress={slide.buttonAction} />
+                <GlassButton
+                  title={slide.buttonText}
+                  onPress={slide.buttonAction}
+                />
               </View>
 
               {/* Icon Display */}

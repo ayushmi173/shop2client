@@ -17,15 +17,35 @@ const GeometricShapes = ({ style }: { style?: any }) => {
     Animated.loop(
       Animated.parallel([
         Animated.sequence([
-          Animated.timing(float1, { toValue: -8, duration: 2000, useNativeDriver: true }),
-          Animated.timing(float1, { toValue: 0, duration: 2000, useNativeDriver: true }),
+          Animated.timing(float1, {
+            toValue: -8,
+            duration: 2000,
+            useNativeDriver: true,
+          }),
+          Animated.timing(float1, {
+            toValue: 0,
+            duration: 2000,
+            useNativeDriver: true,
+          }),
         ]),
         Animated.sequence([
-          Animated.timing(float2, { toValue: 8, duration: 2500, useNativeDriver: true }),
-          Animated.timing(float2, { toValue: 0, duration: 2500, useNativeDriver: true }),
+          Animated.timing(float2, {
+            toValue: 8,
+            duration: 2500,
+            useNativeDriver: true,
+          }),
+          Animated.timing(float2, {
+            toValue: 0,
+            duration: 2500,
+            useNativeDriver: true,
+          }),
         ]),
-        Animated.timing(rotate, { toValue: 1, duration: 8000, useNativeDriver: true }),
-      ])
+        Animated.timing(rotate, {
+          toValue: 1,
+          duration: 8000,
+          useNativeDriver: true,
+        }),
+      ]),
     ).start();
   }, []);
 
@@ -36,88 +56,107 @@ const GeometricShapes = ({ style }: { style?: any }) => {
 
   return (
     <View style={[styles.shapesContainer, style]}>
-      <Animated.View 
+      <Animated.View
         style={[
-          styles.shape, 
-          styles.circle, 
-          { transform: [{ translateY: float1 }] }
-        ]} 
+          styles.shape,
+          styles.circle,
+          { transform: [{ translateY: float1 }] },
+        ]}
       />
-      <Animated.View 
+      <Animated.View
         style={[
-          styles.shape, 
-          styles.square, 
-          { transform: [{ translateY: float2 }, { rotate: spin }] }
-        ]} 
+          styles.shape,
+          styles.square,
+          { transform: [{ translateY: float2 }, { rotate: spin }] },
+        ]}
       />
-      <Animated.View 
+      <Animated.View
         style={[
-          styles.shape, 
+          styles.shape,
           styles.triangle,
-          { transform: [{ translateY: float1 }] }
-        ]} 
+          { transform: [{ translateY: float1 }] },
+        ]}
       />
     </View>
   );
 };
 
 // Sign Up Illustration - Two people handshake
-export const SignUpIllustration: React.FC<IllustrationProps> = ({ size = 200 }) => {
+export const SignUpIllustration: React.FC<IllustrationProps> = ({
+  size = 200,
+}) => {
   const scale = size / 200;
-  
+
   return (
     <View style={[styles.illustrationContainer, { height: size }]}>
       <GeometricShapes style={styles.shapesLeft} />
-      
+
       {/* Main illustration circle */}
       <View style={[styles.mainCircle, { transform: [{ scale }] }]}>
         <View style={styles.personLeft}>
           <View style={[styles.personHead, { backgroundColor: '#FFD4A3' }]} />
-          <View style={[styles.personBody, { backgroundColor: colors.primary[500] }]} />
+          <View
+            style={[
+              styles.personBody,
+              { backgroundColor: colors.primary[500] },
+            ]}
+          />
           <View style={styles.personArm} />
         </View>
-        
+
         <View style={styles.handshake}>
           <Ionicons name="hand-right" size={24} color={colors.primary[600]} />
         </View>
-        
+
         <View style={styles.personRight}>
           <View style={[styles.personHead, { backgroundColor: '#C4A77D' }]} />
           <View style={[styles.personBody, { backgroundColor: '#2DD4BF' }]} />
           <View style={styles.personBag} />
         </View>
       </View>
-      
+
       <GeometricShapes style={styles.shapesRight} />
     </View>
   );
 };
 
 // Login Illustration - Person with plant
-export const LoginIllustration: React.FC<IllustrationProps> = ({ size = 200 }) => {
+export const LoginIllustration: React.FC<IllustrationProps> = ({
+  size = 200,
+}) => {
   const float = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     Animated.loop(
       Animated.sequence([
-        Animated.timing(float, { toValue: -6, duration: 2000, useNativeDriver: true }),
-        Animated.timing(float, { toValue: 0, duration: 2000, useNativeDriver: true }),
-      ])
+        Animated.timing(float, {
+          toValue: -6,
+          duration: 2000,
+          useNativeDriver: true,
+        }),
+        Animated.timing(float, {
+          toValue: 0,
+          duration: 2000,
+          useNativeDriver: true,
+        }),
+      ]),
     ).start();
   }, []);
 
   return (
     <View style={[styles.illustrationContainer, { height: size }]}>
       <GeometricShapes style={styles.shapesLeft} />
-      
-      <Animated.View style={[styles.loginMain, { transform: [{ translateY: float }] }]}>
+
+      <Animated.View
+        style={[styles.loginMain, { transform: [{ translateY: float }] }]}
+      >
         <View style={styles.personContainer}>
           {/* Person */}
           <View style={styles.loginPerson}>
             <View style={[styles.personHead, styles.loginHead]} />
             <View style={[styles.personBody, styles.loginBody]} />
           </View>
-          
+
           {/* Plant box */}
           <View style={styles.plantBox}>
             <View style={styles.plant}>
@@ -125,29 +164,39 @@ export const LoginIllustration: React.FC<IllustrationProps> = ({ size = 200 }) =
             </View>
             <View style={styles.pot} />
           </View>
-          
+
           {/* Watering can */}
           <View style={styles.wateringCan}>
             <Ionicons name="water" size={16} color={colors.primary[400]} />
           </View>
         </View>
       </Animated.View>
-      
+
       <GeometricShapes style={styles.shapesRight} />
     </View>
   );
 };
 
 // OTP Illustration - Phone with code
-export const OTPIllustration: React.FC<IllustrationProps> = ({ size = 180 }) => {
+export const OTPIllustration: React.FC<IllustrationProps> = ({
+  size = 180,
+}) => {
   const pulse = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
     Animated.loop(
       Animated.sequence([
-        Animated.timing(pulse, { toValue: 1.1, duration: 1000, useNativeDriver: true }),
-        Animated.timing(pulse, { toValue: 1, duration: 1000, useNativeDriver: true }),
-      ])
+        Animated.timing(pulse, {
+          toValue: 1.1,
+          duration: 1000,
+          useNativeDriver: true,
+        }),
+        Animated.timing(pulse, {
+          toValue: 1,
+          duration: 1000,
+          useNativeDriver: true,
+        }),
+      ]),
     ).start();
   }, []);
 
@@ -159,18 +208,15 @@ export const OTPIllustration: React.FC<IllustrationProps> = ({ size = 180 }) => 
           <View style={styles.phoneScreen}>
             <View style={styles.otpDots}>
               {[0, 1, 2, 3, 4, 5].map((i) => (
-                <Animated.View 
-                  key={i} 
-                  style={[
-                    styles.otpDot, 
-                    { transform: [{ scale: pulse }] }
-                  ]} 
+                <Animated.View
+                  key={i}
+                  style={[styles.otpDot, { transform: [{ scale: pulse }] }]}
                 />
               ))}
             </View>
           </View>
         </View>
-        
+
         {/* Decorative elements */}
         <View style={styles.otpDecoLeft}>
           <Ionicons name="sparkles" size={20} color={colors.primary[400]} />
@@ -184,7 +230,9 @@ export const OTPIllustration: React.FC<IllustrationProps> = ({ size = 180 }) => 
 };
 
 // Forgot Password Illustration - Person thinking
-export const ForgotPasswordIllustration: React.FC<IllustrationProps> = ({ size = 200 }) => {
+export const ForgotPasswordIllustration: React.FC<IllustrationProps> = ({
+  size = 200,
+}) => {
   const float = useRef(new Animated.Value(0)).current;
   const lockBounce = useRef(new Animated.Value(0)).current;
 
@@ -192,20 +240,38 @@ export const ForgotPasswordIllustration: React.FC<IllustrationProps> = ({ size =
     Animated.loop(
       Animated.parallel([
         Animated.sequence([
-          Animated.timing(float, { toValue: -5, duration: 2000, useNativeDriver: true }),
-          Animated.timing(float, { toValue: 0, duration: 2000, useNativeDriver: true }),
+          Animated.timing(float, {
+            toValue: -5,
+            duration: 2000,
+            useNativeDriver: true,
+          }),
+          Animated.timing(float, {
+            toValue: 0,
+            duration: 2000,
+            useNativeDriver: true,
+          }),
         ]),
         Animated.sequence([
-          Animated.timing(lockBounce, { toValue: -10, duration: 1500, useNativeDriver: true }),
-          Animated.timing(lockBounce, { toValue: 0, duration: 1500, useNativeDriver: true }),
+          Animated.timing(lockBounce, {
+            toValue: -10,
+            duration: 1500,
+            useNativeDriver: true,
+          }),
+          Animated.timing(lockBounce, {
+            toValue: 0,
+            duration: 1500,
+            useNativeDriver: true,
+          }),
         ]),
-      ])
+      ]),
     ).start();
   }, []);
 
   return (
     <View style={[styles.illustrationContainer, { height: size }]}>
-      <Animated.View style={[styles.forgotMain, { transform: [{ translateY: float }] }]}>
+      <Animated.View
+        style={[styles.forgotMain, { transform: [{ translateY: float }] }]}
+      >
         {/* Person thinking */}
         <View style={styles.thinkingPerson}>
           <View style={styles.thinkingHead}>
@@ -215,12 +281,24 @@ export const ForgotPasswordIllustration: React.FC<IllustrationProps> = ({ size =
           <View style={styles.thinkingBody} />
           <View style={styles.thinkingArm} />
         </View>
-        
+
         {/* Lock icons floating */}
-        <Animated.View style={[styles.lockFloat, styles.lockFloat1, { transform: [{ translateY: lockBounce }] }]}>
+        <Animated.View
+          style={[
+            styles.lockFloat,
+            styles.lockFloat1,
+            { transform: [{ translateY: lockBounce }] },
+          ]}
+        >
           <Ionicons name="lock-closed" size={28} color={colors.warning[500]} />
         </Animated.View>
-        <Animated.View style={[styles.lockFloat, styles.lockFloat2, { transform: [{ translateY: lockBounce }] }]}>
+        <Animated.View
+          style={[
+            styles.lockFloat,
+            styles.lockFloat2,
+            { transform: [{ translateY: lockBounce }] },
+          ]}
+        >
           <View style={styles.lockBadge}>
             <Ionicons name="alert" size={12} color={colors.white} />
           </View>
@@ -231,16 +309,30 @@ export const ForgotPasswordIllustration: React.FC<IllustrationProps> = ({ size =
 };
 
 // Reset Password Illustration - Lock
-export const ResetPasswordIllustration: React.FC<IllustrationProps> = ({ size = 160 }) => {
+export const ResetPasswordIllustration: React.FC<IllustrationProps> = ({
+  size = 160,
+}) => {
   const rotate = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     Animated.loop(
       Animated.sequence([
-        Animated.timing(rotate, { toValue: 0.05, duration: 1000, useNativeDriver: true }),
-        Animated.timing(rotate, { toValue: -0.05, duration: 1000, useNativeDriver: true }),
-        Animated.timing(rotate, { toValue: 0, duration: 1000, useNativeDriver: true }),
-      ])
+        Animated.timing(rotate, {
+          toValue: 0.05,
+          duration: 1000,
+          useNativeDriver: true,
+        }),
+        Animated.timing(rotate, {
+          toValue: -0.05,
+          duration: 1000,
+          useNativeDriver: true,
+        }),
+        Animated.timing(rotate, {
+          toValue: 0,
+          duration: 1000,
+          useNativeDriver: true,
+        }),
+      ]),
     ).start();
   }, []);
 
@@ -251,7 +343,9 @@ export const ResetPasswordIllustration: React.FC<IllustrationProps> = ({ size = 
 
   return (
     <View style={[styles.illustrationContainer, { height: size }]}>
-      <Animated.View style={[styles.resetLock, { transform: [{ rotate: spin }] }]}>
+      <Animated.View
+        style={[styles.resetLock, { transform: [{ rotate: spin }] }]}
+      >
         <View style={styles.lockCircle}>
           <Ionicons name="lock-open" size={40} color={colors.warning[500]} />
         </View>
@@ -313,7 +407,7 @@ const styles = StyleSheet.create({
     top: 70,
     left: 20,
   },
-  
+
   // Sign Up styles
   mainCircle: {
     flexDirection: 'row',
@@ -362,7 +456,7 @@ const styles = StyleSheet.create({
   handshake: {
     marginBottom: 30,
   },
-  
+
   // Login styles
   loginMain: {
     alignItems: 'center',
@@ -408,7 +502,7 @@ const styles = StyleSheet.create({
     top: 20,
     right: -20,
   },
-  
+
   // OTP styles
   otpContainer: {
     alignItems: 'center',
@@ -462,7 +556,7 @@ const styles = StyleSheet.create({
     right: -30,
     bottom: 40,
   },
-  
+
   // Forgot Password styles
   forgotMain: {
     alignItems: 'center',
@@ -531,7 +625,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  
+
   // Reset Password styles
   resetLock: {
     alignItems: 'center',

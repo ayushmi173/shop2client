@@ -58,18 +58,19 @@ export function FilterBar({
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  const { apiSuggestions, staticSuggestions, isLoading } = useLocationSuggestions(filters.search, {
-    enabled: suggestionsOpen,
-  });
+  const { apiSuggestions, staticSuggestions, isLoading } =
+    useLocationSuggestions(filters.search, {
+      enabled: suggestionsOpen,
+    });
 
   const update = (partial: Partial<FilterBarFilters>) => {
     onFiltersChange({ ...filters, ...partial });
   };
 
   const searchLower = filters.search.trim().toLowerCase();
-  const resultCitiesFiltered = resultLocationSuggestions.filter((r) =>
-    r.city.toLowerCase().includes(searchLower),
-  ).slice(0, 5);
+  const resultCitiesFiltered = resultLocationSuggestions
+    .filter((r) => r.city.toLowerCase().includes(searchLower))
+    .slice(0, 5);
 
   const hasSuggestions =
     resultCitiesFiltered.length > 0 ||
@@ -79,7 +80,10 @@ export function FilterBar({
 
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(e.target as Node)
+      ) {
         setSuggestionsOpen(false);
       }
     }
@@ -87,7 +91,10 @@ export function FilterBar({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const selectLocation = (displayName: string, latLng?: { latitude: number; longitude: number }) => {
+  const selectLocation = (
+    displayName: string,
+    latLng?: { latitude: number; longitude: number },
+  ) => {
     update({
       search: displayName,
       latitude: latLng?.latitude,
@@ -146,7 +153,9 @@ export function FilterBar({
                         onClick={() => selectLocation(city)}
                       >
                         <MapPin className="w-4 h-4 text-muted-foreground flex-shrink-0" />
-                        <span className="font-medium text-foreground">{city}</span>
+                        <span className="font-medium text-foreground">
+                          {city}
+                        </span>
                         <span className="text-muted-foreground text-xs ml-auto">
                           {workerCount} worker{workerCount !== 1 ? 's' : ''}
                         </span>
@@ -154,11 +163,16 @@ export function FilterBar({
                     ))}
                   </div>
                 )}
-                {(resultCitiesFiltered.length > 0 && (apiSuggestions.length > 0 || isLoading || staticSuggestions.length > 0)) && (
-                  <div className="border-t border-border my-1" />
-                )}
+                {resultCitiesFiltered.length > 0 &&
+                  (apiSuggestions.length > 0 ||
+                    isLoading ||
+                    staticSuggestions.length > 0) && (
+                    <div className="border-t border-border my-1" />
+                  )}
                 {isLoading && (
-                  <div className="px-3 py-2 text-sm text-muted-foreground">Searching addresses…</div>
+                  <div className="px-3 py-2 text-sm text-muted-foreground">
+                    Searching addresses…
+                  </div>
                 )}
                 {!isLoading && apiSuggestions.length > 0 && (
                   <div className="px-3 py-1.5">
@@ -175,36 +189,47 @@ export function FilterBar({
                           selectLocation(
                             item.displayName,
                             item.latitude != null && item.longitude != null
-                              ? { latitude: item.latitude, longitude: item.longitude }
+                              ? {
+                                  latitude: item.latitude,
+                                  longitude: item.longitude,
+                                }
                               : undefined,
                           )
                         }
                       >
                         <MapPin className="w-4 h-4 text-muted-foreground flex-shrink-0" />
-                        <span className="font-medium text-foreground">{item.displayName}</span>
+                        <span className="font-medium text-foreground">
+                          {item.displayName}
+                        </span>
                       </button>
                     ))}
                   </div>
                 )}
-                {!isLoading && apiSuggestions.length === 0 && staticSuggestions.length > 0 && (
-                  <div className="px-3 py-1.5">
-                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">
-                      {filters.search.trim() ? 'Popular cities' : 'Suggestions'}
-                    </p>
-                    {staticSuggestions.map((city) => (
-                      <button
-                        key={city}
-                        type="button"
-                        role="option"
-                        className="w-full flex items-center gap-2 px-2 py-2 text-left text-sm rounded-lg hover:bg-muted focus:bg-muted focus:outline-none"
-                        onClick={() => selectLocation(city)}
-                      >
-                        <MapPin className="w-4 h-4 text-muted-foreground flex-shrink-0" />
-                        <span className="font-medium text-foreground">{city}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
+                {!isLoading &&
+                  apiSuggestions.length === 0 &&
+                  staticSuggestions.length > 0 && (
+                    <div className="px-3 py-1.5">
+                      <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">
+                        {filters.search.trim()
+                          ? 'Popular cities'
+                          : 'Suggestions'}
+                      </p>
+                      {staticSuggestions.map((city) => (
+                        <button
+                          key={city}
+                          type="button"
+                          role="option"
+                          className="w-full flex items-center gap-2 px-2 py-2 text-left text-sm rounded-lg hover:bg-muted focus:bg-muted focus:outline-none"
+                          onClick={() => selectLocation(city)}
+                        >
+                          <MapPin className="w-4 h-4 text-muted-foreground flex-shrink-0" />
+                          <span className="font-medium text-foreground">
+                            {city}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
               </div>
             )}
           </div>
@@ -217,7 +242,10 @@ export function FilterBar({
                 aria-label="Filter by profession"
                 placeholder="All services"
                 className="font-medium hover:border-ring/50"
-                options={professions.map((p) => ({ value: p.slug, label: p.name }))}
+                options={professions.map((p) => ({
+                  value: p.slug,
+                  label: p.name,
+                }))}
               />
             </div>
 
@@ -282,7 +310,6 @@ export function FilterBar({
             )}
           </div>
         </div>
-
       </div>
     </div>
   );

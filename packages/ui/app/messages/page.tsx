@@ -22,18 +22,24 @@ interface ConversationSummary {
   lastMessageAt: string;
 }
 
-const relativeFormat = new Intl.RelativeTimeFormat('en-IN', { numeric: 'auto' });
+const relativeFormat = new Intl.RelativeTimeFormat('en-IN', {
+  numeric: 'auto',
+});
 
 function relativeTime(value: string) {
-  const diffMinutes = Math.round((new Date(value).getTime() - Date.now()) / 60000);
-  if (Math.abs(diffMinutes) < 60) return relativeFormat.format(diffMinutes, 'minute');
+  const diffMinutes = Math.round(
+    (new Date(value).getTime() - Date.now()) / 60000,
+  );
+  if (Math.abs(diffMinutes) < 60)
+    return relativeFormat.format(diffMinutes, 'minute');
   const hours = Math.round(diffMinutes / 60);
   if (Math.abs(hours) < 24) return relativeFormat.format(hours, 'hour');
   const days = Math.round(hours / 24);
   if (Math.abs(days) < 7) return relativeFormat.format(days, 'day');
-  return new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short' }).format(
-    new Date(value),
-  );
+  return new Intl.DateTimeFormat('en-IN', {
+    day: 'numeric',
+    month: 'short',
+  }).format(new Date(value));
 }
 
 export default function MessagesPage() {
@@ -52,14 +58,20 @@ export default function MessagesPage() {
     enabled: hydrated && isAuthenticated,
     refetchInterval: 15000,
     queryFn: async () => {
-      const response = await api.get<ConversationSummary[]>('/api/v1/messages/conversations');
+      const response = await api.get<ConversationSummary[]>(
+        '/api/v1/messages/conversations',
+      );
       return response.data ?? [];
     },
   });
 
   const conversations = conversationsQuery.data ?? [];
 
-  if (authLoading || !hydrated || (isAuthenticated && conversationsQuery.isLoading)) {
+  if (
+    authLoading ||
+    !hydrated ||
+    (isAuthenticated && conversationsQuery.isLoading)
+  ) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center">
         <Loader2 className="size-6 animate-spin text-primary" />
@@ -70,7 +82,10 @@ export default function MessagesPage() {
   return (
     <main className="mx-auto w-full max-w-3xl px-4 pb-24 pt-3 sm:px-8 sm:py-10">
       <header className="relative mb-4 flex h-12 items-center justify-between border-b border-border lg:mb-6 lg:h-auto lg:border-0">
-        <Link href="/workers" className="flex h-11 items-center gap-1 text-primary lg:hidden">
+        <Link
+          href="/workers"
+          className="flex h-11 items-center gap-1 text-primary lg:hidden"
+        >
           <ChevronLeft className="size-5" />
           <span className="text-sm">Discover</span>
         </Link>
@@ -92,21 +107,33 @@ export default function MessagesPage() {
             </span>
             {conversationsQuery.isError ? (
               <>
-                <h2 className="mt-4 text-lg font-semibold">Messages couldn’t load</h2>
+                <h2 className="mt-4 text-lg font-semibold">
+                  Messages couldn’t load
+                </h2>
                 <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-                  Check your connection and try again. Your conversations haven’t been deleted.
+                  Check your connection and try again. Your conversations
+                  haven’t been deleted.
                 </p>
-                <Button className="mt-5" onClick={() => conversationsQuery.refetch()}>
+                <Button
+                  className="mt-5"
+                  onClick={() => conversationsQuery.refetch()}
+                >
                   Try again
                 </Button>
               </>
             ) : (
               <>
-                <h2 className="mt-4 text-lg font-semibold">No conversations yet</h2>
+                <h2 className="mt-4 text-lg font-semibold">
+                  No conversations yet
+                </h2>
                 <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-                  Message a professional from their profile and the conversation will show up here.
+                  Message a professional from their profile and the conversation
+                  will show up here.
                 </p>
-                <Button className="mt-5" onClick={() => router.push('/workers')}>
+                <Button
+                  className="mt-5"
+                  onClick={() => router.push('/workers')}
+                >
                   Find a professional
                 </Button>
               </>
@@ -116,8 +143,9 @@ export default function MessagesPage() {
       ) : (
         <div className="flex flex-col gap-2">
           {conversations.map((conversation) => {
-            const name =
-              `${conversation.participant.firstName} ${conversation.participant.lastName ?? ''}`.trim();
+            const name = `${conversation.participant.firstName} ${
+              conversation.participant.lastName ?? ''
+            }`.trim();
             return (
               <Link
                 key={conversation.id}

@@ -25,7 +25,9 @@ export const WorkerSearchSchema = z.object({
   maxHourlyRate: z.coerce.number().min(0).optional(),
 
   // Sorting
-  sortBy: z.enum(['distance', 'rating', 'trustScore', 'price', 'experience']).default('trustScore'),
+  sortBy: z
+    .enum(['distance', 'rating', 'trustScore', 'price', 'experience'])
+    .default('trustScore'),
   sortOrder: z.enum(['asc', 'desc']).default('desc'),
 
   // Pagination
@@ -59,10 +61,26 @@ export type UpdateWorkerProfileDto = z.infer<typeof UpdateWorkerProfileSchema>;
 export const AvailabilitySlotSchema = z
   .object({
     dayOfWeek: z.enum([
-      'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'
+      'MONDAY',
+      'TUESDAY',
+      'WEDNESDAY',
+      'THURSDAY',
+      'FRIDAY',
+      'SATURDAY',
+      'SUNDAY',
     ]),
-    startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Time must be in HH:mm format (00:00-23:59)'),
-    endTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Time must be in HH:mm format (00:00-23:59)'),
+    startTime: z
+      .string()
+      .regex(
+        /^([01]\d|2[0-3]):[0-5]\d$/,
+        'Time must be in HH:mm format (00:00-23:59)',
+      ),
+    endTime: z
+      .string()
+      .regex(
+        /^([01]\d|2[0-3]):[0-5]\d$/,
+        'Time must be in HH:mm format (00:00-23:59)',
+      ),
     isActive: z.boolean().default(true),
   })
   .refine((slot) => slot.startTime < slot.endTime, {
@@ -114,7 +132,9 @@ export const UpdateWorkerDocumentsSchema = z.object({
     .optional(),
 });
 
-export type UpdateWorkerDocumentsDto = z.infer<typeof UpdateWorkerDocumentsSchema>;
+export type UpdateWorkerDocumentsDto = z.infer<
+  typeof UpdateWorkerDocumentsSchema
+>;
 
 // ============================================
 // Response Types

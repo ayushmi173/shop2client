@@ -8,7 +8,10 @@ interface AvailabilityBadgeProps {
   className?: string;
 }
 
-export function AvailabilityBadge({ available, className }: AvailabilityBadgeProps) {
+export function AvailabilityBadge({
+  available,
+  className,
+}: AvailabilityBadgeProps) {
   return (
     <span
       className={cn(

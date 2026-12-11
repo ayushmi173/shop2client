@@ -14,7 +14,12 @@ import { Ionicons } from '@expo/vector-icons';
 import * as WebBrowser from 'expo-web-browser';
 import { api } from '../../lib/api';
 import { colors } from '../../theme/colors';
-import { borderRadius, fontSize, fontWeight, spacing } from '../../theme/spacing';
+import {
+  borderRadius,
+  fontSize,
+  fontWeight,
+  spacing,
+} from '../../theme/spacing';
 import { ServiceRequest } from '../../types';
 import { Button } from '../ui';
 
@@ -53,7 +58,14 @@ export function MobileEstimateModal({
     const v = Math.max(0, Number(visiting) || 0);
     const a = Math.max(0, Number(additional) || 0);
     const w = Math.max(0, Math.round(Number(warranty) || 0));
-    return { labour: l, material: m, visiting: v, additional: a, warranty: w, total: l + m + v + a };
+    return {
+      labour: l,
+      material: m,
+      visiting: v,
+      additional: a,
+      warranty: w,
+      total: l + m + v + a,
+    };
   }, [labour, material, visiting, additional, warranty]);
 
   const canWorkerEdit =
@@ -85,7 +97,9 @@ export function MobileEstimateModal({
     if (!request) return;
     setBusy(true);
     try {
-      await api.post(`/service-requests/${request.id}/estimate/approve-customer`);
+      await api.post(
+        `/service-requests/${request.id}/estimate/approve-customer`,
+      );
       onSuccess();
       onClose();
     } catch (err: any) {
@@ -124,13 +138,20 @@ export function MobileEstimateModal({
     request.warrantyMonths != null;
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal
+      visible={visible}
+      transparent
+      animationType="slide"
+      onRequestClose={onClose}
+    >
       <View style={styles.backdrop}>
         <View style={styles.sheet}>
           <View style={styles.header}>
             <View>
               <Text style={styles.title}>
-                {isCompleted ? 'Final Bill & Warranty' : 'Transparent Digital Estimate'}
+                {isCompleted
+                  ? 'Final Bill & Warranty'
+                  : 'Transparent Digital Estimate'}
               </Text>
               <Text style={styles.subtitle}>
                 {request.title} · #{request.requestNumber}
@@ -141,13 +162,18 @@ export function MobileEstimateModal({
             </Pressable>
           </View>
 
-          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.body}>
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.body}
+          >
             <View style={styles.approvalBar}>
               <Text style={styles.approvalText}>
-                Worker: {request.estimateApprovedByWorker ? 'Approved' : 'Pending'}
+                Worker:{' '}
+                {request.estimateApprovedByWorker ? 'Approved' : 'Pending'}
               </Text>
               <Text style={styles.approvalText}>
-                Customer: {request.estimateApprovedByCustomer ? 'Approved' : 'Pending'}
+                Customer:{' '}
+                {request.estimateApprovedByCustomer ? 'Approved' : 'Pending'}
               </Text>
             </View>
 
@@ -211,14 +237,21 @@ export function MobileEstimateModal({
             <View style={styles.totalBox}>
               <View>
                 <Text style={styles.totalLabel}>
-                  {isCompleted && request.finalPrice != null ? 'FINAL BILL' : 'ESTIMATED TOTAL'}
+                  {isCompleted && request.finalPrice != null
+                    ? 'FINAL BILL'
+                    : 'ESTIMATED TOTAL'}
                 </Text>
                 <Text style={styles.totalValue}>
-                  ₹{isCompleted && request.finalPrice != null ? request.finalPrice : parsed.total}
+                  ₹
+                  {isCompleted && request.finalPrice != null
+                    ? request.finalPrice
+                    : parsed.total}
                 </Text>
               </View>
               <Text style={styles.warrantyBadge}>
-                {parsed.warranty > 0 ? `${parsed.warranty} mo warranty` : 'Standard terms'}
+                {parsed.warranty > 0
+                  ? `${parsed.warranty} mo warranty`
+                  : 'Standard terms'}
               </Text>
             </View>
 
@@ -251,7 +284,8 @@ export function MobileEstimateModal({
             {role === 'customer' &&
               hasAnyEstimate &&
               !request.estimateApprovedByCustomer &&
-              (request.status === 'ACCEPTED' || request.status === 'IN_PROGRESS') && (
+              (request.status === 'ACCEPTED' ||
+                request.status === 'IN_PROGRESS') && (
                 <Button
                   title="Approve estimate"
                   loading={busy}

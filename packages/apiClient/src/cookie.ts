@@ -1,7 +1,7 @@
 import jsCookie from 'js-cookie';
 
 export enum COOKIES {
-    TOKEN = 'token',
+  TOKEN = 'token',
 }
 
 export const cookie = jsCookie;

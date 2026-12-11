@@ -8,7 +8,12 @@ import {
 import { PrismaService } from '../prisma';
 import { RedisService } from '../redis';
 import { WorkersService } from '../workers';
-import { AuditAction, NotificationType, ServiceRequestStatus, ReviewStatus } from '@prisma/client';
+import {
+  AuditAction,
+  NotificationType,
+  ServiceRequestStatus,
+  ReviewStatus,
+} from '@prisma/client';
 import { z } from 'zod';
 import { createPaginatedResponse } from '../common';
 import { NotificationsService } from '../notifications';
@@ -24,13 +29,21 @@ const REVIEW_WINDOW_DAYS = 30;
 
 export const CreateReviewSchema = z.object({
   serviceRequestId: z.string().uuid(),
-  rating: z.coerce.number().int().min(1, 'Rating must be between 1 and 5').max(5, 'Rating must be between 1 and 5'),
+  rating: z.coerce
+    .number()
+    .int()
+    .min(1, 'Rating must be between 1 and 5')
+    .max(5, 'Rating must be between 1 and 5'),
   title: z.string().trim().max(100).optional(),
   comment: z.string().trim().max(1000).optional(),
 });
 
 export const WorkerResponseSchema = z.object({
-  response: z.string().trim().min(10, 'Response must be at least 10 characters').max(500),
+  response: z
+    .string()
+    .trim()
+    .min(10, 'Response must be at least 10 characters')
+    .max(500),
 });
 
 export const ModerateReviewSchema = z.object({
@@ -115,8 +128,8 @@ export class ReviewsService {
       sort === 'highest'
         ? [{ rating: 'desc' as const }, { createdAt: 'desc' as const }]
         : sort === 'lowest'
-          ? [{ rating: 'asc' as const }, { createdAt: 'desc' as const }]
-          : [{ createdAt: 'desc' as const }];
+        ? [{ rating: 'asc' as const }, { createdAt: 'desc' as const }]
+        : [{ createdAt: 'desc' as const }];
 
     const [reviews, total, grouped] = await Promise.all([
       this.prisma.review.findMany({
@@ -126,13 +139,19 @@ export class ReviewsService {
         take: safeLimit,
         include: {
           author: { select: { firstName: true, lastName: true } },
-          serviceRequest: { include: { profession: { select: { name: true } } } },
+          serviceRequest: {
+            include: { profession: { select: { name: true } } },
+          },
         },
       }),
       this.prisma.review.count({ where }),
       this.prisma.review.groupBy({
         by: ['rating'],
-        where: { targetId: worker.userId, status: ReviewStatus.APPROVED, deletedAt: null },
+        where: {
+          targetId: worker.userId,
+          status: ReviewStatus.APPROVED,
+          deletedAt: null,
+        },
         _count: { _all: true },
       }),
     ]);
@@ -145,7 +164,10 @@ export class ReviewsService {
         rating: review.rating,
         title: review.title,
         comment: review.comment,
-        authorName: this.abbreviateName(review.author.firstName, review.author.lastName),
+        authorName: this.abbreviateName(
+          review.author.firstName,
+          review.author.lastName,
+        ),
         professionName: review.serviceRequest.profession?.name,
         workerResponse: review.workerResponse,
         workerRespondedAt: review.workerRespondedAt,
@@ -180,7 +202,10 @@ export class ReviewsService {
       title: review.title,
       comment: review.comment,
       status: review.status,
-      workerName: this.abbreviateName(review.target.firstName, review.target.lastName),
+      workerName: this.abbreviateName(
+        review.target.firstName,
+        review.target.lastName,
+      ),
       requestTitle: review.serviceRequest.title,
       requestNumber: review.serviceRequest.requestNumber,
       workerResponse: review.workerResponse,
@@ -205,7 +230,9 @@ export class ReviewsService {
         take: safeLimit,
         include: {
           author: { select: { firstName: true, lastName: true } },
-          serviceRequest: { include: { profession: { select: { name: true } } } },
+          serviceRequest: {
+            include: { profession: { select: { name: true } } },
+          },
         },
       }),
       this.prisma.review.count({ where }),
@@ -218,7 +245,10 @@ export class ReviewsService {
         title: review.title,
         comment: review.comment,
         status: review.status,
-        authorName: this.abbreviateName(review.author.firstName, review.author.lastName),
+        authorName: this.abbreviateName(
+          review.author.firstName,
+          review.author.lastName,
+        ),
         professionName: review.serviceRequest.profession?.name,
         workerResponse: review.workerResponse,
         createdAt: review.createdAt,
@@ -235,10 +265,17 @@ export class ReviewsService {
    * Moderation queue for admins.
    */
   @Trace()
-  async listReviewsForAdmin(status?: string, page = 1, limit = 20, search?: string) {
+  async listReviewsForAdmin(
+    status?: string,
+    page = 1,
+    limit = 20,
+    search?: string,
+  ) {
     const validStatuses = Object.values(ReviewStatus) as string[];
     const safePage = Number.isFinite(page) ? Math.max(1, Math.floor(page)) : 1;
-    const safeLimit = Number.isFinite(limit) ? Math.min(100, Math.max(1, Math.floor(limit))) : 20;
+    const safeLimit = Number.isFinite(limit)
+      ? Math.min(100, Math.max(1, Math.floor(limit)))
+      : 20;
     const normalizedSearch = search?.trim();
     const where: any = { deletedAt: null };
 
@@ -249,14 +286,46 @@ export class ReviewsService {
       where.OR = [
         { title: { contains: normalizedSearch, mode: 'insensitive' } },
         { comment: { contains: normalizedSearch, mode: 'insensitive' } },
-        { author: { firstName: { contains: normalizedSearch, mode: 'insensitive' } } },
-        { author: { lastName: { contains: normalizedSearch, mode: 'insensitive' } } },
-        { author: { phone: { contains: normalizedSearch, mode: 'insensitive' } } },
-        { target: { firstName: { contains: normalizedSearch, mode: 'insensitive' } } },
-        { target: { lastName: { contains: normalizedSearch, mode: 'insensitive' } } },
-        { target: { phone: { contains: normalizedSearch, mode: 'insensitive' } } },
-        { serviceRequest: { requestNumber: { contains: normalizedSearch, mode: 'insensitive' } } },
-        { serviceRequest: { title: { contains: normalizedSearch, mode: 'insensitive' } } },
+        {
+          author: {
+            firstName: { contains: normalizedSearch, mode: 'insensitive' },
+          },
+        },
+        {
+          author: {
+            lastName: { contains: normalizedSearch, mode: 'insensitive' },
+          },
+        },
+        {
+          author: {
+            phone: { contains: normalizedSearch, mode: 'insensitive' },
+          },
+        },
+        {
+          target: {
+            firstName: { contains: normalizedSearch, mode: 'insensitive' },
+          },
+        },
+        {
+          target: {
+            lastName: { contains: normalizedSearch, mode: 'insensitive' },
+          },
+        },
+        {
+          target: {
+            phone: { contains: normalizedSearch, mode: 'insensitive' },
+          },
+        },
+        {
+          serviceRequest: {
+            requestNumber: { contains: normalizedSearch, mode: 'insensitive' },
+          },
+        },
+        {
+          serviceRequest: {
+            title: { contains: normalizedSearch, mode: 'insensitive' },
+          },
+        },
       ];
     }
 
@@ -284,9 +353,13 @@ export class ReviewsService {
         status: review.status,
         reportCount: review.reportCount,
         moderationNote: review.moderationNote,
-        authorName: `${review.author.firstName} ${review.author.lastName || ''}`.trim(),
+        authorName: `${review.author.firstName} ${
+          review.author.lastName || ''
+        }`.trim(),
         authorPhone: review.author.phone,
-        workerName: `${review.target.firstName} ${review.target.lastName || ''}`.trim(),
+        workerName: `${review.target.firstName} ${
+          review.target.lastName || ''
+        }`.trim(),
         workerPhone: review.target.phone,
         requestTitle: review.serviceRequest.title,
         requestNumber: review.serviceRequest.requestNumber,
@@ -331,7 +404,10 @@ export class ReviewsService {
     }
 
     if (this.isOutsideWindow(request.completedAt)) {
-      return { canReview: false, reason: `Reviews are accepted within ${REVIEW_WINDOW_DAYS} days of completion` };
+      return {
+        canReview: false,
+        reason: `Reviews are accepted within ${REVIEW_WINDOW_DAYS} days of completion`,
+      };
     }
 
     return { canReview: true, reason: null };
@@ -356,15 +432,21 @@ export class ReviewsService {
     }
 
     if (serviceRequest.userId !== userId) {
-      throw new ForbiddenException('You can only review your own service requests');
+      throw new ForbiddenException(
+        'You can only review your own service requests',
+      );
     }
 
     if (serviceRequest.status !== ServiceRequestStatus.COMPLETED) {
-      throw new BadRequestException('Can only review completed service requests');
+      throw new BadRequestException(
+        'Can only review completed service requests',
+      );
     }
 
     if (serviceRequest.review) {
-      throw new ConflictException('You have already reviewed this service request');
+      throw new ConflictException(
+        'You have already reviewed this service request',
+      );
     }
 
     if (!serviceRequest.workerId) {
@@ -410,7 +492,9 @@ export class ReviewsService {
     });
 
     // Cached rating aggregates are always derived from APPROVED reviews.
-    await this.workersService.recomputeRatingAggregates(serviceRequest.workerId);
+    await this.workersService.recomputeRatingAggregates(
+      serviceRequest.workerId,
+    );
     await this.redis.invalidatePattern('worker:*');
     await this.redis.invalidatePattern('workers:search:*');
 
@@ -419,7 +503,11 @@ export class ReviewsService {
       type: NotificationType.NEW_REVIEW,
       title: `New ${dto.rating}-star review`,
       message: `${review.author.firstName} reviewed "${serviceRequest.title}". Reply to build trust.`,
-      data: { reviewId: review.id, requestId: serviceRequest.id, rating: dto.rating },
+      data: {
+        reviewId: review.id,
+        requestId: serviceRequest.id,
+        rating: dto.rating,
+      },
     });
 
     this.logger.log(
@@ -434,8 +522,14 @@ export class ReviewsService {
    * Worker responds to a review they received.
    */
   @Trace()
-  async respondToReview(reviewId: string, workerUserId: string, dto: WorkerResponseDto) {
-    const review = await this.prisma.review.findUnique({ where: { id: reviewId } });
+  async respondToReview(
+    reviewId: string,
+    workerUserId: string,
+    dto: WorkerResponseDto,
+  ) {
+    const review = await this.prisma.review.findUnique({
+      where: { id: reviewId },
+    });
 
     if (!review) {
       throw new NotFoundException('Review not found');
@@ -446,7 +540,9 @@ export class ReviewsService {
     }
 
     if (review.status !== ReviewStatus.APPROVED) {
-      throw new BadRequestException('You can only respond to published reviews');
+      throw new BadRequestException(
+        'You can only respond to published reviews',
+      );
     }
 
     if (review.workerResponse) {
@@ -471,7 +567,9 @@ export class ReviewsService {
    */
   @Trace()
   async markHelpful(reviewId: string, userId: string) {
-    const review = await this.prisma.review.findUnique({ where: { id: reviewId } });
+    const review = await this.prisma.review.findUnique({
+      where: { id: reviewId },
+    });
 
     if (!review) {
       throw new NotFoundException('Review not found');
@@ -480,7 +578,9 @@ export class ReviewsService {
     try {
       await this.prisma.reviewHelpful.create({ data: { reviewId, userId } });
     } catch {
-      throw new ConflictException('You have already marked this review as helpful');
+      throw new ConflictException(
+        'You have already marked this review as helpful',
+      );
     }
 
     await this.prisma.review.update({
@@ -496,7 +596,9 @@ export class ReviewsService {
    */
   @Trace()
   async reportReview(reviewId: string, userId: string, reason?: string) {
-    const review = await this.prisma.review.findUnique({ where: { id: reviewId } });
+    const review = await this.prisma.review.findUnique({
+      where: { id: reviewId },
+    });
 
     if (!review) {
       throw new NotFoundException('Review not found');
@@ -510,7 +612,9 @@ export class ReviewsService {
       throw new ConflictException('You have already reported this review');
     }
 
-    const reportCount = await this.prisma.reviewReport.count({ where: { reviewId } });
+    const reportCount = await this.prisma.reviewReport.count({
+      where: { reviewId },
+    });
     const shouldFlag =
       reportCount >= 2 && review.status === ReviewStatus.APPROVED;
 
@@ -528,7 +632,9 @@ export class ReviewsService {
         `Review ${reviewId} flagged for moderation after ${reportCount} reports`,
       );
     } else {
-      this.logger.log(`Review ${reviewId} reported by ${userId} (count=${reportCount})`);
+      this.logger.log(
+        `Review ${reviewId} reported by ${userId} (count=${reportCount})`,
+      );
     }
 
     return { success: true, reportCount };
@@ -543,7 +649,9 @@ export class ReviewsService {
     adminId: string,
     dto: ModerateReviewDto,
   ) {
-    const review = await this.prisma.review.findUnique({ where: { id: reviewId } });
+    const review = await this.prisma.review.findUnique({
+      where: { id: reviewId },
+    });
 
     if (!review) {
       throw new NotFoundException('Review not found');
@@ -553,7 +661,9 @@ export class ReviewsService {
       dto.action === 'remove' ? ReviewStatus.REMOVED : ReviewStatus.APPROVED;
 
     if (nextStatus === review.status) {
-      throw new BadRequestException(`Review is already ${review.status.toLowerCase()}`);
+      throw new BadRequestException(
+        `Review is already ${review.status.toLowerCase()}`,
+      );
     }
 
     if (dto.action === 'remove' && !dto.note) {
@@ -626,7 +736,8 @@ export class ReviewsService {
         rating: r.rating,
         comment: r.comment!.trim(),
         authorName: this.abbreviateName(r.author.firstName, r.author.lastName),
-        professionName: r.serviceRequest.profession?.name ?? 'Local professional',
+        professionName:
+          r.serviceRequest.profession?.name ?? 'Local professional',
         createdAt: r.createdAt,
       }));
 
@@ -667,11 +778,24 @@ export class ReviewsService {
     );
 
     const themePatterns: Array<{ label: string; regex: RegExp }> = [
-      { label: 'On time', regex: /\b(on time|punctual|quick|fast|prompt|time par|jaldi)\b/i },
-      { label: 'Fair pricing', regex: /\b(fair|reasonable|affordable|honest|sahi rate|kam paisa)\b/i },
+      {
+        label: 'On time',
+        regex: /\b(on time|punctual|quick|fast|prompt|time par|jaldi)\b/i,
+      },
+      {
+        label: 'Fair pricing',
+        regex: /\b(fair|reasonable|affordable|honest|sahi rate|kam paisa)\b/i,
+      },
       { label: 'Clean work', regex: /\b(clean|neat|tidy|saaf|safai)\b/i },
-      { label: 'Skilled & thorough', regex: /\b(skilled|expert|professional|thorough|fixed|perfect|badiya|accha)\b/i },
-      { label: 'Polite & trustworthy', regex: /\b(polite|friendly|respectful|helpful|trust|courteous)\b/i },
+      {
+        label: 'Skilled & thorough',
+        regex:
+          /\b(skilled|expert|professional|thorough|fixed|perfect|badiya|accha)\b/i,
+      },
+      {
+        label: 'Polite & trustworthy',
+        regex: /\b(polite|friendly|respectful|helpful|trust|courteous)\b/i,
+      },
     ];
 
     const joined = reviews.map((r) => r.comment ?? '').join(' ');
@@ -685,7 +809,9 @@ export class ReviewsService {
     );
     const summary =
       highlights.length > 0
-        ? `${positiveShare}% of ${totalReviews} customers rated ${averageRating}/5, praising: ${highlights.join(', ')}.`
+        ? `${positiveShare}% of ${totalReviews} customers rated ${averageRating}/5, praising: ${highlights.join(
+            ', ',
+          )}.`
         : `${positiveShare}% of ${totalReviews} recent customers rated this professional 4★ or above (avg ${averageRating}/5).`;
 
     const digest = { totalReviews, averageRating, highlights, summary };
@@ -710,7 +836,9 @@ export class ReviewsService {
     return worker;
   }
 
-  private buildSummary(grouped: Array<{ rating: number; _count: { _all: number } }>): ReviewSummary {
+  private buildSummary(
+    grouped: Array<{ rating: number; _count: { _all: number } }>,
+  ): ReviewSummary {
     const distribution = emptyDistribution();
     let totalReviews = 0;
     let ratingSum = 0;
@@ -725,7 +853,10 @@ export class ReviewsService {
     }
 
     return {
-      averageRating: totalReviews > 0 ? parseFloat((ratingSum / totalReviews).toFixed(2)) : 0,
+      averageRating:
+        totalReviews > 0
+          ? parseFloat((ratingSum / totalReviews).toFixed(2))
+          : 0,
       totalReviews,
       distribution,
     };

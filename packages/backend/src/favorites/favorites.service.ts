@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma';
 import { z } from 'zod';
 import { createPaginatedResponse } from '../common';
@@ -30,7 +34,9 @@ export class FavoritesService {
   /**
    * Accept either the worker's User.id or WorkerProfile.id and return the User.id.
    */
-  private async resolveWorkerUserId(workerIdOrProfileId: string): Promise<string | null> {
+  private async resolveWorkerUserId(
+    workerIdOrProfileId: string,
+  ): Promise<string | null> {
     const user = await this.prisma.user.findFirst({
       where: {
         id: workerIdOrProfileId,
@@ -138,7 +144,9 @@ export class FavoritesService {
       where: { id: favorite.id },
     });
 
-    this.logger.log(`User ${userId} removed worker ${favorite.workerId} from favorites`);
+    this.logger.log(
+      `User ${userId} removed worker ${favorite.workerId} from favorites`,
+    );
 
     return { success: true };
   }
@@ -147,7 +155,11 @@ export class FavoritesService {
    * Update favorite note
    */
   @Trace()
-  async updateFavorite(userId: string, workerId: string, dto: UpdateFavoriteDto) {
+  async updateFavorite(
+    userId: string,
+    workerId: string,
+    dto: UpdateFavoriteDto,
+  ) {
     const favorite = await this.prisma.favorite.findUnique({
       where: {
         userId_workerId: { userId, workerId },
@@ -255,7 +267,13 @@ export class FavoritesService {
 
     // Verify candidate worker IDs exist before creating favorites.
     const validWorkers = await this.prisma.user.findMany({
-      where: { id: { in: toAdd }, role: 'WORKER', isActive: true, isBlocked: false, deletedAt: null },
+      where: {
+        id: { in: toAdd },
+        role: 'WORKER',
+        isActive: true,
+        isBlocked: false,
+        deletedAt: null,
+      },
       select: { id: true },
     });
     const validIds = validWorkers.map((w) => w.id);
@@ -296,10 +314,11 @@ export class FavoritesService {
         totalReviews: profile?.totalReviews || 0,
         verificationStatus: profile?.verificationStatus || 'PENDING',
         isAvailable: profile?.isAvailable ?? true,
-        professions: profile?.professions?.map((wp: any) => ({
-          name: wp.profession.name,
-          slug: wp.profession.slug,
-        })) || [],
+        professions:
+          profile?.professions?.map((wp: any) => ({
+            name: wp.profession.name,
+            slug: wp.profession.slug,
+          })) || [],
       },
     };
   }

@@ -21,7 +21,13 @@ import {
 } from 'lucide-react';
 import { Alert, Button } from '@/components/design/ui';
 import { Input } from '@/components/design/ui';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/design/ui';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/design/ui';
 import { Badge } from '@/components/design/ui';
 import { CameraCapture } from '@/components/ui/camera-capture';
 import { AadhaarUpload } from '@/components/ui/aadhaar-upload';
@@ -39,7 +45,10 @@ interface Profession {
 const workerSchema = z.object({
   bio: z.string().min(20, 'Bio must be at least 20 characters').max(500),
   experience: z.number().min(0).max(50),
-  serviceRadius: z.number().min(1).max(50, 'Service radius must be at most 50 km'),
+  serviceRadius: z
+    .number()
+    .min(1)
+    .max(50, 'Service radius must be at most 50 km'),
   hourlyRate: z.number().min(0),
   city: z.string().min(2, 'City is required'),
   state: z.string().min(2, 'State is required'),
@@ -54,7 +63,12 @@ type WorkerFormData = z.infer<typeof workerSchema>;
 const TOTAL_STEPS = 4;
 
 const stepInfo = [
-  { number: 1, title: 'Services', icon: Briefcase, description: 'Select professions' },
+  {
+    number: 1,
+    title: 'Services',
+    icon: Briefcase,
+    description: 'Select professions',
+  },
   { number: 2, title: 'Profile', icon: User, description: 'Your details' },
   { number: 3, title: 'Location', icon: MapPin, description: 'Service area' },
   { number: 4, title: 'Verify', icon: Shield, description: 'Identity proof' },
@@ -67,9 +81,16 @@ function WorkerRegisterPageInner() {
   // /worker/register?phone=7860414242&profession=Plumber
   const requestedPhone = searchParams.get('phone')?.trim() ?? '';
   const requestedProfession = searchParams.get('profession')?.trim() ?? '';
-  const { user, isAuthenticated, isLoading: authLoading, hydrated } = useAuthStore();
+  const {
+    user,
+    isAuthenticated,
+    isLoading: authLoading,
+    hydrated,
+  } = useAuthStore();
   const [step, setStep] = useState(1);
-  const [matchedProfession, setMatchedProfession] = useState<string | null>(null);
+  const [matchedProfession, setMatchedProfession] = useState<string | null>(
+    null,
+  );
   const [professions, setProfessions] = useState<Profession[]>([]);
   const [selectedProfessions, setSelectedProfessions] = useState<string[]>([]);
   const [primaryProfession, setPrimaryProfession] = useState<string>('');
@@ -106,7 +127,8 @@ function WorkerRegisterPageInner() {
       // same query string and the auth screen prefills the phone number.
       const registerParams = new URLSearchParams();
       if (requestedPhone) registerParams.set('phone', requestedPhone);
-      if (requestedProfession) registerParams.set('profession', requestedProfession);
+      if (requestedProfession)
+        registerParams.set('profession', requestedProfession);
       const returnUrl = `/worker/register${
         registerParams.size ? `?${registerParams.toString()}` : ''
       }`;
@@ -144,7 +166,15 @@ function WorkerRegisterPageInner() {
     return () => {
       cancelled = true;
     };
-  }, [isAuthenticated, authLoading, hydrated, user, router, requestedPhone, requestedProfession]);
+  }, [
+    isAuthenticated,
+    authLoading,
+    hydrated,
+    user,
+    router,
+    requestedPhone,
+    requestedProfession,
+  ]);
 
   // Preselect the profession from the onboarding link so the worker does not
   // have to search for the service they were invited for.
@@ -157,12 +187,15 @@ function WorkerRegisterPageInner() {
       list.find((item) => item.name.toLowerCase() === wanted) ??
       list.find(
         (item) =>
-          item.name.toLowerCase().includes(wanted) || wanted.includes(item.name.toLowerCase()),
+          item.name.toLowerCase().includes(wanted) ||
+          wanted.includes(item.name.toLowerCase()),
       );
 
     if (!match) return;
 
-    setSelectedProfessions((prev) => (prev.includes(match.id) ? prev : [...prev, match.id]));
+    setSelectedProfessions((prev) =>
+      prev.includes(match.id) ? prev : [...prev, match.id],
+    );
     setPrimaryProfession(match.id);
     setMatchedProfession(match.id);
     // The service is already chosen, so start on the profile step.
@@ -224,7 +257,10 @@ function WorkerRegisterPageInner() {
 
     try {
       const orderedProfessions = primaryProfession
-        ? [primaryProfession, ...selectedProfessions.filter((id) => id !== primaryProfession)]
+        ? [
+            primaryProfession,
+            ...selectedProfessions.filter((id) => id !== primaryProfession),
+          ]
         : selectedProfessions;
       const payload = {
         ...data,
@@ -233,7 +269,7 @@ function WorkerRegisterPageInner() {
         role: 'WORKER' as const,
         professionIds: orderedProfessions,
         latitude: data.latitude ?? 28.6139,
-        longitude: data.longitude ?? 77.2090,
+        longitude: data.longitude ?? 77.209,
         verification: {
           selfieImage,
           aadhaarFrontImage: aadhaarData.frontImage,
@@ -250,7 +286,9 @@ function WorkerRegisterPageInner() {
         // The registration promotes the account from USER to WORKER and issues
         // fresh tokens. Persist both so the worker dashboard/profile (including
         // a PENDING verification profile) is immediately accessible.
-        useAuthStore.getState().setAuth(response.data.user, response.data.tokens);
+        useAuthStore
+          .getState()
+          .setAuth(response.data.user, response.data.tokens);
         router.push('/worker/dashboard?registered=true');
       }
     } catch (err: any) {
@@ -290,7 +328,10 @@ function WorkerRegisterPageInner() {
 
   // Validate the fields of the current step before advancing, otherwise the
   // user can reach step 4 with invalid data and the final submit silently fails.
-  const goToStep = async (nextStep: number, fields: (keyof WorkerFormData)[]) => {
+  const goToStep = async (
+    nextStep: number,
+    fields: (keyof WorkerFormData)[],
+  ) => {
     const valid = await form.trigger(fields);
     if (!valid) return;
 
@@ -352,10 +393,13 @@ function WorkerRegisterPageInner() {
               {matchedProfession && (
                 <>
                   {' · '}
-                  Service: {professions.find((p) => p.id === matchedProfession)?.name}
+                  Service:{' '}
+                  {professions.find((p) => p.id === matchedProfession)?.name}
                 </>
               )}
-              {requestedPhone && <> · Mobile: +91 {requestedPhone.replace(/^\+?91/, '')}</>}
+              {requestedPhone && (
+                <> · Mobile: +91 {requestedPhone.replace(/^\+?91/, '')}</>
+              )}
             </div>
           )}
 
@@ -379,7 +423,13 @@ function WorkerRegisterPageInner() {
                         <s.icon className="w-5 h-5" />
                       )}
                     </div>
-                    <span className={`text-xs font-medium mt-2 ${step >= s.number ? 'text-foreground' : 'text-muted-foreground'}`}>
+                    <span
+                      className={`text-xs font-medium mt-2 ${
+                        step >= s.number
+                          ? 'text-foreground'
+                          : 'text-muted-foreground'
+                      }`}
+                    >
                       {s.title}
                     </span>
                   </div>
@@ -417,7 +467,9 @@ function WorkerRegisterPageInner() {
           {step === 1 && (
             <div className="space-y-6">
               <div>
-                <h3 className="font-semibold text-lg mb-2">Select Your Professions</h3>
+                <h3 className="font-semibold text-lg mb-2">
+                  Select Your Professions
+                </h3>
                 <p className="text-sm text-muted-foreground">
                   Choose the services you can provide. You can select multiple.
                 </p>
@@ -450,14 +502,18 @@ function WorkerRegisterPageInner() {
 
               {selectedProfessions.length > 1 && (
                 <div className="rounded-xl bg-accent/50 p-4">
-                  <p className="text-sm font-medium mb-2">Select Primary Profession</p>
+                  <p className="text-sm font-medium mb-2">
+                    Select Primary Profession
+                  </p>
                   <div className="flex flex-wrap gap-2">
                     {selectedProfessions.map((id) => {
                       const prof = professions.find((p) => p.id === id);
                       return (
                         <Badge
                           key={id}
-                          variant={primaryProfession === id ? 'default' : 'outline'}
+                          variant={
+                            primaryProfession === id ? 'default' : 'outline'
+                          }
                           className="cursor-pointer"
                           onClick={() => setPrimaryProfession(id)}
                         >
@@ -491,7 +547,9 @@ function WorkerRegisterPageInner() {
               </div>
 
               <div>
-                <label className="text-sm font-medium">Bio / Description *</label>
+                <label className="text-sm font-medium">
+                  Bio / Description *
+                </label>
                 <textarea
                   {...form.register('bio')}
                   className="mt-1.5 min-h-[120px] w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground shadow-xs transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
@@ -549,14 +607,14 @@ function WorkerRegisterPageInner() {
                   <MapPin className="w-4 h-4 text-muted-foreground" />
                   Service Radius (km)
                 </label>
-                  <Input
-                    type="number"
-                    {...form.register('serviceRadius', { valueAsNumber: true })}
-                    min={1}
-                    max={100}
-                    placeholder="Service radius (km)"
-                    className="mt-1.5"
-                  />
+                <Input
+                  type="number"
+                  {...form.register('serviceRadius', { valueAsNumber: true })}
+                  min={1}
+                  max={100}
+                  placeholder="Service radius (km)"
+                  className="mt-1.5"
+                />
                 {form.formState.errors.serviceRadius && (
                   <p className="text-sm text-destructive mt-1">
                     {form.formState.errors.serviceRadius.message}
@@ -585,14 +643,23 @@ function WorkerRegisterPageInner() {
               </div>
 
               <div className="flex gap-3 pt-4">
-                <Button variant="outline" onClick={() => setStep(1)} className="h-12">
+                <Button
+                  variant="outline"
+                  onClick={() => setStep(1)}
+                  className="h-12"
+                >
                   <ArrowLeft className="w-4 h-4 mr-2" />
                   Back
                 </Button>
                 <Button
                   className="flex-1 h-12"
                   onClick={() =>
-                    goToStep(3, ['bio', 'experience', 'hourlyRate', 'serviceRadius'])
+                    goToStep(3, [
+                      'bio',
+                      'experience',
+                      'hourlyRate',
+                      'serviceRadius',
+                    ])
                   }
                 >
                   Continue
@@ -656,7 +723,11 @@ function WorkerRegisterPageInner() {
               </div>
 
               <div className="flex gap-3 pt-4">
-                <Button variant="outline" onClick={() => setStep(2)} className="h-12">
+                <Button
+                  variant="outline"
+                  onClick={() => setStep(2)}
+                  className="h-12"
+                >
                   <ArrowLeft className="w-4 h-4 mr-2" />
                   Back
                 </Button>
@@ -675,7 +746,9 @@ function WorkerRegisterPageInner() {
           {step === 4 && (
             <div className="space-y-6">
               <div>
-                <h3 className="font-semibold text-lg mb-2">Identity Verification</h3>
+                <h3 className="font-semibold text-lg mb-2">
+                  Identity Verification
+                </h3>
                 <p className="text-sm text-muted-foreground">
                   Verify your identity to build trust with customers
                 </p>
@@ -683,23 +756,41 @@ function WorkerRegisterPageInner() {
 
               {/* Verification Status */}
               <div className="grid grid-cols-2 gap-3">
-                <div className={`rounded-xl p-4 ring-1 ${selfieImage ? 'bg-chart-5/10 ring-chart-5/40' : 'bg-muted ring-foreground/10'}`}>
+                <div
+                  className={`rounded-xl p-4 ring-1 ${
+                    selfieImage
+                      ? 'bg-chart-5/10 ring-chart-5/40'
+                      : 'bg-muted ring-foreground/10'
+                  }`}
+                >
                   <div className="flex items-center gap-2">
-                    <Camera className={`size-5 ${selfieImage ? 'text-chart-5' : 'text-muted-foreground'}`} />
-                    <span className="text-sm font-medium">
-                      Live photo
-                    </span>
+                    <Camera
+                      className={`size-5 ${
+                        selfieImage ? 'text-chart-5' : 'text-muted-foreground'
+                      }`}
+                    />
+                    <span className="text-sm font-medium">Live photo</span>
                   </div>
                   <p className="text-xs text-muted-foreground mt-1">
                     {selfieImage ? 'Captured ✓' : 'Required'}
                   </p>
                 </div>
-                <div className={`rounded-xl p-4 ring-1 ${aadhaarData?.frontImage ? 'bg-chart-5/10 ring-chart-5/40' : 'bg-muted ring-foreground/10'}`}>
+                <div
+                  className={`rounded-xl p-4 ring-1 ${
+                    aadhaarData?.frontImage
+                      ? 'bg-chart-5/10 ring-chart-5/40'
+                      : 'bg-muted ring-foreground/10'
+                  }`}
+                >
                   <div className="flex items-center gap-2">
-                    <FileText className={`size-5 ${aadhaarData?.frontImage ? 'text-chart-5' : 'text-muted-foreground'}`} />
-                    <span className="text-sm font-medium">
-                      Aadhaar card
-                    </span>
+                    <FileText
+                      className={`size-5 ${
+                        aadhaarData?.frontImage
+                          ? 'text-chart-5'
+                          : 'text-muted-foreground'
+                      }`}
+                    />
+                    <span className="text-sm font-medium">Aadhaar card</span>
                   </div>
                   <p className="text-xs text-muted-foreground mt-1">
                     {aadhaarData?.frontImage ? 'Uploaded ✓' : 'Required'}
@@ -715,10 +806,12 @@ function WorkerRegisterPageInner() {
                   </div>
                   <div>
                     <h4 className="font-medium">Live photo capture</h4>
-                    <p className="text-xs text-muted-foreground">Take a real-time selfie for verification</p>
+                    <p className="text-xs text-muted-foreground">
+                      Take a real-time selfie for verification
+                    </p>
                   </div>
                 </div>
-                
+
                 <CameraCapture
                   onCapture={(image) => setSelfieImage(image)}
                   capturedImage={selfieImage}
@@ -733,7 +826,9 @@ function WorkerRegisterPageInner() {
                   </div>
                   <div>
                     <h4 className="font-medium">Aadhaar card upload</h4>
-                    <p className="text-xs text-muted-foreground">Upload your Aadhaar for identity proof</p>
+                    <p className="text-xs text-muted-foreground">
+                      Upload your Aadhaar for identity proof
+                    </p>
                   </div>
                 </div>
 
@@ -746,14 +841,24 @@ function WorkerRegisterPageInner() {
               </div>
 
               <div className="flex gap-3 pt-4">
-                <Button variant="outline" onClick={() => setStep(3)} className="h-12">
+                <Button
+                  variant="outline"
+                  onClick={() => setStep(3)}
+                  className="h-12"
+                >
                   <ArrowLeft className="w-4 h-4 mr-2" />
                   Back
                 </Button>
                 <Button
                   className="flex-1 h-12"
                   onClick={handleFinalSubmit}
-                  disabled={isLoading || !selfieImage || !aadhaarData?.frontImage || !selectedProfessions.length || !primaryProfession}
+                  disabled={
+                    isLoading ||
+                    !selfieImage ||
+                    !aadhaarData?.frontImage ||
+                    !selectedProfessions.length ||
+                    !primaryProfession
+                  }
                 >
                   {isLoading ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
@@ -770,9 +875,12 @@ function WorkerRegisterPageInner() {
               <div className="flex items-start gap-3 rounded-xl bg-accent/50 p-4">
                 <Shield className="mt-0.5 size-5 shrink-0 text-accent-foreground" />
                 <div>
-                  <p className="text-sm font-medium text-accent-foreground">Your data is secure</p>
+                  <p className="text-sm font-medium text-accent-foreground">
+                    Your data is secure
+                  </p>
                   <p className="mt-0.5 text-xs text-accent-foreground/80">
-                    All documents are encrypted and stored securely. We never share your personal information.
+                    All documents are encrypted and stored securely. We never
+                    share your personal information.
                   </p>
                 </div>
               </div>

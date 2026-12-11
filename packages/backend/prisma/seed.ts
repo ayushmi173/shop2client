@@ -207,7 +207,7 @@ async function main() {
   // ADMIN USER
   // ============================================
   const passwordHash = await bcrypt.hash('Admin@123', 10);
-  
+
   const adminUser = await prisma.user.upsert({
     where: { phone: '+911234567890' },
     update: {
@@ -268,7 +268,7 @@ async function main() {
     create: {
       userId: user1.id,
       latitude: 28.6139,
-      longitude: 77.2090,
+      longitude: 77.209,
       city: 'New Delhi',
       state: 'Delhi',
       country: 'India',
@@ -282,7 +282,7 @@ async function main() {
     update: {},
     create: {
       userId: user2.id,
-      latitude: 19.0760,
+      latitude: 19.076,
       longitude: 72.8777,
       city: 'Mumbai',
       state: 'Maharashtra',
@@ -316,13 +316,115 @@ async function main() {
   // ============================================
   // SAMPLE WORKERS
   // ============================================
-  const firstNames = ['Ramesh','Suresh','Lakshmi','Mohammed','Sunita','Amit','Priya','Rahul','Neha','Vikram','Anjali','Rohit','Deepa','Sanjay','Kavita','Arjun','Meena','Imran','Fatima','Rajesh','Pooja','Manoj','Seema','Ajay','Nisha','Vivek','Rekha','Ashok','Divya','Karan','Sneha','Tarun','Pallavi','Nitin','Bhavna','Gaurav','Swati','Ravi','Anita','Sachin','Komal','Pradeep','Ritu','Varun','Shweta','Mohit','Isha','Deepak','Neha','Yogesh'];
-  const lastNames = ['Kumar','Sharma','Devi','Salim','Verma','Singh','Patel','Iyer','Nair','Gupta','Reddy','Joshi','Khan','Das','Mehta','Chopra','Bose','Rao','Pillai','Yadav','Malhotra','Kapoor','Agarwal','Bansal','Chauhan','Thakur','Mishra','Pandey','Tiwari','Saxena','Khanna','Arora','Bhatia','Grover','Sethi','Ahuja','Bajaj','Chawla','Dua','Goyal','Jain','Khandelwal','Luthra','Mahajan','Nanda','Oberoi','Puri','Rastogi','Sabharwal','Tandon'];
+  const firstNames = [
+    'Ramesh',
+    'Suresh',
+    'Lakshmi',
+    'Mohammed',
+    'Sunita',
+    'Amit',
+    'Priya',
+    'Rahul',
+    'Neha',
+    'Vikram',
+    'Anjali',
+    'Rohit',
+    'Deepa',
+    'Sanjay',
+    'Kavita',
+    'Arjun',
+    'Meena',
+    'Imran',
+    'Fatima',
+    'Rajesh',
+    'Pooja',
+    'Manoj',
+    'Seema',
+    'Ajay',
+    'Nisha',
+    'Vivek',
+    'Rekha',
+    'Ashok',
+    'Divya',
+    'Karan',
+    'Sneha',
+    'Tarun',
+    'Pallavi',
+    'Nitin',
+    'Bhavna',
+    'Gaurav',
+    'Swati',
+    'Ravi',
+    'Anita',
+    'Sachin',
+    'Komal',
+    'Pradeep',
+    'Ritu',
+    'Varun',
+    'Shweta',
+    'Mohit',
+    'Isha',
+    'Deepak',
+    'Neha',
+    'Yogesh',
+  ];
+  const lastNames = [
+    'Kumar',
+    'Sharma',
+    'Devi',
+    'Salim',
+    'Verma',
+    'Singh',
+    'Patel',
+    'Iyer',
+    'Nair',
+    'Gupta',
+    'Reddy',
+    'Joshi',
+    'Khan',
+    'Das',
+    'Mehta',
+    'Chopra',
+    'Bose',
+    'Rao',
+    'Pillai',
+    'Yadav',
+    'Malhotra',
+    'Kapoor',
+    'Agarwal',
+    'Bansal',
+    'Chauhan',
+    'Thakur',
+    'Mishra',
+    'Pandey',
+    'Tiwari',
+    'Saxena',
+    'Khanna',
+    'Arora',
+    'Bhatia',
+    'Grover',
+    'Sethi',
+    'Ahuja',
+    'Bajaj',
+    'Chawla',
+    'Dua',
+    'Goyal',
+    'Jain',
+    'Khandelwal',
+    'Luthra',
+    'Mahajan',
+    'Nanda',
+    'Oberoi',
+    'Puri',
+    'Rastogi',
+    'Sabharwal',
+    'Tandon',
+  ];
   const cities = [
-    { city: 'New Delhi', state: 'Delhi', lat: 28.6139, lng: 77.2090 },
-    { city: 'Mumbai', state: 'Maharashtra', lat: 19.0760, lng: 72.8777 },
+    { city: 'New Delhi', state: 'Delhi', lat: 28.6139, lng: 77.209 },
+    { city: 'Mumbai', state: 'Maharashtra', lat: 19.076, lng: 72.8777 },
     { city: 'Bangalore', state: 'Karnataka', lat: 12.9716, lng: 77.5946 },
-    { city: 'Hyderabad', state: 'Telangana', lat: 17.3850, lng: 78.4867 },
+    { city: 'Hyderabad', state: 'Telangana', lat: 17.385, lng: 78.4867 },
     { city: 'Chennai', state: 'Tamil Nadu', lat: 13.0827, lng: 80.2707 },
     { city: 'Kolkata', state: 'West Bengal', lat: 22.5726, lng: 88.3639 },
     { city: 'Pune', state: 'Maharashtra', lat: 18.5204, lng: 73.8567 },
@@ -335,9 +437,11 @@ async function main() {
   const workerData = Array.from({ length: 5000 }, (_, i) => {
     const city = cities[i % cities.length];
     const first = firstNames[i % firstNames.length];
-    const last = lastNames[Math.floor(i / firstNames.length) % lastNames.length];
+    const last =
+      lastNames[Math.floor(i / firstNames.length) % lastNames.length];
     const slugs = [professionSlugs[i % professionSlugs.length]];
-    if (i % 3 === 0 && professionSlugs.length > 1) slugs.push(professionSlugs[(i + 1) % professionSlugs.length]);
+    if (i % 3 === 0 && professionSlugs.length > 1)
+      slugs.push(professionSlugs[(i + 1) % professionSlugs.length]);
     const rating = Math.round((3.5 + ((i * 13) % 16) / 10) * 10) / 10;
     const completedJobs = 5 + ((i * 37) % 396);
     return {
@@ -351,7 +455,7 @@ async function main() {
       hourlyRate: 200 + (i % 21) * 25,
       professionSlugs: slugs,
       latitude: city.lat + ((i % 200) - 100) / 10000,
-      longitude: city.lng + ((i * 3 % 200) - 100) / 10000,
+      longitude: city.lng + (((i * 3) % 200) - 100) / 10000,
       city: city.city,
       rating: Math.min(5, rating),
       completedJobs,
@@ -394,7 +498,8 @@ async function main() {
     // Calculate trust score: (rating * 0.6) + (completed_jobs_normalized * 0.3) + (verification * 0.1)
     const normalizedJobs = Math.min(data.completedJobs / 100, 1) * 5;
     const verificationScore = 5; // Verified
-    const trustScore = (data.rating * 0.6) + (normalizedJobs * 0.3) + (verificationScore * 0.1);
+    const trustScore =
+      data.rating * 0.6 + normalizedJobs * 0.3 + verificationScore * 0.1;
 
     // Create worker profile
     const workerProfile = await prisma.workerProfile.upsert({
@@ -406,8 +511,14 @@ async function main() {
         experience: data.experience,
         serviceRadius: data.serviceRadius,
         hourlyRate: data.hourlyRate,
-        verificationStatus: data.phone.charCodeAt(data.phone.length - 1) % 5 === 0 ? VerificationStatus.PENDING : VerificationStatus.VERIFIED,
-        verifiedAt: data.phone.charCodeAt(data.phone.length - 1) % 5 === 0 ? null : new Date(),
+        verificationStatus:
+          data.phone.charCodeAt(data.phone.length - 1) % 5 === 0
+            ? VerificationStatus.PENDING
+            : VerificationStatus.VERIFIED,
+        verifiedAt:
+          data.phone.charCodeAt(data.phone.length - 1) % 5 === 0
+            ? null
+            : new Date(),
         totalJobs: data.completedJobs + Math.floor(Math.random() * 20),
         completedJobs: data.completedJobs,
         averageRating: data.rating,
@@ -421,7 +532,7 @@ async function main() {
 
     // Link professions
     for (const slug of data.professionSlugs) {
-      const profession = professions.find(p => p.slug === slug);
+      const profession = professions.find((p) => p.slug === slug);
       if (profession) {
         await prisma.workerProfession.upsert({
           where: {
@@ -446,7 +557,14 @@ async function main() {
       where: { workerId: workerProfile.id },
     });
 
-    const workDays = [DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY, DayOfWeek.THURSDAY, DayOfWeek.FRIDAY, DayOfWeek.SATURDAY];
+    const workDays = [
+      DayOfWeek.MONDAY,
+      DayOfWeek.TUESDAY,
+      DayOfWeek.WEDNESDAY,
+      DayOfWeek.THURSDAY,
+      DayOfWeek.FRIDAY,
+      DayOfWeek.SATURDAY,
+    ];
     for (const day of workDays) {
       await prisma.availabilitySlot.create({
         data: {
@@ -463,7 +581,7 @@ async function main() {
     const tags = ['Reliable', 'Punctual'];
     if (data.rating >= 4.7) tags.push('Top Rated');
     if (data.completedJobs > 100) tags.push('Experienced');
-    
+
     for (const tag of tags) {
       await prisma.workerTag.upsert({
         where: {
@@ -483,7 +601,9 @@ async function main() {
     }
 
     // Add worker identity documents
-    await prisma.workerDocument.deleteMany({ where: { workerId: workerProfile.id } });
+    await prisma.workerDocument.deleteMany({
+      where: { workerId: workerProfile.id },
+    });
     await prisma.workerDocument.createMany({
       data: [
         {
@@ -492,7 +612,10 @@ async function main() {
           documentCategory: 'IDENTITY' as any,
           documentUrl: `https://example.com/docs/${worker.id}/aadhaar-front.jpg`,
           isVerified: data.phone.charCodeAt(data.phone.length - 1) % 5 !== 0,
-          verifiedAt: data.phone.charCodeAt(data.phone.length - 1) % 5 !== 0 ? new Date() : null,
+          verifiedAt:
+            data.phone.charCodeAt(data.phone.length - 1) % 5 !== 0
+              ? new Date()
+              : null,
         },
         {
           workerId: workerProfile.id,
@@ -500,7 +623,10 @@ async function main() {
           documentCategory: 'IDENTITY' as any,
           documentUrl: `https://example.com/docs/${worker.id}/selfie.jpg`,
           isVerified: data.phone.charCodeAt(data.phone.length - 1) % 5 !== 0,
-          verifiedAt: data.phone.charCodeAt(data.phone.length - 1) % 5 !== 0 ? new Date() : null,
+          verifiedAt:
+            data.phone.charCodeAt(data.phone.length - 1) % 5 !== 0
+              ? new Date()
+              : null,
         },
       ],
     });
@@ -508,7 +634,12 @@ async function main() {
     // Keep the Redis geo index in sync so distance/location search works.
     if (redis) {
       try {
-        await redis.geoadd('workers:geo', data.longitude, data.latitude, worker.id);
+        await redis.geoadd(
+          'workers:geo',
+          data.longitude,
+          data.latitude,
+          worker.id,
+        );
       } catch {
         // Ignore geo sync failures; search falls back to DB distance filtering.
       }
@@ -525,8 +656,12 @@ async function main() {
   // usable immediately without changing real worker accounts.
   const leaderboardWorkers = workerData.slice(0, 5);
   for (const [workerIndex, data] of leaderboardWorkers.entries()) {
-    const worker = await prisma.user.findUniqueOrThrow({ where: { phone: data.phone } });
-    const profession = professions.find((item) => item.slug === data.professionSlugs[0]);
+    const worker = await prisma.user.findUniqueOrThrow({
+      where: { phone: data.phone },
+    });
+    const profession = professions.find(
+      (item) => item.slug === data.professionSlugs[0],
+    );
     if (!profession) continue;
 
     for (let jobIndex = 0; jobIndex < 3; jobIndex += 1) {
@@ -562,7 +697,10 @@ async function main() {
           update: {
             authorId: author.id,
             targetId: worker.id,
-            rating: Math.max(1, Math.min(5, Math.round(data.rating) - jobIndex)),
+            rating: Math.max(
+              1,
+              Math.min(5, Math.round(data.rating) - jobIndex),
+            ),
             status: ReviewStatus.APPROVED,
             deletedAt: null,
           },
@@ -570,9 +708,13 @@ async function main() {
             serviceRequestId: serviceRequest.id,
             authorId: author.id,
             targetId: worker.id,
-            rating: Math.max(1, Math.min(5, Math.round(data.rating) - jobIndex)),
+            rating: Math.max(
+              1,
+              Math.min(5, Math.round(data.rating) - jobIndex),
+            ),
             title: 'Demo customer review',
-            comment: 'Synthetic development fixture; not a real customer review.',
+            comment:
+              'Synthetic development fixture; not a real customer review.',
             status: ReviewStatus.APPROVED,
             isVerifiedPurchase: true,
             moderatedAt: completedAt,
@@ -581,7 +723,9 @@ async function main() {
       }
     }
   }
-  console.log('✅ Added demo leaderboard bookings and reviews for 5 opted-in sample workers');
+  console.log(
+    '✅ Added demo leaderboard bookings and reviews for 5 opted-in sample workers',
+  );
 
   // ============================================
   // FEATURE FLAGS

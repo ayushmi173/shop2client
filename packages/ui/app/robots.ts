@@ -5,7 +5,15 @@ export default function robots(): MetadataRoute.Robots {
     rules: {
       userAgent: '*',
       allow: '/',
-      disallow: ['/admin/', '/auth/', '/profile/', '/requests/', '/worker/', '/favorites/', '/notifications/'],
+      disallow: [
+        '/admin/',
+        '/auth/',
+        '/profile/',
+        '/requests/',
+        '/worker/',
+        '/favorites/',
+        '/notifications/',
+      ],
     },
     sitemap: 'https://mistripe.com/sitemap.xml',
   };

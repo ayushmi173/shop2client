@@ -90,10 +90,14 @@ export function LiveTrackingModal({
     if (!requestId) return;
     try {
       setError(null);
-      const res = await api.get<TrackingSnapshot>(`/api/v1/service-requests/${requestId}/tracking`);
+      const res = await api.get<TrackingSnapshot>(
+        `/api/v1/service-requests/${requestId}/tracking`,
+      );
       if (res.data) setData(res.data);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not load live tracking');
+      setError(
+        err instanceof Error ? err.message : 'Could not load live tracking',
+      );
     } finally {
       setLoading(false);
     }
@@ -123,7 +127,9 @@ export function LiveTrackingModal({
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);
     } catch {
-      setError('Could not copy link automatically. Please copy it from the box.');
+      setError(
+        'Could not copy link automatically. Please copy it from the box.',
+      );
     }
   };
 
@@ -136,7 +142,9 @@ export function LiveTrackingModal({
         trackingSharedWith: string[];
         shareToken: string;
         sharePath: string;
-      }>(`/api/v1/service-requests/${requestId}/tracking/share`, { contacts: nextContacts });
+      }>(`/api/v1/service-requests/${requestId}/tracking/share`, {
+        contacts: nextContacts,
+      });
       setData((prev) =>
         prev
           ? {
@@ -149,7 +157,9 @@ export function LiveTrackingModal({
       );
       onUpdated?.();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not update shared contacts');
+      setError(
+        err instanceof Error ? err.message : 'Could not update shared contacts',
+      );
     } finally {
       setSavingShare(false);
     }
@@ -203,13 +213,18 @@ export function LiveTrackingModal({
                   <div className="flex items-center gap-2.5">
                     <ShieldCheck className="size-5 shrink-0 text-emerald-600" />
                     <div>
-                      <p className="text-sm font-semibold">Your professional has arrived!</p>
+                      <p className="text-sm font-semibold">
+                        Your professional has arrived!
+                      </p>
                       <p className="text-xs opacity-80">
                         Arrived at{' '}
-                        {new Date(data.arrivalNotifiedAt).toLocaleTimeString([], {
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}
+                        {new Date(data.arrivalNotifiedAt).toLocaleTimeString(
+                          [],
+                          {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          },
+                        )}
                       </p>
                     </div>
                   </div>
@@ -225,16 +240,22 @@ export function LiveTrackingModal({
                       </p>
                       <p className="text-xs text-muted-foreground">
                         {data.estimatedArrivalAt
-                          ? `Expected by ${new Date(data.estimatedArrivalAt).toLocaleTimeString([], {
+                          ? `Expected by ${new Date(
+                              data.estimatedArrivalAt,
+                            ).toLocaleTimeString([], {
                               hour: '2-digit',
                               minute: '2-digit',
                             })}`
-                          : `Started at ${new Date(data.enRouteAt).toLocaleTimeString([], {
+                          : `Started at ${new Date(
+                              data.enRouteAt,
+                            ).toLocaleTimeString([], {
                               hour: '2-digit',
                               minute: '2-digit',
                             })}`}
                         {data.workerLocationUpdatedAt &&
-                          ` · GPS updated ${new Date(data.workerLocationUpdatedAt).toLocaleTimeString([], {
+                          ` · GPS updated ${new Date(
+                            data.workerLocationUpdatedAt,
+                          ).toLocaleTimeString([], {
                             hour: '2-digit',
                             minute: '2-digit',
                           })}`}
@@ -248,7 +269,8 @@ export function LiveTrackingModal({
                 </div>
               ) : (
                 <div className="rounded-xl border border-border bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
-                  The professional hasn&apos;t started travelling yet. Live GPS &amp; ETA will appear here once they are on the way.
+                  The professional hasn&apos;t started travelling yet. Live GPS
+                  &amp; ETA will appear here once they are on the way.
                 </div>
               )}
 
@@ -279,13 +301,17 @@ export function LiveTrackingModal({
                   </div>
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
-                      <p className="truncate text-sm font-semibold">{workerName}</p>
+                      <p className="truncate text-sm font-semibold">
+                        {workerName}
+                      </p>
                       {data.worker?.isVerified && (
                         <BadgeCheck className="size-4 shrink-0 text-primary" />
                       )}
                     </div>
                     <p className="text-xs text-muted-foreground">
-                      {data.workerIdentity || data.professionName || 'Verified Service Pro'}
+                      {data.workerIdentity ||
+                        data.professionName ||
+                        'Verified Service Pro'}
                     </p>
                     {data.worker?.phone && (
                       <a
@@ -304,13 +330,16 @@ export function LiveTrackingModal({
                     <Car className="size-4 shrink-0 text-muted-foreground" />
                     <span>
                       <strong className="font-medium">Vehicle:</strong>{' '}
-                      {data.vehicleDetails || 'Not specified (walking / public transit)'}
+                      {data.vehicleDetails ||
+                        'Not specified (walking / public transit)'}
                     </span>
                   </div>
                   {data.serviceAddress && (
                     <div className="flex items-start gap-2 text-muted-foreground">
                       <MapPin className="mt-0.5 size-4 shrink-0" />
-                      <span className="line-clamp-2">{data.serviceAddress}</span>
+                      <span className="line-clamp-2">
+                        {data.serviceAddress}
+                      </span>
                     </div>
                   )}
                 </div>
@@ -322,7 +351,9 @@ export function LiveTrackingModal({
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <Share2 className="size-4 text-primary" />
-                      <h3 className="text-sm font-semibold">Share tracking with family</h3>
+                      <h3 className="text-sm font-semibold">
+                        Share tracking with family
+                      </h3>
                     </div>
                     <Badge variant="outline" className="text-[11px]">
                       <Users className="mr-1 size-3" />
@@ -337,7 +368,12 @@ export function LiveTrackingModal({
                       className="h-9 bg-muted/40 text-xs font-mono"
                       aria-label="Live tracking share link"
                     />
-                    <Button variant="outline" size="sm" onClick={copyShareLink} className="shrink-0">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={copyShareLink}
+                      className="shrink-0"
+                    >
                       {copied ? (
                         <>
                           <Check className="mr-1.5 size-3.5 text-emerald-600" />
@@ -351,8 +387,17 @@ export function LiveTrackingModal({
                       )}
                     </Button>
                     {data?.sharePath && (
-                      <Button variant="outline" size="sm" asChild className="shrink-0">
-                        <a href={data.sharePath} target="_blank" rel="noreferrer">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        asChild
+                        className="shrink-0"
+                      >
+                        <a
+                          href={data.sharePath}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
                           <ExternalLink className="mr-1.5 size-3.5" />
                           Open page
                         </a>

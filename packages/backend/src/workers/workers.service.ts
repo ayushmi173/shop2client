@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma';
 import { RedisService } from '../redis';
 import {
@@ -59,12 +63,16 @@ export class WorkersService {
       where: {
         id: dto.requestId,
         workerId,
-        status: { in: [ServiceRequestStatus.ACCEPTED, ServiceRequestStatus.IN_PROGRESS] },
+        status: {
+          in: [ServiceRequestStatus.ACCEPTED, ServiceRequestStatus.IN_PROGRESS],
+        },
       },
       select: { id: true },
     });
     if (!request) {
-      throw new BadRequestException('Calls can only be logged for your accepted jobs');
+      throw new BadRequestException(
+        'Calls can only be logged for your accepted jobs',
+      );
     }
 
     return this.prisma.workerCallEvent.create({
@@ -92,7 +100,11 @@ export class WorkersService {
     professionSlug?: string,
     city?: string,
   ) {
-    const { start, endExclusive, end: periodEnd } = getLeaderboardPeriodBounds(period);
+    const {
+      start,
+      endExclusive,
+      end: periodEnd,
+    } = getLeaderboardPeriodBounds(period);
 
     const profiles = await this.prisma.workerProfile.findMany({
       where: {
@@ -104,11 +116,19 @@ export class WorkersService {
           isBlocked: false,
           deletedAt: null,
           ...(city
-            ? { location: { is: { city: { contains: city.trim(), mode: 'insensitive' } } } }
+            ? {
+                location: {
+                  is: { city: { contains: city.trim(), mode: 'insensitive' } },
+                },
+              }
             : {}),
         },
         ...(professionSlug
-          ? { professions: { some: { profession: { slug: professionSlug, isActive: true } } } }
+          ? {
+              professions: {
+                some: { profession: { slug: professionSlug, isActive: true } },
+              },
+            }
           : {}),
       },
       select: {
@@ -124,7 +144,10 @@ export class WorkersService {
         },
         professions: {
           where: { profession: { isActive: true } },
-          select: { isPrimary: true, profession: { select: { name: true, slug: true } } },
+          select: {
+            isPrimary: true,
+            profession: { select: { name: true, slug: true } },
+          },
         },
       },
     });
@@ -168,9 +191,13 @@ export class WorkersService {
       }),
     ]);
     const jobsByUser = new Map(
-      jobCounts.filter((row) => row.workerId).map((row) => [row.workerId!, row._count._all]),
+      jobCounts
+        .filter((row) => row.workerId)
+        .map((row) => [row.workerId!, row._count._all]),
     );
-    const reviewsByUser = new Map(reviewStats.map((row) => [row.targetId, row]));
+    const reviewsByUser = new Map(
+      reviewStats.map((row) => [row.targetId, row]),
+    );
     const entries = profiles
       .map((profile) => {
         const completedJobs = jobsByUser.get(profile.userId) ?? 0;
@@ -179,14 +206,21 @@ export class WorkersService {
         if (
           completedJobs < LEADERBOARD_MIN_COMPLETED_JOBS ||
           reviewCount < LEADERBOARD_MIN_REVIEWS
-        ) return null;
+        )
+          return null;
         const averageRating = Number((stats?._avg.rating ?? 0).toFixed(2));
-        const qualityScore = calculateLeaderboardQualityScore(averageRating, reviewCount);
+        const qualityScore = calculateLeaderboardQualityScore(
+          averageRating,
+          reviewCount,
+        );
         const profession =
-          profile.professions.find((item) => item.isPrimary) ?? profile.professions[0];
+          profile.professions.find((item) => item.isPrimary) ??
+          profile.professions[0];
         return {
           workerId: profile.id,
-          name: [profile.user.firstName, profile.user.lastName].filter(Boolean).join(' '),
+          name: [profile.user.firstName, profile.user.lastName]
+            .filter(Boolean)
+            .join(' '),
           avatarUrl: profile.user.avatarUrl,
           profession: profession?.profession ?? null,
           location: profile.user.location,
@@ -221,16 +255,20 @@ export class WorkersService {
    * Search workers with geo-based filtering
    */
   @Trace()
-  async searchWorkers(dto: WorkerSearchDto): Promise<PaginatedResponse<WorkerListItem>> {
+  async searchWorkers(
+    dto: WorkerSearchDto,
+  ): Promise<PaginatedResponse<WorkerListItem>> {
     const { page, limit, sortBy, sortOrder, radiusKm } = dto;
     const skip = (page - 1) * limit;
 
     // Build cache key
     const cacheKey = `workers:search:${JSON.stringify(dto)}`;
-    
+
     // Try cache for popular searches
     if (dto.city && dto.latitude === undefined) {
-      const cached = await this.redis.getJson<PaginatedResponse<WorkerListItem>>(cacheKey);
+      const cached = await this.redis.getJson<
+        PaginatedResponse<WorkerListItem>
+      >(cacheKey);
       if (cached) {
         this.logger.debug('Cache hit for worker search');
         return cached;
@@ -249,8 +287,8 @@ export class WorkersService {
 
     // Filter by verification status
     if (dto.isVerified !== undefined) {
-      where.verificationStatus = dto.isVerified 
-        ? VerificationStatus.VERIFIED 
+      where.verificationStatus = dto.isVerified
+        ? VerificationStatus.VERIFIED
         : { not: VerificationStatus.VERIFIED };
     }
 
@@ -308,16 +346,19 @@ export class WorkersService {
     // Filter by profession
     if (dto.professionId || dto.professionSlug) {
       where.professions = {
-        some: dto.professionId 
+        some: dto.professionId
           ? { professionId: dto.professionId }
           : { profession: { slug: dto.professionSlug } },
       };
     }
 
     // Filter by city (if no geo-coordinates provided)
-    if (dto.city && (dto.latitude === undefined || dto.longitude === undefined)) {
+    if (
+      dto.city &&
+      (dto.latitude === undefined || dto.longitude === undefined)
+    ) {
       where.user = {
-        ...where.user as object,
+        ...(where.user as object),
         location: { city: { contains: dto.city, mode: 'insensitive' } },
       };
     }
@@ -440,7 +481,8 @@ export class WorkersService {
     // stored coordinates so location search still works.
     if (useInMemoryDistanceFilter) {
       workersWithDistance = workersWithDistance.filter(
-        (worker) => worker.distance !== undefined && worker.distance <= radiusKm,
+        (worker) =>
+          worker.distance !== undefined && worker.distance <= radiusKm,
       );
       totalItems = workersWithDistance.length;
     }
@@ -470,12 +512,18 @@ export class WorkersService {
       });
     }
 
-    const manualPagination = useInMemoryDistanceFilter || sortBy === 'trustScore';
+    const manualPagination =
+      useInMemoryDistanceFilter || sortBy === 'trustScore';
     const pagedWorkers = manualPagination
       ? workersWithDistance.slice(skip, skip + limit)
       : workersWithDistance;
 
-    const result = createPaginatedResponse(pagedWorkers, page, limit, totalItems);
+    const result = createPaginatedResponse(
+      pagedWorkers,
+      page,
+      limit,
+      totalItems,
+    );
 
     this.logger.debug(
       `Worker search returned ${pagedWorkers.length}/${totalItems} results ` +
@@ -494,7 +542,10 @@ export class WorkersService {
    * Get worker by ID
    */
   @Trace()
-  async getWorkerById(workerId: string, includePrivateContact = false): Promise<WorkerDetail> {
+  async getWorkerById(
+    workerId: string,
+    includePrivateContact = false,
+  ): Promise<WorkerDetail> {
     // Try cache first
     const cacheKey = `worker:detail:${workerId}`;
     const cached = await this.redis.getJson<WorkerDetail>(cacheKey);
@@ -593,9 +644,7 @@ export class WorkersService {
     // Cache for 10 minutes
     await this.redis.setJson(cacheKey, result, 600);
 
-    await Promise.all([
-      this.recordProfileView(workerId),
-    ]);
+    await Promise.all([this.recordProfileView(workerId)]);
 
     return includePrivateContact
       ? result
@@ -625,7 +674,9 @@ export class WorkersService {
     return {
       workerId: worker.id,
       phone: worker.user.phone,
-      name: [worker.user.firstName, worker.user.lastName].filter(Boolean).join(' '),
+      name: [worker.user.firstName, worker.user.lastName]
+        .filter(Boolean)
+        .join(' '),
     };
   }
 
@@ -636,7 +687,10 @@ export class WorkersService {
       await Promise.all([
         client.incr(`worker:views:total:${workerId}`),
         client.incr(`worker:views:day:${workerId}:${dayKey}`),
-        client.expire(`worker:views:day:${workerId}:${dayKey}`, 60 * 60 * 24 * 14),
+        client.expire(
+          `worker:views:day:${workerId}:${dayKey}`,
+          60 * 60 * 24 * 14,
+        ),
       ]);
     } catch {
       // View tracking is non-critical.
@@ -647,7 +701,13 @@ export class WorkersService {
   async getWorkerAnalytics(userId: string) {
     const profile = await this.prisma.workerProfile.findUnique({
       where: { userId },
-      select: { id: true, completedJobs: true, totalJobs: true, cancelledJobs: true, trustScore: true },
+      select: {
+        id: true,
+        completedJobs: true,
+        totalJobs: true,
+        cancelledJobs: true,
+        trustScore: true,
+      },
     });
     if (!profile) {
       throw new NotFoundException('Worker profile not found');
@@ -660,24 +720,25 @@ export class WorkersService {
       return `worker:views:day:${profile.id}:${d.toISOString().slice(0, 10)}`;
     });
 
-    const [totalViewsRaw, dailyViewsRaw, callStats, requests, earningsAgg] = await Promise.all([
-      client.get(`worker:views:total:${profile.id}`).catch(() => null),
-      client.mget(...dayKeys).catch(() => [] as Array<string | null>),
-      this.getCallStats(userId),
-      this.prisma.serviceRequest.groupBy({
-        by: ['status'],
-        where: { workerId: userId, deletedAt: null },
-        _count: { _all: true },
-      }),
-      this.prisma.serviceRequest.aggregate({
-        where: {
-          workerId: userId,
-          status: ServiceRequestStatus.COMPLETED,
-          deletedAt: null,
-        },
-        _sum: { finalPrice: true, estimatedPrice: true },
-      }),
-    ]);
+    const [totalViewsRaw, dailyViewsRaw, callStats, requests, earningsAgg] =
+      await Promise.all([
+        client.get(`worker:views:total:${profile.id}`).catch(() => null),
+        client.mget(...dayKeys).catch(() => [] as Array<string | null>),
+        this.getCallStats(userId),
+        this.prisma.serviceRequest.groupBy({
+          by: ['status'],
+          where: { workerId: userId, deletedAt: null },
+          _count: { _all: true },
+        }),
+        this.prisma.serviceRequest.aggregate({
+          where: {
+            workerId: userId,
+            status: ServiceRequestStatus.COMPLETED,
+            deletedAt: null,
+          },
+          _sum: { finalPrice: true, estimatedPrice: true },
+        }),
+      ]);
 
     const profileViewsTotal = Number(totalViewsRaw ?? 0) || 0;
     const profileViewsLast7Days = (dailyViewsRaw ?? []).reduce(
@@ -685,13 +746,18 @@ export class WorkersService {
       0,
     );
 
-    const statusCounts = new Map(requests.map((r) => [r.status, r._count._all]));
+    const statusCounts = new Map(
+      requests.map((r) => [r.status, r._count._all]),
+    );
     const pendingCount = statusCounts.get(ServiceRequestStatus.PENDING) ?? 0;
     const acceptedCount =
       (statusCounts.get(ServiceRequestStatus.ACCEPTED) ?? 0) +
       (statusCounts.get(ServiceRequestStatus.IN_PROGRESS) ?? 0) +
       (statusCounts.get(ServiceRequestStatus.COMPLETED) ?? 0);
-    const totalReceived = Array.from(statusCounts.values()).reduce((a, b) => a + b, 0);
+    const totalReceived = Array.from(statusCounts.values()).reduce(
+      (a, b) => a + b,
+      0,
+    );
     const acceptanceRate =
       totalReceived > 0 ? Math.round((acceptedCount / totalReceived) * 100) : 0;
 
@@ -718,7 +784,9 @@ export class WorkersService {
    * Get worker by user ID
    */
   @Trace()
-  async getWorkerByUserId(userId: string): Promise<WorkerDetail & { leaderboardOptIn: boolean }> {
+  async getWorkerByUserId(
+    userId: string,
+  ): Promise<WorkerDetail & { leaderboardOptIn: boolean }> {
     const worker = await this.prisma.workerProfile.findUnique({
       where: { userId },
     });
@@ -834,7 +902,11 @@ export class WorkersService {
         url: aadhaarFrontImage ?? null,
         aadhaarNumber: dto.aadhaarNumber,
       },
-      { type: 'AADHAAR_BACK', category: 'IDENTITY', url: aadhaarBackImage ?? null },
+      {
+        type: 'AADHAAR_BACK',
+        category: 'IDENTITY',
+        url: aadhaarBackImage ?? null,
+      },
       {
         type: 'PAN_CARD',
         category: 'IDENTITY',
@@ -896,7 +968,10 @@ export class WorkersService {
       `Worker ${worker.id} submitted ${documents.length} verification document(s); status reset to PENDING`,
     );
 
-    return { workerId: worker.id, verificationStatus: VerificationStatus.PENDING };
+    return {
+      workerId: worker.id,
+      verificationStatus: VerificationStatus.PENDING,
+    };
   }
 
   /**
@@ -1035,7 +1110,9 @@ export class WorkersService {
     // Invalidate cache
     await this.invalidateWorkerCache(worker.id, userId);
 
-    this.logger.log(`Profession ${professionId} removed from worker ${worker.id}`);
+    this.logger.log(
+      `Profession ${professionId} removed from worker ${worker.id}`,
+    );
 
     return { success: true };
   }
@@ -1057,16 +1134,17 @@ export class WorkersService {
     const ratingScore = averageRating;
 
     // Normalize completed jobs (cap at MAX_JOBS_FOR_NORMALIZATION)
-    const normalizedJobs = Math.min(completedJobs / this.MAX_JOBS_FOR_NORMALIZATION, 1) * 5;
+    const normalizedJobs =
+      Math.min(completedJobs / this.MAX_JOBS_FOR_NORMALIZATION, 1) * 5;
 
     // Verification score (0 or 5)
     const verificationScore = isVerified ? 5 : 0;
 
     // Calculate weighted score
-    const trustScore = 
-      (ratingScore * this.RATING_WEIGHT) +
-      (normalizedJobs * this.JOBS_WEIGHT) +
-      (verificationScore * this.VERIFICATION_WEIGHT);
+    const trustScore =
+      ratingScore * this.RATING_WEIGHT +
+      normalizedJobs * this.JOBS_WEIGHT +
+      verificationScore * this.VERIFICATION_WEIGHT;
 
     return parseFloat(trustScore.toFixed(2));
   }
@@ -1190,14 +1268,16 @@ export class WorkersService {
     }
 
     // Experienced (5+ years or 50+ jobs)
-    if ((worker.experience && worker.experience >= 5) || worker.completedJobs >= 50) {
+    if (
+      (worker.experience && worker.experience >= 5) ||
+      worker.completedJobs >= 50
+    ) {
       tags.push({ tag: 'Experienced', score: worker.completedJobs / 10 });
     }
 
     // Reliable (90%+ completion rate)
-    const completionRate = worker.totalJobs > 0 
-      ? worker.completedJobs / worker.totalJobs 
-      : 0;
+    const completionRate =
+      worker.totalJobs > 0 ? worker.completedJobs / worker.totalJobs : 0;
     if (completionRate >= 0.9 && worker.completedJobs >= 20) {
       tags.push({ tag: 'Reliable', score: completionRate * 5 });
     }
@@ -1289,7 +1369,9 @@ export class WorkersService {
         firstName: worker.user.firstName,
         lastName: worker.user.lastName,
         avatarUrl: worker.user.avatarUrl,
-        ...(includePrivateContact && worker.user.phone ? { phone: worker.user.phone } : {}),
+        ...(includePrivateContact && worker.user.phone
+          ? { phone: worker.user.phone }
+          : {}),
       },
       professions: worker.professions.map((wp: any) => ({
         id: wp.profession.id,
@@ -1311,20 +1393,24 @@ export class WorkersService {
       distance,
       tags: worker.workerTags?.map((t: any) => t.tag) || [],
       subscriptionTier: this.getEffectiveTier(worker.user?.subscriptions?.[0]),
-      location: worker.user.location ? {
-        city: worker.user.location.city,
-        state: worker.user.location.state,
-        ...(includePrivateContact
-          ? {
-              latitude: worker.user.location.latitude,
-              longitude: worker.user.location.longitude,
-            }
-          : {}),
-      } : undefined,
+      location: worker.user.location
+        ? {
+            city: worker.user.location.city,
+            state: worker.user.location.state,
+            ...(includePrivateContact
+              ? {
+                  latitude: worker.user.location.latitude,
+                  longitude: worker.user.location.longitude,
+                }
+              : {}),
+          }
+        : undefined,
     };
   }
 
-  private getEffectiveTier(subscription: any): 'BASIC' | 'STANDARD' | 'PREMIUM' | null {
+  private getEffectiveTier(
+    subscription: any,
+  ): 'BASIC' | 'STANDARD' | 'PREMIUM' | null {
     if (!subscription) {
       return null;
     }
@@ -1344,7 +1430,9 @@ export class WorkersService {
   private mapToWorkerDetail(worker: any, recentReviews: any[]): WorkerDetail {
     return {
       ...this.mapToWorkerListItem(worker),
-      minimumCharge: worker.minimumCharge ? parseFloat(worker.minimumCharge) : undefined,
+      minimumCharge: worker.minimumCharge
+        ? parseFloat(worker.minimumCharge)
+        : undefined,
       totalJobs: worker.totalJobs,
       verifiedAt: worker.verifiedAt,
       availabilitySlots: worker.availabilitySlots.map((slot: any) => ({
@@ -1357,7 +1445,9 @@ export class WorkersService {
         id: review.id,
         rating: review.rating,
         comment: review.comment,
-        authorName: `${review.author.firstName} ${review.author.lastName || ''}`.trim(),
+        authorName: `${review.author.firstName} ${
+          review.author.lastName || ''
+        }`.trim(),
         createdAt: review.createdAt,
       })),
     };

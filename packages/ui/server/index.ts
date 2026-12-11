@@ -10,33 +10,33 @@ const router = new Router();
 
 const expressApp = express();
 const corsOptions = {
-    origin: '*',
-    credentials: true,
-    optionSuccessStatus: 200,
+  origin: '*',
+  credentials: true,
+  optionSuccessStatus: 200,
 };
 expressApp.use(cors(corsOptions));
 
 router.add({
-    name: 'registration',
-    page: 'registration',
-    pattern: '/registration',
+  name: 'registration',
+  page: 'registration',
+  pattern: '/registration',
 });
 
 const handler = router.getRequestHandler(app);
 
 app.prepare().then(() => {
-    expressApp.get('/healthz', (_, res) => {
-        res.send({ ok: true });
-    });
+  expressApp.get('/healthz', (_, res) => {
+    res.send({ ok: true });
+  });
 
-    expressApp.use(handler);
+  expressApp.use(handler);
 
-    expressApp.listen(port, () => {
-        console.log(
-            `> Server listening at http://localhost:${port} as ${
-                dev ? 'development' : process.env.NODE_ENV
-            }`,
-        );
-    });
-    // tslint:disable-next-line:no-console
+  expressApp.listen(port, () => {
+    console.log(
+      `> Server listening at http://localhost:${port} as ${
+        dev ? 'development' : process.env.NODE_ENV
+      }`,
+    );
+  });
+  // tslint:disable-next-line:no-console
 });

@@ -23,7 +23,12 @@ import { useWorkerStore } from '../../src/stores/worker';
 import { api } from '../../src/lib/api';
 import { ServiceRequest } from '../../src/types';
 import { colors } from '../../src/theme/colors';
-import { spacing, fontSize, fontWeight, borderRadius } from '../../src/theme/spacing';
+import {
+  spacing,
+  fontSize,
+  fontWeight,
+  borderRadius,
+} from '../../src/theme/spacing';
 
 interface ReceivedReview {
   id: string;
@@ -50,7 +55,9 @@ export default function DashboardScreen() {
   } = useWorkerStore();
 
   const [refreshing, setRefreshing] = useState(false);
-  const [isAvailable, setIsAvailable] = useState(dashboardData?.isAvailable ?? true);
+  const [isAvailable, setIsAvailable] = useState(
+    dashboardData?.isAvailable ?? true,
+  );
   const [history, setHistory] = useState<ServiceRequest[]>([]);
   const [reviews, setReviews] = useState<ReceivedReview[]>([]);
   const [replyReview, setReplyReview] = useState<ReceivedReview | null>(null);
@@ -60,12 +67,16 @@ export default function DashboardScreen() {
   const fetchHistoryAndReviews = useCallback(async () => {
     try {
       const [requestsResponse, reviewsResponse] = await Promise.all([
-        api.get<ServiceRequest[]>('/service-requests/worker-requests?page=1&limit=50'),
+        api.get<ServiceRequest[]>(
+          '/service-requests/worker-requests?page=1&limit=50',
+        ),
         api.get<ReceivedReview[]>('/reviews/received?page=1&limit=50'),
       ]);
-      setHistory((requestsResponse.data ?? []).filter((request) =>
-        ['COMPLETED', 'CANCELLED'].includes(request.status),
-      ));
+      setHistory(
+        (requestsResponse.data ?? []).filter((request) =>
+          ['COMPLETED', 'CANCELLED'].includes(request.status),
+        ),
+      );
       setReviews(reviewsResponse.data ?? []);
     } catch {
       // Keep the dashboard usable if history or review data is temporarily unavailable.
@@ -76,18 +87,26 @@ export default function DashboardScreen() {
     if (!replyReview || replyText.trim().length < 10 || savingReply) return;
     setSavingReply(true);
     try {
-      const response = await api.post<ReceivedReview>(`/reviews/${replyReview.id}/respond`, {
-        response: replyText.trim(),
-      });
+      const response = await api.post<ReceivedReview>(
+        `/reviews/${replyReview.id}/respond`,
+        {
+          response: replyText.trim(),
+        },
+      );
       if (response.data) {
         setReviews((items) =>
-          items.map((item) => item.id === replyReview.id ? response.data! : item),
+          items.map((item) =>
+            item.id === replyReview.id ? response.data! : item,
+          ),
         );
       }
       setReplyReview(null);
       setReplyText('');
     } catch (error: any) {
-      Alert.alert('Could not post reply', error?.error?.message || 'Please try again.');
+      Alert.alert(
+        'Could not post reply',
+        error?.error?.message || 'Please try again.',
+      );
     } finally {
       setSavingReply(false);
     }
@@ -155,7 +174,11 @@ export default function DashboardScreen() {
             <View style={styles.headerInfo}>
               <Text style={styles.greeting}>Hello, {user?.firstName}</Text>
               <View style={styles.locationRow}>
-                <Ionicons name="briefcase-outline" size={14} color={colors.white} />
+                <Ionicons
+                  name="briefcase-outline"
+                  size={14}
+                  color={colors.white}
+                />
                 <Text style={styles.locationText}>Your work at a glance</Text>
               </View>
             </View>
@@ -165,7 +188,11 @@ export default function DashboardScreen() {
               accessibilityLabel="Open notifications"
               onPress={() => router.push('/notifications')}
             >
-              <Ionicons name="notifications-outline" size={24} color={colors.white} />
+              <Ionicons
+                name="notifications-outline"
+                size={24}
+                color={colors.white}
+              />
               {pendingRequests.length > 0 && (
                 <View style={styles.notificationBadge}>
                   <Text style={styles.notificationBadgeText}>
@@ -182,7 +209,11 @@ export default function DashboardScreen() {
               value={isAvailable}
               onValueChange={handleAvailabilityToggle}
               label="Available for Work"
-              description={isAvailable ? "You're visible to customers" : "You won't receive new requests"}
+              description={
+                isAvailable
+                  ? "You're visible to customers"
+                  : "You won't receive new requests"
+              }
             />
           </Card>
         </View>
@@ -192,24 +223,51 @@ export default function DashboardScreen() {
           <Text style={styles.sectionTitle}>Your work at a glance</Text>
           <View style={styles.statsGrid}>
             <Card style={styles.statCard}>
-              <View style={[styles.statIcon, { backgroundColor: colors.primary[50] }]}>
-                <Ionicons name="briefcase-outline" size={20} color={colors.primary[600]} />
+              <View
+                style={[
+                  styles.statIcon,
+                  { backgroundColor: colors.primary[50] },
+                ]}
+              >
+                <Ionicons
+                  name="briefcase-outline"
+                  size={20}
+                  color={colors.primary[600]}
+                />
               </View>
               <Text style={styles.statValue}>{stats.todayJobs}</Text>
               <Text style={styles.statLabel}>Jobs</Text>
             </Card>
 
             <Card style={styles.statCard}>
-              <View style={[styles.statIcon, { backgroundColor: colors.warning[50] }]}>
-                <Ionicons name="time-outline" size={20} color={colors.warning[600]} />
+              <View
+                style={[
+                  styles.statIcon,
+                  { backgroundColor: colors.warning[50] },
+                ]}
+              >
+                <Ionicons
+                  name="time-outline"
+                  size={20}
+                  color={colors.warning[600]}
+                />
               </View>
               <Text style={styles.statValue}>{pendingRequests.length}</Text>
               <Text style={styles.statLabel}>Need a reply</Text>
             </Card>
 
             <Card style={styles.statCard}>
-              <View style={[styles.statIcon, { backgroundColor: colors.success[50] }]}>
-                <Ionicons name="checkmark-circle-outline" size={20} color={colors.success[600]} />
+              <View
+                style={[
+                  styles.statIcon,
+                  { backgroundColor: colors.success[50] },
+                ]}
+              >
+                <Ionicons
+                  name="checkmark-circle-outline"
+                  size={20}
+                  color={colors.success[600]}
+                />
               </View>
               <Text style={styles.statValue}>{stats.completedJobs}</Text>
               <Text style={styles.statLabel}>Work Completed</Text>
@@ -227,7 +285,7 @@ export default function DashboardScreen() {
                 variant="warning"
               />
             </View>
-            
+
             {pendingRequests.map((request) => (
               <JobRequestCard
                 key={request.id}
@@ -258,7 +316,11 @@ export default function DashboardScreen() {
                 onPress={() => router.push('/(tabs)/schedule')}
               >
                 <Text style={styles.emptyActionText}>Open schedule</Text>
-                <Ionicons name="arrow-forward" size={16} color={colors.primary[600]} />
+                <Ionicons
+                  name="arrow-forward"
+                  size={16}
+                  color={colors.primary[600]}
+                />
               </Pressable>
             </Card>
           </View>
@@ -271,30 +333,38 @@ export default function DashboardScreen() {
           </View>
           {history.length === 0 ? (
             <Card variant="outlined" style={styles.historyEmpty}>
-              <Text style={styles.emptySubtitle}>Completed jobs will appear here.</Text>
-            </Card>
-          ) : history.map((job) => (
-            <Card key={job.id} style={styles.historyCard}>
-              <View style={styles.historyTop}>
-                <Text style={styles.historyTitle} numberOfLines={1}>
-                  {job.title || job.profession.name}
-                </Text>
-                <Badge
-                  label={job.status === 'COMPLETED' ? 'Completed' : 'Cancelled'}
-                  variant={job.status === 'COMPLETED' ? 'success' : 'neutral'}
-                />
-              </View>
-              <Text style={styles.historyMeta}>
-                {job.user.firstName} · {job.profession.name}
-                {job.completedAt
-                  ? ` · ${new Date(job.completedAt).toLocaleDateString('en-IN')}`
-                  : ''}
+              <Text style={styles.emptySubtitle}>
+                Completed jobs will appear here.
               </Text>
-              {job.finalPrice != null && (
-                <Text style={styles.historyPrice}>₹{job.finalPrice}</Text>
-              )}
             </Card>
-          ))}
+          ) : (
+            history.map((job) => (
+              <Card key={job.id} style={styles.historyCard}>
+                <View style={styles.historyTop}>
+                  <Text style={styles.historyTitle} numberOfLines={1}>
+                    {job.title || job.profession.name}
+                  </Text>
+                  <Badge
+                    label={
+                      job.status === 'COMPLETED' ? 'Completed' : 'Cancelled'
+                    }
+                    variant={job.status === 'COMPLETED' ? 'success' : 'neutral'}
+                  />
+                </View>
+                <Text style={styles.historyMeta}>
+                  {job.user.firstName} · {job.profession.name}
+                  {job.completedAt
+                    ? ` · ${new Date(job.completedAt).toLocaleDateString(
+                        'en-IN',
+                      )}`
+                    : ''}
+                </Text>
+                {job.finalPrice != null && (
+                  <Text style={styles.historyPrice}>₹{job.finalPrice}</Text>
+                )}
+              </Card>
+            ))
+          )}
         </View>
 
         <View style={styles.section}>
@@ -304,47 +374,63 @@ export default function DashboardScreen() {
           </View>
           {reviews.length === 0 ? (
             <Card variant="outlined" style={styles.historyEmpty}>
-              <Text style={styles.emptySubtitle}>Reviews from customers will show here.</Text>
-            </Card>
-          ) : reviews.map((review) => (
-            <Card key={review.id} style={styles.reviewCard}>
-              <View style={styles.historyTop}>
-                <Text style={styles.reviewAuthor}>{review.authorName}</Text>
-                <Text style={styles.reviewRating}>
-                  {'★'.repeat(review.rating)}{'☆'.repeat(5 - review.rating)}
-                </Text>
-              </View>
-              <Text style={styles.reviewMeta}>
-                {review.professionName || 'Service'} · {new Date(review.createdAt).toLocaleDateString('en-IN')}
-                {review.status !== 'APPROVED' ? ` · ${review.status.replace('_', ' ')}` : ''}
+              <Text style={styles.emptySubtitle}>
+                Reviews from customers will show here.
               </Text>
-              {!!review.title && <Text style={styles.reviewTitle}>{review.title}</Text>}
-              {!!review.comment && <Text style={styles.reviewComment}>{review.comment}</Text>}
-              {review.workerResponse ? (
-                <View style={styles.replyBox}>
-                  <Text style={styles.replyLabel}>Your response</Text>
-                  <Text style={styles.reviewComment}>{review.workerResponse}</Text>
-                </View>
-              ) : review.status === 'APPROVED' ? (
-                <Pressable
-                  style={styles.replyButton}
-                  onPress={() => {
-                    setReplyText('');
-                    setReplyReview(review);
-                  }}
-                >
-                  <Ionicons
-                    name="chatbubble-ellipses-outline"
-                    size={16}
-                    color={colors.primary[600]}
-                  />
-                  <Text style={styles.replyButtonText}>Reply to review</Text>
-                </Pressable>
-              ) : (
-                <Text style={styles.reviewMeta}>You can reply once it’s published.</Text>
-              )}
             </Card>
-          ))}
+          ) : (
+            reviews.map((review) => (
+              <Card key={review.id} style={styles.reviewCard}>
+                <View style={styles.historyTop}>
+                  <Text style={styles.reviewAuthor}>{review.authorName}</Text>
+                  <Text style={styles.reviewRating}>
+                    {'★'.repeat(review.rating)}
+                    {'☆'.repeat(5 - review.rating)}
+                  </Text>
+                </View>
+                <Text style={styles.reviewMeta}>
+                  {review.professionName || 'Service'} ·{' '}
+                  {new Date(review.createdAt).toLocaleDateString('en-IN')}
+                  {review.status !== 'APPROVED'
+                    ? ` · ${review.status.replace('_', ' ')}`
+                    : ''}
+                </Text>
+                {!!review.title && (
+                  <Text style={styles.reviewTitle}>{review.title}</Text>
+                )}
+                {!!review.comment && (
+                  <Text style={styles.reviewComment}>{review.comment}</Text>
+                )}
+                {review.workerResponse ? (
+                  <View style={styles.replyBox}>
+                    <Text style={styles.replyLabel}>Your response</Text>
+                    <Text style={styles.reviewComment}>
+                      {review.workerResponse}
+                    </Text>
+                  </View>
+                ) : review.status === 'APPROVED' ? (
+                  <Pressable
+                    style={styles.replyButton}
+                    onPress={() => {
+                      setReplyText('');
+                      setReplyReview(review);
+                    }}
+                  >
+                    <Ionicons
+                      name="chatbubble-ellipses-outline"
+                      size={16}
+                      color={colors.primary[600]}
+                    />
+                    <Text style={styles.replyButtonText}>Reply to review</Text>
+                  </Pressable>
+                ) : (
+                  <Text style={styles.reviewMeta}>
+                    You can reply once it’s published.
+                  </Text>
+                )}
+              </Card>
+            ))
+          )}
         </View>
       </ScrollView>
       <Modal
@@ -355,8 +441,12 @@ export default function DashboardScreen() {
       >
         <View style={styles.modalBackdrop}>
           <View style={styles.replyModal}>
-            <Text style={styles.modalTitle}>Reply to {replyReview?.authorName}</Text>
-            <Text style={styles.modalHint}>Write a thoughtful response (10–500 characters).</Text>
+            <Text style={styles.modalTitle}>
+              Reply to {replyReview?.authorName}
+            </Text>
+            <Text style={styles.modalHint}>
+              Write a thoughtful response (10–500 characters).
+            </Text>
             <TextInput
               value={replyText}
               onChangeText={setReplyText}
@@ -366,9 +456,14 @@ export default function DashboardScreen() {
               style={styles.replyInput}
               textAlignVertical="top"
             />
-            <Text style={styles.characterCount}>{replyText.trim().length}/500</Text>
+            <Text style={styles.characterCount}>
+              {replyText.trim().length}/500
+            </Text>
             <View style={styles.modalActions}>
-              <Pressable onPress={() => setReplyReview(null)} style={styles.modalCancel}>
+              <Pressable
+                onPress={() => setReplyReview(null)}
+                style={styles.modalCancel}
+              >
                 <Text style={styles.modalCancelText}>Cancel</Text>
               </Pressable>
               <Pressable
@@ -376,7 +471,8 @@ export default function DashboardScreen() {
                 disabled={replyText.trim().length < 10 || savingReply}
                 style={[
                   styles.modalSubmit,
-                  (replyText.trim().length < 10 || savingReply) && styles.disabled,
+                  (replyText.trim().length < 10 || savingReply) &&
+                    styles.disabled,
                 ]}
               >
                 <Text style={styles.modalSubmitText}>
@@ -605,16 +701,28 @@ const styles = StyleSheet.create({
     fontSize: fontSize.sm,
     fontWeight: fontWeight.semibold,
   },
-  historyMeta: { marginTop: spacing.xs, color: colors.text.secondary, fontSize: fontSize.xs },
+  historyMeta: {
+    marginTop: spacing.xs,
+    color: colors.text.secondary,
+    fontSize: fontSize.xs,
+  },
   historyPrice: {
     marginTop: spacing.sm,
     color: colors.success[600],
     fontSize: fontSize.sm,
     fontWeight: fontWeight.semibold,
   },
-  reviewAuthor: { color: colors.text.primary, fontSize: fontSize.sm, fontWeight: fontWeight.semibold },
+  reviewAuthor: {
+    color: colors.text.primary,
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.semibold,
+  },
   reviewRating: { color: colors.warning[600], fontSize: fontSize.sm },
-  reviewMeta: { marginTop: spacing.xs, color: colors.text.tertiary, fontSize: fontSize.xs },
+  reviewMeta: {
+    marginTop: spacing.xs,
+    color: colors.text.tertiary,
+    fontSize: fontSize.xs,
+  },
   reviewTitle: {
     marginTop: spacing.sm,
     color: colors.text.primary,
@@ -634,14 +742,22 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     marginTop: spacing.md,
   },
-  replyButtonText: { color: colors.primary[600], fontSize: fontSize.sm, fontWeight: fontWeight.semibold },
+  replyButtonText: {
+    color: colors.primary[600],
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.semibold,
+  },
   replyBox: {
     marginTop: spacing.md,
     padding: spacing.sm,
     borderRadius: borderRadius.md,
     backgroundColor: colors.primary[50],
   },
-  replyLabel: { color: colors.primary[700], fontSize: fontSize.xs, fontWeight: fontWeight.semibold },
+  replyLabel: {
+    color: colors.primary[700],
+    fontSize: fontSize.xs,
+    fontWeight: fontWeight.semibold,
+  },
   modalBackdrop: {
     flex: 1,
     justifyContent: 'flex-end',
@@ -654,8 +770,16 @@ const styles = StyleSheet.create({
     borderTopRightRadius: borderRadius['2xl'],
     backgroundColor: colors.white,
   },
-  modalTitle: { color: colors.text.primary, fontSize: fontSize.lg, fontWeight: fontWeight.bold },
-  modalHint: { marginTop: spacing.xs, color: colors.text.secondary, fontSize: fontSize.sm },
+  modalTitle: {
+    color: colors.text.primary,
+    fontSize: fontSize.lg,
+    fontWeight: fontWeight.bold,
+  },
+  modalHint: {
+    marginTop: spacing.xs,
+    color: colors.text.secondary,
+    fontSize: fontSize.sm,
+  },
   replyInput: {
     minHeight: 130,
     marginTop: spacing.md,
@@ -666,16 +790,34 @@ const styles = StyleSheet.create({
     color: colors.text.primary,
     fontSize: fontSize.sm,
   },
-  characterCount: { alignSelf: 'flex-end', marginTop: spacing.xs, color: colors.text.tertiary, fontSize: fontSize.xs },
-  modalActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: spacing.md, marginTop: spacing.md },
+  characterCount: {
+    alignSelf: 'flex-end',
+    marginTop: spacing.xs,
+    color: colors.text.tertiary,
+    fontSize: fontSize.xs,
+  },
+  modalActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: spacing.md,
+    marginTop: spacing.md,
+  },
   modalCancel: { paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
-  modalCancelText: { color: colors.text.secondary, fontSize: fontSize.sm, fontWeight: fontWeight.semibold },
+  modalCancelText: {
+    color: colors.text.secondary,
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.semibold,
+  },
   modalSubmit: {
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
     borderRadius: borderRadius.lg,
     backgroundColor: colors.primary[600],
   },
-  modalSubmitText: { color: colors.white, fontSize: fontSize.sm, fontWeight: fontWeight.semibold },
+  modalSubmitText: {
+    color: colors.white,
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.semibold,
+  },
   disabled: { opacity: 0.5 },
 });

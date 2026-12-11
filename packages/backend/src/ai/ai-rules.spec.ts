@@ -25,7 +25,10 @@ describe('classifyIntake', () => {
   });
 
   it('marks deterministic immediate hazards as emergency', () => {
-    const result = classifyIntake('Kitchen mein gas leak ki smell aa rahi hai', catalog);
+    const result = classifyIntake(
+      'Kitchen mein gas leak ki smell aa rahi hai',
+      catalog,
+    );
     expect(result.urgency).toBe('EMERGENCY');
   });
 
@@ -38,7 +41,8 @@ describe('classifyIntake', () => {
 
 describe('scrubPersonalData', () => {
   it('redacts emails and phone-like number strings before local inference', () => {
-    expect(scrubPersonalData('Call 98765 43210 or a@b.com'))
-      .toBe('Call [phone] or [email]');
+    expect(scrubPersonalData('Call 98765 43210 or a@b.com')).toBe(
+      'Call [phone] or [email]',
+    );
   });
 });

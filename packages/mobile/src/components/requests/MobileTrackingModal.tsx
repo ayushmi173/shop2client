@@ -16,7 +16,12 @@ import { Ionicons } from '@expo/vector-icons';
 import * as WebBrowser from 'expo-web-browser';
 import { api, API_BASE_URL } from '../../lib/api';
 import { colors } from '../../theme/colors';
-import { borderRadius, fontSize, fontWeight, spacing } from '../../theme/spacing';
+import {
+  borderRadius,
+  fontSize,
+  fontWeight,
+  spacing,
+} from '../../theme/spacing';
 import { Button } from '../ui';
 
 interface TrackingData {
@@ -66,7 +71,9 @@ export function MobileTrackingModal({
   const load = useCallback(async () => {
     if (!requestId) return;
     try {
-      const res = await api.get<TrackingData>(`/service-requests/${requestId}/tracking`);
+      const res = await api.get<TrackingData>(
+        `/service-requests/${requestId}/tracking`,
+      );
       if (res.data) setData(res.data);
     } catch {
       // keep existing snapshot
@@ -93,7 +100,9 @@ export function MobileTrackingModal({
   const shareWithFamily = async () => {
     if (!data || !shareUrl) return;
     await Share.share({
-      message: `Track ${data.worker?.firstName || 'our MistriPe pro'} live for "${data.title}": ${shareUrl}`,
+      message: `Track ${
+        data.worker?.firstName || 'our MistriPe pro'
+      } live for "${data.title}": ${shareUrl}`,
       url: shareUrl,
     });
   };
@@ -105,10 +114,10 @@ export function MobileTrackingModal({
       const next = Array.from(
         new Set([...(data?.trackingSharedWith ?? []), contactInput.trim()]),
       );
-      const res = await api.post<{ trackingSharedWith: string[]; sharePath: string }>(
-        `/service-requests/${requestId}/tracking/share`,
-        { contacts: next },
-      );
+      const res = await api.post<{
+        trackingSharedWith: string[];
+        sharePath: string;
+      }>(`/service-requests/${requestId}/tracking/share`, { contacts: next });
       setData((prev) =>
         prev
           ? {
@@ -131,7 +140,12 @@ export function MobileTrackingModal({
     : 'Assigned Pro';
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal
+      visible={visible}
+      transparent
+      animationType="slide"
+      onRequestClose={onClose}
+    >
       <View style={styles.backdrop}>
         <View style={styles.sheet}>
           <View style={styles.header}>
@@ -154,12 +168,17 @@ export function MobileTrackingModal({
               <Text style={styles.loadingText}>Loading live location…</Text>
             </View>
           ) : data ? (
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.body}>
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={styles.body}
+            >
               {data.arrivalNotifiedAt ? (
                 <View style={[styles.banner, styles.bannerArrived]}>
                   <Ionicons name="checkmark-circle" size={20} color="#047857" />
                   <View style={styles.bannerTextWrap}>
-                    <Text style={styles.bannerTitle}>Your professional has arrived!</Text>
+                    <Text style={styles.bannerTitle}>
+                      Your professional has arrived!
+                    </Text>
                     <Text style={styles.bannerSub}>
                       Arrived at{' '}
                       {new Date(data.arrivalNotifiedAt).toLocaleTimeString([], {
@@ -171,38 +190,54 @@ export function MobileTrackingModal({
                 </View>
               ) : data.enRouteAt ? (
                 <View style={[styles.banner, styles.bannerEnRoute]}>
-                  <Ionicons name="navigate" size={20} color={colors.primary[600]} />
+                  <Ionicons
+                    name="navigate"
+                    size={20}
+                    color={colors.primary[600]}
+                  />
                   <View style={styles.bannerTextWrap}>
                     <Text style={styles.bannerTitle}>
                       On the way · ETA ~{data.etaMinutes ?? 15} mins
                     </Text>
                     <Text style={styles.bannerSub}>
                       {data.estimatedArrivalAt
-                        ? `Expected by ${new Date(data.estimatedArrivalAt).toLocaleTimeString([], {
+                        ? `Expected by ${new Date(
+                            data.estimatedArrivalAt,
+                          ).toLocaleTimeString([], {
                             hour: '2-digit',
                             minute: '2-digit',
                           })}`
                         : 'En route'}
-                      {data.workerLatitude != null && data.workerLongitude != null
-                        ? ` · GPS (${data.workerLatitude.toFixed(4)}, ${data.workerLongitude.toFixed(4)})`
+                      {data.workerLatitude != null &&
+                      data.workerLongitude != null
+                        ? ` · GPS (${data.workerLatitude.toFixed(
+                            4,
+                          )}, ${data.workerLongitude.toFixed(4)})`
                         : ''}
                     </Text>
                   </View>
                 </View>
               ) : (
                 <View style={styles.banner}>
-                  <Ionicons name="time-outline" size={20} color={colors.text.secondary} />
+                  <Ionicons
+                    name="time-outline"
+                    size={20}
+                    color={colors.text.secondary}
+                  />
                   <View style={styles.bannerTextWrap}>
                     <Text style={styles.bannerTitle}>Awaiting departure</Text>
                     <Text style={styles.bannerSub}>
-                      Live GPS &amp; ETA will update automatically once the pro starts travelling.
+                      Live GPS &amp; ETA will update automatically once the pro
+                      starts travelling.
                     </Text>
                   </View>
                 </View>
               )}
 
               <View style={styles.infoCard}>
-                <Text style={styles.infoLabel}>WORKER IDENTITY &amp; VEHICLE</Text>
+                <Text style={styles.infoLabel}>
+                  WORKER IDENTITY &amp; VEHICLE
+                </Text>
                 <Text style={styles.infoPrimary}>
                   {workerName}
                   {data.worker?.isVerified ? ' · Verified Pro' : ''}
@@ -215,10 +250,16 @@ export function MobileTrackingModal({
                 </Text>
                 {data.worker?.phone && (
                   <Pressable
-                    onPress={() => void Linking.openURL(`tel:${data.worker?.phone}`)}
+                    onPress={() =>
+                      void Linking.openURL(`tel:${data.worker?.phone}`)
+                    }
                     style={styles.phoneLink}
                   >
-                    <Ionicons name="call-outline" size={14} color={colors.primary[600]} />
+                    <Ionicons
+                      name="call-outline"
+                      size={14}
+                      color={colors.primary[600]}
+                    />
                     <Text style={styles.phoneText}>{data.worker.phone}</Text>
                   </Pressable>
                 )}

@@ -21,7 +21,12 @@ import { MobileEstimateModal } from '../../src/components/requests/MobileEstimat
 import { api } from '../../src/lib/api';
 import { ServiceRequest } from '../../src/types';
 import { colors } from '../../src/theme/colors';
-import { borderRadius, fontSize, fontWeight, spacing } from '../../src/theme/spacing';
+import {
+  borderRadius,
+  fontSize,
+  fontWeight,
+  spacing,
+} from '../../src/theme/spacing';
 
 export default function CustomerRequestsScreen() {
   const [requests, setRequests] = useState<ServiceRequest[]>([]);
@@ -34,8 +39,12 @@ export default function CustomerRequestsScreen() {
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewComment, setReviewComment] = useState('');
   const [submittingReview, setSubmittingReview] = useState(false);
-  const [trackingRequestId, setTrackingRequestId] = useState<string | null>(null);
-  const [estimateTarget, setEstimateTarget] = useState<ServiceRequest | null>(null);
+  const [trackingRequestId, setTrackingRequestId] = useState<string | null>(
+    null,
+  );
+  const [estimateTarget, setEstimateTarget] = useState<ServiceRequest | null>(
+    null,
+  );
 
   const runAction = async (
     requestId: string,
@@ -73,23 +82,27 @@ export default function CustomerRequestsScreen() {
     );
 
   const cancelBooking = (req: ServiceRequest) => {
-    Alert.alert('Cancel booking?', 'Are you sure you want to cancel this request?', [
-      { text: 'Keep booking', style: 'cancel' },
-      {
-        text: 'Cancel booking',
-        style: 'destructive',
-        onPress: () =>
-          void runAction(
-            req.id,
-            async () => {
-              await api.post(`/service-requests/${req.id}/cancel`, {
-                reason: 'Cancelled by customer',
-              });
-            },
-            'Your booking was cancelled.',
-          ),
-      },
-    ]);
+    Alert.alert(
+      'Cancel booking?',
+      'Are you sure you want to cancel this request?',
+      [
+        { text: 'Keep booking', style: 'cancel' },
+        {
+          text: 'Cancel booking',
+          style: 'destructive',
+          onPress: () =>
+            void runAction(
+              req.id,
+              async () => {
+                await api.post(`/service-requests/${req.id}/cancel`, {
+                  reason: 'Cancelled by customer',
+                });
+              },
+              'Your booking was cancelled.',
+            ),
+        },
+      ],
+    );
   };
 
   const triggerSos = (req: ServiceRequest) => {
@@ -141,7 +154,10 @@ export default function CustomerRequestsScreen() {
       await loadRequests();
       Alert.alert('Thank you', 'Your review has been submitted.');
     } catch (err: any) {
-      Alert.alert('Review failed', err?.error?.message || 'Could not submit review.');
+      Alert.alert(
+        'Review failed',
+        err?.error?.message || 'Could not submit review.',
+      );
     } finally {
       setSubmittingReview(false);
     }
@@ -150,7 +166,9 @@ export default function CustomerRequestsScreen() {
   const loadRequests = useCallback(async () => {
     setError('');
     try {
-      const response = await api.get<ServiceRequest[]>('/service-requests/my-requests?page=1&limit=50');
+      const response = await api.get<ServiceRequest[]>(
+        '/service-requests/my-requests?page=1&limit=50',
+      );
       setRequests(response.data ?? []);
     } catch (loadError: any) {
       setError(loadError?.error?.message || 'Could not load your bookings.');
@@ -167,7 +185,12 @@ export default function CustomerRequestsScreen() {
   );
 
   useEffect(() => {
-    if (!requests.some((request) => request.status === 'IN_PROGRESS' && request.checkedInAt)) return;
+    if (
+      !requests.some(
+        (request) => request.status === 'IN_PROGRESS' && request.checkedInAt,
+      )
+    )
+      return;
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [requests]);
@@ -181,21 +204,28 @@ export default function CustomerRequestsScreen() {
     <SafeAreaView style={styles.container} edges={['top']}>
       <ScrollView
         contentContainerStyle={styles.content}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={refresh} />
+        }
       >
         <Text style={styles.eyebrow}>YOUR SERVICES</Text>
         <Text style={styles.title}>Bookings</Text>
-        <Text style={styles.subtitle}>Track requests and share job codes with your worker.</Text>
+        <Text style={styles.subtitle}>
+          Track requests and share job codes with your worker.
+        </Text>
 
         {/* Prominent banner for pending quotes */}
-        {requests.filter((r) => r.status === 'PENDING' && !r.worker).length > 0 && (
+        {requests.filter((r) => r.status === 'PENDING' && !r.worker).length >
+          0 && (
           <Card style={styles.pendingBanner}>
             <View style={styles.bannerContent}>
               <View style={styles.bannerIcon}>
                 <Ionicons name="star" size={24} color={colors.primary[600]} />
               </View>
               <View style={styles.bannerText}>
-                <Text style={styles.bannerTitle}>Compare quotes from nearby pros</Text>
+                <Text style={styles.bannerTitle}>
+                  Compare quotes from nearby pros
+                </Text>
                 <Text style={styles.bannerSubtitle}>
                   You have pending requests waiting for quotes.
                 </Text>
@@ -214,9 +244,15 @@ export default function CustomerRequestsScreen() {
           </Card>
         ) : requests.length === 0 ? (
           <View style={styles.empty}>
-            <Ionicons name="receipt-outline" size={32} color={colors.primary[600]} />
+            <Ionicons
+              name="receipt-outline"
+              size={32}
+              color={colors.primary[600]}
+            />
             <Text style={styles.emptyTitle}>No bookings yet</Text>
-            <Text style={styles.infoText}>When you request a service, it will appear here.</Text>
+            <Text style={styles.infoText}>
+              When you request a service, it will appear here.
+            </Text>
           </View>
         ) : (
           requests.map((request) => (
@@ -243,7 +279,12 @@ export default function CustomerRequestsScreen() {
         )}
       </ScrollView>
 
-      <Modal visible={Boolean(reviewTarget)} transparent animationType="slide" onRequestClose={() => setReviewTarget(null)}>
+      <Modal
+        visible={Boolean(reviewTarget)}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setReviewTarget(null)}
+      >
         <View style={styles.modalBackdrop}>
           <View style={styles.modalSheet}>
             <Text style={styles.modalTitle}>Rate your experience</Text>
@@ -267,7 +308,12 @@ export default function CustomerRequestsScreen() {
               style={styles.modalInput}
             />
             <View style={styles.modalActions}>
-              <Button title="Cancel" variant="outline" size="sm" onPress={() => setReviewTarget(null)} />
+              <Button
+                title="Cancel"
+                variant="outline"
+                size="sm"
+                onPress={() => setReviewTarget(null)}
+              />
               <Button
                 title={submittingReview ? 'Submitting…' : 'Submit review'}
                 size="sm"
@@ -327,12 +373,16 @@ function RequestCard({
     request.status === 'COMPLETED'
       ? colors.success[600]
       : request.status === 'CANCELLED' || request.status === 'REJECTED'
-        ? colors.error[600]
-        : colors.primary[600];
+      ? colors.error[600]
+      : colors.primary[600];
   const checkInCode = request.checkInOtp;
   const checkOutCode = request.checkOutOtp;
-  const checkedInAt = request.checkedInAt ? new Date(request.checkedInAt).getTime() : null;
-  const elapsedSeconds = checkedInAt ? Math.max(0, Math.floor((now - checkedInAt) / 1000)) : 0;
+  const checkedInAt = request.checkedInAt
+    ? new Date(request.checkedInAt).getTime()
+    : null;
+  const elapsedSeconds = checkedInAt
+    ? Math.max(0, Math.floor((now - checkedInAt) / 1000))
+    : 0;
   const elapsedTime = [
     Math.floor(elapsedSeconds / 3600),
     Math.floor((elapsedSeconds % 3600) / 60),
@@ -356,7 +406,11 @@ function RequestCard({
       <Text style={styles.description}>{request.description}</Text>
 
       <View style={styles.detailRow}>
-        <Ionicons name="calendar-outline" size={16} color={colors.text.tertiary} />
+        <Ionicons
+          name="calendar-outline"
+          size={16}
+          color={colors.text.tertiary}
+        />
         <Text style={styles.detailText}>
           {request.preferredDate
             ? new Date(request.preferredDate).toLocaleDateString('en-IN', {
@@ -383,59 +437,78 @@ function RequestCard({
           }}
         >
           <Ionicons name="navigate" size={16} color={colors.success[600]} />
-          <Text style={{ fontSize: fontSize.xs, fontWeight: fontWeight.semibold, color: colors.success[700] ?? '#047857' }}>
+          <Text
+            style={{
+              fontSize: fontSize.xs,
+              fontWeight: fontWeight.semibold,
+              color: colors.success[700] ?? '#047857',
+            }}
+          >
             Pro is on the way · ETA ~{(request as any).etaMinutes ?? 15} mins
           </Text>
         </View>
       )}
-      {request.status === 'ACCEPTED' && request.verificationMode === 'QUICK' && (
-        <CodePanel
-          title="Quick check-in"
-          message="This booking uses Quick mode. No check-in code is required."
-        />
-      )}
-      {request.status === 'ACCEPTED' && request.verificationMode !== 'QUICK' && (
-        <CodePanel
-          title="Check-in code"
-          message={
-            checkInCode
-              ? 'Give this code to your worker when they arrive to start the job timer.'
-              : 'Your worker has checked in, or the code is no longer needed.'
-          }
-          code={checkInCode}
-        />
-      )}
-      {request.status === 'IN_PROGRESS' && request.verificationMode === 'QUICK' && (
-        <CodePanel
-          title="Work in progress"
-          message="Quick mode is enabled, so no check-out code is required."
-          timer={request.checkedInAt ? elapsedTime : undefined}
-        />
-      )}
-      {request.status === 'IN_PROGRESS' && request.verificationMode !== 'QUICK' && (
-        <CodePanel
-          title="Check-out code"
-          message={
-            checkOutCode
-              ? 'Share this code with your worker when the work is finished.'
-              : 'The check-out code will appear here after your worker checks in. Pull down to refresh.'
-          }
-          code={checkOutCode}
-          timer={request.checkedInAt ? elapsedTime : undefined}
-        />
-      )}
-      {request.status === 'COMPLETED' && request.serviceDurationMinutes != null && (
-        <View style={styles.completedRow}>
-          <Ionicons name="timer-outline" size={17} color={colors.success[600]} />
-          <Text style={styles.completedText}>
-            Recorded work time: {request.serviceDurationMinutes} min
-          </Text>
-        </View>
-      )}
+      {request.status === 'ACCEPTED' &&
+        request.verificationMode === 'QUICK' && (
+          <CodePanel
+            title="Quick check-in"
+            message="This booking uses Quick mode. No check-in code is required."
+          />
+        )}
+      {request.status === 'ACCEPTED' &&
+        request.verificationMode !== 'QUICK' && (
+          <CodePanel
+            title="Check-in code"
+            message={
+              checkInCode
+                ? 'Give this code to your worker when they arrive to start the job timer.'
+                : 'Your worker has checked in, or the code is no longer needed.'
+            }
+            code={checkInCode}
+          />
+        )}
+      {request.status === 'IN_PROGRESS' &&
+        request.verificationMode === 'QUICK' && (
+          <CodePanel
+            title="Work in progress"
+            message="Quick mode is enabled, so no check-out code is required."
+            timer={request.checkedInAt ? elapsedTime : undefined}
+          />
+        )}
+      {request.status === 'IN_PROGRESS' &&
+        request.verificationMode !== 'QUICK' && (
+          <CodePanel
+            title="Check-out code"
+            message={
+              checkOutCode
+                ? 'Share this code with your worker when the work is finished.'
+                : 'The check-out code will appear here after your worker checks in. Pull down to refresh.'
+            }
+            code={checkOutCode}
+            timer={request.checkedInAt ? elapsedTime : undefined}
+          />
+        )}
+      {request.status === 'COMPLETED' &&
+        request.serviceDurationMinutes != null && (
+          <View style={styles.completedRow}>
+            <Ionicons
+              name="timer-outline"
+              size={17}
+              color={colors.success[600]}
+            />
+            <Text style={styles.completedText}>
+              Recorded work time: {request.serviceDurationMinutes} min
+            </Text>
+          </View>
+        )}
 
       <View style={styles.actionsRow}>
         {request.status === 'PENDING' && !request.worker && (
-          <CompareQuotesPanel requestId={request.id} busy={busy} onBooked={onRefresh} />
+          <CompareQuotesPanel
+            requestId={request.id}
+            busy={busy}
+            onBooked={onRefresh}
+          />
         )}
         {request.status === 'ACCEPTED' && (
           <Button
@@ -450,12 +523,14 @@ function RequestCard({
             title={
               request.status === 'COMPLETED'
                 ? 'Bill & PDF'
-                : request.estimateApprovedByWorker && !request.estimateApprovedByCustomer
-                  ? 'Approve estimate'
-                  : 'Digital estimate'
+                : request.estimateApprovedByWorker &&
+                  !request.estimateApprovedByCustomer
+                ? 'Approve estimate'
+                : 'Digital estimate'
             }
             variant={
-              request.estimateApprovedByWorker && !request.estimateApprovedByCustomer
+              request.estimateApprovedByWorker &&
+              !request.estimateApprovedByCustomer
                 ? 'primary'
                 : 'outline'
             }
@@ -463,14 +538,16 @@ function RequestCard({
             onPress={onEstimate}
           />
         )}
-        {request.status === 'ACCEPTED' && request.estimatedPrice != null && !(request as any).priceConfirmedAt && (
-          <Button
-            title={`Confirm ₹${request.estimatedPrice}`}
-            size="sm"
-            disabled={busy}
-            onPress={onConfirmPrice}
-          />
-        )}
+        {request.status === 'ACCEPTED' &&
+          request.estimatedPrice != null &&
+          !(request as any).priceConfirmedAt && (
+            <Button
+              title={`Confirm ₹${request.estimatedPrice}`}
+              size="sm"
+              disabled={busy}
+              onPress={onConfirmPrice}
+            />
+          )}
         {request.status === 'IN_PROGRESS' && (
           <Button
             title="SOS Alert"
@@ -489,18 +566,31 @@ function RequestCard({
             onPress={onCancel}
           />
         )}
-        {request.status === 'COMPLETED' && !(request as any).customerConfirmedAt && (
-          <Button
-            title="Confirm done"
-            size="sm"
-            disabled={busy}
-            onPress={onConfirmCompletion}
-          />
-        )}
+        {request.status === 'COMPLETED' &&
+          !(request as any).customerConfirmedAt && (
+            <Button
+              title="Confirm done"
+              size="sm"
+              disabled={busy}
+              onPress={onConfirmCompletion}
+            />
+          )}
         {request.status === 'COMPLETED' && (
           <>
-            <Button title="Rate" variant="outline" size="sm" disabled={busy} onPress={onReview} />
-            <Button title="Rebook" variant="outline" size="sm" disabled={busy} onPress={onRebook} />
+            <Button
+              title="Rate"
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onPress={onReview}
+            />
+            <Button
+              title="Rebook"
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onPress={onRebook}
+            />
           </>
         )}
       </View>
@@ -523,12 +613,12 @@ function CodePanel({
     <View style={styles.codePanel}>
       <Text style={styles.codeTitle}>{title}</Text>
       <Text style={styles.codeMessage}>{message}</Text>
-      {timer && (
-        <Text style={styles.timer}>
-          Job timer · {timer}
+      {timer && <Text style={styles.timer}>Job timer · {timer}</Text>}
+      {code && (
+        <Text selectable style={styles.code}>
+          {code}
         </Text>
       )}
-      {code && <Text selectable style={styles.code}>{code}</Text>}
     </View>
   );
 }
@@ -778,7 +868,10 @@ function CompareQuotesPanel({
       setOpen(false);
       await onBooked();
     } catch (err: any) {
-      Alert.alert('Could not book quote', err?.error?.message || 'Please try again.');
+      Alert.alert(
+        'Could not book quote',
+        err?.error?.message || 'Please try again.',
+      );
     } finally {
       setLoading(false);
     }
@@ -798,12 +891,17 @@ function CompareQuotesPanel({
           {loading ? (
             <ActivityIndicator size="small" color={colors.primary[600]} />
           ) : quotes.length === 0 ? (
-            <Text style={{ fontSize: fontSize.xs, color: colors.text.secondary }}>
+            <Text
+              style={{ fontSize: fontSize.xs, color: colors.text.secondary }}
+            >
               No quotes yet. Nearby pros have been notified.
             </Text>
           ) : (
             quotes.map((q) => {
-              const name = `${q.worker?.firstName ?? ''} ${q.worker?.lastName ?? ''}`.trim() || 'Local pro';
+              const name =
+                `${q.worker?.firstName ?? ''} ${
+                  q.worker?.lastName ?? ''
+                }`.trim() || 'Local pro';
               return (
                 <View
                   key={q.id}
@@ -815,16 +913,45 @@ function CompareQuotesPanel({
                     gap: spacing.xs,
                   }}
                 >
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <Text style={{ fontWeight: fontWeight.semibold, color: colors.text.primary }}>{name}</Text>
-                    <Text style={{ fontWeight: fontWeight.bold, color: colors.primary[700] }}>
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontWeight: fontWeight.semibold,
+                        color: colors.text.primary,
+                      }}
+                    >
+                      {name}
+                    </Text>
+                    <Text
+                      style={{
+                        fontWeight: fontWeight.bold,
+                        color: colors.primary[700],
+                      }}
+                    >
                       ₹{Math.round(q.amount)} · ~{q.estimatedHours}h
                     </Text>
                   </View>
                   {q.note ? (
-                    <Text style={{ fontSize: fontSize.xs, color: colors.text.secondary }}>{q.note}</Text>
+                    <Text
+                      style={{
+                        fontSize: fontSize.xs,
+                        color: colors.text.secondary,
+                      }}
+                    >
+                      {q.note}
+                    </Text>
                   ) : null}
-                  <Button title="Accept & Book" size="sm" onPress={() => void accept(q.id)} />
+                  <Button
+                    title="Accept & Book"
+                    size="sm"
+                    onPress={() => void accept(q.id)}
+                  />
                 </View>
               );
             })

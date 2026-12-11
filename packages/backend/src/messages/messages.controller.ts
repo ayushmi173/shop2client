@@ -7,7 +7,12 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiOperation,
+  ApiQuery,
+  ApiTags,
+} from '@nestjs/swagger';
 import { User } from '@prisma/client';
 import { MessagesService } from './messages.service';
 import { JwtAuthGuard } from '../common/guards';
@@ -21,13 +26,20 @@ export class MessagesController {
   constructor(private readonly messagesService: MessagesService) {}
 
   @Post('start')
-  @ApiOperation({ summary: 'Open the thread with a worker (creates it on first contact)' })
+  @ApiOperation({
+    summary: 'Open the thread with a worker (creates it on first contact)',
+  })
   async start(
     @CurrentUser() user: User,
     @Body('workerId') workerId: string,
     @Body('customerId') customerId?: string,
   ) {
-    const data = await this.messagesService.startConversation(user.id, workerId, user.role, customerId);
+    const data = await this.messagesService.startConversation(
+      user.id,
+      workerId,
+      user.role,
+      customerId,
+    );
     return { success: true, data };
   }
 

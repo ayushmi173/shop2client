@@ -15,7 +15,8 @@ interface WorkerCardProps {
 
 export function WorkerCard({ worker, showCallButton = true }: WorkerCardProps) {
   const fullName = getFullName(worker.user.firstName, worker.user.lastName);
-  const primaryProfession = worker.professions.find((p) => p.isPrimary) || worker.professions[0];
+  const primaryProfession =
+    worker.professions.find((p) => p.isPrimary) || worker.professions[0];
 
   const tierColors: Record<string, string> = {
     BASIC: colors.primary[600],
@@ -34,7 +35,13 @@ export function WorkerCard({ worker, showCallButton = true }: WorkerCardProps) {
   };
 
   const cardStyle = worker.subscriptionTier
-    ? [styles.card, { borderColor: tierColors[worker.subscriptionTier], borderWidth: 2 } as any]
+    ? [
+        styles.card,
+        {
+          borderColor: tierColors[worker.subscriptionTier],
+          borderWidth: 2,
+        } as any,
+      ]
     : styles.card;
 
   return (
@@ -48,7 +55,7 @@ export function WorkerCard({ worker, showCallButton = true }: WorkerCardProps) {
           showOnlineIndicator
           isOnline={worker.isAvailable}
         />
-        
+
         <View style={styles.headerInfo}>
           <View style={styles.nameRow}>
             <Text style={styles.name} numberOfLines={1}>
@@ -61,19 +68,21 @@ export function WorkerCard({ worker, showCallButton = true }: WorkerCardProps) {
                   worker.subscriptionTier === 'PREMIUM'
                     ? 'warning'
                     : worker.subscriptionTier === 'STANDARD'
-                      ? 'success'
-                      : 'info'
+                    ? 'success'
+                    : 'info'
                 }
                 size="sm"
               />
             )}
-            {worker.verificationStatus === 'VERIFIED' && <VerifiedBadge size={16} />}
+            {worker.verificationStatus === 'VERIFIED' && (
+              <VerifiedBadge size={16} />
+            )}
           </View>
-          
+
           <Text style={styles.profession} numberOfLines={2}>
             {primaryProfession?.name || 'Service Provider'}
           </Text>
-          
+
           <View style={styles.locationRow}>
             <Ionicons
               name="location-outline"
@@ -94,14 +103,18 @@ export function WorkerCard({ worker, showCallButton = true }: WorkerCardProps) {
           totalReviews={worker.totalReviews}
           size="sm"
         />
-        
+
         <View style={styles.statDivider} />
-        
+
         <View style={styles.stat}>
-          <Ionicons name="briefcase-outline" size={14} color={colors.text.tertiary} />
+          <Ionicons
+            name="briefcase-outline"
+            size={14}
+            color={colors.text.tertiary}
+          />
           <Text style={styles.statText}>{worker.completedJobs} jobs</Text>
         </View>
-        
+
         {worker.experience && worker.experience > 0 && (
           <>
             <View style={styles.statDivider} />

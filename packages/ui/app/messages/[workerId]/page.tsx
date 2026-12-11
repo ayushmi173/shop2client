@@ -6,7 +6,14 @@ import { useParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCheck, ChevronLeft, Loader2, Send } from 'lucide-react';
 import { VerifiedBadge } from '@/components/design/verified-badge';
-import { Alert, Badge, Button, Card, CardContent, Input } from '@/components/design/ui';
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  Input,
+} from '@/components/design/ui';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/stores/auth';
 import type { WorkerDetail } from '@/types';
@@ -67,7 +74,10 @@ export default function MessageThreadPage() {
     enabled: hydrated && isAuthenticated,
     queryFn: async () => {
       const payload = isWorker ? { customerId: workerId } : { workerId };
-      const response = await api.post<Conversation>('/api/v1/messages/start', payload);
+      const response = await api.post<Conversation>(
+        '/api/v1/messages/start',
+        payload,
+      );
       return response.data ?? null;
     },
     retry: false,
@@ -76,8 +86,11 @@ export default function MessageThreadPage() {
   const conversationId = conversationQuery.data?.id;
   const participant = conversationQuery.data?.participant;
   const workerProfileTargetId =
-    (participant as (Participant & { workerProfileId?: string | null }) | undefined)
-      ?.workerProfileId ?? workerId;
+    (
+      participant as
+        | (Participant & { workerProfileId?: string | null })
+        | undefined
+    )?.workerProfileId ?? workerId;
   const backHref = isWorker ? '/messages' : `/worker/${workerProfileTargetId}`;
 
   const messagesQuery = useQuery({
@@ -94,10 +107,16 @@ export default function MessageThreadPage() {
 
   const workerQuery = useQuery({
     queryKey: ['worker', workerProfileTargetId],
-    enabled: hydrated && isAuthenticated && !isWorker && Boolean(workerProfileTargetId),
+    enabled:
+      hydrated &&
+      isAuthenticated &&
+      !isWorker &&
+      Boolean(workerProfileTargetId),
     retry: false,
     queryFn: async () => {
-      const response = await api.get<WorkerDetail>(`/api/v1/workers/${workerProfileTargetId}`);
+      const response = await api.get<WorkerDetail>(
+        `/api/v1/workers/${workerProfileTargetId}`,
+      );
       return response.data ?? null;
     },
   });
@@ -108,8 +127,11 @@ export default function MessageThreadPage() {
   const [error, setError] = useState('');
   const endRef = useRef<HTMLDivElement | null>(null);
 
-  const primary = worker?.professions?.find((profession) => profession.isPrimary) ?? worker?.professions?.[0];
-  const firstName = participant?.firstName ?? worker?.user.firstName ?? 'worker';
+  const primary =
+    worker?.professions?.find((profession) => profession.isPrimary) ??
+    worker?.professions?.[0];
+  const firstName =
+    participant?.firstName ?? worker?.user.firstName ?? 'worker';
   const fullName = participant
     ? `${participant.firstName} ${participant.lastName ?? ''}`.trim()
     : `${firstName}`;
@@ -121,20 +143,28 @@ export default function MessageThreadPage() {
   // Mark the other side's messages read once the thread is open.
   useEffect(() => {
     if (!conversationId || !conversationQuery.data?.unreadCount) return;
-    api.post(`/api/v1/messages/conversations/${conversationId}/read`, {}).catch(() => {});
+    api
+      .post(`/api/v1/messages/conversations/${conversationId}/read`, {})
+      .catch(() => {});
   }, [conversationId, conversationQuery.data?.unreadCount]);
 
   const sendMutation = useMutation({
     mutationFn: async (body: string) => {
-      await api.post(`/api/v1/messages/conversations/${conversationId}`, { body });
+      await api.post(`/api/v1/messages/conversations/${conversationId}`, {
+        body,
+      });
     },
     onSuccess: () => {
       setError('');
-      queryClient.invalidateQueries({ queryKey: ['conversation-messages', conversationId] });
+      queryClient.invalidateQueries({
+        queryKey: ['conversation-messages', conversationId],
+      });
       queryClient.invalidateQueries({ queryKey: ['conversations'] });
     },
     onError: (err: any) => {
-      setError(err?.error?.message || 'Could not send the message. Please try again.');
+      setError(
+        err?.error?.message || 'Could not send the message. Please try again.',
+      );
     },
   });
 
@@ -161,7 +191,10 @@ export default function MessageThreadPage() {
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-col px-4 pb-28 pt-3 sm:px-8 sm:pb-32 sm:pt-6">
       <header className="relative mb-4 flex h-12 items-center justify-between border-b border-border">
-        <Link href={backHref} className="flex h-11 items-center gap-1 text-primary">
+        <Link
+          href={backHref}
+          className="flex h-11 items-center gap-1 text-primary"
+        >
           <ChevronLeft className="size-5" />
           <span className="text-sm">{firstName}</span>
         </Link>
@@ -176,7 +209,9 @@ export default function MessageThreadPage() {
           <div className="size-12 shrink-0 overflow-hidden rounded-full bg-muted">
             {participant?.avatarUrl || worker?.user.avatarUrl ? (
               <img
-                src={(participant?.avatarUrl ?? worker?.user.avatarUrl) as string}
+                src={
+                  (participant?.avatarUrl ?? worker?.user.avatarUrl) as string
+                }
                 alt={fullName}
                 className="size-full object-cover"
               />
@@ -196,7 +231,9 @@ export default function MessageThreadPage() {
             <span className="truncate text-sm text-muted-foreground">
               {isWorker
                 ? 'Customer conversation'
-                : `${primary?.name ?? 'Local professional'}${worker?.location?.city ? ` · ${worker.location.city}` : ''}`}
+                : `${primary?.name ?? 'Local professional'}${
+                    worker?.location?.city ? ` · ${worker.location.city}` : ''
+                  }`}
             </span>
             {!isWorker && (
               <span className="text-xs text-muted-foreground">
@@ -241,9 +278,16 @@ export default function MessageThreadPage() {
       )}
 
       {messagesQuery.isError && (
-        <Alert variant="destructive" className="mt-4 flex items-center justify-between gap-3">
+        <Alert
+          variant="destructive"
+          className="mt-4 flex items-center justify-between gap-3"
+        >
           <span>Messages couldn’t load.</span>
-          <Button size="sm" variant="outline" onClick={() => messagesQuery.refetch()}>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => messagesQuery.refetch()}
+          >
             Try again
           </Button>
         </Alert>
@@ -254,12 +298,19 @@ export default function MessageThreadPage() {
           <div key={group.label} className="flex flex-col gap-4">
             <div className="flex items-center gap-3">
               <span className="h-px flex-1 bg-border" />
-              <span className="text-xs font-medium text-muted-foreground">{group.label}</span>
+              <span className="text-xs font-medium text-muted-foreground">
+                {group.label}
+              </span>
               <span className="h-px flex-1 bg-border" />
             </div>
 
             {group.items.map((message) => (
-              <div key={message.id} className={`flex ${message.mine ? 'justify-end' : 'justify-start'}`}>
+              <div
+                key={message.id}
+                className={`flex ${
+                  message.mine ? 'justify-end' : 'justify-start'
+                }`}
+              >
                 <div className="flex max-w-[85%] flex-col gap-1">
                   <div
                     className={`whitespace-pre-wrap break-words [overflow-wrap:anywhere] rounded-2xl px-4 py-3 text-sm leading-5 ${
@@ -275,11 +326,15 @@ export default function MessageThreadPage() {
                       message.mine ? 'justify-end' : 'justify-start'
                     }`}
                   >
-                    <span>{timeFormat.format(new Date(message.createdAt))}</span>
+                    <span>
+                      {timeFormat.format(new Date(message.createdAt))}
+                    </span>
                     {message.mine && (
                       <CheckCheck
                         className={
-                          message.readAt ? 'size-3.5 text-primary' : 'size-3.5 text-muted-foreground/60'
+                          message.readAt
+                            ? 'size-3.5 text-primary'
+                            : 'size-3.5 text-muted-foreground/60'
                         }
                       />
                     )}
@@ -290,11 +345,13 @@ export default function MessageThreadPage() {
           </div>
         ))}
 
-        {!messagesQuery.isLoading && !conversationQuery.isError && messages.length === 0 && (
-          <p className="py-8 text-center text-sm text-muted-foreground">
-            No messages yet. Send {firstName} a message to get started.
-          </p>
-        )}
+        {!messagesQuery.isLoading &&
+          !conversationQuery.isError &&
+          messages.length === 0 && (
+            <p className="py-8 text-center text-sm text-muted-foreground">
+              No messages yet. Send {firstName} a message to get started.
+            </p>
+          )}
 
         <div ref={endRef} />
       </div>
@@ -310,13 +367,20 @@ export default function MessageThreadPage() {
               View profile
             </Button>
           </Link>
-          <Link href={`/requests/new?worker=${workerProfileTargetId}`} className="flex-1">
+          <Link
+            href={`/requests/new?worker=${workerProfileTargetId}`}
+            className="flex-1"
+          >
             <Button className="h-11 w-full">Book a visit</Button>
           </Link>
         </div>
       )}
 
-      {error && <Alert variant="destructive" className="mt-3">{error}</Alert>}
+      {error && (
+        <Alert variant="destructive" className="mt-3">
+          {error}
+        </Alert>
+      )}
 
       <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 backdrop-blur">
         <div className="mx-auto flex w-full max-w-2xl items-center gap-2 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:px-8">
@@ -339,7 +403,9 @@ export default function MessageThreadPage() {
             aria-label="Send message"
             className="size-11 shrink-0"
             onClick={submit}
-            disabled={!conversationId || !draft.trim() || sendMutation.isPending}
+            disabled={
+              !conversationId || !draft.trim() || sendMutation.isPending
+            }
           >
             {sendMutation.isPending ? (
               <Loader2 className="size-4 animate-spin" />
@@ -349,7 +415,6 @@ export default function MessageThreadPage() {
           </Button>
         </div>
       </div>
-
     </main>
   );
 }

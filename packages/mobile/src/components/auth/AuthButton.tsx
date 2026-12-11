@@ -10,7 +10,12 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme/colors';
-import { spacing, borderRadius, fontSize, fontWeight } from '../../theme/spacing';
+import {
+  spacing,
+  borderRadius,
+  fontSize,
+  fontWeight,
+} from '../../theme/spacing';
 
 interface AuthButtonProps {
   title: string;

@@ -13,18 +13,31 @@ import {
   Image,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
+import DateTimePicker, {
+  type DateTimePickerEvent,
+} from '@react-native-community/datetimepicker';
 import { router, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { Card, Button, Badge, Avatar, VerifiedBadge } from '../src/components/ui';
+import {
+  Card,
+  Button,
+  Badge,
+  Avatar,
+  VerifiedBadge,
+} from '../src/components/ui';
 import { PageLoader } from '../src/components/ui/Spinner';
 import { api } from '../src/lib/api';
 import { useAuthStore } from '../src/stores/auth';
 import { useAiIntakeStore } from '../src/stores/ai-intake';
 import { colors } from '../src/theme/colors';
 import { WorkerDetail } from '../src/types';
-import { spacing, fontSize, fontWeight, borderRadius } from '../src/theme/spacing';
+import {
+  spacing,
+  fontSize,
+  fontWeight,
+  borderRadius,
+} from '../src/theme/spacing';
 
 export default function BookServiceScreen() {
   const params = useLocalSearchParams<{
@@ -58,17 +71,23 @@ export default function BookServiceScreen() {
     params.aiDraft === '1' ? aiDraft ?? '' : '',
   );
   const [serviceAddress, setServiceAddress] = React.useState('');
-  const [addressCoords, setAddressCoords] = React.useState<{ latitude: number; longitude: number } | null>(null);
-  const [savedAddresses, setSavedAddresses] = React.useState<Array<{
-    id: string;
-    label: string;
-    address: string;
-    latitude?: number | null;
-    longitude?: number | null;
-  }>>([]);
+  const [addressCoords, setAddressCoords] = React.useState<{
+    latitude: number;
+    longitude: number;
+  } | null>(null);
+  const [savedAddresses, setSavedAddresses] = React.useState<
+    Array<{
+      id: string;
+      label: string;
+      address: string;
+      latitude?: number | null;
+      longitude?: number | null;
+    }>
+  >([]);
 
   React.useEffect(() => {
-    api.get<typeof savedAddresses>('/auth/addresses')
+    api
+      .get<typeof savedAddresses>('/auth/addresses')
       .then((res) => {
         if (Array.isArray(res.data)) setSavedAddresses(res.data);
       })
@@ -86,13 +105,16 @@ export default function BookServiceScreen() {
   const [durationHours, setDurationHours] = React.useState(2);
   const [payOnline, setPayOnline] = React.useState(false);
   const [worker, setWorker] = React.useState<WorkerDetail | null>(null);
-  const [professions, setProfessions] = React.useState<Array<{ id: string; name: string }>>([]);
+  const [professions, setProfessions] = React.useState<
+    Array<{ id: string; name: string }>
+  >([]);
   const [selectedProfessionId, setSelectedProfessionId] = React.useState('');
   const [workerPhone, setWorkerPhone] = React.useState('');
 
   React.useEffect(() => {
     if (params.workerId) return;
-    api.get<Array<{ id: string; name: string }>>('/professions')
+    api
+      .get<Array<{ id: string; name: string }>>('/professions')
       .then((res) => {
         if (Array.isArray(res.data) && res.data.length > 0) {
           setProfessions(res.data);
@@ -109,7 +131,10 @@ export default function BookServiceScreen() {
     if (sitePhotos.length >= 4) return;
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
-      Alert.alert('Permission needed', 'Allow photo library access to attach site photos.');
+      Alert.alert(
+        'Permission needed',
+        'Allow photo library access to attach site photos.',
+      );
       return;
     }
     const result = await ImagePicker.launchImageLibraryAsync({
@@ -135,7 +160,9 @@ export default function BookServiceScreen() {
 
   const workerName =
     params.name ||
-    (worker ? `${worker.user.firstName} ${worker.user.lastName ?? ''}`.trim() : 'Professional');
+    (worker
+      ? `${worker.user.firstName} ${worker.user.lastName ?? ''}`.trim()
+      : 'Professional');
   const hourlyRate = worker?.hourlyRate ?? 0;
   const hasHourlyRate = worker?.hourlyRate != null;
   const total = hourlyRate * durationHours;
@@ -198,12 +225,17 @@ export default function BookServiceScreen() {
       return;
     }
     const isBroadcast = !params.workerId;
-    const professionId = isBroadcast ? selectedProfessionId : primaryProfession?.id;
+    const professionId = isBroadcast
+      ? selectedProfessionId
+      : primaryProfession?.id;
     const professionName = isBroadcast
       ? professions.find((p) => p.id === selectedProfessionId)?.name
       : primaryProfession?.name;
     if (!isBroadcast && (!worker || !primaryProfession)) {
-      Alert.alert('Unable to book', 'Worker details could not be loaded. Please try again.');
+      Alert.alert(
+        'Unable to book',
+        'Worker details could not be loaded. Please try again.',
+      );
       return;
     }
     if (!professionId || !professionName) {
@@ -211,7 +243,10 @@ export default function BookServiceScreen() {
       return;
     }
     if (!serviceAddress.trim()) {
-      Alert.alert('Address required', 'Please enter the service address for this visit.');
+      Alert.alert(
+        'Address required',
+        'Please enter the service address for this visit.',
+      );
       return;
     }
     const normalizedTime = selectedTimeLabel;
@@ -231,7 +266,12 @@ export default function BookServiceScreen() {
         preferredDate,
         preferredTimeSlot: normalizedTime,
         serviceAddress: serviceAddress.trim(),
-        ...(addressCoords ? { serviceLatitude: addressCoords.latitude, serviceLongitude: addressCoords.longitude } : {}),
+        ...(addressCoords
+          ? {
+              serviceLatitude: addressCoords.latitude,
+              serviceLongitude: addressCoords.longitude,
+            }
+          : {}),
         ...(sitePhotos.length > 0 ? { sitePhotos } : {}),
         urgency: 'NORMAL',
         paymentMethod: !isBroadcast && payOnline ? 'ONLINE' : 'LATER',
@@ -240,7 +280,9 @@ export default function BookServiceScreen() {
 
       const bookingId = created.data?.id;
       if (!bookingId) {
-        throw { error: { message: 'The booking was created but its ID was missing.' } };
+        throw {
+          error: { message: 'The booking was created but its ID was missing.' },
+        };
       }
 
       if (!isBroadcast && payOnline) {
@@ -257,7 +299,9 @@ export default function BookServiceScreen() {
         });
 
         if (!order.data?.orderId) {
-          throw { error: { message: 'The payment window could not be started.' } };
+          throw {
+            error: { message: 'The payment window could not be started.' },
+          };
         }
 
         router.replace({
@@ -276,11 +320,16 @@ export default function BookServiceScreen() {
 
       Alert.alert(
         'Request sent',
-        `${workerName.split(' ')[0]} has been notified. We’ll let you know when they respond.`,
+        `${
+          workerName.split(' ')[0]
+        } has been notified. We’ll let you know when they respond.`,
         [{ text: 'OK', onPress: () => router.replace('/(tabs)/requests') }],
       );
     } catch (error: any) {
-      Alert.alert('Booking failed', error?.error?.message || 'Could not create booking. Please try again.');
+      Alert.alert(
+        'Booking failed',
+        error?.error?.message || 'Could not create booking. Please try again.',
+      );
     } finally {
       setBooking(false);
     }
@@ -305,15 +354,26 @@ export default function BookServiceScreen() {
   return (
     <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
       <View style={styles.screen}>
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.content}
+        >
           <View style={styles.headerBar}>
             <Pressable
               style={styles.backButton}
-              onPress={() => (router.canGoBack() ? router.back() : router.replace('/workers'))}
+              onPress={() =>
+                router.canGoBack() ? router.back() : router.replace('/workers')
+              }
             >
-              <Ionicons name="chevron-back-outline" size={20} color={colors.primary[600]} />
+              <Ionicons
+                name="chevron-back-outline"
+                size={20}
+                color={colors.primary[600]}
+              />
               <Text style={styles.backText}>
-                {params.workerId ? `${workerName.split(' ')[0]}’s profile` : 'Back'}
+                {params.workerId
+                  ? `${workerName.split(' ')[0]}’s profile`
+                  : 'Back'}
               </Text>
             </Pressable>
             <Text style={styles.headerTitle}>
@@ -341,15 +401,21 @@ export default function BookServiceScreen() {
                         paddingVertical: spacing.xs,
                         borderRadius: borderRadius.full,
                         borderWidth: 1,
-                        borderColor: active ? colors.primary[600] : colors.border.medium,
-                        backgroundColor: active ? colors.primary[50] : colors.background.primary,
+                        borderColor: active
+                          ? colors.primary[600]
+                          : colors.border.medium,
+                        backgroundColor: active
+                          ? colors.primary[50]
+                          : colors.background.primary,
                       }}
                     >
                       <Text
                         style={{
                           fontSize: fontSize.xs,
                           fontWeight: fontWeight.semibold,
-                          color: active ? colors.primary[700] : colors.text.secondary,
+                          color: active
+                            ? colors.primary[700]
+                            : colors.text.secondary,
                         }}
                       >
                         {p.name}
@@ -373,21 +439,31 @@ export default function BookServiceScreen() {
                 <View style={styles.workerInfo}>
                   <View style={styles.nameRow}>
                     <Text style={styles.workerName}>{workerName}</Text>
-                    {worker?.verificationStatus === 'VERIFIED' && <VerifiedBadge size={16} />}
+                    {worker?.verificationStatus === 'VERIFIED' && (
+                      <VerifiedBadge size={16} />
+                    )}
                   </View>
                   <View style={styles.ratingRow}>
-                    <Ionicons name="star" size={16} color={colors.warning[500]} />
+                    <Ionicons
+                      name="star"
+                      size={16}
+                      color={colors.warning[500]}
+                    />
                     <Text style={styles.ratingValue}>
                       {reviewCount > 0 ? averageRating.toFixed(1) : '—'}
                     </Text>
                     <Text style={styles.ratingCount}>
                       {reviewCount > 0
-                        ? `(${reviewCount} ${reviewCount === 1 ? 'review' : 'reviews'})`
+                        ? `(${reviewCount} ${
+                            reviewCount === 1 ? 'review' : 'reviews'
+                          })`
                         : '(No reviews yet)'}
                     </Text>
                     <Text style={styles.ratingSeparator}>•</Text>
                     <Text style={styles.rateText}>
-                      {hasHourlyRate ? `₹${Math.round(hourlyRate)}/hr` : 'Rate on request'}
+                      {hasHourlyRate
+                        ? `₹${Math.round(hourlyRate)}/hr`
+                        : 'Rate on request'}
                     </Text>
                   </View>
                 </View>
@@ -400,9 +476,17 @@ export default function BookServiceScreen() {
             <Pressable onPress={() => setShowDatePicker(true)}>
               <Card variant="outlined" padding="none" style={styles.dateCard}>
                 <View style={styles.datePicker}>
-                  <Ionicons name="calendar-outline" size={24} color={colors.primary[600]} />
+                  <Ionicons
+                    name="calendar-outline"
+                    size={24}
+                    color={colors.primary[600]}
+                  />
                   <Text style={styles.dateText}>{preferredDateLabel}</Text>
-                  <Ionicons name="chevron-forward-outline" size={18} color={colors.text.tertiary} />
+                  <Ionicons
+                    name="chevron-forward-outline"
+                    size={18}
+                    color={colors.text.tertiary}
+                  />
                 </View>
               </Card>
             </Pressable>
@@ -444,13 +528,20 @@ export default function BookServiceScreen() {
             </View>
             {Platform.OS === 'web' ? (
               <View style={styles.webTimeContainer}>
-                <Text style={styles.customTimeLabel}>Or choose another time</Text>
+                <Text style={styles.customTimeLabel}>
+                  Or choose another time
+                </Text>
                 {React.createElement('input', {
                   type: 'time',
-                  value: `${String(selectedTime.getHours()).padStart(2, '0')}:${String(selectedTime.getMinutes()).padStart(2, '0')}`,
+                  value: `${String(selectedTime.getHours()).padStart(
+                    2,
+                    '0',
+                  )}:${String(selectedTime.getMinutes()).padStart(2, '0')}`,
                   'aria-label': 'Choose a different start time',
                   onChange: (event: any) => {
-                    const [hour, minute] = event.currentTarget.value.split(':').map(Number);
+                    const [hour, minute] = event.currentTarget.value
+                      .split(':')
+                      .map(Number);
                     if (Number.isFinite(hour) && Number.isFinite(minute)) {
                       const nextTime = new Date(selectedTime);
                       nextTime.setHours(hour, minute, 0, 0);
@@ -468,10 +559,18 @@ export default function BookServiceScreen() {
                 onPress={() => setShowTimePicker(true)}
               >
                 <View>
-                  <Text style={styles.customTimeLabel}>Or choose another time</Text>
-                  <Text style={styles.timePickerValue}>{selectedTimeLabel}</Text>
+                  <Text style={styles.customTimeLabel}>
+                    Or choose another time
+                  </Text>
+                  <Text style={styles.timePickerValue}>
+                    {selectedTimeLabel}
+                  </Text>
                 </View>
-                <Ionicons name="time-outline" size={20} color={colors.primary[600]} />
+                <Ionicons
+                  name="time-outline"
+                  size={20}
+                  color={colors.primary[600]}
+                />
               </Pressable>
             )}
           </View>
@@ -480,12 +579,30 @@ export default function BookServiceScreen() {
             <View style={styles.sectionRow}>
               <Text style={styles.sectionTitle}>Service duration</Text>
               <View style={styles.durationControls}>
-                <Pressable style={styles.durationButton} onPress={() => setDurationHours(Math.max(1, durationHours - 1))}>
-                  <Ionicons name="remove-outline" size={16} color={colors.primary[600]} />
+                <Pressable
+                  style={styles.durationButton}
+                  onPress={() =>
+                    setDurationHours(Math.max(1, durationHours - 1))
+                  }
+                >
+                  <Ionicons
+                    name="remove-outline"
+                    size={16}
+                    color={colors.primary[600]}
+                  />
                 </Pressable>
-                <Text style={styles.durationValue}>{durationHours} {durationLabel}</Text>
-                <Pressable style={styles.durationButton} onPress={() => setDurationHours(durationHours + 1)}>
-                  <Ionicons name="add-outline" size={16} color={colors.primary[600]} />
+                <Text style={styles.durationValue}>
+                  {durationHours} {durationLabel}
+                </Text>
+                <Pressable
+                  style={styles.durationButton}
+                  onPress={() => setDurationHours(durationHours + 1)}
+                >
+                  <Ionicons
+                    name="add-outline"
+                    size={16}
+                    color={colors.primary[600]}
+                  />
                 </Pressable>
               </View>
             </View>
@@ -493,16 +610,23 @@ export default function BookServiceScreen() {
 
           <View style={styles.section}>
             <View style={styles.sectionRow}>
-              <Text style={styles.sectionTitle}>Site / problem photos (optional)</Text>
+              <Text style={styles.sectionTitle}>
+                Site / problem photos (optional)
+              </Text>
               <Text style={styles.photoCount}>{sitePhotos.length}/4</Text>
             </View>
             <View style={styles.photoRow}>
               {sitePhotos.map((uri, idx) => (
-                <View key={`${idx}-${uri.slice(0, 18)}`} style={styles.photoThumbWrap}>
+                <View
+                  key={`${idx}-${uri.slice(0, 18)}`}
+                  style={styles.photoThumbWrap}
+                >
                   <Image source={{ uri }} style={styles.photoThumb} />
                   <Pressable
                     style={styles.photoRemoveBtn}
-                    onPress={() => setSitePhotos((prev) => prev.filter((_, i) => i !== idx))}
+                    onPress={() =>
+                      setSitePhotos((prev) => prev.filter((_, i) => i !== idx))
+                    }
                     accessibilityLabel={`Remove photo ${idx + 1}`}
                   >
                     <Ionicons name="close" size={12} color="#fff" />
@@ -511,7 +635,11 @@ export default function BookServiceScreen() {
               ))}
               {sitePhotos.length < 4 && (
                 <Pressable style={styles.photoAddBtn} onPress={pickSitePhotos}>
-                  <Ionicons name="camera-outline" size={22} color={colors.primary[600]} />
+                  <Ionicons
+                    name="camera-outline"
+                    size={22}
+                    color={colors.primary[600]}
+                  />
                   <Text style={styles.photoAddText}>Add photo</Text>
                 </Pressable>
               )}
@@ -525,7 +653,11 @@ export default function BookServiceScreen() {
                 <Text style={styles.priceLabel}>Labour</Text>
                 <Text style={styles.priceValue}>
                   {hasHourlyRate
-                    ? `₹${Math.round(hourlyRate)} × ${durationHours} ${durationLabel} = ₹${Math.round(total)}`
+                    ? `₹${Math.round(
+                        hourlyRate,
+                      )} × ${durationHours} ${durationLabel} = ₹${Math.round(
+                        total,
+                      )}`
                     : 'Rate to be confirmed by the worker'}
                 </Text>
               </View>
@@ -547,15 +679,25 @@ export default function BookServiceScreen() {
           </Card>
           <Card variant="outlined" padding="none" style={styles.paymentCard}>
             <View style={styles.paymentContent}>
-              <Text style={styles.paymentTitle}>How would you like to pay?</Text>
+              <Text style={styles.paymentTitle}>
+                How would you like to pay?
+              </Text>
               <Pressable
-                style={[styles.paymentOption, payOnline && styles.paymentOptionActive]}
+                style={[
+                  styles.paymentOption,
+                  payOnline && styles.paymentOptionActive,
+                ]}
                 onPress={() => hasHourlyRate && setPayOnline(true)}
                 disabled={!hasHourlyRate}
                 accessibilityRole="radio"
                 accessibilityState={{ checked: payOnline, selected: payOnline }}
               >
-                <Text style={[styles.paymentOptionText, payOnline && styles.paymentOptionTextActive]}>
+                <Text
+                  style={[
+                    styles.paymentOptionText,
+                    payOnline && styles.paymentOptionTextActive,
+                  ]}
+                >
                   {hasHourlyRate
                     ? `Pay online now • ₹${Math.round(total)}`
                     : 'Online payment unavailable until quote'}
@@ -567,24 +709,37 @@ export default function BookServiceScreen() {
                     !hasHourlyRate
                       ? colors.text.tertiary
                       : payOnline
-                        ? colors.primary[600]
-                        : colors.text.tertiary
+                      ? colors.primary[600]
+                      : colors.text.tertiary
                   }
                 />
               </Pressable>
               <Pressable
-                style={[styles.paymentOption, !payOnline && styles.paymentOptionActive]}
+                style={[
+                  styles.paymentOption,
+                  !payOnline && styles.paymentOptionActive,
+                ]}
                 onPress={() => setPayOnline(false)}
                 accessibilityRole="radio"
-                accessibilityState={{ checked: !payOnline, selected: !payOnline }}
+                accessibilityState={{
+                  checked: !payOnline,
+                  selected: !payOnline,
+                }}
               >
-                <Text style={[styles.paymentOptionText, !payOnline && styles.paymentOptionTextActive]}>
+                <Text
+                  style={[
+                    styles.paymentOptionText,
+                    !payOnline && styles.paymentOptionTextActive,
+                  ]}
+                >
                   Pay later to worker
                 </Text>
                 <Ionicons
                   name={!payOnline ? 'checkmark-circle' : 'ellipse-outline'}
                   size={20}
-                  color={!payOnline ? colors.primary[600] : colors.text.tertiary}
+                  color={
+                    !payOnline ? colors.primary[600] : colors.text.tertiary
+                  }
                 />
               </Pressable>
             </View>
@@ -595,7 +750,10 @@ export default function BookServiceScreen() {
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
-                contentContainerStyle={{ gap: spacing.sm, marginBottom: spacing.sm }}
+                contentContainerStyle={{
+                  gap: spacing.sm,
+                  marginBottom: spacing.sm,
+                }}
               >
                 {savedAddresses.map((saved) => {
                   const selected = serviceAddress === saved.address;
@@ -604,8 +762,14 @@ export default function BookServiceScreen() {
                       key={saved.id}
                       onPress={() => {
                         setServiceAddress(saved.address);
-                        if (typeof saved.latitude === 'number' && typeof saved.longitude === 'number') {
-                          setAddressCoords({ latitude: saved.latitude, longitude: saved.longitude });
+                        if (
+                          typeof saved.latitude === 'number' &&
+                          typeof saved.longitude === 'number'
+                        ) {
+                          setAddressCoords({
+                            latitude: saved.latitude,
+                            longitude: saved.longitude,
+                          });
                         } else {
                           setAddressCoords(null);
                         }
@@ -615,15 +779,21 @@ export default function BookServiceScreen() {
                         paddingVertical: spacing.xs,
                         borderRadius: borderRadius.full,
                         borderWidth: 1,
-                        borderColor: selected ? colors.primary[600] : colors.border.medium,
-                        backgroundColor: selected ? colors.primary[50] : colors.background.primary,
+                        borderColor: selected
+                          ? colors.primary[600]
+                          : colors.border.medium,
+                        backgroundColor: selected
+                          ? colors.primary[50]
+                          : colors.background.primary,
                       }}
                     >
                       <Text
                         style={{
                           fontSize: fontSize.xs,
                           fontWeight: fontWeight.semibold,
-                          color: selected ? colors.primary[700] : colors.text.secondary,
+                          color: selected
+                            ? colors.primary[700]
+                            : colors.text.secondary,
                         }}
                       >
                         {saved.label}
@@ -659,7 +829,8 @@ export default function BookServiceScreen() {
               style={styles.messageInput}
             />
             <Text style={styles.inputHint}>
-              This note will be included with the request sent to {workerName.split(' ')[0]}.
+              This note will be included with the request sent to{' '}
+              {workerName.split(' ')[0]}.
             </Text>
           </View>
         </ScrollView>
@@ -704,15 +875,27 @@ export default function BookServiceScreen() {
           </Modal>
         )}
         <View style={styles.bottomBar}>
-          {(workerPhone || worker?.user?.phone) ? (
+          {workerPhone || worker?.user?.phone ? (
             <Pressable
               style={styles.callRow}
-              onPress={() => void Linking.openURL(`tel:${workerPhone || worker?.user?.phone}`)}
+              onPress={() =>
+                void Linking.openURL(
+                  `tel:${workerPhone || worker?.user?.phone}`,
+                )
+              }
             >
-              <Ionicons name="call-outline" size={18} color={colors.primary[600]} />
+              <Ionicons
+                name="call-outline"
+                size={18}
+                color={colors.primary[600]}
+              />
               <View style={styles.callTextContainer}>
-                <Text style={styles.callTitle}>Call {workerName.split(' ')[0]} directly</Text>
-                <Text style={styles.callSubtitle}>{workerPhone || worker?.user?.phone}</Text>
+                <Text style={styles.callTitle}>
+                  Call {workerName.split(' ')[0]} directly
+                </Text>
+                <Text style={styles.callSubtitle}>
+                  {workerPhone || worker?.user?.phone}
+                </Text>
               </View>
             </Pressable>
           ) : null}

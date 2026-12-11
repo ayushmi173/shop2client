@@ -22,13 +22,13 @@ export type AppDispatch = typeof store.dispatch;
 export const useAppDispatch = () => useDispatch<AppDispatch>();
 
 export type AppThunk<ReturnType = void> = ThunkAction<
-    ReturnType,
-    AppState,
-    unknown,
-    Action
+  ReturnType,
+  AppState,
+  unknown,
+  Action
 >;
 
 export const makeStore = (_context: Context) =>
-    configureStore({ reducer: rootReducer });
+  configureStore({ reducer: rootReducer });
 
 export const wrapper = createWrapper<Store<State>>(makeStore, { debug: true });

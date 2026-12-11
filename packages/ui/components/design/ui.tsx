@@ -16,10 +16,13 @@ export const buttonVariants = cva(
     variants: {
       variant: {
         default: 'bg-primary text-primary-foreground hover:bg-primary/80',
-        outline: 'border-border bg-background hover:bg-muted hover:text-foreground',
-        secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/80',
+        outline:
+          'border-border bg-background hover:bg-muted hover:text-foreground',
+        secondary:
+          'bg-secondary text-secondary-foreground hover:bg-secondary/80',
         ghost: 'hover:bg-muted hover:text-foreground',
-        destructive: 'bg-destructive/10 text-destructive hover:bg-destructive/20',
+        destructive:
+          'bg-destructive/10 text-destructive hover:bg-destructive/20',
         link: 'text-primary underline-offset-4 hover:underline',
       },
       size: {
@@ -45,7 +48,10 @@ export interface ButtonProps
 }
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, type = 'button', asChild = false, ...props }, ref) => {
+  (
+    { className, variant, size, type = 'button', asChild = false, ...props },
+    ref,
+  ) => {
     const Comp = asChild ? Slot : 'button';
     return (
       <Comp
@@ -63,52 +69,81 @@ Button.displayName = 'Button';
 /*  Card                                                                       */
 /* -------------------------------------------------------------------------- */
 
-export const Card = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
-  ({ className, ...props }, ref) => (
-    <div
-      ref={ref}
-      className={cn(
-        'flex flex-col gap-4 overflow-hidden rounded-xl bg-card py-4 text-sm text-card-foreground ring-1 ring-foreground/10',
-        className,
-      )}
-      {...props}
-    />
-  ),
-);
+export const Card = React.forwardRef<
+  HTMLDivElement,
+  React.HTMLAttributes<HTMLDivElement>
+>(({ className, ...props }, ref) => (
+  <div
+    ref={ref}
+    className={cn(
+      'flex flex-col gap-4 overflow-hidden rounded-xl bg-card py-4 text-sm text-card-foreground ring-1 ring-foreground/10',
+      className,
+    )}
+    {...props}
+  />
+));
 Card.displayName = 'Card';
 
-export const CardHeader = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
-  ({ className, ...props }, ref) => (
-    <div ref={ref} className={cn('grid grid-cols-[1fr_auto] items-start gap-y-1 px-4', className)} {...props} />
-  ),
-);
+export const CardHeader = React.forwardRef<
+  HTMLDivElement,
+  React.HTMLAttributes<HTMLDivElement>
+>(({ className, ...props }, ref) => (
+  <div
+    ref={ref}
+    className={cn(
+      'grid grid-cols-[1fr_auto] items-start gap-y-1 px-4',
+      className,
+    )}
+    {...props}
+  />
+));
 CardHeader.displayName = 'CardHeader';
 
-export const CardTitle = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
-  ({ className, ...props }, ref) => (
-    <div ref={ref} className={cn('col-start-1 text-base font-medium leading-snug', className)} {...props} />
-  ),
-);
+export const CardTitle = React.forwardRef<
+  HTMLDivElement,
+  React.HTMLAttributes<HTMLDivElement>
+>(({ className, ...props }, ref) => (
+  <div
+    ref={ref}
+    className={cn('col-start-1 text-base font-medium leading-snug', className)}
+    {...props}
+  />
+));
 CardTitle.displayName = 'CardTitle';
 
 export const CardDescription = React.forwardRef<
   HTMLParagraphElement,
   React.HTMLAttributes<HTMLParagraphElement>
 >(({ className, ...props }, ref) => (
-  <p ref={ref} className={cn('col-start-1 text-sm text-muted-foreground', className)} {...props} />
+  <p
+    ref={ref}
+    className={cn('col-start-1 text-sm text-muted-foreground', className)}
+    {...props}
+  />
 ));
 CardDescription.displayName = 'CardDescription';
 
-export const CardContent = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
-  ({ className, ...props }, ref) => <div ref={ref} className={cn('px-4', className)} {...props} />,
-);
+export const CardContent = React.forwardRef<
+  HTMLDivElement,
+  React.HTMLAttributes<HTMLDivElement>
+>(({ className, ...props }, ref) => (
+  <div ref={ref} className={cn('px-4', className)} {...props} />
+));
 CardContent.displayName = 'CardContent';
 
-export const CardFooter = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
-  ({ className, ...props }, ref) => (
-    <div ref={ref} className={cn('-mb-4 flex items-center border-t bg-muted/50 p-4', className)} {...props} />
-  ),
-);
+export const CardFooter = React.forwardRef<
+  HTMLDivElement,
+  React.HTMLAttributes<HTMLDivElement>
+>(({ className, ...props }, ref) => (
+  <div
+    ref={ref}
+    className={cn(
+      '-mb-4 flex items-center border-t bg-muted/50 p-4',
+      className,
+    )}
+    {...props}
+  />
+));
 CardFooter.displayName = 'CardFooter';
 
 /* -------------------------------------------------------------------------- */
@@ -138,28 +173,44 @@ export interface BadgeProps
     VariantProps<typeof badgeVariants> {}
 
 export function Badge({ className, variant, ...props }: BadgeProps) {
-  return <span className={cn(badgeVariants({ variant }), className)} {...props} />;
+  return (
+    <span className={cn(badgeVariants({ variant }), className)} {...props} />
+  );
 }
 
 /* -------------------------------------------------------------------------- */
 /*  Form fields                                                                */
 /* -------------------------------------------------------------------------- */
 
-export const FieldGroup = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
-  ({ className, ...props }, ref) => <div ref={ref} className={cn('flex flex-col gap-4', className)} {...props} />,
-);
+export const FieldGroup = React.forwardRef<
+  HTMLDivElement,
+  React.HTMLAttributes<HTMLDivElement>
+>(({ className, ...props }, ref) => (
+  <div ref={ref} className={cn('flex flex-col gap-4', className)} {...props} />
+));
 FieldGroup.displayName = 'FieldGroup';
 
-export const Field = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
-  ({ className, ...props }, ref) => <div ref={ref} className={cn('flex flex-col gap-1.5', className)} {...props} />,
-);
+export const Field = React.forwardRef<
+  HTMLDivElement,
+  React.HTMLAttributes<HTMLDivElement>
+>(({ className, ...props }, ref) => (
+  <div
+    ref={ref}
+    className={cn('flex flex-col gap-1.5', className)}
+    {...props}
+  />
+));
 Field.displayName = 'Field';
 
 export const FieldLabel = React.forwardRef<
   HTMLLabelElement,
   React.LabelHTMLAttributes<HTMLLabelElement>
 >(({ className, ...props }, ref) => (
-  <label ref={ref} className={cn('text-sm font-medium leading-none', className)} {...props} />
+  <label
+    ref={ref}
+    className={cn('text-sm font-medium leading-none', className)}
+    {...props}
+  />
 ));
 FieldLabel.displayName = 'FieldLabel';
 
@@ -167,23 +218,28 @@ export const FieldDescription = React.forwardRef<
   HTMLParagraphElement,
   React.HTMLAttributes<HTMLParagraphElement>
 >(({ className, ...props }, ref) => (
-  <p ref={ref} className={cn('text-xs text-muted-foreground', className)} {...props} />
+  <p
+    ref={ref}
+    className={cn('text-xs text-muted-foreground', className)}
+    {...props}
+  />
 ));
 FieldDescription.displayName = 'FieldDescription';
 
-export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(
-  ({ className, type, ...props }, ref) => (
-    <input
-      ref={ref}
-      type={type}
-      className={cn(
-        'flex h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50',
-        className,
-      )}
-      {...props}
-    />
-  ),
-);
+export const Input = React.forwardRef<
+  HTMLInputElement,
+  React.InputHTMLAttributes<HTMLInputElement>
+>(({ className, type, ...props }, ref) => (
+  <input
+    ref={ref}
+    type={type}
+    className={cn(
+      'flex h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50',
+      className,
+    )}
+    {...props}
+  />
+));
 Input.displayName = 'Input';
 
 export const Textarea = React.forwardRef<
@@ -218,7 +274,12 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
     <div className="relative w-full">
       <select
         ref={ref}
-        style={{ WebkitAppearance: 'none', MozAppearance: 'none', appearance: 'none', ...style }}
+        style={{
+          WebkitAppearance: 'none',
+          MozAppearance: 'none',
+          appearance: 'none',
+          ...style,
+        }}
         className={cn(
           'flex h-10 w-full appearance-none rounded-lg border border-input bg-background bg-none px-3 py-2 pr-9 text-sm text-foreground shadow-sm transition-colors focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50',
           className,
@@ -246,7 +307,9 @@ export function Alert({
   className,
   variant = 'default',
   ...props
-}: React.HTMLAttributes<HTMLDivElement> & { variant?: 'default' | 'destructive' }) {
+}: React.HTMLAttributes<HTMLDivElement> & {
+  variant?: 'default' | 'destructive';
+}) {
   return (
     <div
       role="alert"
@@ -266,10 +329,24 @@ export function Separator({ className }: { className?: string }) {
   return <div className={cn('h-px w-full shrink-0 bg-border', className)} />;
 }
 
-export function Progress({ value, className }: { value: number; className?: string }) {
+export function Progress({
+  value,
+  className,
+}: {
+  value: number;
+  className?: string;
+}) {
   return (
-    <div className={cn('h-2 w-full overflow-hidden rounded-full bg-muted', className)}>
-      <div className="h-full rounded-full bg-primary" style={{ width: `${Math.min(100, Math.max(0, value))}%` }} />
+    <div
+      className={cn(
+        'h-2 w-full overflow-hidden rounded-full bg-muted',
+        className,
+      )}
+    >
+      <div
+        className="h-full rounded-full bg-primary"
+        style={{ width: `${Math.min(100, Math.max(0, value))}%` }}
+      />
     </div>
   );
 }
@@ -283,15 +360,33 @@ const AccordionItemContext = React.createContext<{
   toggle: () => void;
 } | null>(null);
 
-export function Accordion({ children, className }: { children: React.ReactNode; className?: string }) {
+export function Accordion({
+  children,
+  className,
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) {
   return <div className={cn('flex flex-col', className)}>{children}</div>;
 }
 
-export function AccordionItem({ children, className }: { children: React.ReactNode; className?: string }) {
+export function AccordionItem({
+  children,
+  className,
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) {
   return <div className={cn(className)}>{children}</div>;
 }
 
-export function AccordionTrigger({ children, className }: { children: React.ReactNode; className?: string }) {
+export function AccordionTrigger({
+  children,
+  className,
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) {
   const context = React.useContext(AccordionItemContext);
   return (
     <button
@@ -314,10 +409,20 @@ export function AccordionTrigger({ children, className }: { children: React.Reac
   );
 }
 
-export function AccordionContent({ children, className }: { children: React.ReactNode; className?: string }) {
+export function AccordionContent({
+  children,
+  className,
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) {
   const context = React.useContext(AccordionItemContext);
   if (!context?.open) return null;
-  return <div className={cn('pb-3 text-sm text-muted-foreground', className)}>{children}</div>;
+  return (
+    <div className={cn('pb-3 text-sm text-muted-foreground', className)}>
+      {children}
+    </div>
+  );
 }
 
 /** A self-contained collapsible section. */
@@ -332,8 +437,12 @@ export function AccordionDetails({
 }) {
   const [open, setOpen] = React.useState(Boolean(defaultOpen));
   return (
-    <AccordionItemContext.Provider value={{ open, toggle: () => setOpen((value) => !value) }}>
-      <div className={cn('border-b border-border last:border-b-0', className)}>{children}</div>
+    <AccordionItemContext.Provider
+      value={{ open, toggle: () => setOpen((value) => !value) }}
+    >
+      <div className={cn('border-b border-border last:border-b-0', className)}>
+        {children}
+      </div>
     </AccordionItemContext.Provider>
   );
 }
@@ -373,7 +482,9 @@ export function Calendar({
   minDate?: Date;
   className?: string;
 }) {
-  const [internalMonth, setInternalMonth] = React.useState(month ?? selected ?? new Date());
+  const [internalMonth, setInternalMonth] = React.useState(
+    month ?? selected ?? new Date(),
+  );
   const currentMonth = month ?? internalMonth;
 
   const setMonth = (next: Date) => {
@@ -389,7 +500,10 @@ export function Calendar({
 
   const cells: Array<Date | null> = [
     ...Array.from({ length: firstDay }, () => null),
-    ...Array.from({ length: daysInMonth }, (_, i) => new Date(year, monthIndex, i + 1)),
+    ...Array.from(
+      { length: daysInMonth },
+      (_, i) => new Date(year, monthIndex, i + 1),
+    ),
   ];
 
   const isSameDay = (a: Date, b?: Date) =>
@@ -399,11 +513,16 @@ export function Calendar({
     a.getDate() === b!.getDate();
 
   const minDayStart = minDate
-    ? new Date(minDate.getFullYear(), minDate.getMonth(), minDate.getDate()).getTime()
+    ? new Date(
+        minDate.getFullYear(),
+        minDate.getMonth(),
+        minDate.getDate(),
+      ).getTime()
     : null;
   const isDisabled = (date: Date) =>
     minDayStart !== null &&
-    new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime() < minDayStart;
+    new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime() <
+      minDayStart;
 
   return (
     <div className={cn('w-full select-none', className)}>
@@ -445,9 +564,16 @@ export function Calendar({
               onClick={() => !disabled && onSelect?.(date)}
               className={cn(
                 'mx-auto flex h-8 w-8 items-center justify-center rounded-md text-sm transition-colors',
-                disabled ? 'cursor-not-allowed text-muted-foreground/40' : 'hover:bg-muted',
-                isSameDay(date, selected) && !disabled && 'bg-primary text-primary-foreground hover:bg-primary',
-                isSameDay(date, today) && !isSameDay(date, selected) && !disabled && 'font-semibold text-primary',
+                disabled
+                  ? 'cursor-not-allowed text-muted-foreground/40'
+                  : 'hover:bg-muted',
+                isSameDay(date, selected) &&
+                  !disabled &&
+                  'bg-primary text-primary-foreground hover:bg-primary',
+                isSameDay(date, today) &&
+                  !isSameDay(date, selected) &&
+                  !disabled &&
+                  'font-semibold text-primary',
               )}
             >
               {date.getDate()}

@@ -10,7 +10,14 @@ import {
   MessageCircle,
   ShieldCheck,
 } from 'lucide-react';
-import { Alert, Badge, Button, Field, FieldLabel, Input } from '@/components/design/ui';
+import {
+  Alert,
+  Badge,
+  Button,
+  Field,
+  FieldLabel,
+  Input,
+} from '@/components/design/ui';
 import {
   Dialog,
   DialogBody,
@@ -109,7 +116,9 @@ export function DigitalEstimateModal({
       onSuccess();
       onOpenChange(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save digital estimate');
+      setError(
+        err instanceof Error ? err.message : 'Could not save digital estimate',
+      );
     } finally {
       setBusy(false);
     }
@@ -120,11 +129,15 @@ export function DigitalEstimateModal({
     setBusy(true);
     setError(null);
     try {
-      await api.post(`/api/v1/service-requests/${request.id}/estimate/approve-customer`);
+      await api.post(
+        `/api/v1/service-requests/${request.id}/estimate/approve-customer`,
+      );
       onSuccess();
       onOpenChange(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not approve estimate');
+      setError(
+        err instanceof Error ? err.message : 'Could not approve estimate',
+      );
     } finally {
       setBusy(false);
     }
@@ -135,7 +148,10 @@ export function DigitalEstimateModal({
     setPdfBusy(true);
     setError(null);
     try {
-      const token = typeof window !== 'undefined' ? localStorage.getItem('accessToken') : null;
+      const token =
+        typeof window !== 'undefined'
+          ? localStorage.getItem('accessToken')
+          : null;
       const response = await fetch(
         `${API_BASE_URL}/api/v1/service-requests/${request.id}/quotation/pdf?download=1`,
         {
@@ -176,7 +192,9 @@ export function DigitalEstimateModal({
         window.open(res.data.whatsappUrl, '_blank', 'noopener,noreferrer');
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not share via WhatsApp');
+      setError(
+        err instanceof Error ? err.message : 'Could not share via WhatsApp',
+      );
     } finally {
       setWaBusy(false);
     }
@@ -212,7 +230,9 @@ export function DigitalEstimateModal({
           <div className="flex items-center gap-2">
             <FileText className="size-4 text-primary" />
             <DialogTitle>
-              {isCompleted ? 'Final Bill & Warranty' : 'Transparent Digital Estimate'}
+              {isCompleted
+                ? 'Final Bill & Warranty'
+                : 'Transparent Digital Estimate'}
             </DialogTitle>
           </div>
           {request && (
@@ -235,7 +255,9 @@ export function DigitalEstimateModal({
                 <span>
                   Worker:{' '}
                   <strong>
-                    {request.estimateApprovedByWorker ? 'Signed & approved' : 'Pending'}
+                    {request.estimateApprovedByWorker
+                      ? 'Signed & approved'
+                      : 'Pending'}
                   </strong>
                 </span>
               </div>
@@ -248,7 +270,9 @@ export function DigitalEstimateModal({
                 <span>
                   Customer:{' '}
                   <strong>
-                    {request.estimateApprovedByCustomer ? 'Approved' : 'Awaiting approval'}
+                    {request.estimateApprovedByCustomer
+                      ? 'Approved'
+                      : 'Awaiting approval'}
                   </strong>
                 </span>
               </div>
@@ -257,7 +281,9 @@ export function DigitalEstimateModal({
             {canWorkerEdit ? (
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field>
-                  <FieldLabel htmlFor="est-labour">Labour charges (₹)</FieldLabel>
+                  <FieldLabel htmlFor="est-labour">
+                    Labour charges (₹)
+                  </FieldLabel>
                   <Input
                     id="est-labour"
                     type="number"
@@ -268,7 +294,9 @@ export function DigitalEstimateModal({
                   />
                 </Field>
                 <Field>
-                  <FieldLabel htmlFor="est-material">Material charges (₹)</FieldLabel>
+                  <FieldLabel htmlFor="est-material">
+                    Material charges (₹)
+                  </FieldLabel>
                   <Input
                     id="est-material"
                     type="number"
@@ -279,7 +307,9 @@ export function DigitalEstimateModal({
                   />
                 </Field>
                 <Field>
-                  <FieldLabel htmlFor="est-visiting">Visiting charges (₹)</FieldLabel>
+                  <FieldLabel htmlFor="est-visiting">
+                    Visiting charges (₹)
+                  </FieldLabel>
                   <Input
                     id="est-visiting"
                     type="number"
@@ -290,7 +320,9 @@ export function DigitalEstimateModal({
                   />
                 </Field>
                 <Field>
-                  <FieldLabel htmlFor="est-additional">Additional work (₹)</FieldLabel>
+                  <FieldLabel htmlFor="est-additional">
+                    Additional work (₹)
+                  </FieldLabel>
                   <Input
                     id="est-additional"
                     type="number"
@@ -301,7 +333,9 @@ export function DigitalEstimateModal({
                   />
                 </Field>
                 <Field className="sm:col-span-2">
-                  <FieldLabel htmlFor="est-warranty">Service warranty (months)</FieldLabel>
+                  <FieldLabel htmlFor="est-warranty">
+                    Service warranty (months)
+                  </FieldLabel>
                   <Input
                     id="est-warranty"
                     type="number"
@@ -315,7 +349,8 @@ export function DigitalEstimateModal({
               </div>
             ) : !hasAnyEstimate ? (
               <div className="rounded-xl border border-dashed border-border bg-muted/20 p-5 text-center text-sm text-muted-foreground">
-                The professional has not submitted an itemized digital estimate yet.
+                The professional has not submitted an itemized digital estimate
+                yet.
               </div>
             ) : (
               <div className="divide-y divide-border rounded-xl border border-border bg-card">
@@ -324,11 +359,15 @@ export function DigitalEstimateModal({
                   <span className="font-medium">₹{parsed.labour}</span>
                 </div>
                 <div className="flex items-center justify-between px-4 py-2.5 text-sm">
-                  <span className="text-muted-foreground">Material charges</span>
+                  <span className="text-muted-foreground">
+                    Material charges
+                  </span>
                   <span className="font-medium">₹{parsed.material}</span>
                 </div>
                 <div className="flex items-center justify-between px-4 py-2.5 text-sm">
-                  <span className="text-muted-foreground">Visiting charges</span>
+                  <span className="text-muted-foreground">
+                    Visiting charges
+                  </span>
                   <span className="font-medium">₹{parsed.visiting}</span>
                 </div>
                 <div className="flex items-center justify-between px-4 py-2.5 text-sm">
@@ -342,21 +381,33 @@ export function DigitalEstimateModal({
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/20 bg-primary/5 px-4 py-3">
               <div>
                 <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                  {isCompleted && request.finalPrice != null ? 'Final bill' : 'Estimated total'}
+                  {isCompleted && request.finalPrice != null
+                    ? 'Final bill'
+                    : 'Estimated total'}
                 </p>
                 <p className="font-display text-2xl font-bold text-foreground">
-                  ₹{isCompleted && request.finalPrice != null ? request.finalPrice : parsed.total}
+                  ₹
+                  {isCompleted && request.finalPrice != null
+                    ? request.finalPrice
+                    : parsed.total}
                 </p>
               </div>
-              <Badge variant="outline" className="gap-1.5 border-primary/30 bg-background px-3 py-1">
+              <Badge
+                variant="outline"
+                className="gap-1.5 border-primary/30 bg-background px-3 py-1"
+              >
                 <ShieldCheck className="size-3.5 text-primary" />
-                {parsed.warranty > 0 ? `${parsed.warranty}-month warranty` : 'No warranty specified'}
+                {parsed.warranty > 0
+                  ? `${parsed.warranty}-month warranty`
+                  : 'No warranty specified'}
               </Badge>
             </div>
 
             {canWorkerEdit && (
               <p className="text-xs text-muted-foreground">
-                Submitting or updating this breakdown digitally signs it on your behalf and asks the customer to approve any changes before work proceeds.
+                Submitting or updating this breakdown digitally signs it on your
+                behalf and asks the customer to approve any changes before work
+                proceeds.
               </p>
             )}
 
@@ -400,7 +451,11 @@ export function DigitalEstimateModal({
             </Button>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
+            <Button
+              variant="outline"
+              onClick={() => onOpenChange(false)}
+              disabled={busy}
+            >
               Close
             </Button>
             {canWorkerEdit && (
@@ -417,7 +472,8 @@ export function DigitalEstimateModal({
               request &&
               hasAnyEstimate &&
               !request.estimateApprovedByCustomer &&
-              (request.status === 'ACCEPTED' || request.status === 'IN_PROGRESS') && (
+              (request.status === 'ACCEPTED' ||
+                request.status === 'IN_PROGRESS') && (
                 <Button onClick={approveCustomerEstimate} disabled={busy}>
                   {busy ? (
                     <Loader2 className="mr-1.5 size-4 animate-spin" />

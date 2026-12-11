@@ -74,7 +74,10 @@ const FORMAT_INFO: Record<string, ImageFormatInfo> = {
   tiff: { mimeType: 'image/tiff', extension: '.tiff' },
 };
 
-const FALLBACK_FORMAT: ImageFormatInfo = { mimeType: 'image/jpeg', extension: '.jpg' };
+const FALLBACK_FORMAT: ImageFormatInfo = {
+  mimeType: 'image/jpeg',
+  extension: '.jpg',
+};
 
 export interface OptimizedImage {
   buffer: Buffer;
@@ -122,7 +125,9 @@ export async function optimizeImageBuffer(
       : { buffer: optimized, mimeType: 'image/jpeg', extension: '.jpg' };
   }
 
-  const metadata = await sharp(buffer).metadata().catch(() => null);
+  const metadata = await sharp(buffer)
+    .metadata()
+    .catch(() => null);
   const format = FORMAT_INFO[metadata?.format ?? ''] ?? FALLBACK_FORMAT;
 
   return { buffer, ...format };
@@ -169,14 +174,18 @@ export async function optimizeDataUrlImage(
 
   const match = DATA_URL_PATTERN.exec(input);
   if (!match) {
-    throw new BadRequestException('Image must be a base64 data URL or an https URL');
+    throw new BadRequestException(
+      'Image must be a base64 data URL or an https URL',
+    );
   }
 
   const profile = PROFILES[kind];
 
   if (input.length > profile.maxBase64Chars) {
     throw new BadRequestException(
-      `Image is too large (max ${Math.round(profile.maxBase64Chars / 1_000_000)} MB encoded)`,
+      `Image is too large (max ${Math.round(
+        profile.maxBase64Chars / 1_000_000,
+      )} MB encoded)`,
     );
   }
 
@@ -192,7 +201,9 @@ export async function optimizeDataUrlImage(
       `optimized ${kind}: ${buffer.length} -> ${optimized.buffer.length} bytes (${match[1]})`,
     );
 
-    return `data:${optimized.mimeType};base64,${optimized.buffer.toString('base64')}`;
+    return `data:${optimized.mimeType};base64,${optimized.buffer.toString(
+      'base64',
+    )}`;
   } catch (error) {
     logger.warn(`Could not process ${kind} image: ${(error as Error).message}`);
     throw new BadRequestException('The uploaded image could not be processed');
@@ -205,5 +216,7 @@ export async function optimizeDataUrlImage(
 export async function optimizeDataUrlImages(
   values: Array<{ value?: string; kind: ImageKind }>,
 ): Promise<Array<string | undefined>> {
-  return Promise.all(values.map(({ value, kind }) => optimizeDataUrlImage(value, kind)));
+  return Promise.all(
+    values.map(({ value, kind }) => optimizeDataUrlImage(value, kind)),
+  );
 }

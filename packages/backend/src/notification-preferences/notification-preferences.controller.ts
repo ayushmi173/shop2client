@@ -24,7 +24,9 @@ const UpdatePreferencesSchema = z.object({
 @ApiTags('notification-preferences')
 @Controller('api/v1/notification-preferences')
 export class NotificationPreferencesController {
-  constructor(private readonly preferenceService: NotificationPreferenceService) {}
+  constructor(
+    private readonly preferenceService: NotificationPreferenceService,
+  ) {}
 
   @Get()
   @UseGuards(JwtAuthGuard)
@@ -40,7 +42,8 @@ export class NotificationPreferencesController {
   @ApiResponse({ status: 200, description: 'Preferences updated' })
   async update(
     @CurrentUser() user: { id: string },
-    @Body(ZodValidate(UpdatePreferencesSchema)) body: z.infer<typeof UpdatePreferencesSchema>,
+    @Body(ZodValidate(UpdatePreferencesSchema))
+    body: z.infer<typeof UpdatePreferencesSchema>,
   ) {
     return this.preferenceService.update(user.id, body);
   }

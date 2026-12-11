@@ -1,5 +1,13 @@
 import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { useFocusEffect, router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -7,7 +15,12 @@ import { Avatar } from '../../src/components/ui';
 import { api } from '../../src/lib/api';
 import { useAuthStore } from '../../src/stores/auth';
 import { colors } from '../../src/theme/colors';
-import { borderRadius, fontSize, fontWeight, spacing } from '../../src/theme/spacing';
+import {
+  borderRadius,
+  fontSize,
+  fontWeight,
+  spacing,
+} from '../../src/theme/spacing';
 
 interface Conversation {
   id: string;
@@ -42,10 +55,17 @@ export default function MessagesInboxScreen() {
     }
   }, []);
 
-  useFocusEffect(useCallback(() => { void load(); }, [load]));
+  useFocusEffect(
+    useCallback(() => {
+      void load();
+    }, [load]),
+  );
 
   const openConversation = (conversation: Conversation) => {
-    const name = [conversation.participant.firstName, conversation.participant.lastName]
+    const name = [
+      conversation.participant.firstName,
+      conversation.participant.lastName,
+    ]
       .filter(Boolean)
       .join(' ');
     router.push({
@@ -74,7 +94,9 @@ export default function MessagesInboxScreen() {
       >
         <Text style={styles.eyebrow}>YOUR INBOX</Text>
         <Text style={styles.title}>Messages</Text>
-        <Text style={styles.subtitle}>Keep booking conversations in one place.</Text>
+        <Text style={styles.subtitle}>
+          Keep booking conversations in one place.
+        </Text>
         <Pressable
           style={styles.startButton}
           onPress={() =>
@@ -87,12 +109,17 @@ export default function MessagesInboxScreen() {
             color={colors.white}
           />
           <Text style={styles.startButtonText}>
-            {appMode === 'WORKER' ? 'Message a customer from a job' : 'Find a professional to message'}
+            {appMode === 'WORKER'
+              ? 'Message a customer from a job'
+              : 'Find a professional to message'}
           </Text>
         </Pressable>
 
         {loading ? (
-          <ActivityIndicator color={colors.primary[600]} style={styles.loader} />
+          <ActivityIndicator
+            color={colors.primary[600]}
+            style={styles.loader}
+          />
         ) : error ? (
           <View style={styles.empty}>
             <Text style={styles.emptyTitle}>Messages unavailable</Text>
@@ -104,7 +131,11 @@ export default function MessagesInboxScreen() {
         ) : conversations.length === 0 ? (
           <View style={styles.empty}>
             <View style={styles.emptyIcon}>
-              <Ionicons name="chatbubbles-outline" size={25} color={colors.primary[600]} />
+              <Ionicons
+                name="chatbubbles-outline"
+                size={25}
+                color={colors.primary[600]}
+              />
             </View>
             <Text style={styles.emptyTitle}>No conversations yet</Text>
             <Text style={styles.emptyText}>
@@ -130,11 +161,15 @@ export default function MessagesInboxScreen() {
                 <View style={styles.conversationBody}>
                   <View style={styles.nameRow}>
                     <Text style={styles.name} numberOfLines={1}>
-                      {[participant.firstName, participant.lastName].filter(Boolean).join(' ')}
+                      {[participant.firstName, participant.lastName]
+                        .filter(Boolean)
+                        .join(' ')}
                     </Text>
                     {conversation.lastMessageAt && (
                       <Text style={styles.time}>
-                        {new Date(conversation.lastMessageAt).toLocaleDateString('en-IN', {
+                        {new Date(
+                          conversation.lastMessageAt,
+                        ).toLocaleDateString('en-IN', {
                           day: 'numeric',
                           month: 'short',
                         })}
@@ -147,7 +182,9 @@ export default function MessagesInboxScreen() {
                 </View>
                 {conversation.unreadCount > 0 && (
                   <View style={styles.unreadBadge}>
-                    <Text style={styles.unreadText}>{conversation.unreadCount}</Text>
+                    <Text style={styles.unreadText}>
+                      {conversation.unreadCount}
+                    </Text>
                   </View>
                 )}
               </Pressable>
@@ -191,7 +228,11 @@ const styles = StyleSheet.create({
     borderRadius: borderRadius.lg,
     backgroundColor: colors.primary[600],
   },
-  startButtonText: { color: colors.white, fontSize: fontSize.sm, fontWeight: fontWeight.semibold },
+  startButtonText: {
+    color: colors.white,
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.semibold,
+  },
   loader: { marginTop: spacing['3xl'] },
   conversation: {
     flexDirection: 'row',
@@ -203,10 +244,24 @@ const styles = StyleSheet.create({
     backgroundColor: colors.white,
   },
   conversationBody: { flex: 1, minWidth: 0 },
-  nameRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
-  name: { flex: 1, color: colors.text.primary, fontSize: fontSize.sm, fontWeight: fontWeight.semibold },
+  nameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  name: {
+    flex: 1,
+    color: colors.text.primary,
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.semibold,
+  },
   time: { color: colors.text.tertiary, fontSize: fontSize.xs },
-  preview: { marginTop: spacing.xs, color: colors.text.secondary, fontSize: fontSize.sm },
+  preview: {
+    marginTop: spacing.xs,
+    color: colors.text.secondary,
+    fontSize: fontSize.sm,
+  },
   unreadBadge: {
     minWidth: 22,
     height: 22,
@@ -216,7 +271,11 @@ const styles = StyleSheet.create({
     borderRadius: 11,
     backgroundColor: colors.primary[600],
   },
-  unreadText: { color: colors.white, fontSize: fontSize.xs, fontWeight: fontWeight.bold },
+  unreadText: {
+    color: colors.white,
+    fontSize: fontSize.xs,
+    fontWeight: fontWeight.bold,
+  },
   empty: {
     flex: 1,
     alignItems: 'center',
@@ -233,8 +292,23 @@ const styles = StyleSheet.create({
     borderRadius: 27,
     backgroundColor: colors.primary[50],
   },
-  emptyTitle: { marginTop: spacing.md, color: colors.text.primary, fontSize: fontSize.base, fontWeight: fontWeight.semibold },
-  emptyText: { marginTop: spacing.xs, color: colors.text.secondary, fontSize: fontSize.sm, lineHeight: 20, textAlign: 'center' },
+  emptyTitle: {
+    marginTop: spacing.md,
+    color: colors.text.primary,
+    fontSize: fontSize.base,
+    fontWeight: fontWeight.semibold,
+  },
+  emptyText: {
+    marginTop: spacing.xs,
+    color: colors.text.secondary,
+    fontSize: fontSize.sm,
+    lineHeight: 20,
+    textAlign: 'center',
+  },
   retry: { marginTop: spacing.md, padding: spacing.sm },
-  retryText: { color: colors.primary[600], fontSize: fontSize.sm, fontWeight: fontWeight.semibold },
+  retryText: {
+    color: colors.primary[600],
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.semibold,
+  },
 });

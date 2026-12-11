@@ -42,7 +42,7 @@ export function Rating({
             color={colors.warning[500]}
           />
         ))}
-        
+
         {/* Half star */}
         {hasHalfStar && (
           <Ionicons
@@ -51,7 +51,7 @@ export function Rating({
             color={colors.warning[500]}
           />
         )}
-        
+
         {/* Empty stars */}
         {Array.from({ length: emptyStars }).map((_, i) => (
           <Ionicons
@@ -62,11 +62,11 @@ export function Rating({
           />
         ))}
       </View>
-      
+
       <Text style={[styles.ratingText, styles[`${size}Text`]]}>
         {rating.toFixed(1)}
       </Text>
-      
+
       {showCount && totalReviews !== undefined && (
         <Text style={[styles.countText, styles[`${size}Text`]]}>
           ({totalReviews})

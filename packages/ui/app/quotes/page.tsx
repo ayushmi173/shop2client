@@ -137,7 +137,12 @@ function formatDate(value: string | null) {
 
 export default function QuotesPage() {
   const router = useRouter();
-  const { isAuthenticated, isLoading: authLoading, hydrated, user } = useAuthStore();
+  const {
+    isAuthenticated,
+    isLoading: authLoading,
+    hydrated,
+    user,
+  } = useAuthStore();
   const [feed, setFeed] = useState<Feed | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
@@ -150,7 +155,9 @@ export default function QuotesPage() {
   const loadFeed = useCallback(async (showSpinner = false) => {
     if (showSpinner) setRefreshing(true);
     try {
-      const response = await api.get<Feed>('/api/v1/service-requests/quotes-feed');
+      const response = await api.get<Feed>(
+        '/api/v1/service-requests/quotes-feed',
+      );
       if (response.data) setFeed(response.data);
       setError('');
     } catch (err: any) {
@@ -194,7 +201,11 @@ export default function QuotesPage() {
       await api.post(
         `/api/v1/service-requests/${item.requestId}/quotes/${item.quoteId}/accept`,
       );
-      setNotice(`${item.worker?.name ?? 'The professional'} is booked. Say hello in messages.`);
+      setNotice(
+        `${
+          item.worker?.name ?? 'The professional'
+        } is booked. Say hello in messages.`,
+      );
       await loadFeed();
     } catch (err: any) {
       setError(err?.error?.message || 'Could not accept this quote.');
@@ -208,7 +219,9 @@ export default function QuotesPage() {
     setError('');
     setNotice('');
     try {
-      await api.post(`/api/v1/service-requests/${item.requestId}/confirm-price`);
+      await api.post(
+        `/api/v1/service-requests/${item.requestId}/confirm-price`,
+      );
       setNotice('Price confirmed. Your professional can start the job.');
       await loadFeed();
     } catch (err: any) {
@@ -236,7 +249,8 @@ export default function QuotesPage() {
     if (sort === 'lowest') sorted.sort((a, b) => a.amount - b.amount);
     else
       sorted.sort(
-        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+        (a, b) =>
+          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
       );
     return sorted;
   }, [items, filter, sort]);
@@ -289,7 +303,9 @@ export default function QuotesPage() {
               onClick={() => void loadFeed(true)}
               disabled={refreshing}
             >
-              <RefreshCw className={cn('size-4', refreshing && 'animate-spin')} />
+              <RefreshCw
+                className={cn('size-4', refreshing && 'animate-spin')}
+              />
               Refresh
             </Button>
             <Link
@@ -331,7 +347,8 @@ export default function QuotesPage() {
                 <MapPin className="mt-0.5 size-4 shrink-0 text-amber-600" />
                 <span className="text-sm leading-relaxed">
                   <strong className="font-semibold">
-                    No pro is near {request.serviceAddress ?? request.requestTitle} yet.
+                    No pro is near{' '}
+                    {request.serviceAddress ?? request.requestTitle} yet.
                   </strong>{' '}
                   No quote can come for this job until a pro covers the area.
                   {request.nearestProKm != null
@@ -375,7 +392,10 @@ export default function QuotesPage() {
         ].map((stat) => {
           const StatIcon = stat.icon;
           return (
-            <Card key={stat.label} className="rounded-2xl border-border/60 p-0 shadow-sm">
+            <Card
+              key={stat.label}
+              className="rounded-2xl border-border/60 p-0 shadow-sm"
+            >
               <CardContent className="flex items-center justify-between gap-3 p-4 sm:p-5">
                 <div className="min-w-0">
                   <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
@@ -419,12 +439,10 @@ export default function QuotesPage() {
           ))}
         </div>
         <div className="inline-flex rounded-xl border border-border/60 bg-muted/40 p-1">
-          {(
-            [
-              { id: 'newest' as const, label: 'Newest' },
-              { id: 'lowest' as const, label: 'Lowest price' },
-            ]
-          ).map((option) => (
+          {[
+            { id: 'newest' as const, label: 'Newest' },
+            { id: 'lowest' as const, label: 'Lowest price' },
+          ].map((option) => (
             <button
               key={option.id}
               type="button"
@@ -454,19 +472,24 @@ export default function QuotesPage() {
               <Gavel className="size-8 text-primary" />
             </div>
             <h2 className="text-xl font-semibold">
-              {items.length === 0 ? 'No quotes yet' : 'No quotes with this filter'}
+              {items.length === 0
+                ? 'No quotes yet'
+                : 'No quotes with this filter'}
             </h2>
             <p className="mt-1 max-w-md text-sm text-muted-foreground">
               {items.length > 0
                 ? 'Choose another filter to see your other quotes.'
                 : uncoveredRequests.length > 0
-                  ? 'No pro covers your open job, so no quotes can arrive. Book a pro directly or post the job with another address.'
-                  : 'Post an open job and nearby verified pros will send their bids here. You can compare them side by side.'}
+                ? 'No pro covers your open job, so no quotes can arrive. Book a pro directly or post the job with another address.'
+                : 'Post an open job and nearby verified pros will send their bids here. You can compare them side by side.'}
             </p>
             {items.length === 0 && (
               <Link
                 href="/requests/new"
-                className={cn(buttonVariants({ variant: 'default', size: 'lg' }), 'mt-6 h-11 rounded-xl px-5')}
+                className={cn(
+                  buttonVariants({ variant: 'default', size: 'lg' }),
+                  'mt-6 h-11 rounded-xl px-5',
+                )}
               >
                 Post an open job
               </Link>
@@ -491,7 +514,8 @@ export default function QuotesPage() {
                 key={item.id}
                 className={cn(
                   'rounded-2xl border-border/60 p-0 shadow-sm transition-all hover:-translate-y-0.5 hover:border-primary/25 hover:shadow-lg',
-                  item.isLowestBid && 'border-emerald-500/35 ring-1 ring-emerald-500/20',
+                  item.isLowestBid &&
+                    'border-emerald-500/35 ring-1 ring-emerald-500/20',
                 )}
               >
                 <CardContent className="flex flex-col gap-4 p-5 sm:p-6">
@@ -527,14 +551,18 @@ export default function QuotesPage() {
                           <span className="inline-flex items-center gap-1">
                             <Star className="size-3.5 fill-chart-3 text-chart-3" />
                             {item.worker?.rating
-                              ? `${item.worker.rating.toFixed(1)} (${item.worker.totalReviews})`
+                              ? `${item.worker.rating.toFixed(1)} (${
+                                  item.worker.totalReviews
+                                })`
                               : 'New pro'}
                           </span>
                           {item.worker?.completedJobs != null &&
                             item.worker.completedJobs > 0 && (
                               <>
                                 <span>·</span>
-                                <span>{item.worker.completedJobs} jobs done</span>
+                                <span>
+                                  {item.worker.completedJobs} jobs done
+                                </span>
                               </>
                             )}
                           <span>·</span>
@@ -556,7 +584,9 @@ export default function QuotesPage() {
                           ) : (
                             <Tag className="size-3" />
                           )}
-                          {item.kind === 'DIRECT_QUOTE' ? 'Direct quote' : bid.label}
+                          {item.kind === 'DIRECT_QUOTE'
+                            ? 'Direct quote'
+                            : bid.label}
                         </Badge>
                       </div>
                       {perHour != null && (
@@ -565,7 +595,9 @@ export default function QuotesPage() {
                         </p>
                       )}
                       {item.bidType === 'VISIT' && (
-                        <p className="text-[11px] text-muted-foreground">+ work cost</p>
+                        <p className="text-[11px] text-muted-foreground">
+                          + work cost
+                        </p>
                       )}
                     </div>
                   </div>
@@ -580,8 +612,8 @@ export default function QuotesPage() {
                           item.urgency === 'EMERGENCY'
                             ? 'destructive'
                             : item.urgency === 'URGENT'
-                              ? 'warning'
-                              : 'secondary'
+                            ? 'warning'
+                            : 'secondary'
                         }
                       >
                         {item.urgency === 'NORMAL' ? 'Normal' : item.urgency}
@@ -590,25 +622,32 @@ export default function QuotesPage() {
                         #{item.requestNumber}
                       </span>
                     </div>
-                    <p className="mt-1.5 text-sm font-medium">{item.requestTitle}</p>
+                    <p className="mt-1.5 text-sm font-medium">
+                      {item.requestTitle}
+                    </p>
                     <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
                       {date && (
                         <span className="inline-flex items-center gap-1.5">
                           <CalendarDays className="size-3.5 text-primary/70" />
                           {date}
-                          {item.preferredTimeSlot ? ` · ${item.preferredTimeSlot}` : ''}
+                          {item.preferredTimeSlot
+                            ? ` · ${item.preferredTimeSlot}`
+                            : ''}
                         </span>
                       )}
                       {item.serviceAddress && (
                         <span className="inline-flex items-start gap-1.5">
                           <MapPin className="mt-0.5 size-3.5 shrink-0 text-primary/70" />
-                          <span className="line-clamp-1">{item.serviceAddress}</span>
+                          <span className="line-clamp-1">
+                            {item.serviceAddress}
+                          </span>
                         </span>
                       )}
                       {otherBids > 0 && (
                         <span className="inline-flex items-center gap-1.5">
                           <Users className="size-3.5 text-primary/70" />
-                          {otherBids} more bid{otherBids === 1 ? '' : 's'} on this job
+                          {otherBids} more bid{otherBids === 1 ? '' : 's'} on
+                          this job
                         </span>
                       )}
                     </div>
@@ -699,9 +738,9 @@ export default function QuotesPage() {
       )}
 
       <p className="mt-6 text-xs text-muted-foreground">
-        Bid types: fixed price is one amount for the job. Hourly is a rate for the
-        estimated hours. Visit-and-inspect is a visit fee, with the final price
-        agreed on site. The newest quotes appear first.
+        Bid types: fixed price is one amount for the job. Hourly is a rate for
+        the estimated hours. Visit-and-inspect is a visit fee, with the final
+        price agreed on site. The newest quotes appear first.
       </p>
     </main>
   );

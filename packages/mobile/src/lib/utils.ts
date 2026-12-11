@@ -18,7 +18,7 @@ export function formatPhone(phone: string): string {
 export async function makeCall(phone: string): Promise<void> {
   const phoneUrl = `tel:${phone}`;
   const canOpen = await Linking.canOpenURL(phoneUrl);
-  
+
   if (canOpen) {
     await Linking.openURL(phoneUrl);
   } else {
@@ -32,7 +32,9 @@ export async function makeCall(phone: string): Promise<void> {
 export async function sendSMS(phone: string, message?: string): Promise<void> {
   const smsUrl = Platform.select({
     ios: `sms:${phone}${message ? `&body=${encodeURIComponent(message)}` : ''}`,
-    android: `sms:${phone}${message ? `?body=${encodeURIComponent(message)}` : ''}`,
+    android: `sms:${phone}${
+      message ? `?body=${encodeURIComponent(message)}` : ''
+    }`,
   });
 
   if (smsUrl) {
@@ -46,16 +48,24 @@ export async function sendSMS(phone: string, message?: string): Promise<void> {
 /**
  * Open WhatsApp chat
  */
-export async function openWhatsApp(phone: string, message?: string): Promise<void> {
+export async function openWhatsApp(
+  phone: string,
+  message?: string,
+): Promise<void> {
   // Remove + and any spaces from phone
   const cleanPhone = phone.replace(/[\s+]/g, '');
-  const whatsappUrl = `whatsapp://send?phone=${cleanPhone}${message ? `&text=${encodeURIComponent(message)}` : ''}`;
-  
+  const whatsappUrl = `whatsapp://send?phone=${cleanPhone}${
+    message ? `&text=${encodeURIComponent(message)}` : ''
+  }`;
+
   const canOpen = await Linking.canOpenURL(whatsappUrl);
   if (canOpen) {
     await Linking.openURL(whatsappUrl);
   } else {
-    Alert.alert('WhatsApp not installed', 'Please install WhatsApp to use this feature');
+    Alert.alert(
+      'WhatsApp not installed',
+      'Please install WhatsApp to use this feature',
+    );
   }
 }
 
@@ -96,10 +106,10 @@ export function formatRelativeTime(date: Date | string): string {
   if (diffMins < 60) return `${diffMins}m ago`;
   if (diffHours < 24) return `${diffHours}h ago`;
   if (diffDays < 7) return `${diffDays}d ago`;
-  
-  return then.toLocaleDateString('en-IN', { 
-    day: 'numeric', 
-    month: 'short' 
+
+  return then.toLocaleDateString('en-IN', {
+    day: 'numeric',
+    month: 'short',
   });
 }
 

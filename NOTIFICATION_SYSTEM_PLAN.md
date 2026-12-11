@@ -24,25 +24,25 @@ We will build this on top of the existing NestJS backend, Prisma schema, Redis, 
 
 ### ✅ What already exists
 
-| Area | Details |
-|------|---------|
-| **In-app notifications** | `Notification` Prisma model + `NotificationsService` (DB-only persistence) + REST endpoints (`GET/POST/PATCH /api/v1/notifications/*`) |
-| **OTP system** | `OtpService` with `mock`, `twilio`, `msg91` providers; OTP stored in `OtpVerification` table; rate-limited via Redis |
-| **Auth** | Phone-based OTP login/register via JWT; `AuthService`, `AuthController` |
-| **Service requests** | Full lifecycle (PENDING → ACCEPTED → IN_PROGRESS → COMPLETED/CANCELLED); `ServiceRequestsService` already calls `notifications.notify()` for in-app notifications |
-| **Mobile app** | Expo React Native (no push notification setup yet) |
-| **Queue** | BullMQ + `@nestjs/bullmq` installed (ready for background jobs) |
-| **Redis** | Pub/Sub available for real-time events |
+| Area                     | Details                                                                                                                                                           |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **In-app notifications** | `Notification` Prisma model + `NotificationsService` (DB-only persistence) + REST endpoints (`GET/POST/PATCH /api/v1/notifications/*`)                            |
+| **OTP system**           | `OtpService` with `mock`, `twilio`, `msg91` providers; OTP stored in `OtpVerification` table; rate-limited via Redis                                              |
+| **Auth**                 | Phone-based OTP login/register via JWT; `AuthService`, `AuthController`                                                                                           |
+| **Service requests**     | Full lifecycle (PENDING → ACCEPTED → IN_PROGRESS → COMPLETED/CANCELLED); `ServiceRequestsService` already calls `notifications.notify()` for in-app notifications |
+| **Mobile app**           | Expo React Native (no push notification setup yet)                                                                                                                |
+| **Queue**                | BullMQ + `@nestjs/bullmq` installed (ready for background jobs)                                                                                                   |
+| **Redis**                | Pub/Sub available for real-time events                                                                                                                            |
 
 ### ❌ What is missing
 
-| Gap | Impact |
-|-----|--------|
-| No SMS/WhatsApp delivery provider integrated | OTPs and booking confirmations never reach the user's phone |
-| No mobile push notification setup (Expo/FCM/APNs) | Workers don't get instant alerts for new bookings |
-| No WhatsApp message on booking | Users/workers only see in-app notifications |
-| No background job worker for notifications | Synchronous sending can slow down booking flow |
-| No notification preference model | Users can't opt out of SMS/WhatsApp |
+| Gap                                               | Impact                                                      |
+| ------------------------------------------------- | ----------------------------------------------------------- |
+| No SMS/WhatsApp delivery provider integrated      | OTPs and booking confirmations never reach the user's phone |
+| No mobile push notification setup (Expo/FCM/APNs) | Workers don't get instant alerts for new bookings           |
+| No WhatsApp message on booking                    | Users/workers only see in-app notifications                 |
+| No background job worker for notifications        | Synchronous sending can slow down booking flow              |
+| No notification preference model                  | Users can't opt out of SMS/WhatsApp                         |
 
 ---
 
@@ -50,32 +50,32 @@ We will build this on top of the existing NestJS backend, Prisma schema, Redis, 
 
 ### 3.1 Free SMS API for OTP (India-focused)
 
-| Provider | Free Tier | Notes |
-|----------|-----------|-------|
-| **MSG91** | ~20 free SMS on signup | Very popular in India, easy REST API |
-| **2Factor.in** | Free tier available | Simple API, widely used for OTP in India |
-| **Twilio** | $15 trial credit | Requires verified phone numbers during trial |
-| **TextLocal** | Pay-as-you-go | Some free credits on signup |
+| Provider       | Free Tier              | Notes                                        |
+| -------------- | ---------------------- | -------------------------------------------- |
+| **MSG91**      | ~20 free SMS on signup | Very popular in India, easy REST API         |
+| **2Factor.in** | Free tier available    | Simple API, widely used for OTP in India     |
+| **Twilio**     | $15 trial credit       | Requires verified phone numbers during trial |
+| **TextLocal**  | Pay-as-you-go          | Some free credits on signup                  |
 
 **Recommendation**: Start with **MSG91** with `mock` fallback for local development.
 
 ### 3.2 WhatsApp Business API (Free Tier)
 
-| Provider | Free Tier | Notes |
-|----------|-----------|-------|
+| Provider                    | Free Tier                                    | Notes                                                    |
+| --------------------------- | -------------------------------------------- | -------------------------------------------------------- |
 | **Meta WhatsApp Cloud API** | First 1,000 service conversations/month free | Requires Meta Business verification + approved templates |
-| **Twilio WhatsApp** | Free trial sandbox | Good for testing; production needs approved templates |
-| **MSG91 WhatsApp** | Free tier | Template-based |
+| **Twilio WhatsApp**         | Free trial sandbox                           | Good for testing; production needs approved templates    |
+| **MSG91 WhatsApp**          | Free tier                                    | Template-based                                           |
 
 **Recommendation**: Use **Meta WhatsApp Cloud API**. ⚠️ WhatsApp requires **pre-approved message templates** — plan names like `booking_confirmed`, `otp_code`.
 
 ### 3.3 Mobile Push Notifications
 
-| Provider | Cost | Notes |
-|----------|------|-------|
-| **Expo Notifications** | Free | Wraps FCM (Android) + APNs (iOS); simplest with Expo |
-| **Firebase Cloud Messaging (FCM)** | Free | Direct integration, more configuration |
-| **APNs (Apple)** | Free | iOS only, requires Apple Developer account |
+| Provider                           | Cost | Notes                                                |
+| ---------------------------------- | ---- | ---------------------------------------------------- |
+| **Expo Notifications**             | Free | Wraps FCM (Android) + APNs (iOS); simplest with Expo |
+| **Firebase Cloud Messaging (FCM)** | Free | Direct integration, more configuration               |
+| **APNs (Apple)**                   | Free | iOS only, requires Apple Developer account           |
 
 **Recommendation**: **Expo Notifications** — already using Expo.
 
@@ -169,7 +169,6 @@ model OutboundMessage {
 
 Also add `whatsappOptIn   Boolean   @default(true)` to the `User` model.
 
-
 ---
 
 ## 6. New Modules & Services
@@ -177,12 +176,14 @@ Also add `whatsappOptIn   Boolean   @default(true)` to the `User` model.
 ### 6.1 `packages/backend/src/notifications/` — Extend existing
 
 **New service**: `notification-channel.service.ts`
+
 - `sendSms(phone, message, type)` — MSG91/Twilio/mock
 - `sendWhatsApp(phone, templateName, params, type)` — Meta Cloud API/mock
 - `sendPush(userId, title, body, data)` — Expo/FCM
 - All methods return `OutboundMessage` record; never throw on failure
 
 **New controller endpoints** (optional, for admin testing):
+
 - `POST /api/v1/notifications/test-sms`
 - `POST /api/v1/notifications/test-whatsapp`
 - `POST /api/v1/notifications/register-push-token`
@@ -190,12 +191,14 @@ Also add `whatsappOptIn   Boolean   @default(true)` to the `User` model.
 ### 6.2 `packages/backend/src/notification-preferences/`
 
 New module:
+
 - `NotificationPreferenceService` — get/set user channel preferences
 - Controller: `GET/PATCH /api/v1/notification-preferences`
 
 ### 6.3 `packages/backend/src/push-tokens/`
 
 New module:
+
 - `PushTokenService` — register/revoke Expo push tokens
 - Controller: `POST /api/v1/push-tokens`, `DELETE /api/v1/push-tokens/:id`
 
@@ -203,14 +206,13 @@ New module:
 
 Add to existing BullMQ setup (already installed):
 
-| Job Name | Purpose | Retry |
-|----------|---------|-------|
-| `send-otp-sms` | Deliver OTP via SMS | 3 retries, exponential backoff |
-| `send-otp-whatsapp` | Deliver OTP via WhatsApp | 3 retries |
-| `send-booking-notification` | WhatsApp + push on new booking | 3 retries |
-| `send-booking-update` | Status change notifications | 3 retries |
-| `send-push-notification` | Mobile push | 3 retries |
-
+| Job Name                    | Purpose                        | Retry                          |
+| --------------------------- | ------------------------------ | ------------------------------ |
+| `send-otp-sms`              | Deliver OTP via SMS            | 3 retries, exponential backoff |
+| `send-otp-whatsapp`         | Deliver OTP via WhatsApp       | 3 retries                      |
+| `send-booking-notification` | WhatsApp + push on new booking | 3 retries                      |
+| `send-booking-update`       | Status change notifications    | 3 retries                      |
+| `send-push-notification`    | Mobile push                    | 3 retries                      |
 
 ---
 
@@ -246,22 +248,22 @@ Add to existing BullMQ setup (already installed):
 
 ### New Endpoints
 
-| Method | Endpoint | Auth | Description |
-|--------|----------|------|-------------|
-| `POST` | `/api/v1/auth/otp/send` | Public | Send OTP via SMS/WhatsApp (extended existing) |
-| `POST` | `/api/v1/notification-preferences` | JWT | Get/Set user notification channel preferences |
-| `PATCH` | `/api/v1/notification-preferences` | JWT | Update preferences |
-| `POST` | `/api/v1/push-tokens` | JWT | Register Expo push token |
-| `DELETE` | `/api/v1/push-tokens/:id` | JWT | Revoke push token |
-| `POST` | `/api/v1/notifications/test-sms` | JWT + ADMIN | Test SMS delivery |
-| `POST` | `/api/v1/notifications/test-whatsapp` | JWT + ADMIN | Test WhatsApp delivery |
+| Method   | Endpoint                              | Auth        | Description                                   |
+| -------- | ------------------------------------- | ----------- | --------------------------------------------- |
+| `POST`   | `/api/v1/auth/otp/send`               | Public      | Send OTP via SMS/WhatsApp (extended existing) |
+| `POST`   | `/api/v1/notification-preferences`    | JWT         | Get/Set user notification channel preferences |
+| `PATCH`  | `/api/v1/notification-preferences`    | JWT         | Update preferences                            |
+| `POST`   | `/api/v1/push-tokens`                 | JWT         | Register Expo push token                      |
+| `DELETE` | `/api/v1/push-tokens/:id`             | JWT         | Revoke push token                             |
+| `POST`   | `/api/v1/notifications/test-sms`      | JWT + ADMIN | Test SMS delivery                             |
+| `POST`   | `/api/v1/notifications/test-whatsapp` | JWT + ADMIN | Test WhatsApp delivery                        |
 
 ### Modified Endpoints
 
-| Endpoint | Change |
-|----------|--------|
-| `POST /api/v1/auth/otp/send` | Add `channel` field (sms/whatsapp); call new `NotificationChannelService` |
-| `POST /api/v1/service-requests` | Enqueue background job for WhatsApp + push (non-blocking) |
+| Endpoint                        | Change                                                                    |
+| ------------------------------- | ------------------------------------------------------------------------- |
+| `POST /api/v1/auth/otp/send`    | Add `channel` field (sms/whatsapp); call new `NotificationChannelService` |
+| `POST /api/v1/service-requests` | Enqueue background job for WhatsApp + push (non-blocking)                 |
 
 ---
 
@@ -306,32 +308,34 @@ BULLMQ_REDIS_HOST=localhost
 BULLMQ_REDIS_PORT=6379
 ```
 
-
 ---
 
 ## 10. Implementation Phases
 
 ### Phase 1: Foundation (Week 1)
+
 - [ ] Add Prisma models: `NotificationPreference`, `PushToken`, `OutboundMessage`, `WhatsAppTemplate`
 - [ ] Create `NotificationChannelService` with SMS/WhatsApp/Push providers (mock-first)
 - [ ] Add environment variables to `.env` / `.env.example`
 - [ ] Generate Prisma client & run migration
 
 ### Phase 2: OTP via SMS/WhatsApp (Week 2)
+
 - [ ] Extend `OtpService.sendOtp()` to accept `channel` (sms/whatsapp)
 - [ ] Integrate MSG91 SMS provider (mock fallback in dev)
 - [ ] Integrate Meta WhatsApp Cloud API for OTP template
 - [ ] Add BullMQ job `send-otp-sms` / `send-otp-whatsapp`
 - [ ] Test OTP delivery end-to-end
 
-
 ### Phase 3: Booking Notifications (Week 3)
+
 - [ ] Extend `ServiceRequestsService.createRequest()` to enqueue booking notification job
 - [ ] Create WhatsApp templates: `booking_confirmed`, `otp_code`
 - [ ] Send WhatsApp + SMS to user on booking (with OTP if contact sharing)
 - [ ] Send WhatsApp to worker on new booking request
 
 ### Phase 4: Mobile Push (Week 4)
+
 - [ ] Install `expo-notifications` in mobile app
 - [ ] Add push token registration endpoints (backend)
 - [ ] Create `PushNotificationService` (Expo/FCM)
@@ -339,12 +343,12 @@ BULLMQ_REDIS_PORT=6379
 - [ ] Handle foreground/background notification display in mobile
 
 ### Phase 5: Preferences & Polish (Week 5)
+
 - [ ] `NotificationPreference` CRUD endpoints
 - [ ] Respect user channel preferences before sending
 - [ ] Add retry logic & dead-letter handling for failed messages
 - [ ] Add admin test endpoints
 - [ ] Write tests & update Swagger docs
-
 
 ---
 
@@ -388,7 +392,6 @@ packages/backend/src/
 └── app.module.ts                        (register new modules)
 ```
 
-
 ---
 
 ## 12. Example Code Snippets
@@ -408,9 +411,12 @@ export class NotificationChannelService {
   async sendSms(phone: string, message: string, type: string) {
     // Log to OutboundMessage, then call provider
     switch (this.provider) {
-      case 'msg91': return this.sendViaMsg91(phone, message);
-      case 'twilio': return this.sendViaTwilio(phone, message);
-      default: return this.sendViaMock(phone, message);
+      case 'msg91':
+        return this.sendViaMsg91(phone, message);
+      case 'twilio':
+        return this.sendViaTwilio(phone, message);
+      default:
+        return this.sendViaMock(phone, message);
     }
   }
 
@@ -428,11 +434,15 @@ export class NotificationChannelService {
 
 ```typescript
 // After creating the request, enqueue (non-blocking)
-await this.notificationQueue.add('send-booking-notification', {
-  requestId: request.id,
-  userId,
-  workerId: dto.workerId,
-}, { attempts: 3, backoff: { type: 'exponential', delay: 1000 } });
+await this.notificationQueue.add(
+  'send-booking-notification',
+  {
+    requestId: request.id,
+    userId,
+    workerId: dto.workerId,
+  },
+  { attempts: 3, backoff: { type: 'exponential', delay: 1000 } },
+);
 ```
 
 ### 12.3 Mobile push token registration (Expo)
@@ -449,31 +459,30 @@ export async function registerForPush() {
 }
 ```
 
-
 ---
 
 ## 13. Testing Strategy
 
-| Layer | What to Test | How |
-|-------|-------------|-----|
-| Unit | `NotificationChannelService` providers | Mock HTTP calls to MSG91/Meta |
-| Unit | `OtpService` with SMS/WhatsApp channel | Mock provider, verify DB record |
-| Integration | Booking → WhatsApp + Push enqueued | Supertest + BullMQ mock |
-| Integration | Push token CRUD | Supertest against real DB (test container) |
-| E2E | OTP received via SMS/WhatsApp | Dev mode: assert mock message logged |
-| Mobile | Push notification received | Expo simulator + `expo-notifications` |
+| Layer       | What to Test                           | How                                        |
+| ----------- | -------------------------------------- | ------------------------------------------ |
+| Unit        | `NotificationChannelService` providers | Mock HTTP calls to MSG91/Meta              |
+| Unit        | `OtpService` with SMS/WhatsApp channel | Mock provider, verify DB record            |
+| Integration | Booking → WhatsApp + Push enqueued     | Supertest + BullMQ mock                    |
+| Integration | Push token CRUD                        | Supertest against real DB (test container) |
+| E2E         | OTP received via SMS/WhatsApp          | Dev mode: assert mock message logged       |
+| Mobile      | Push notification received             | Expo simulator + `expo-notifications`      |
 
 ---
 
 ## 14. Risks & Mitigations
 
-| Risk | Mitigation |
-|------|------------|
-| WhatsApp templates rejected by Meta | Start with utility templates (`otp_code`, `booking_confirmed`); keep wording generic |
-| SMS provider rate limits | Use Redis rate limiting (already exists); queue with retries |
-| Push notifications not delivered (user disabled) | Check `PushToken.isActive`; fall back to in-app notification |
-| Mock mode in dev doesn't test real delivery | Provide `.env` flags to force real provider in staging |
-| Failed notifications block booking | All channel sends are fire-and-forget; never throw |
+| Risk                                             | Mitigation                                                                           |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| WhatsApp templates rejected by Meta              | Start with utility templates (`otp_code`, `booking_confirmed`); keep wording generic |
+| SMS provider rate limits                         | Use Redis rate limiting (already exists); queue with retries                         |
+| Push notifications not delivered (user disabled) | Check `PushToken.isActive`; fall back to in-app notification                         |
+| Mock mode in dev doesn't test real delivery      | Provide `.env` flags to force real provider in staging                               |
+| Failed notifications block booking               | All channel sends are fire-and-forget; never throw                                   |
 
 ---
 
@@ -490,6 +499,7 @@ export async function registerForPush() {
 ## 📦 Implementation Summary (as of build completion)
 
 ### Core Files Created
+
 - `packages/backend/prisma/schema.prisma` — New models: NotificationPreference, PushToken, WhatsAppTemplate, OutboundMessage
 - `packages/backend/src/notifications/notification-channel.service.ts` — SMS (MSG91/Twilio/mock), WhatsApp (Meta Cloud/mock), Push (Expo/mock)
 - `packages/backend/src/auth/services/otp.service.ts` — Extended with `sendOtp(phone, channel?)` supporting sms/whatsapp
@@ -502,22 +512,26 @@ export async function registerForPush() {
 - `packages/backend/src/service-requests/service-requests.service.ts` — Enqueues `send-booking-notification` on new booking
 
 ### Key Features Working
+
 ✅ Free SMS OTP via MSG91 (mock: OTP returned in dev)  
 ✅ Free WhatsApp OTP via Meta Cloud API (mock: template sent to console)  
 ✅ Push notifications to workers via Expo (mock: logged to console)  
 ✅ Booking notifications: WhatsApp + SMS to both parties + push to worker  
 ✅ User channel preferences (opt-in/out per channel)  
 ✅ Outbound message logging (auditing, never throws)  
-✅ Rate limiting via Redis (5 SMS/Whastapp per minute per phone)  
+✅ Rate limiting via Redis (5 SMS/Whastapp per minute per phone)
 
 ### Environment Variables
+
 Added to `.env` and `.env.example`:
+
 - `SMS_PROVIDER=mock|msg91|twilio`
 - `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_TEMPLATE_OTP`, `WHATSAPP_TEMPLATE_BOOKING`
 - `EXPO_ACCESS_TOKEN`, `EXPO_PROJECT_ID`
 - `BULLMQ_REDIS_HOST`, `BULLMQ_REDIS_PORT`
 
 ### Testing (Mock Mode — Immediate)
+
 ```bash
 # OTP via SMS (returns OTP in dev mode)
 curl -X POST http://localhost:3001/api/v1/auth/otp/send -d '{"phone": "+919876543210"}'
@@ -529,9 +543,8 @@ curl -X POST http://localhost:3001/api/v1/auth/otp/send -d '{"phone": "+91987654
 ```
 
 ### Build Verification
+
 - TypeScript: ✅ Compiles cleanly
 - Prisma migration: ✅ Applied successfully
 - All 23+ new files: ✅ In place
 - All imports resolved: ✅ No broken references
-
-

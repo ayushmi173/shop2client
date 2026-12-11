@@ -12,10 +12,21 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Alert } from 'react-native';
-import { Card, Button, Badge, Avatar, VerifiedBadge } from '../../../src/components/ui';
+import {
+  Card,
+  Button,
+  Badge,
+  Avatar,
+  VerifiedBadge,
+} from '../../../src/components/ui';
 import { api } from '../../../src/lib/api';
 import { colors } from '../../../src/theme/colors';
-import { spacing, fontSize, fontWeight, borderRadius } from '../../../src/theme/spacing';
+import {
+  spacing,
+  fontSize,
+  fontWeight,
+  borderRadius,
+} from '../../../src/theme/spacing';
 import { getFullName } from '../../../src/lib/utils';
 import { useWorkerStore } from '../../../src/stores/worker';
 
@@ -31,17 +42,25 @@ interface WorkerReviewItem {
 }
 
 export default function WorkerReviewsScreen() {
-  const params = useLocalSearchParams<{ id?: string; workerId?: string; name?: string }>();
+  const params = useLocalSearchParams<{
+    id?: string;
+    workerId?: string;
+    name?: string;
+  }>();
   const workerId = params.workerId ?? params.id;
   const { selectedWorker, fetchWorkerById } = useWorkerStore();
   const [activeTab, setActiveTab] = React.useState<'all' | 'photos'>('all');
-  const [apiReviews, setApiReviews] = React.useState<WorkerReviewItem[] | null>(null);
+  const [apiReviews, setApiReviews] = React.useState<WorkerReviewItem[] | null>(
+    null,
+  );
   const [apiSummary, setApiSummary] = React.useState<{
     averageRating: number;
     totalReviews: number;
     distribution: Record<string, number>;
   } | null>(null);
-  const [helpfulIds, setHelpfulIds] = React.useState<Record<string, boolean>>({});
+  const [helpfulIds, setHelpfulIds] = React.useState<Record<string, boolean>>(
+    {},
+  );
 
   React.useEffect(() => {
     if (!workerId) return;
@@ -69,23 +88,34 @@ export default function WorkerReviewsScreen() {
       setApiReviews((prev) =>
         prev
           ? prev.map((r) =>
-              r.id === reviewId ? { ...r, helpfulCount: (r.helpfulCount ?? 0) + 1 } : r,
+              r.id === reviewId
+                ? { ...r, helpfulCount: (r.helpfulCount ?? 0) + 1 }
+                : r,
             )
           : prev,
       );
     } catch (error: any) {
-      Alert.alert('Helpful', error?.error?.message || 'Sign in to mark reviews helpful.');
+      Alert.alert(
+        'Helpful',
+        error?.error?.message || 'Sign in to mark reviews helpful.',
+      );
     }
   };
 
   const worker = selectedWorker;
-  const workerName = params.name ||
-    (worker ? getFullName(worker.user.firstName, worker.user.lastName) : 'Worker');
-  const professionName = worker?.professions?.find((p) => p.isPrimary)?.name ??
-    worker?.professions?.[0]?.name ?? 'Professional';
+  const workerName =
+    params.name ||
+    (worker
+      ? getFullName(worker.user.firstName, worker.user.lastName)
+      : 'Worker');
+  const professionName =
+    worker?.professions?.find((p) => p.isPrimary)?.name ??
+    worker?.professions?.[0]?.name ??
+    'Professional';
   const reviews: WorkerReviewItem[] = apiReviews ?? worker?.recentReviews ?? [];
   const averageRating = apiSummary?.averageRating ?? worker?.averageRating ?? 0;
-  const totalReviews = apiSummary?.totalReviews ?? worker?.totalReviews ?? reviews.length;
+  const totalReviews =
+    apiSummary?.totalReviews ?? worker?.totalReviews ?? reviews.length;
 
   const ratingBreakdown = [5, 4, 3, 2, 1].map((stars) => {
     const count = apiSummary?.distribution
@@ -93,7 +123,12 @@ export default function WorkerReviewsScreen() {
       : reviews.filter((review) => Math.round(review.rating) === stars).length;
     const denom = totalReviews || reviews.length;
     const pct = denom ? Math.round((count / denom) * 100) : 0;
-    return { stars, label: stars === 1 ? '1 star' : `${stars} stars`, count, pct };
+    return {
+      stars,
+      label: stars === 1 ? '1 star' : `${stars} stars`,
+      count,
+      pct,
+    };
   });
 
   const renderStars = (rating: number) => {
@@ -105,7 +140,7 @@ export default function WorkerReviewsScreen() {
           name={i <= rating ? 'star' : 'star-outline'}
           size={16}
           color={i <= rating ? colors.primary[600] : colors.secondary[200]}
-        />
+        />,
       );
     }
     return stars;
@@ -113,13 +148,22 @@ export default function WorkerReviewsScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.content}
+      >
         <View style={styles.headerBar}>
           <Pressable
             style={styles.backButton}
-            onPress={() => (router.canGoBack() ? router.back() : router.replace('/workers'))}
+            onPress={() =>
+              router.canGoBack() ? router.back() : router.replace('/workers')
+            }
           >
-            <Ionicons name="chevron-back-outline" size={20} color={colors.primary[600]} />
+            <Ionicons
+              name="chevron-back-outline"
+              size={20}
+              color={colors.primary[600]}
+            />
             <Text style={styles.backText}>
               {params.name ? workerName.split(' ')[0] : 'Back'}
             </Text>
@@ -139,7 +183,9 @@ export default function WorkerReviewsScreen() {
             <View style={styles.contactInfo}>
               <Text style={styles.contactName}>{workerName}</Text>
               <View style={styles.contactRoleRow}>
-                {worker?.verificationStatus === 'VERIFIED' && <VerifiedBadge size={13} />}
+                {worker?.verificationStatus === 'VERIFIED' && (
+                  <VerifiedBadge size={13} />
+                )}
                 <Text style={styles.contactRole}>{professionName}</Text>
               </View>
             </View>
@@ -151,7 +197,9 @@ export default function WorkerReviewsScreen() {
             <View style={styles.ratingSummary}>
               <Ionicons name="star" size={28} color={colors.primary[600]} />
               <View>
-                <Text style={styles.averageRating}>{averageRating.toFixed(1)}</Text>
+                <Text style={styles.averageRating}>
+                  {averageRating.toFixed(1)}
+                </Text>
                 <Text style={styles.ratingBased}>
                   Based on {totalReviews} reviews
                 </Text>
@@ -178,7 +226,12 @@ export default function WorkerReviewsScreen() {
             style={[styles.tab, activeTab === 'all' && styles.tabActive]}
             onPress={() => setActiveTab('all')}
           >
-            <Text style={[styles.tabText, activeTab === 'all' && styles.tabTextActive]}>
+            <Text
+              style={[
+                styles.tabText,
+                activeTab === 'all' && styles.tabTextActive,
+              ]}
+            >
               All reviews
             </Text>
           </Pressable>
@@ -186,7 +239,12 @@ export default function WorkerReviewsScreen() {
             style={[styles.tab, activeTab === 'photos' && styles.tabActive]}
             onPress={() => setActiveTab('photos')}
           >
-            <Text style={[styles.tabText, activeTab === 'photos' && styles.tabTextActive]}>
+            <Text
+              style={[
+                styles.tabText,
+                activeTab === 'photos' && styles.tabTextActive,
+              ]}
+            >
               With photos
             </Text>
           </Pressable>
@@ -196,7 +254,11 @@ export default function WorkerReviewsScreen() {
           <Text style={styles.reviewsTitle}>Recent reviews</Text>
           {activeTab === 'photos' && (
             <View style={styles.emptyState}>
-              <Ionicons name="image-outline" size={32} color={colors.text.secondary} />
+              <Ionicons
+                name="image-outline"
+                size={32}
+                color={colors.text.secondary}
+              />
               <Text style={styles.emptyTitle}>No photo reviews yet</Text>
               <Text style={styles.emptySubtitle}>
                 Customers can add photos to their reviews once they book.
@@ -205,58 +267,90 @@ export default function WorkerReviewsScreen() {
           )}
           {activeTab === 'all' && reviews.length === 0 && (
             <View style={styles.emptyState}>
-              <Ionicons name="chatbubble-ellipses-outline" size={32} color={colors.text.secondary} />
+              <Ionicons
+                name="chatbubble-ellipses-outline"
+                size={32}
+                color={colors.text.secondary}
+              />
               <Text style={styles.emptyTitle}>No reviews yet</Text>
               <Text style={styles.emptySubtitle}>
-                {workerName.split(' ')[0]} hasn&rsquo;t received any reviews so far.
+                {workerName.split(' ')[0]} hasn&rsquo;t received any reviews so
+                far.
               </Text>
             </View>
           )}
-          {activeTab === 'all' && reviews.map((review) => (
-            <Card key={review.id} variant="outlined" style={styles.reviewCard}>
-              <View style={styles.reviewContent}>
-                <View style={styles.reviewHeader}>
-                  <Avatar
-                    imageUrl={undefined}
-                    firstName={review.authorName}
-                    size="sm"
-                  />
-                  <View style={styles.reviewAuthorInfo}>
-                    <Text style={styles.reviewAuthorName}>{review.authorName}</Text>
-                    <Text style={styles.reviewDate}>
-                      {new Date(review.createdAt).toLocaleDateString('en-IN', {
-                        day: 'numeric',
-                        month: 'short',
-                        year: 'numeric',
-                      })}
-                    </Text>
+          {activeTab === 'all' &&
+            reviews.map((review) => (
+              <Card
+                key={review.id}
+                variant="outlined"
+                style={styles.reviewCard}
+              >
+                <View style={styles.reviewContent}>
+                  <View style={styles.reviewHeader}>
+                    <Avatar
+                      imageUrl={undefined}
+                      firstName={review.authorName}
+                      size="sm"
+                    />
+                    <View style={styles.reviewAuthorInfo}>
+                      <Text style={styles.reviewAuthorName}>
+                        {review.authorName}
+                      </Text>
+                      <Text style={styles.reviewDate}>
+                        {new Date(review.createdAt).toLocaleDateString(
+                          'en-IN',
+                          {
+                            day: 'numeric',
+                            month: 'short',
+                            year: 'numeric',
+                          },
+                        )}
+                      </Text>
+                    </View>
+                    <Badge label="Verified booking" variant="info" size="sm" />
                   </View>
-                  <Badge label="Verified booking" variant="info" size="sm" />
+                  <View style={styles.reviewStars}>
+                    {renderStars(review.rating)}
+                  </View>
+                  {review.comment ? (
+                    <Text style={styles.reviewComment}>{review.comment}</Text>
+                  ) : null}
+                  <Pressable
+                    style={styles.helpfulButton}
+                    onPress={() => void markHelpful(review.id)}
+                  >
+                    <Ionicons
+                      name={
+                        helpfulIds[review.id]
+                          ? 'thumbs-up'
+                          : 'thumbs-up-outline'
+                      }
+                      size={16}
+                      color={
+                        helpfulIds[review.id]
+                          ? colors.primary[600]
+                          : colors.text.secondary
+                      }
+                    />
+                    <Text style={styles.helpfulText}>
+                      Helpful
+                      {(review.helpfulCount ?? 0) > 0
+                        ? ` (${review.helpfulCount})`
+                        : ''}
+                    </Text>
+                  </Pressable>
                 </View>
-                <View style={styles.reviewStars}>
-                  {renderStars(review.rating)}
-                </View>
-                {review.comment ? (
-                  <Text style={styles.reviewComment}>{review.comment}</Text>
-                ) : null}
-                <Pressable style={styles.helpfulButton} onPress={() => void markHelpful(review.id)}>
-                  <Ionicons
-                    name={helpfulIds[review.id] ? 'thumbs-up' : 'thumbs-up-outline'}
-                    size={16}
-                    color={helpfulIds[review.id] ? colors.primary[600] : colors.text.secondary}
-                  />
-                  <Text style={styles.helpfulText}>
-                    Helpful{(review.helpfulCount ?? 0) > 0 ? ` (${review.helpfulCount})` : ''}
-                  </Text>
-                </Pressable>
-              </View>
-            </Card>
-          ))}
-          {activeTab === 'all' && reviews.length > 0 && reviews.length < totalReviews && (
-            <Text style={styles.partialNote}>
-              Showing the {reviews.length} most recent of {totalReviews} reviews.
-            </Text>
-          )}
+              </Card>
+            ))}
+          {activeTab === 'all' &&
+            reviews.length > 0 &&
+            reviews.length < totalReviews && (
+              <Text style={styles.partialNote}>
+                Showing the {reviews.length} most recent of {totalReviews}{' '}
+                reviews.
+              </Text>
+            )}
         </View>
       </ScrollView>
     </SafeAreaView>

@@ -14,12 +14,21 @@ import {
   RefreshCw,
   ShieldCheck,
 } from 'lucide-react';
-import { Alert, Badge, Button, Card, CardContent } from '@/components/design/ui';
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+} from '@/components/design/ui';
 import { api } from '@/lib/api';
 import type { TrackingSnapshot } from '@/components/tracking/live-tracking-modal';
 
 const LiveTrackingMap = dynamic(
-  () => import('@/components/tracking/live-tracking-map').then((m) => m.LiveTrackingMap),
+  () =>
+    import('@/components/tracking/live-tracking-map').then(
+      (m) => m.LiveTrackingMap,
+    ),
   { ssr: false },
 );
 
@@ -38,7 +47,9 @@ function PublicTrackContent() {
     try {
       setError(null);
       const endpoint = token
-        ? `/api/v1/service-requests/${requestId}/tracking/public?token=${encodeURIComponent(token)}`
+        ? `/api/v1/service-requests/${requestId}/tracking/public?token=${encodeURIComponent(
+            token,
+          )}`
         : `/api/v1/service-requests/${requestId}/tracking`;
       const res = await api.get<TrackingSnapshot>(endpoint);
       if (res.data) setData(res.data);
@@ -111,7 +122,9 @@ function PublicTrackContent() {
               <div className="flex items-center gap-2.5">
                 <ShieldCheck className="size-5 shrink-0 text-emerald-600" />
                 <div>
-                  <p className="text-sm font-semibold">{workerName} has arrived!</p>
+                  <p className="text-sm font-semibold">
+                    {workerName} has arrived!
+                  </p>
                   <p className="text-xs opacity-80">
                     Arrival confirmed at{' '}
                     {new Date(data.arrivalNotifiedAt).toLocaleTimeString([], {
@@ -133,13 +146,17 @@ function PublicTrackContent() {
                   </p>
                   <p className="text-xs text-muted-foreground">
                     {data.estimatedArrivalAt
-                      ? `Expected by ${new Date(data.estimatedArrivalAt).toLocaleTimeString([], {
+                      ? `Expected by ${new Date(
+                          data.estimatedArrivalAt,
+                        ).toLocaleTimeString([], {
                           hour: '2-digit',
                           minute: '2-digit',
                         })}`
                       : 'En route'}
                     {data.workerLocationUpdatedAt &&
-                      ` · GPS updated ${new Date(data.workerLocationUpdatedAt).toLocaleTimeString([], {
+                      ` · GPS updated ${new Date(
+                        data.workerLocationUpdatedAt,
+                      ).toLocaleTimeString([], {
                         hour: '2-digit',
                         minute: '2-digit',
                       })}`}
@@ -150,7 +167,8 @@ function PublicTrackContent() {
             </div>
           ) : (
             <div className="rounded-xl border border-border bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
-              The professional has not started travelling yet. This page refreshes automatically every 10 seconds.
+              The professional has not started travelling yet. This page
+              refreshes automatically every 10 seconds.
             </div>
           )}
 
@@ -186,7 +204,9 @@ function PublicTrackContent() {
                     )}
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    {data.workerIdentity || data.professionName || 'Verified Service Pro'}
+                    {data.workerIdentity ||
+                      data.professionName ||
+                      'Verified Service Pro'}
                   </p>
                 </div>
               </div>
@@ -195,7 +215,8 @@ function PublicTrackContent() {
                 <div className="flex items-center gap-2">
                   <Car className="size-4 text-muted-foreground" />
                   <span>
-                    <strong>Vehicle:</strong> {data.vehicleDetails || 'Not specified'}
+                    <strong>Vehicle:</strong>{' '}
+                    {data.vehicleDetails || 'Not specified'}
                   </span>
                 </div>
                 {data.serviceAddress && (

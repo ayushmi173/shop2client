@@ -1,17 +1,16 @@
 import React from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  Pressable,
-  Platform,
-} from 'react-native';
+import { View, Text, StyleSheet, Pressable, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Button, Card } from '../src/components/ui';
 import { colors } from '../src/theme/colors';
-import { spacing, fontSize, fontWeight, borderRadius } from '../src/theme/spacing';
+import {
+  spacing,
+  fontSize,
+  fontWeight,
+  borderRadius,
+} from '../src/theme/spacing';
 
 export default function SubscriptionSuccessScreen() {
   const params = useLocalSearchParams<{
@@ -38,7 +37,11 @@ export default function SubscriptionSuccessScreen() {
     <SafeAreaView style={styles.container} edges={['top']}>
       <View style={styles.content}>
         <View style={styles.checkCircle}>
-          <Ionicons name="checkmark-circle-outline" size={64} color={colors.success[600]} />
+          <Ionicons
+            name="checkmark-circle-outline"
+            size={64}
+            color={colors.success[600]}
+          />
         </View>
         <Text style={styles.title}>Subscription Active</Text>
         <Text style={styles.subtitle}>
@@ -51,7 +54,9 @@ export default function SubscriptionSuccessScreen() {
               <View
                 style={[
                   styles.tierBadgeDot,
-                  { backgroundColor: tierColors[tier] ?? colors.secondary[600] },
+                  {
+                    backgroundColor: tierColors[tier] ?? colors.secondary[600],
+                  },
                 ]}
               />
               <Text style={styles.tierBadgeText}>
@@ -69,25 +74,52 @@ export default function SubscriptionSuccessScreen() {
           <Text style={styles.benefitsTitle}>What's included:</Text>
           {tier === 'BASIC' && (
             <>
-              <BenefitItem icon="checkmark-outline" text="Verified badge emphasis" />
-              <BenefitItem icon="checkmark-outline" text="Search priority boost" />
-              <BenefitItem icon="checkmark-outline" text="Profile view analytics" />
+              <BenefitItem
+                icon="checkmark-outline"
+                text="Verified badge emphasis"
+              />
+              <BenefitItem
+                icon="checkmark-outline"
+                text="Search priority boost"
+              />
+              <BenefitItem
+                icon="checkmark-outline"
+                text="Profile view analytics"
+              />
             </>
           )}
           {tier === 'STANDARD' && (
             <>
-              <BenefitItem icon="checkmark-outline" text="Verified badge emphasis" />
-              <BenefitItem icon="checkmark-outline" text="Highlighted card border" />
-              <BenefitItem icon="checkmark-outline" text="Featured category placement" />
-              <BenefitItem icon="checkmark-outline" text="Recently active emphasis" />
+              <BenefitItem
+                icon="checkmark-outline"
+                text="Verified badge emphasis"
+              />
+              <BenefitItem
+                icon="checkmark-outline"
+                text="Highlighted card border"
+              />
+              <BenefitItem
+                icon="checkmark-outline"
+                text="Featured category placement"
+              />
+              <BenefitItem
+                icon="checkmark-outline"
+                text="Recently active emphasis"
+              />
             </>
           )}
           {tier === 'PREMIUM' && (
             <>
               <BenefitItem icon="checkmark-outline" text="Top 3 search slots" />
               <BenefitItem icon="checkmark-outline" text="Home screen banner" />
-              <BenefitItem icon="checkmark-outline" text="Emphasized call button" />
-              <BenefitItem icon="checkmark-outline" text="Instant job notifications" />
+              <BenefitItem
+                icon="checkmark-outline"
+                text="Emphasized call button"
+              />
+              <BenefitItem
+                icon="checkmark-outline"
+                text="Instant job notifications"
+              />
             </>
           )}
         </View>
@@ -98,7 +130,10 @@ export default function SubscriptionSuccessScreen() {
           fullWidth
           onPress={() => router.push('/profile')}
         />
-        <Pressable style={styles.skipButton} onPress={() => router.push('/profile')}>
+        <Pressable
+          style={styles.skipButton}
+          onPress={() => router.push('/profile')}
+        >
           <Text style={styles.skipText}>Not now, view profile</Text>
         </Pressable>
       </View>

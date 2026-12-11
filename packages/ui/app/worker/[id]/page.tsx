@@ -48,17 +48,26 @@ function formatTime(value: string) {
   if (Number.isNaN(hour)) return value;
   const date = new Date();
   date.setHours(hour, minute ?? 0, 0, 0);
-  return date.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+  return date.toLocaleTimeString('en-IN', {
+    hour: 'numeric',
+    minute: '2-digit',
+  });
 }
 
 export default function WorkerDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { isAuthenticated } = useAuthStore();
-  const [selectedDate, setSelectedDate] = useState<Date | undefined>(new Date());
+  const [selectedDate, setSelectedDate] = useState<Date | undefined>(
+    new Date(),
+  );
   const [selectedSlot, setSelectedSlot] = useState<string | null>(null);
   const [customTime, setCustomTime] = useState('');
 
-  const { data: worker, isLoading, error } = useQuery({
+  const {
+    data: worker,
+    isLoading,
+    error,
+  } = useQuery({
     queryKey: ['worker', id],
     queryFn: async () => {
       const response = await api.get<WorkerDetail>(`/api/v1/workers/${id}`);
@@ -70,7 +79,9 @@ export default function WorkerDetailPage() {
   const { data: contact } = useQuery({
     queryKey: ['worker-contact', id, isAuthenticated],
     queryFn: async () => {
-      const response = await api.get<{ phone?: string }>(`/api/v1/workers/${id}/contact`);
+      const response = await api.get<{ phone?: string }>(
+        `/api/v1/workers/${id}/contact`,
+      );
       return response.data;
     },
     enabled: Boolean(id) && isAuthenticated,
@@ -118,14 +129,23 @@ export default function WorkerDetailPage() {
   }
 
   const name = `${worker.user.firstName} ${worker.user.lastName ?? ''}`.trim();
-  const primary = worker.professions.find((p) => p.isPrimary) ?? worker.professions[0];
+  const primary =
+    worker.professions.find((p) => p.isPrimary) ?? worker.professions[0];
   const slots = worker.availabilitySlots.filter((slot) => slot.isActive);
   const selectedDay = selectedDate
-    ? ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'][
-        selectedDate.getDay()
-      ]
+    ? [
+        'SUNDAY',
+        'MONDAY',
+        'TUESDAY',
+        'WEDNESDAY',
+        'THURSDAY',
+        'FRIDAY',
+        'SATURDAY',
+      ][selectedDate.getDay()]
     : undefined;
-  const selectedDaySlots = slots.filter((slot) => slot.dayOfWeek === selectedDay);
+  const selectedDaySlots = slots.filter(
+    (slot) => slot.dayOfWeek === selectedDay,
+  );
   const location = worker.location;
   const isoSelectedDate = selectedDate
     ? [
@@ -137,7 +157,11 @@ export default function WorkerDetailPage() {
   // A custom time is sent as "custom-HH:MM" so the booking page can tell it
   // apart from a published slot.
   const bookingSlot =
-    selectedSlot === 'custom' ? (customTime ? `custom-${customTime}` : '') : selectedSlot;
+    selectedSlot === 'custom'
+      ? customTime
+        ? `custom-${customTime}`
+        : ''
+      : selectedSlot;
   const queryParts = [
     `worker=${worker.id}`,
     isoSelectedDate ? `date=${encodeURIComponent(isoSelectedDate)}` : '',
@@ -150,7 +174,10 @@ export default function WorkerDetailPage() {
     <main className="mx-auto w-full max-w-7xl px-4 pb-28 pt-3 sm:px-8 sm:py-10 lg:pb-10">
       {/* Phone header, as in the mobile worker profile */}
       <header className="relative mb-4 flex h-12 items-center justify-between border-b border-border lg:hidden">
-        <Link href="/workers" className="flex h-11 items-center gap-1 text-primary">
+        <Link
+          href="/workers"
+          className="flex h-11 items-center gap-1 text-primary"
+        >
           <ChevronLeft className="size-5" />
           <span className="text-sm">Search</span>
         </Link>
@@ -160,19 +187,27 @@ export default function WorkerDetailPage() {
         <span aria-hidden="true" className="w-12" />
       </header>
 
-      <nav aria-label="Breadcrumb" className="hidden flex-wrap items-center gap-1 text-sm text-muted-foreground sm:flex">
+      <nav
+        aria-label="Breadcrumb"
+        className="hidden flex-wrap items-center gap-1 text-sm text-muted-foreground sm:flex"
+      >
         <Link href="/workers" className="hover:text-foreground">
           Discover
         </Link>
         <ChevronRight className="h-4 w-4" />
-        <Link href={`/workers?profession=${primary?.slug ?? ''}`} className="hover:text-foreground">
+        <Link
+          href={`/workers?profession=${primary?.slug ?? ''}`}
+          className="hover:text-foreground"
+        >
           {primary?.name ?? 'Professionals'}
         </Link>
         <ChevronRight className="h-4 w-4" />
         <span className="font-medium text-foreground">{name}</span>
       </nav>
 
-      <h1 className="mt-6 hidden text-2xl font-semibold sm:block">Worker profile</h1>
+      <h1 className="mt-6 hidden text-2xl font-semibold sm:block">
+        Worker profile
+      </h1>
 
       <div className="mt-4 grid items-start gap-6 sm:mt-6 lg:grid-cols-5">
         <div className="flex flex-col gap-6 lg:col-span-3">
@@ -200,7 +235,9 @@ export default function WorkerDetailPage() {
                 <div className="flex min-w-0 flex-1 flex-col gap-2 sm:gap-3">
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-1">
-                      <h2 className="text-xl font-semibold tracking-tight sm:text-2xl">{name}</h2>
+                      <h2 className="text-xl font-semibold tracking-tight sm:text-2xl">
+                        {name}
+                      </h2>
                       {worker.verificationStatus === 'VERIFIED' ? (
                         <VerifiedBadge size={16} className="self-center" />
                       ) : (
@@ -211,7 +248,9 @@ export default function WorkerDetailPage() {
                   </div>
                   <p className="text-muted-foreground">
                     {primary?.name ?? 'Local professional'}
-                    {worker.experience ? ` · ${worker.experience} years experience` : ''}
+                    {worker.experience
+                      ? ` · ${worker.experience} years experience`
+                      : ''}
                     {location?.city ? ` · ${location.city}` : ''}
                   </p>
                   <div className="flex flex-wrap gap-2">
@@ -220,7 +259,9 @@ export default function WorkerDetailPage() {
                         {tag}
                       </Badge>
                     ))}
-                    {worker.emergencyAvailable && <Badge variant="warning">Emergency ready</Badge>}
+                    {worker.emergencyAvailable && (
+                      <Badge variant="warning">Emergency ready</Badge>
+                    )}
                   </div>
                 </div>
               </div>
@@ -228,22 +269,30 @@ export default function WorkerDetailPage() {
               <div className="grid grid-cols-3 gap-2 border-t border-border pt-5 sm:gap-4 sm:pt-6">
                 <div className="flex flex-col items-center gap-1 rounded-xl bg-muted/50 px-1 py-3 text-center sm:py-4">
                   <span className="flex items-center gap-1 text-lg font-semibold sm:text-xl">
-                    {worker.averageRating ? <Star className="size-4 fill-chart-3 text-chart-3" /> : null}
-                    {worker.averageRating ? worker.averageRating.toFixed(1) : 'New'}
+                    {worker.averageRating ? (
+                      <Star className="size-4 fill-chart-3 text-chart-3" />
+                    ) : null}
+                    {worker.averageRating
+                      ? worker.averageRating.toFixed(1)
+                      : 'New'}
                   </span>
                   <span className="text-xs leading-tight text-muted-foreground sm:text-sm">
                     {worker.totalReviews} reviews
                   </span>
                 </div>
                 <div className="flex flex-col items-center gap-1 rounded-xl bg-muted/50 px-1 py-3 text-center sm:py-4">
-                  <span className="text-lg font-semibold sm:text-xl">{worker.completedJobs}</span>
+                  <span className="text-lg font-semibold sm:text-xl">
+                    {worker.completedJobs}
+                  </span>
                   <span className="text-xs leading-tight text-muted-foreground sm:text-sm">
                     Jobs
                   </span>
                 </div>
                 <div className="flex flex-col items-center gap-1 rounded-xl bg-muted/50 px-1 py-3 text-center sm:py-4">
                   <span className="text-lg font-semibold sm:text-xl">
-                    {worker.hourlyRate != null ? `₹${Math.round(worker.hourlyRate)}` : '—'}
+                    {worker.hourlyRate != null
+                      ? `₹${Math.round(worker.hourlyRate)}`
+                      : '—'}
                   </span>
                   <span className="text-xs leading-tight text-muted-foreground sm:text-sm">
                     per hour
@@ -259,7 +308,8 @@ export default function WorkerDetailPage() {
             </CardHeader>
             <CardContent>
               <p className="leading-6 text-muted-foreground">
-                {worker.bio || 'This professional has not added a description yet.'}
+                {worker.bio ||
+                  'This professional has not added a description yet.'}
               </p>
             </CardContent>
           </Card>
@@ -272,13 +322,17 @@ export default function WorkerDetailPage() {
               <div className="flex items-center justify-between gap-4 border-t border-border pt-4">
                 <span className="text-sm font-medium">Identity</span>
                 <span className="text-sm text-primary">
-                  {worker.verificationStatus === 'VERIFIED' ? 'Verified' : 'Pending review'}
+                  {worker.verificationStatus === 'VERIFIED'
+                    ? 'Verified'
+                    : 'Pending review'}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-4 border-t border-border pt-4">
                 <span className="text-sm font-medium">Skill certificate</span>
                 <span className="text-sm text-primary">
-                  {worker.verificationStatus === 'VERIFIED' ? 'Verified' : 'Pending review'}
+                  {worker.verificationStatus === 'VERIFIED'
+                    ? 'Verified'
+                    : 'Pending review'}
                 </span>
               </div>
             </CardContent>
@@ -287,10 +341,14 @@ export default function WorkerDetailPage() {
           {digest && digest.totalReviews > 0 && (
             <Card className="border-primary/20 bg-primary/[0.03] shadow-sm">
               <CardHeader className="pb-2">
-                <CardTitle className="text-base">What {digest.totalReviews} customers say</CardTitle>
+                <CardTitle className="text-base">
+                  What {digest.totalReviews} customers say
+                </CardTitle>
               </CardHeader>
               <CardContent className="flex flex-col gap-3">
-                <p className="text-sm text-muted-foreground">{digest.summary}</p>
+                <p className="text-sm text-muted-foreground">
+                  {digest.summary}
+                </p>
                 {digest.highlights.length > 0 && (
                   <div className="flex flex-wrap gap-2">
                     {digest.highlights.map((tag) => (
@@ -317,16 +375,23 @@ export default function WorkerDetailPage() {
               </CardHeader>
               <CardContent className="flex flex-col gap-5">
                 {worker.recentReviews.map((review) => (
-                  <div key={review.id} className="border-t border-border pt-4 first:border-t-0 first:pt-0">
+                  <div
+                    key={review.id}
+                    className="border-t border-border pt-4 first:border-t-0 first:pt-0"
+                  >
                     <div className="flex items-center justify-between gap-3">
-                      <span className="text-sm font-medium">{review.authorName}</span>
+                      <span className="text-sm font-medium">
+                        {review.authorName}
+                      </span>
                       <span className="flex items-center gap-1 text-sm">
                         <Star className="h-3.5 w-3.5 fill-chart-3 text-chart-3" />
                         {review.rating.toFixed(1)}
                       </span>
                     </div>
                     {review.comment && (
-                      <p className="mt-1.5 text-sm text-muted-foreground">{review.comment}</p>
+                      <p className="mt-1.5 text-sm text-muted-foreground">
+                        {review.comment}
+                      </p>
                     )}
                   </div>
                 ))}
@@ -338,12 +403,18 @@ export default function WorkerDetailPage() {
         <Card className="rounded-2xl border-border/70 shadow-sm lg:sticky lg:top-24 lg:col-span-2">
           <CardContent className="flex flex-col gap-6 p-6">
             <div className="rounded-xl bg-primary/[0.06] p-4">
-              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Starting rate</p>
+              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                Starting rate
+              </p>
               <div className="mt-1 flex items-baseline gap-2">
-              <span className="text-2xl font-semibold">
-                {worker.hourlyRate != null ? `₹${Math.round(worker.hourlyRate)}` : 'Rate on request'}
-              </span>
-              {worker.hourlyRate != null && <span className="text-muted-foreground">/ hour</span>}
+                <span className="text-2xl font-semibold">
+                  {worker.hourlyRate != null
+                    ? `₹${Math.round(worker.hourlyRate)}`
+                    : 'Rate on request'}
+                </span>
+                {worker.hourlyRate != null && (
+                  <span className="text-muted-foreground">/ hour</span>
+                )}
               </div>
             </div>
             <div className="flex flex-col gap-2 text-sm">
@@ -361,7 +432,9 @@ export default function WorkerDetailPage() {
                   <MapPin className="h-3.5 w-3.5" />
                   {location.city}
                   {location.state ? `, ${location.state}` : ''}
-                  {worker.serviceRadius ? ` · Serves within ${worker.serviceRadius} km` : ''}
+                  {worker.serviceRadius
+                    ? ` · Serves within ${worker.serviceRadius} km`
+                    : ''}
                 </p>
               )}
               {!location?.city && worker.serviceRadius ? (
@@ -378,17 +451,30 @@ export default function WorkerDetailPage() {
                   {worker.user.firstName} is currently marked unavailable
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  You can still send a request, or find an available pro right away:
+                  You can still send a request, or find an available pro right
+                  away:
                 </p>
                 <div className="mt-2.5 flex flex-wrap gap-2">
                   <Link
-                    href={primary?.slug ? `/workers?profession=${encodeURIComponent(primary.slug)}` : '/workers'}
+                    href={
+                      primary?.slug
+                        ? `/workers?profession=${encodeURIComponent(
+                            primary.slug,
+                          )}`
+                        : '/workers'
+                    }
                     className="inline-flex h-8 items-center rounded-lg border border-border bg-background px-2.5 text-xs font-medium hover:bg-muted"
                   >
                     Browse similar pros
                   </Link>
                   <Link
-                    href={primary?.id ? `/requests/new?profession=${encodeURIComponent(primary.id)}` : '/requests/new'}
+                    href={
+                      primary?.id
+                        ? `/requests/new?profession=${encodeURIComponent(
+                            primary.id,
+                          )}`
+                        : '/requests/new'
+                    }
                     className="inline-flex h-8 items-center rounded-lg bg-primary px-2.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
                   >
                     Post open request
@@ -400,7 +486,9 @@ export default function WorkerDetailPage() {
             <Separator />
 
             <div className="flex flex-col gap-4">
-              <h2 className="flex items-center gap-2 font-semibold"><Clock3 className="size-4 text-primary" /> Check availability</h2>
+              <h2 className="flex items-center gap-2 font-semibold">
+                <Clock3 className="size-4 text-primary" /> Check availability
+              </h2>
               <Calendar
                 selected={selectedDate}
                 minDate={new Date()}
@@ -412,19 +500,30 @@ export default function WorkerDetailPage() {
                 }}
               />
               <div>
-                <label htmlFor="worker-time-slot" className="mb-1.5 block text-xs font-medium text-muted-foreground">
+                <label
+                  htmlFor="worker-time-slot"
+                  className="mb-1.5 block text-xs font-medium text-muted-foreground"
+                >
                   Choose a preferred time
                 </label>
                 <Select
                   id="worker-time-slot"
                   value={selectedSlot ?? ''}
-                  onChange={(event) => setSelectedSlot(event.target.value || null)}
-                  placeholder={selectedDaySlots.length > 0 ? 'Select an available time' : 'Select a time'}
+                  onChange={(event) =>
+                    setSelectedSlot(event.target.value || null)
+                  }
+                  placeholder={
+                    selectedDaySlots.length > 0
+                      ? 'Select an available time'
+                      : 'Select a time'
+                  }
                   className="h-11 rounded-xl px-3.5 pr-9"
                   options={[
                     ...selectedDaySlots.map((slot) => ({
                       value: `${slot.dayOfWeek}-${slot.startTime}`,
-                      label: `${formatTime(slot.startTime)} – ${formatTime(slot.endTime)}`,
+                      label: `${formatTime(slot.startTime)} – ${formatTime(
+                        slot.endTime,
+                      )}`,
                     })),
                     { value: 'custom', label: 'Custom time…' },
                   ]}
@@ -432,7 +531,10 @@ export default function WorkerDetailPage() {
               </div>
               {selectedSlot === 'custom' && (
                 <div>
-                  <label htmlFor="worker-custom-time" className="mb-1.5 block text-xs font-medium text-muted-foreground">
+                  <label
+                    htmlFor="worker-custom-time"
+                    className="mb-1.5 block text-xs font-medium text-muted-foreground"
+                  >
                     Your preferred time
                   </label>
                   <Select
@@ -444,7 +546,9 @@ export default function WorkerDetailPage() {
                     options={Array.from({ length: 48 }, (_, i) => {
                       const hour = Math.floor(i / 2);
                       const minute = i % 2 === 0 ? 0 : 30;
-                      const value = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+                      const value = `${String(hour).padStart(2, '0')}:${String(
+                        minute,
+                      ).padStart(2, '0')}`;
                       return { value, label: formatTime(value) };
                     })}
                   />
@@ -517,7 +621,10 @@ export default function WorkerDetailPage() {
             </Button>
           </a>
         ) : (
-          <Link href={`/auth?return=/worker/${worker.id}`} aria-label="Sign in to call">
+          <Link
+            href={`/auth?return=/worker/${worker.id}`}
+            aria-label="Sign in to call"
+          >
             <Button variant="secondary" size="icon" className="size-11">
               <Phone className="size-5" />
             </Button>

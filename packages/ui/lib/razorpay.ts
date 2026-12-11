@@ -59,7 +59,9 @@ export async function openRazorpayCheckout(
 ): Promise<RazorpayPayment | null> {
   const loaded = await loadCheckoutScript();
   if (!loaded || !window.Razorpay) {
-    throw new Error('Could not load the payment window. Check your connection and try again.');
+    throw new Error(
+      'Could not load the payment window. Check your connection and try again.',
+    );
   }
 
   const Razorpay = window.Razorpay;
@@ -81,7 +83,8 @@ export async function openRazorpayCheckout(
     checkout.on('payment.failed', (response) => {
       reject(
         new Error(
-          response?.error?.description || 'The payment failed. Please try again.',
+          response?.error?.description ||
+            'The payment failed. Please try again.',
         ),
       );
     });

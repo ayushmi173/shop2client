@@ -38,7 +38,10 @@ export function Logo({
   };
 
   return (
-    <Link href="/" className={cn('flex items-center', sizeConfig.gap, className)}>
+    <Link
+      href="/"
+      className={cn('flex items-center', sizeConfig.gap, className)}
+    >
       {/* Logo Icon */}
       <div className={cn('relative', sizeConfig.icon)}>
         <svg
@@ -49,35 +52,47 @@ export function Logo({
         >
           {/* Background Circle with Gradient */}
           <defs>
-            <linearGradient id="logoGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+            <linearGradient
+              id="logoGradient"
+              x1="0%"
+              y1="0%"
+              x2="100%"
+              y2="100%"
+            >
               <stop offset="0%" stopColor="#818CF8" />
               <stop offset="50%" stopColor="#A78BFA" />
               <stop offset="100%" stopColor="#C4B5FD" />
             </linearGradient>
-            <linearGradient id="accentGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+            <linearGradient
+              id="accentGradient"
+              x1="0%"
+              y1="0%"
+              x2="100%"
+              y2="100%"
+            >
               <stop offset="0%" stopColor="#34D399" />
               <stop offset="100%" stopColor="#6EE7B7" />
             </linearGradient>
           </defs>
-          
+
           {/* Main Circle */}
           <circle cx="24" cy="24" r="22" fill="url(#logoGradient)" />
-          
+
           {/* Location Pin Shape */}
           <path
             d="M24 8C17.4 8 12 13.4 12 20C12 28.5 24 40 24 40C24 40 36 28.5 36 20C36 13.4 30.6 8 24 8Z"
             fill="white"
             fillOpacity="0.95"
           />
-          
+
           {/* Inner Circle (Person/Worker symbol) */}
           <circle cx="24" cy="19" r="5" fill="url(#logoGradient)" />
-          
+
           {/* Connection dots */}
           <circle cx="18" cy="26" r="2" fill="url(#accentGradient)" />
           <circle cx="30" cy="26" r="2" fill="url(#accentGradient)" />
           <circle cx="24" cy="30" r="2" fill="url(#accentGradient)" />
-          
+
           {/* Connection lines */}
           <path
             d="M18 26L24 30L30 26"
@@ -110,7 +125,13 @@ export function LogoIcon({ className }: { className?: string }) {
       className={cn('w-8 h-8', className)}
     >
       <defs>
-        <linearGradient id="logoGradientIcon" x1="0%" y1="0%" x2="100%" y2="100%">
+        <linearGradient
+          id="logoGradientIcon"
+          x1="0%"
+          y1="0%"
+          x2="100%"
+          y2="100%"
+        >
           <stop offset="0%" stopColor="#818CF8" />
           <stop offset="100%" stopColor="#C4B5FD" />
         </linearGradient>

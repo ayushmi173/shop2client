@@ -11,7 +11,12 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme/colors';
-import { spacing, borderRadius, fontSize, fontWeight } from '../../theme/spacing';
+import {
+  spacing,
+  borderRadius,
+  fontSize,
+  fontWeight,
+} from '../../theme/spacing';
 
 interface AuthInputProps extends TextInputProps {
   label: string;
@@ -104,7 +109,8 @@ export const AuthInput: React.FC<AuthInputProps> = ({
               top: labelTop,
               fontSize: labelFontSize,
               color: error ? colors.error[500] : labelColor,
-              backgroundColor: isFocused || hasValue ? colors.white : 'transparent',
+              backgroundColor:
+                isFocused || hasValue ? colors.white : 'transparent',
             },
           ]}
         >

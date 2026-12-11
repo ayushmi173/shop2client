@@ -105,7 +105,7 @@ export class RedisService implements OnModuleDestroy {
     windowSeconds: number,
   ): Promise<{ allowed: boolean; remaining: number; resetIn: number }> {
     const current = await this.client.incr(key);
-    
+
     if (current === 1) {
       await this.client.expire(key, windowSeconds);
     }
@@ -162,11 +162,20 @@ export class RedisService implements OnModuleDestroy {
     radiusKm: number,
     limit?: number,
   ): Promise<string[]> {
-    const args: (string | number)[] = [key, longitude.toString(), latitude.toString(), radiusKm.toString(), 'km', 'ASC'];
+    const args: (string | number)[] = [
+      key,
+      longitude.toString(),
+      latitude.toString(),
+      radiusKm.toString(),
+      'km',
+      'ASC',
+    ];
     if (limit) {
       args.push('COUNT', limit.toString());
     }
-    return this.client.georadius(...args as [string, number, number, number, 'km']) as Promise<string[]>;
+    return this.client.georadius(
+      ...(args as [string, number, number, number, 'km']),
+    ) as Promise<string[]>;
   }
 
   async geoRemove(key: string, member: string): Promise<void> {

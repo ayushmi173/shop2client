@@ -30,7 +30,10 @@ interface SpinnerProps {
   fullScreen?: boolean;
 }
 
-const SIZE_CONFIG: Record<SpinnerSize, { size: 'small' | 'large'; style: ViewStyle }> = {
+const SIZE_CONFIG: Record<
+  SpinnerSize,
+  { size: 'small' | 'large'; style: ViewStyle }
+> = {
   sm: { size: 'small', style: { width: 24, height: 24 } },
   md: { size: 'large', style: { width: 36, height: 36 } },
   lg: { size: 'large', style: { width: 48, height: 48 } },
@@ -72,8 +75,8 @@ export function Spinner({
   const container = overlay
     ? overlayContainer
     : fullScreen
-      ? pageContainer
-      : baseContainer;
+    ? pageContainer
+    : baseContainer;
 
   return (
     <View style={[container, containerStyle]}>

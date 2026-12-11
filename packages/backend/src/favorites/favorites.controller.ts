@@ -11,9 +11,20 @@ import {
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
+import {
+  ApiTags,
+  ApiOperation,
+  ApiResponse,
+  ApiBearerAuth,
+} from '@nestjs/swagger';
 import { z } from 'zod';
-import { FavoritesService, AddFavoriteSchema, UpdateFavoriteSchema, AddFavoriteDto, UpdateFavoriteDto } from './favorites.service';
+import {
+  FavoritesService,
+  AddFavoriteSchema,
+  UpdateFavoriteSchema,
+  AddFavoriteDto,
+  UpdateFavoriteDto,
+} from './favorites.service';
 
 const SyncFavoritesSchema = z.object({
   workerIds: z.array(z.string().uuid()).max(100),
@@ -78,7 +89,10 @@ export class FavoritesController {
     @CurrentUser() user: User,
     @Param('workerId') workerId: string,
   ) {
-    const isFavorite = await this.favoritesService.isFavorite(user.id, workerId);
+    const isFavorite = await this.favoritesService.isFavorite(
+      user.id,
+      workerId,
+    );
     return {
       success: true,
       data: { isFavorite },
@@ -93,7 +107,11 @@ export class FavoritesController {
     @Param('workerId') workerId: string,
     @Body(ZodValidate(UpdateFavoriteSchema)) dto: UpdateFavoriteDto,
   ) {
-    const result = await this.favoritesService.updateFavorite(user.id, workerId, dto);
+    const result = await this.favoritesService.updateFavorite(
+      user.id,
+      workerId,
+      dto,
+    );
     return {
       success: true,
       message: 'Favorite updated',
@@ -124,7 +142,10 @@ export class FavoritesController {
     @CurrentUser() user: User,
     @Body(ZodValidate(SyncFavoritesSchema)) body: { workerIds: string[] },
   ) {
-    const result = await this.favoritesService.syncFavorites(user.id, body.workerIds);
+    const result = await this.favoritesService.syncFavorites(
+      user.id,
+      body.workerIds,
+    );
     return {
       success: true,
       message: 'Favorites synced',

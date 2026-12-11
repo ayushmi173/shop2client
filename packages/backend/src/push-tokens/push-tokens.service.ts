@@ -1,4 +1,8 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma';
 import { createLogger } from '../common/logger/app-logger';
 import { Trace } from '../common/logger/trace.decorator';
@@ -18,7 +22,9 @@ export class PushTokenService {
       update: { userId, platform, isActive: true, updatedAt: new Date() },
       create: { userId, token, platform, isActive: true },
     });
-    this.logger.log(`Push token registered/refreshed for user ${userId} (${platform})`);
+    this.logger.log(
+      `Push token registered/refreshed for user ${userId} (${platform})`,
+    );
     return record;
   }
 

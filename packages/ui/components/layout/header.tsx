@@ -71,7 +71,9 @@ export function Header() {
     let cancelled = false;
     const load = async () => {
       try {
-        const response = await api.get<{ count: number }>('/api/v1/notifications/unread-count');
+        const response = await api.get<{ count: number }>(
+          '/api/v1/notifications/unread-count',
+        );
         if (!cancelled) setUnreadCount(response.data?.count ?? 0);
       } catch {
         // Badge is non-critical.
@@ -97,7 +99,10 @@ export function Header() {
             const { value, done } = await reader.read();
             if (done) break;
             const chunk = decoder.decode(value, { stream: true });
-            if (chunk.includes('event: notification') || chunk.includes('event: message')) {
+            if (
+              chunk.includes('event: notification') ||
+              chunk.includes('event: message')
+            ) {
               void load();
             }
           }
@@ -115,42 +120,56 @@ export function Header() {
   }, [isAuthenticated, pathname]);
 
   const isActive = (href: string) =>
-    href === '/workers' ? pathname === '/workers' || pathname.startsWith('/worker/') : pathname === href;
+    href === '/workers'
+      ? pathname === '/workers' || pathname.startsWith('/worker/')
+      : pathname === href;
 
   return (
     <>
       <header className="w-full border-b border-border bg-background">
         <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between px-4 sm:px-8">
-          <Logo href={isAdmin ? '/admin' : isWorker ? '/worker/dashboard' : '/'} />
+          <Logo
+            href={isAdmin ? '/admin' : isWorker ? '/worker/dashboard' : '/'}
+          />
 
           {!isAdmin && (
-          <nav aria-label="Main navigation" className="hidden items-center gap-7 lg:flex">
-            {navItems.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                aria-current={isActive(item.href) ? 'page' : undefined}
-                className={cn(
-                  'text-sm font-medium transition-colors hover:text-primary',
-                  isActive(item.href) ? 'text-primary' : 'text-muted-foreground',
-                )}
-              >
-                {item.label}
-              </Link>
-            ))}
-          </nav>
+            <nav
+              aria-label="Main navigation"
+              className="hidden items-center gap-7 lg:flex"
+            >
+              {navItems.map((item) => (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  aria-current={isActive(item.href) ? 'page' : undefined}
+                  className={cn(
+                    'text-sm font-medium transition-colors hover:text-primary',
+                    isActive(item.href)
+                      ? 'text-primary'
+                      : 'text-muted-foreground',
+                  )}
+                >
+                  {item.label}
+                </Link>
+              ))}
+            </nav>
           )}
 
           <div className="hidden items-center gap-5 lg:flex">
             {!isAdmin && (
-              <div aria-label="Language" className="flex items-center rounded-md border border-border p-1">
+              <div
+                aria-label="Language"
+                className="flex items-center rounded-md border border-border p-1"
+              >
                 <button
                   type="button"
                   aria-pressed={language === 'en'}
                   onClick={() => setLanguage('en')}
                   className={cn(
                     'rounded-sm px-2 py-1 text-xs font-medium transition-colors',
-                    language === 'en' ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:text-foreground',
+                    language === 'en'
+                      ? 'bg-primary/10 text-primary'
+                      : 'text-muted-foreground hover:text-foreground',
                   )}
                 >
                   English
@@ -161,7 +180,9 @@ export function Header() {
                   onClick={() => setLanguage('hi')}
                   className={cn(
                     'rounded-sm px-2 py-1 text-xs font-medium transition-colors',
-                    language === 'hi' ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:text-foreground',
+                    language === 'hi'
+                      ? 'bg-primary/10 text-primary'
+                      : 'text-muted-foreground hover:text-foreground',
                   )}
                 >
                   हिन्दी
@@ -180,13 +201,15 @@ export function Header() {
                     Admin console
                   </Link>
                 )}
-                {!isAdmin && <Link
-                  href="/messages"
-                  aria-label="Messages"
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-                >
-                  <MessageSquare className="h-4 w-4" />
-                </Link>}
+                {!isAdmin && (
+                  <Link
+                    href="/messages"
+                    aria-label="Messages"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+                  >
+                    <MessageSquare className="h-4 w-4" />
+                  </Link>
+                )}
                 <Link
                   href="/notifications"
                   aria-label="Notifications"
@@ -206,14 +229,25 @@ export function Header() {
                 >
                   <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-primary/10 text-sm font-semibold text-primary">
                     {user?.avatarUrl ? (
-                      <img src={user.avatarUrl} alt="" className="size-full object-cover" />
+                      <img
+                        src={user.avatarUrl}
+                        alt=""
+                        className="size-full object-cover"
+                      />
                     ) : (
-                      user?.firstName?.[0]?.toUpperCase() || <User className="size-4" />
+                      user?.firstName?.[0]?.toUpperCase() || (
+                        <User className="size-4" />
+                      )
                     )}
                   </span>
                   <span className="hidden xl:inline">{user?.firstName}</span>
                 </Link>
-                <Button variant="ghost" size="icon" aria-label="Log out" onClick={() => logout()}>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Log out"
+                  onClick={() => logout()}
+                >
                   <LogOut className="h-4 w-4" />
                 </Button>
               </>
@@ -239,7 +273,9 @@ export function Header() {
             {isAuthenticated && (
               <Link
                 href={isAdmin ? '/admin' : '/profile'}
-                aria-label={isAdmin ? 'Open admin console' : 'Open your profile'}
+                aria-label={
+                  isAdmin ? 'Open admin console' : 'Open your profile'
+                }
                 title={isAdmin ? 'Admin console' : 'Profile'}
                 className="inline-flex size-9 items-center justify-center overflow-hidden rounded-full border border-border bg-primary/10 text-sm font-semibold text-primary transition-colors hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
@@ -250,7 +286,9 @@ export function Header() {
                     className="size-full object-cover"
                   />
                 ) : (
-                  user?.firstName?.[0]?.toUpperCase() || <User className="size-4" />
+                  user?.firstName?.[0]?.toUpperCase() || (
+                    <User className="size-4" />
+                  )
                 )}
               </Link>
             )}
@@ -261,7 +299,11 @@ export function Header() {
               aria-expanded={mobileMenuOpen}
               onClick={() => setMobileMenuOpen((open) => !open)}
             >
-              {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+              {mobileMenuOpen ? (
+                <X className="h-5 w-5" />
+              ) : (
+                <Menu className="h-5 w-5" />
+              )}
             </Button>
           </div>
         </div>
@@ -271,19 +313,22 @@ export function Header() {
         <div className="fixed inset-0 top-16 z-40 bg-background lg:hidden">
           <div className="flex h-full flex-col gap-6 overflow-y-auto px-6 py-6">
             <nav className="flex flex-col gap-1">
-              {!isAdmin && navItems.map((item) => (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  onClick={closeMobileMenu}
-                  className={cn(
-                    'rounded-lg px-3 py-2.5 text-base font-medium',
-                    isActive(item.href) ? 'bg-primary/10 text-primary' : 'text-foreground hover:bg-muted',
-                  )}
-                >
-                  {item.label}
-                </Link>
-              ))}
+              {!isAdmin &&
+                navItems.map((item) => (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={closeMobileMenu}
+                    className={cn(
+                      'rounded-lg px-3 py-2.5 text-base font-medium',
+                      isActive(item.href)
+                        ? 'bg-primary/10 text-primary'
+                        : 'text-foreground hover:bg-muted',
+                    )}
+                  >
+                    {item.label}
+                  </Link>
+                ))}
             </nav>
 
             {isAuthenticated ? (
@@ -307,35 +352,40 @@ export function Header() {
                       Notifications
                     </Link>
                   </>
-                ) : user?.role === 'WORKER' && (
+                ) : (
+                  user?.role === 'WORKER' && (
+                    <Link
+                      href="/worker/dashboard"
+                      onClick={closeMobileMenu}
+                      className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-base font-medium hover:bg-muted"
+                    >
+                      <LayoutDashboard className="h-5 w-5" />
+                      Worker dashboard
+                    </Link>
+                  )
+                )}
+                {!isAdmin && (
                   <Link
-                    href="/worker/dashboard"
+                    href="/messages"
                     onClick={closeMobileMenu}
                     className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-base font-medium hover:bg-muted"
                   >
-                    <LayoutDashboard className="h-5 w-5" />
-                    Worker dashboard
+                    <MessageSquare className="h-5 w-5" />
+                    Messages
                   </Link>
                 )}
-                {!isAdmin && <Link
-                  href="/messages"
-                  onClick={closeMobileMenu}
-                  className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-base font-medium hover:bg-muted"
-                >
-                  <MessageSquare className="h-5 w-5" />
-                  Messages
-                </Link>}
-                {!isAdmin && accountItems.map((item) => (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    onClick={closeMobileMenu}
-                    className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-base font-medium hover:bg-muted"
-                  >
-                    <item.icon className="h-5 w-5" />
-                    {item.label}
-                  </Link>
-                ))}
+                {!isAdmin &&
+                  accountItems.map((item) => (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={closeMobileMenu}
+                      className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-base font-medium hover:bg-muted"
+                    >
+                      <item.icon className="h-5 w-5" />
+                      {item.label}
+                    </Link>
+                  ))}
                 <Button
                   variant="ghost"
                   className="justify-start gap-2 px-3 text-destructive hover:bg-destructive/10 hover:text-destructive"
@@ -372,7 +422,9 @@ export function Header() {
               <button
                 type="button"
                 onClick={() => setLanguage('en')}
-                className={cn(language === 'en' && 'font-semibold text-primary')}
+                className={cn(
+                  language === 'en' && 'font-semibold text-primary',
+                )}
               >
                 English
               </button>
@@ -380,7 +432,9 @@ export function Header() {
               <button
                 type="button"
                 onClick={() => setLanguage('hi')}
-                className={cn(language === 'hi' && 'font-semibold text-primary')}
+                className={cn(
+                  language === 'hi' && 'font-semibold text-primary',
+                )}
               >
                 हिन्दी
               </button>

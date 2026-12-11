@@ -1,5 +1,14 @@
 import React from 'react';
-import { Alert, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  Alert,
+  Linking,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -7,7 +16,12 @@ import { Button, Input, Card } from '../src/components/ui';
 import { api } from '../src/lib/api';
 import { useAuthStore } from '../src/stores/auth';
 import { colors } from '../src/theme/colors';
-import { spacing, fontSize, fontWeight, borderRadius } from '../src/theme/spacing';
+import {
+  spacing,
+  fontSize,
+  fontWeight,
+  borderRadius,
+} from '../src/theme/spacing';
 
 const FAQ_ITEMS = [
   {
@@ -44,24 +58,35 @@ export default function SupportCenterScreen() {
 
   const submitSupportRequest = async () => {
     if (details.trim().length < 10) {
-      Alert.alert('More details needed', 'Please describe your issue in at least 10 characters.');
+      Alert.alert(
+        'More details needed',
+        'Please describe your issue in at least 10 characters.',
+      );
       return;
     }
     setIsLoading(true);
     try {
-      const response = await api.post<{ ticketId: string }>('/support/tickets', {
-        name: user?.firstName || 'Mobile user',
-        contact: user?.phone || user?.email || 'in-app',
-        topic: category.trim() || 'General',
-        message: details.trim(),
-      });
+      const response = await api.post<{ ticketId: string }>(
+        '/support/tickets',
+        {
+          name: user?.firstName || 'Mobile user',
+          contact: user?.phone || user?.email || 'in-app',
+          topic: category.trim() || 'General',
+          message: details.trim(),
+        },
+      );
       setDetails('');
       Alert.alert(
         'Request received',
-        `Ticket ${response.data?.ticketId ?? ''} has been logged. Our support team will follow up.`,
+        `Ticket ${
+          response.data?.ticketId ?? ''
+        } has been logged. Our support team will follow up.`,
       );
     } catch (error: any) {
-      Alert.alert('Could not send request', error?.error?.message || 'Please try again.');
+      Alert.alert(
+        'Could not send request',
+        error?.error?.message || 'Please try again.',
+      );
     } finally {
       setIsLoading(false);
     }
@@ -78,13 +103,22 @@ export default function SupportCenterScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.content}
+      >
         <View style={styles.headerBar}>
           <Pressable
             style={styles.backButton}
-            onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+            onPress={() =>
+              router.canGoBack() ? router.back() : router.replace('/')
+            }
           >
-            <Ionicons name="chevron-back-outline" size={20} color={colors.primary[600]} />
+            <Ionicons
+              name="chevron-back-outline"
+              size={20}
+              color={colors.primary[600]}
+            />
             <Text style={styles.backText}>Back</Text>
           </Pressable>
           <Text style={styles.headerTitle}>Support</Text>
@@ -114,9 +148,7 @@ export default function SupportCenterScreen() {
                 style={styles.accordionTrigger}
                 onPress={() => toggleItem(index)}
               >
-                <Text style={styles.accordionQuestion}>
-                  {item.question}
-                </Text>
+                <Text style={styles.accordionQuestion}>{item.question}</Text>
                 <Ionicons
                   name={
                     expanded.has(index)
@@ -145,7 +177,9 @@ export default function SupportCenterScreen() {
                 variant="primary"
                 size="sm"
                 fullWidth
-                onPress={() => void Linking.openURL('mailto:support@mistripe.com')}
+                onPress={() =>
+                  void Linking.openURL('mailto:support@mistripe.com')
+                }
               />
               <Button
                 title="Emergency 112"

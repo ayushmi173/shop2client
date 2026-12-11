@@ -12,7 +12,12 @@
       "root": "packages/ui",
       "framework": "nextjs",
       "bindings": [
-        { "type": "service", "service": "backend", "format": "url", "env": "BACKEND_URL" }
+        {
+          "type": "service",
+          "service": "backend",
+          "format": "url",
+          "env": "BACKEND_URL"
+        }
       ]
     }
   },

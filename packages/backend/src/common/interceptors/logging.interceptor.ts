@@ -38,7 +38,9 @@ export class LoggingInterceptor implements NestInterceptor {
 
     const method = request.method;
     const path = (request.originalUrl ?? request.url ?? '').split('?')[0];
-    const handler = `${context.getClass()?.name ?? 'Unknown'}.${context.getHandler()?.name ?? 'handler'}`;
+    const handler = `${context.getClass()?.name ?? 'Unknown'}.${
+      context.getHandler()?.name ?? 'handler'
+    }`;
 
     this.logger.log(`▶ ${method} ${path} → ${handler}`);
 
@@ -57,7 +59,11 @@ export class LoggingInterceptor implements NestInterceptor {
     );
   }
 
-  private formatLine(request: LoggedRequest, status: number, durationMs: number): string {
+  private formatLine(
+    request: LoggedRequest,
+    status: number,
+    durationMs: number,
+  ): string {
     const method = request.method;
     const path = (request.originalUrl ?? request.url ?? '').split('?')[0];
     const user = request.user?.id

@@ -17,7 +17,11 @@ import { cn } from '@/lib/utils';
 import { compressImageFile } from '@/lib/image-compress';
 
 interface AadhaarUploadProps {
-  onUpload: (data: { frontImage: string; backImage?: string; aadhaarNumber?: string }) => void;
+  onUpload: (data: {
+    frontImage: string;
+    backImage?: string;
+    aadhaarNumber?: string;
+  }) => void;
   frontImage?: string | null;
   backImage?: string | null;
   aadhaarNumber?: string;
@@ -31,13 +35,19 @@ export function AadhaarUpload({
   aadhaarNumber: initialNumber,
   className,
 }: AadhaarUploadProps) {
-  const [frontImage, setFrontImage] = useState<string | null>(initialFront || null);
+  const [frontImage, setFrontImage] = useState<string | null>(
+    initialFront || null,
+  );
 
-  const [backImage, setBackImage] = useState<string | null>(initialBack || null);
+  const [backImage, setBackImage] = useState<string | null>(
+    initialBack || null,
+  );
   const [aadhaarNumber, setAadhaarNumber] = useState(initialNumber || '');
   const [showNumber, setShowNumber] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [activeUpload, setActiveUpload] = useState<'front' | 'back' | null>(null);
+  const [activeUpload, setActiveUpload] = useState<'front' | 'back' | null>(
+    null,
+  );
   const [saved, setSaved] = useState(Boolean(initialFront));
 
   // Existing documents load asynchronously after this component mounts, so
@@ -79,7 +89,11 @@ export function AadhaarUpload({
   const markDirty = () => {
     if (!saved) return;
     setSaved(false);
-    onUpload({ frontImage: '', backImage: undefined, aadhaarNumber: undefined });
+    onUpload({
+      frontImage: '',
+      backImage: undefined,
+      aadhaarNumber: undefined,
+    });
   };
 
   const handleSave = () => {
@@ -115,7 +129,7 @@ export function AadhaarUpload({
 
   const handleFileSelect = async (
     e: React.ChangeEvent<HTMLInputElement>,
-    side: 'front' | 'back'
+    side: 'front' | 'back',
   ) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -159,13 +173,19 @@ export function AadhaarUpload({
 
     setFrontImage(nextFront);
     setBackImage(nextBack);
-    if (side === 'front' && frontInputRef.current) frontInputRef.current.value = '';
-    if (side === 'back' && backInputRef.current) backInputRef.current.value = '';
+    if (side === 'front' && frontInputRef.current)
+      frontInputRef.current.value = '';
+    if (side === 'back' && backInputRef.current)
+      backInputRef.current.value = '';
 
     // Removing an image must invalidate the document state so the parent form
     // cannot continue without a valid Aadhaar front image.
     setSaved(false);
-    onUpload({ frontImage: nextFront || '', backImage: nextBack || undefined, aadhaarNumber: aadhaarNumber.replace(/\s/g, '') || undefined });
+    onUpload({
+      frontImage: nextFront || '',
+      backImage: nextBack || undefined,
+      aadhaarNumber: aadhaarNumber.replace(/\s/g, '') || undefined,
+    });
   };
 
   return (
@@ -174,10 +194,12 @@ export function AadhaarUpload({
       <div className="bg-blue-50 border border-blue-100 rounded-xl p-4 flex gap-3">
         <Shield className="w-5 h-5 text-blue-500 flex-shrink-0 mt-0.5" />
         <div>
-          <p className="text-sm font-medium text-blue-900">Why we need your Aadhaar?</p>
+          <p className="text-sm font-medium text-blue-900">
+            Why we need your Aadhaar?
+          </p>
           <p className="text-xs text-blue-700 mt-1">
-            Aadhaar verification helps us verify your identity and build trust with customers.
-            Your information is encrypted and securely stored.
+            Aadhaar verification helps us verify your identity and build trust
+            with customers. Your information is encrypted and securely stored.
           </p>
         </div>
       </div>
@@ -187,14 +209,14 @@ export function AadhaarUpload({
         <label className="text-sm font-medium mb-2 block">
           Aadhaar Card - Front Side <span className="text-red-500">*</span>
         </label>
-        
+
         {!frontImage ? (
           <div
             onClick={() => frontInputRef.current?.click()}
             className={cn(
               'border-2 border-dashed rounded-xl p-8 text-center cursor-pointer transition-colors',
               'hover:border-primary hover:bg-primary/5',
-              activeUpload === 'front' && 'border-primary bg-primary/5'
+              activeUpload === 'front' && 'border-primary bg-primary/5',
             )}
           >
             <input
@@ -242,16 +264,17 @@ export function AadhaarUpload({
       {/* Back Side Upload (Optional) */}
       <div>
         <label className="text-sm font-medium mb-2 block">
-          Aadhaar Card - Back Side <span className="text-muted-foreground">(Optional)</span>
+          Aadhaar Card - Back Side{' '}
+          <span className="text-muted-foreground">(Optional)</span>
         </label>
-        
+
         {!backImage ? (
           <div
             onClick={() => backInputRef.current?.click()}
             className={cn(
               'border-2 border-dashed rounded-xl p-6 text-center cursor-pointer transition-colors',
               'hover:border-primary hover:bg-primary/5',
-              activeUpload === 'back' && 'border-primary bg-primary/5'
+              activeUpload === 'back' && 'border-primary bg-primary/5',
             )}
           >
             <input
@@ -303,7 +326,8 @@ export function AadhaarUpload({
       {/* Aadhaar Number Input (Optional) */}
       <div>
         <label className="text-sm font-medium mb-2 block">
-          Aadhaar Number <span className="text-muted-foreground">(Optional)</span>
+          Aadhaar Number{' '}
+          <span className="text-muted-foreground">(Optional)</span>
         </label>
         <div className="relative">
           <Input
@@ -319,7 +343,11 @@ export function AadhaarUpload({
             onClick={() => setShowNumber(!showNumber)}
             className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
           >
-            {showNumber ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+            {showNumber ? (
+              <EyeOff className="w-4 h-4" />
+            ) : (
+              <Eye className="w-4 h-4" />
+            )}
           </button>
         </div>
         <p className="text-xs text-muted-foreground mt-1">
@@ -338,7 +366,12 @@ export function AadhaarUpload({
           <CheckCircle className="w-4 h-4 mr-2" />
           Save Aadhaar Details
         </Button>
-        <p className={cn('text-xs', saved ? 'text-green-600' : 'text-muted-foreground')}>
+        <p
+          className={cn(
+            'text-xs',
+            saved ? 'text-green-600' : 'text-muted-foreground',
+          )}
+        >
           {saved ? 'Aadhaar details saved' : 'Not saved yet'}
         </p>
       </div>
@@ -350,7 +383,6 @@ export function AadhaarUpload({
           {error}
         </div>
       )}
-
     </div>
   );
 }

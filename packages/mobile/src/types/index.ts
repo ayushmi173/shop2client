@@ -102,7 +102,13 @@ export interface WorkerDetail extends WorkerListItem {
 // SERVICE REQUEST TYPES
 // ============================================
 
-export type RequestStatus = 'PENDING' | 'ACCEPTED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED' | 'REJECTED';
+export type RequestStatus =
+  | 'PENDING'
+  | 'ACCEPTED'
+  | 'IN_PROGRESS'
+  | 'COMPLETED'
+  | 'CANCELLED'
+  | 'REJECTED';
 export type UrgencyLevel = 'NORMAL' | 'URGENT' | 'EMERGENCY';
 
 export interface ServiceRequest {
@@ -168,7 +174,12 @@ export interface ServiceRequest {
   acceptedAt?: string | null;
   startedAt?: string | null;
   completedAt?: string | null;
-  statusHistory?: Array<{ status?: string; timestamp?: string; note?: string; event?: string }>;
+  statusHistory?: Array<{
+    status?: string;
+    timestamp?: string;
+    note?: string;
+    event?: string;
+  }>;
   createdAt: string;
   updatedAt: string;
 }

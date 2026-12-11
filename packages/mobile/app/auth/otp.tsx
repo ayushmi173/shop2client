@@ -17,7 +17,12 @@ import { BrandMark } from '../../src/components/layout/BrandMark';
 import { api } from '../../src/lib/api';
 import { useAuthStore } from '../../src/stores/auth';
 import { colors } from '../../src/theme/colors';
-import { spacing, fontSize, fontWeight, borderRadius } from '../../src/theme/spacing';
+import {
+  spacing,
+  fontSize,
+  fontWeight,
+  borderRadius,
+} from '../../src/theme/spacing';
 
 const OTP_LENGTH = 6;
 
@@ -36,7 +41,7 @@ export default function OTPScreen() {
   const [error, setError] = useState('');
   // Shown only when the API sends the code back (no live SMS provider).
   const [devOtp, setDevOtp] = useState(params.devOtp ?? '');
-  
+
   // React Native 0.88 exposes different web/native TextInput instance types;
   // the shared ref only needs the imperative focus method.
   const inputRefs = useRef<any[]>([]);
@@ -45,12 +50,12 @@ export default function OTPScreen() {
   useEffect(() => {
     // Focus first input on mount
     inputRefs.current[0]?.focus();
-    
+
     // Start resend timer
     const timer = setInterval(() => {
       setResendTimer((prev) => (prev > 0 ? prev - 1 : 0));
     }, 1000);
-    
+
     return () => clearInterval(timer);
   }, []);
 
@@ -102,12 +107,15 @@ export default function OTPScreen() {
           const firstName = parts[0];
           const lastName = parts.slice(1).join(' ') || undefined;
           try {
-            const completeRes = await api.post<{ user: any; tokens: any }>('/auth/register/complete', {
-              firstName,
-              lastName,
-              email: params.email?.trim() || undefined,
-              role: 'USER',
-            });
+            const completeRes = await api.post<{ user: any; tokens: any }>(
+              '/auth/register/complete',
+              {
+                firstName,
+                lastName,
+                email: params.email?.trim() || undefined,
+                role: 'USER',
+              },
+            );
             if (completeRes.data?.user) {
               useAuthStore.getState().setUser(completeRes.data.user);
             }
@@ -117,10 +125,15 @@ export default function OTPScreen() {
         }
         router.replace('/(tabs)');
       } else {
-        setError(result.message || 'Invalid or expired OTP. Please check the code and try again.');
+        setError(
+          result.message ||
+            'Invalid or expired OTP. Please check the code and try again.',
+        );
       }
     } catch (err: any) {
-      setError(err?.error?.message || 'Could not verify the code. Please try again.');
+      setError(
+        err?.error?.message || 'Could not verify the code. Please try again.',
+      );
     } finally {
       setIsLoading(false);
     }
@@ -128,7 +141,7 @@ export default function OTPScreen() {
 
   const handleResend = async () => {
     if (resendTimer > 0) return;
-    
+
     try {
       const phone = params.phone ? `+91${params.phone.replace(/\D/g, '')}` : '';
       const result = await sendOTP(phone);
@@ -151,7 +164,7 @@ export default function OTPScreen() {
     inputRefs.current[OTP_LENGTH - 1]?.focus();
   };
 
-  const maskedPhone = params.phone 
+  const maskedPhone = params.phone
     ? `+91 ${params.phone.slice(0, 2)}****${params.phone.slice(-2)}`
     : '+91 ********';
 
@@ -164,13 +177,23 @@ export default function OTPScreen() {
         <View style={styles.topBar}>
           <Pressable
             style={styles.backButton}
-            onPress={() => (router.canGoBack() ? router.back() : router.replace('/auth/login'))}
+            onPress={() =>
+              router.canGoBack() ? router.back() : router.replace('/auth/login')
+            }
             hitSlop={8}
           >
-            <Ionicons name="chevron-back" size={24} color={colors.text.primary} />
+            <Ionicons
+              name="chevron-back"
+              size={24}
+              color={colors.text.primary}
+            />
           </Pressable>
           <View style={styles.secureLabel}>
-            <Ionicons name="lock-closed-outline" size={14} color={colors.text.secondary} />
+            <Ionicons
+              name="lock-closed-outline"
+              size={14}
+              color={colors.text.secondary}
+            />
             <Text style={styles.secureText}>Secure verification</Text>
           </View>
         </View>
@@ -238,11 +261,14 @@ export default function OTPScreen() {
             <View style={styles.resendContainer}>
               {resendTimer > 0 ? (
                 <Text style={styles.resendTimerText}>
-                  Didn’t receive it? Resend in <Text style={styles.timerValue}>{resendTimer}s</Text>
+                  Didn’t receive it? Resend in{' '}
+                  <Text style={styles.timerValue}>{resendTimer}s</Text>
                 </Text>
               ) : (
                 <Pressable onPress={handleResend} hitSlop={8}>
-                  <Text style={styles.resendLink}>Resend verification code</Text>
+                  <Text style={styles.resendLink}>
+                    Resend verification code
+                  </Text>
                 </Pressable>
               )}
             </View>
@@ -254,7 +280,9 @@ export default function OTPScreen() {
               onPress={handleVerify}
               loading={isLoading}
             />
-            <Text style={styles.helperText}>Your number is only used to secure your account.</Text>
+            <Text style={styles.helperText}>
+              Your number is only used to secure your account.
+            </Text>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>

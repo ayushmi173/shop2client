@@ -58,7 +58,7 @@ const createShadow = (
   offsetY: number,
   blur: number,
   opacity: number,
-  elevation: number
+  elevation: number,
 ) => {
   if (Platform.OS === 'web') {
     return {
@@ -75,9 +75,7 @@ const createShadow = (
 };
 
 export const shadows = {
-  none: Platform.OS === 'web' 
-    ? { boxShadow: 'none' }
-    : { elevation: 0 },
+  none: Platform.OS === 'web' ? { boxShadow: 'none' } : { elevation: 0 },
   sm: createShadow(1, 2, 0.05, 1),
   md: createShadow(2, 4, 0.1, 3),
   lg: createShadow(4, 8, 0.15, 5),

@@ -74,27 +74,37 @@ export default function PrivacyPage() {
           <ChevronLeft className="size-5" />
           <span className="text-sm">Home</span>
         </Link>
-        <h1 className="absolute left-1/2 -translate-x-1/2 text-base font-semibold">Privacy</h1>
+        <h1 className="absolute left-1/2 -translate-x-1/2 text-base font-semibold">
+          Privacy
+        </h1>
         <span aria-hidden="true" className="w-16" />
       </header>
 
       <p className="text-sm font-semibold tracking-wider text-primary">LEGAL</p>
-      <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-4xl">Privacy policy</h1>
+      <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-4xl">
+        Privacy policy
+      </h1>
       <p className="mt-2 text-sm text-muted-foreground sm:text-base">
         Last updated 8 December 2026
       </p>
 
       <p className="mt-6 text-sm text-muted-foreground sm:text-base">
-        This policy explains what MistriPe collects, why we need it and the choices you have.
+        This policy explains what MistriPe collects, why we need it and the
+        choices you have.
       </p>
 
       <Card className="mt-6">
         <CardContent className="flex flex-col gap-6 py-2">
           {sections.map((section) => (
             <section key={section.title} className="flex flex-col gap-2">
-              <h2 className="text-base font-semibold sm:text-lg">{section.title}</h2>
+              <h2 className="text-base font-semibold sm:text-lg">
+                {section.title}
+              </h2>
               {section.body.map((paragraph) => (
-                <p key={paragraph} className="text-sm text-muted-foreground sm:text-base">
+                <p
+                  key={paragraph}
+                  className="text-sm text-muted-foreground sm:text-base"
+                >
                   {paragraph}
                 </p>
               ))}
@@ -105,7 +115,10 @@ export default function PrivacyPage() {
 
       <p className="mt-6 text-sm text-muted-foreground">
         Want to review or delete your data?{' '}
-        <Link href="/support" className="font-medium text-primary hover:underline">
+        <Link
+          href="/support"
+          className="font-medium text-primary hover:underline"
+        >
           Contact support
         </Link>
         .

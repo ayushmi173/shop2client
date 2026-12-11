@@ -30,19 +30,26 @@ export class NotificationChannelService {
         missing.push('MSG91_AUTH_KEY');
       }
       if (this.smsProvider === 'twilio') {
-        if (!this.config.get('TWILIO_ACCOUNT_SID')) missing.push('TWILIO_ACCOUNT_SID');
-        if (!this.config.get('TWILIO_AUTH_TOKEN')) missing.push('TWILIO_AUTH_TOKEN');
-        if (!this.config.get('TWILIO_PHONE_NUMBER')) missing.push('TWILIO_PHONE_NUMBER');
+        if (!this.config.get('TWILIO_ACCOUNT_SID'))
+          missing.push('TWILIO_ACCOUNT_SID');
+        if (!this.config.get('TWILIO_AUTH_TOKEN'))
+          missing.push('TWILIO_AUTH_TOKEN');
+        if (!this.config.get('TWILIO_PHONE_NUMBER'))
+          missing.push('TWILIO_PHONE_NUMBER');
       }
-      if (!this.config.get('WHATSAPP_ACCESS_TOKEN')) missing.push('WHATSAPP_ACCESS_TOKEN');
+      if (!this.config.get('WHATSAPP_ACCESS_TOKEN'))
+        missing.push('WHATSAPP_ACCESS_TOKEN');
       if (!this.config.get('WHATSAPP_PHONE_NUMBER_ID')) {
         missing.push('WHATSAPP_PHONE_NUMBER_ID');
       }
-      if (!this.config.get('EXPO_ACCESS_TOKEN')) missing.push('EXPO_ACCESS_TOKEN');
+      if (!this.config.get('EXPO_ACCESS_TOKEN'))
+        missing.push('EXPO_ACCESS_TOKEN');
 
       if (missing.length > 0) {
         throw new Error(
-          `Production notification providers are incomplete. Missing: ${missing.join(', ')}`,
+          `Production notification providers are incomplete. Missing: ${missing.join(
+            ', ',
+          )}`,
         );
       }
     }
@@ -55,7 +62,11 @@ export class NotificationChannelService {
   @Trace()
   async sendSms(dto: SendSmsDto): Promise<ChannelSendResult> {
     const rateLimitKey = `sms:ratelimit:${dto.phone}`;
-    const { allowed, resetIn } = await this.redis.checkRateLimit(rateLimitKey, 5, 60);
+    const { allowed, resetIn } = await this.redis.checkRateLimit(
+      rateLimitKey,
+      5,
+      60,
+    );
 
     if (!allowed) {
       throw new BadRequestException({
@@ -102,7 +113,9 @@ export class NotificationChannelService {
         error: 'SMS provider is not configured',
       };
     }
-    this.logger.log(`[MOCK SMS] To: ${dto.phone} | Type: ${dto.type} | Message: ${dto.message}`);
+    this.logger.log(
+      `[MOCK SMS] To: ${dto.phone} | Type: ${dto.type} | Message: ${dto.message}`,
+    );
     return { success: true, channel: 'SMS', provider: 'mock' };
   }
 
@@ -116,29 +129,47 @@ export class NotificationChannelService {
     }
 
     try {
-      const response = await fetch('https://api.msg91.com/api/v5/sms/send?country=91', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          authkey: authKey,
+      const response = await fetch(
+        'https://api.msg91.com/api/v5/sms/send?country=91',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            authkey: authKey,
+          },
+          body: JSON.stringify({
+            sender: senderId,
+            route: '4',
+            messages: [{ to: [dto.phone], text: dto.message }],
+          }),
         },
-        body: JSON.stringify({
-          sender: senderId,
-          route: '4',
-          messages: [{ to: [dto.phone], text: dto.message }],
-        }),
-      });
+      );
 
       const data = await response.json();
 
       if (data.type === 'success') {
-        return { success: true, channel: 'SMS', provider: 'msg91', providerMessageId: data.requestId };
+        return {
+          success: true,
+          channel: 'SMS',
+          provider: 'msg91',
+          providerMessageId: data.requestId,
+        };
       }
 
-      return { success: false, channel: 'SMS', provider: 'msg91', error: data.message || 'MSG91 API error' };
+      return {
+        success: false,
+        channel: 'SMS',
+        provider: 'msg91',
+        error: data.message || 'MSG91 API error',
+      };
     } catch (error) {
       this.logger.error('MSG91 SMS failed:', error);
-      return { success: false, channel: 'SMS', provider: 'msg91', error: error instanceof Error ? error.message : String(error) };
+      return {
+        success: false,
+        channel: 'SMS',
+        provider: 'msg91',
+        error: error instanceof Error ? error.message : String(error),
+      };
     }
   }
 
@@ -148,7 +179,9 @@ export class NotificationChannelService {
     const fromNumber = this.config.get('TWILIO_PHONE_NUMBER');
 
     if (!accountSid || !authToken || !fromNumber) {
-      this.logger.warn('Twilio credentials not configured, falling back to mock');
+      this.logger.warn(
+        'Twilio credentials not configured, falling back to mock',
+      );
       return this.sendViaMockSms(dto);
     }
 
@@ -159,22 +192,43 @@ export class NotificationChannelService {
           method: 'POST',
           headers: {
             'Content-Type': 'application/x-www-form-urlencoded',
-            Authorization: `Basic ${Buffer.from(`${accountSid}:${authToken}`).toString('base64')}`,
+            Authorization: `Basic ${Buffer.from(
+              `${accountSid}:${authToken}`,
+            ).toString('base64')}`,
           },
-          body: new URLSearchParams({ From: fromNumber, To: dto.phone, Body: dto.message }),
+          body: new URLSearchParams({
+            From: fromNumber,
+            To: dto.phone,
+            Body: dto.message,
+          }),
         },
       );
 
       const data = await response.json();
 
       if (response.ok) {
-        return { success: true, channel: 'SMS', provider: 'twilio', providerMessageId: data.sid };
+        return {
+          success: true,
+          channel: 'SMS',
+          provider: 'twilio',
+          providerMessageId: data.sid,
+        };
       }
 
-      return { success: false, channel: 'SMS', provider: 'twilio', error: data.message || 'Twilio API error' };
+      return {
+        success: false,
+        channel: 'SMS',
+        provider: 'twilio',
+        error: data.message || 'Twilio API error',
+      };
     } catch (error) {
       this.logger.error('Twilio SMS failed:', error);
-      return { success: false, channel: 'SMS', provider: 'twilio', error: error instanceof Error ? error.message : String(error) };
+      return {
+        success: false,
+        channel: 'SMS',
+        provider: 'twilio',
+        error: error instanceof Error ? error.message : String(error),
+      };
     }
   }
 
@@ -185,7 +239,11 @@ export class NotificationChannelService {
   @Trace()
   async sendWhatsApp(dto: SendWhatsAppDto): Promise<ChannelSendResult> {
     const rateLimitKey = `whatsapp:ratelimit:${dto.phone}`;
-    const { allowed, resetIn } = await this.redis.checkRateLimit(rateLimitKey, 5, 60);
+    const { allowed, resetIn } = await this.redis.checkRateLimit(
+      rateLimitKey,
+      5,
+      60,
+    );
 
     if (!allowed) {
       throw new BadRequestException({
@@ -200,9 +258,18 @@ export class NotificationChannelService {
     if (!accessToken || !phoneNumberId) {
       if (this.config.get('NODE_ENV') === 'production') {
         this.logger.error('WhatsApp provider is not configured in production');
-        return { success: false, channel: 'WHATSAPP', provider: 'mock', error: 'WhatsApp provider is not configured' };
+        return {
+          success: false,
+          channel: 'WHATSAPP',
+          provider: 'mock',
+          error: 'WhatsApp provider is not configured',
+        };
       }
-      this.logger.log(`[MOCK WHATSAPP] To: ${dto.phone} | Template: ${dto.templateName} | Params: ${dto.params.join(', ')}`);
+      this.logger.log(
+        `[MOCK WHATSAPP] To: ${dto.phone} | Template: ${
+          dto.templateName
+        } | Params: ${dto.params.join(', ')}`,
+      );
       await this.logOutboundMessage({
         phone: dto.phone,
         channel: 'WHATSAPP',
@@ -229,7 +296,15 @@ export class NotificationChannelService {
             template: {
               name: dto.templateName,
               language: { code: 'en' },
-              components: [{ type: 'body', parameters: dto.params.map((p) => ({ type: 'text', text: p })) }],
+              components: [
+                {
+                  type: 'body',
+                  parameters: dto.params.map((p) => ({
+                    type: 'text',
+                    text: p,
+                  })),
+                },
+              ],
             },
           }),
         },
@@ -246,7 +321,12 @@ export class NotificationChannelService {
           provider: 'meta',
           providerMsgId: data.messages?.[0]?.id,
         });
-        return { success: true, channel: 'WHATSAPP', provider: 'meta', providerMessageId: data.messages?.[0]?.id };
+        return {
+          success: true,
+          channel: 'WHATSAPP',
+          provider: 'meta',
+          providerMessageId: data.messages?.[0]?.id,
+        };
       }
 
       await this.logOutboundMessage({
@@ -257,7 +337,12 @@ export class NotificationChannelService {
         provider: 'meta',
         error: data.error?.message || 'WhatsApp API error',
       });
-      return { success: false, channel: 'WHATSAPP', provider: 'meta', error: data.error?.message || 'WhatsApp API error' };
+      return {
+        success: false,
+        channel: 'WHATSAPP',
+        provider: 'meta',
+        error: data.error?.message || 'WhatsApp API error',
+      };
     } catch (error) {
       this.logger.error('WhatsApp failed:', error);
       await this.logOutboundMessage({
@@ -268,7 +353,12 @@ export class NotificationChannelService {
         provider: 'meta',
         error: error instanceof Error ? error.message : String(error),
       });
-      return { success: false, channel: 'WHATSAPP', provider: 'meta', error: error instanceof Error ? error.message : String(error) };
+      return {
+        success: false,
+        channel: 'WHATSAPP',
+        provider: 'meta',
+        error: error instanceof Error ? error.message : String(error),
+      };
     }
   }
 
@@ -284,7 +374,11 @@ export class NotificationChannelService {
 
     if (tokens.length === 0) {
       this.logger.warn(`No active push tokens for user ${dto.userId}`);
-      return { success: false, channel: 'PUSH', error: 'No active push tokens found' };
+      return {
+        success: false,
+        channel: 'PUSH',
+        error: 'No active push tokens found',
+      };
     }
 
     const expoAccessToken = this.config.get('EXPO_ACCESS_TOKEN');
@@ -292,9 +386,16 @@ export class NotificationChannelService {
     if (!expoAccessToken) {
       if (this.config.get('NODE_ENV') === 'production') {
         this.logger.error('Push provider is not configured in production');
-        return { success: false, channel: 'PUSH', provider: 'mock', error: 'Push provider is not configured' };
+        return {
+          success: false,
+          channel: 'PUSH',
+          provider: 'mock',
+          error: 'Push provider is not configured',
+        };
       }
-      this.logger.log(`[MOCK PUSH] User: ${dto.userId} | Title: ${dto.title} | Body: ${dto.body}`);
+      this.logger.log(
+        `[MOCK PUSH] User: ${dto.userId} | Title: ${dto.title} | Body: ${dto.body}`,
+      );
       await this.logOutboundMessage({
         userId: dto.userId,
         channel: 'PUSH',
@@ -326,16 +427,20 @@ export class NotificationChannelService {
       const tickets: any[] = Array.isArray(payload)
         ? payload
         : Array.isArray(payload?.data)
-          ? payload.data
-          : [];
+        ? payload.data
+        : [];
 
-      const hasErrors = !response.ok || tickets.some((m: any) => m?.status === 'error');
+      const hasErrors =
+        !response.ok || tickets.some((m: any) => m?.status === 'error');
 
       if (hasErrors) {
-        const errors = tickets
-          .filter((m: any) => m?.status === 'error')
-          .map((m: any) => m?.message || m?.details?.error || 'Push error')
-          .join(', ') || payload?.errors?.[0]?.message || `HTTP ${response.status}`;
+        const errors =
+          tickets
+            .filter((m: any) => m?.status === 'error')
+            .map((m: any) => m?.message || m?.details?.error || 'Push error')
+            .join(', ') ||
+          payload?.errors?.[0]?.message ||
+          `HTTP ${response.status}`;
         await this.logOutboundMessage({
           userId: dto.userId,
           channel: 'PUSH',
@@ -344,7 +449,12 @@ export class NotificationChannelService {
           provider: 'expo',
           error: errors,
         });
-        return { success: false, channel: 'PUSH', provider: 'expo', error: errors };
+        return {
+          success: false,
+          channel: 'PUSH',
+          provider: 'expo',
+          error: errors,
+        };
       }
 
       await this.logOutboundMessage({
@@ -357,7 +467,12 @@ export class NotificationChannelService {
       return { success: true, channel: 'PUSH', provider: 'expo' };
     } catch (error) {
       this.logger.error('Expo push failed:', error);
-      return { success: false, channel: 'PUSH', provider: 'expo', error: error instanceof Error ? error.message : String(error) };
+      return {
+        success: false,
+        channel: 'PUSH',
+        provider: 'expo',
+        error: error instanceof Error ? error.message : String(error),
+      };
     }
   }
 

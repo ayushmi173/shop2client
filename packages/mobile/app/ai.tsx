@@ -16,7 +16,12 @@ import { api } from '../src/lib/api';
 import { Button, Card } from '../src/components/ui';
 import { useAiIntakeStore } from '../src/stores/ai-intake';
 import { colors } from '../src/theme/colors';
-import { borderRadius, fontSize, fontWeight, spacing } from '../src/theme/spacing';
+import {
+  borderRadius,
+  fontSize,
+  fontWeight,
+  spacing,
+} from '../src/theme/spacing';
 
 interface IntakeResult {
   professionSlug: string | null;
@@ -56,7 +61,10 @@ export default function AiIntakeScreen() {
       if (!response.data) throw new Error('No suggestion was returned.');
       setResult(response.data);
     } catch (requestError: any) {
-      setError(requestError?.error?.message || 'Could not understand that yet. Try regular search.');
+      setError(
+        requestError?.error?.message ||
+          'Could not understand that yet. Try regular search.',
+      );
     } finally {
       setLoading(false);
     }
@@ -81,7 +89,10 @@ export default function AiIntakeScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+      >
         <Pressable style={styles.back} onPress={() => router.back()}>
           <Ionicons name="chevron-back" size={20} color={colors.primary[700]} />
           <Text style={styles.backText}>Back</Text>
@@ -92,7 +103,8 @@ export default function AiIntakeScreen() {
         <Text style={styles.eyebrow}>MISTRIPE AI</Text>
         <Text style={styles.title}>What needs fixing?</Text>
         <Text style={styles.subtitle}>
-          Describe it in your own words. You can use Hindi, Hinglish, or English.
+          Describe it in your own words. You can use Hindi, Hinglish, or
+          English.
         </Text>
 
         <TextInput
@@ -110,7 +122,11 @@ export default function AiIntakeScreen() {
 
         <View style={styles.examples}>
           {EXAMPLES.map((example) => (
-            <Pressable key={example} onPress={() => setText(example)} style={styles.example}>
+            <Pressable
+              key={example}
+              onPress={() => setText(example)}
+              style={styles.example}
+            >
               <Text style={styles.exampleText}>{example}</Text>
             </Pressable>
           ))}
@@ -124,10 +140,16 @@ export default function AiIntakeScreen() {
           fullWidth
         />
         <Text style={styles.privacyNote}>
-          Your description is used to suggest a service. It is not saved as an AI chat.
+          Your description is used to suggest a service. It is not saved as an
+          AI chat.
         </Text>
 
-        {loading && <ActivityIndicator style={styles.loader} color={colors.primary[600]} />}
+        {loading && (
+          <ActivityIndicator
+            style={styles.loader}
+            color={colors.primary[600]}
+          />
+        )}
         {!!error && <Text style={styles.error}>{error}</Text>}
 
         {result && (
@@ -145,20 +167,40 @@ export default function AiIntakeScreen() {
             <Text style={styles.originalText}>{text}</Text>
             {result.profession ? (
               <View style={styles.professionRow}>
-                <Ionicons name="construct-outline" size={20} color={colors.primary[600]} />
-                <Text style={styles.professionName}>{result.profession.name}</Text>
+                <Ionicons
+                  name="construct-outline"
+                  size={20}
+                  color={colors.primary[600]}
+                />
+                <Text style={styles.professionName}>
+                  {result.profession.name}
+                </Text>
               </View>
             ) : (
               <Text style={styles.uncertain}>
-                I’m not sure which service fits yet. Add a little more detail or browse services.
+                I’m not sure which service fits yet. Add a little more detail or
+                browse services.
               </Text>
             )}
             {result.urgency !== 'NORMAL' && (
-              <View style={[styles.alert, result.urgency === 'EMERGENCY' && styles.emergency]}>
+              <View
+                style={[
+                  styles.alert,
+                  result.urgency === 'EMERGENCY' && styles.emergency,
+                ]}
+              >
                 <Ionicons
-                  name={result.urgency === 'EMERGENCY' ? 'warning-outline' : 'time-outline'}
+                  name={
+                    result.urgency === 'EMERGENCY'
+                      ? 'warning-outline'
+                      : 'time-outline'
+                  }
                   size={18}
-                  color={result.urgency === 'EMERGENCY' ? colors.error[700] : colors.warning[700]}
+                  color={
+                    result.urgency === 'EMERGENCY'
+                      ? colors.error[700]
+                      : colors.warning[700]
+                  }
                 />
                 <Text style={styles.alertText}>
                   {result.safetyMessage ||
@@ -174,19 +216,31 @@ export default function AiIntakeScreen() {
               </View>
             )}
             {result.questions.map((question) => (
-              <Text key={question} style={styles.question}>{question}</Text>
+              <Text key={question} style={styles.question}>
+                {question}
+              </Text>
             ))}
             <Button
-              title={result.profession ? `See ${result.profession.name}s` : 'Browse all services'}
+              title={
+                result.profession
+                  ? `See ${result.profession.name}s`
+                  : 'Browse all services'
+              }
               onPress={findProfessionals}
               fullWidth
               style={styles.findButton}
             />
-            <Pressable style={styles.editButton} onPress={() => setResult(null)}>
+            <Pressable
+              style={styles.editButton}
+              onPress={() => setResult(null)}
+            >
               <Text style={styles.editText}>Edit my description</Text>
             </Pressable>
             {!!result.profession && (
-              <Pressable style={styles.editButton} onPress={chooseAnotherService}>
+              <Pressable
+                style={styles.editButton}
+                onPress={chooseAnotherService}
+              >
                 <Text style={styles.editText}>Choose a different service</Text>
               </Pressable>
             )}
@@ -200,8 +254,17 @@ export default function AiIntakeScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background.secondary },
   content: { padding: spacing.lg, paddingBottom: spacing['3xl'] },
-  back: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: spacing.xs },
-  backText: { color: colors.primary[700], fontSize: fontSize.sm, fontWeight: fontWeight.semibold },
+  back: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: spacing.xs,
+  },
+  backText: {
+    color: colors.primary[700],
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.semibold,
+  },
   heroIcon: {
     width: 52,
     height: 52,
@@ -218,8 +281,19 @@ const styles = StyleSheet.create({
     fontWeight: fontWeight.bold,
     letterSpacing: 1,
   },
-  title: { marginTop: spacing.xs, color: colors.text.primary, fontSize: fontSize['2xl'], fontWeight: fontWeight.bold },
-  subtitle: { marginTop: spacing.xs, marginBottom: spacing.lg, color: colors.text.secondary, fontSize: fontSize.sm, lineHeight: 21 },
+  title: {
+    marginTop: spacing.xs,
+    color: colors.text.primary,
+    fontSize: fontSize['2xl'],
+    fontWeight: fontWeight.bold,
+  },
+  subtitle: {
+    marginTop: spacing.xs,
+    marginBottom: spacing.lg,
+    color: colors.text.secondary,
+    fontSize: fontSize.sm,
+    lineHeight: 21,
+  },
   input: {
     minHeight: 138,
     padding: spacing.md,
@@ -231,7 +305,12 @@ const styles = StyleSheet.create({
     fontSize: fontSize.base,
     lineHeight: 23,
   },
-  counter: { alignSelf: 'flex-end', marginTop: spacing.xs, color: colors.text.tertiary, fontSize: fontSize.xs },
+  counter: {
+    alignSelf: 'flex-end',
+    marginTop: spacing.xs,
+    color: colors.text.tertiary,
+    fontSize: fontSize.xs,
+  },
   examples: { gap: spacing.sm, marginVertical: spacing.md },
   example: {
     alignSelf: 'flex-start',
@@ -243,26 +322,117 @@ const styles = StyleSheet.create({
     backgroundColor: colors.white,
   },
   exampleText: { color: colors.text.secondary, fontSize: fontSize.xs },
-  privacyNote: { marginTop: spacing.sm, color: colors.text.tertiary, fontSize: fontSize.xs, lineHeight: 17, textAlign: 'center' },
+  privacyNote: {
+    marginTop: spacing.sm,
+    color: colors.text.tertiary,
+    fontSize: fontSize.xs,
+    lineHeight: 17,
+    textAlign: 'center',
+  },
   loader: { marginTop: spacing.lg },
-  error: { marginTop: spacing.md, color: colors.error[700], fontSize: fontSize.sm, textAlign: 'center' },
-  resultCard: { marginTop: spacing.xl, padding: spacing.md, backgroundColor: colors.white },
-  resultHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  resultEyebrow: { color: colors.text.tertiary, fontSize: fontSize.xs, fontWeight: fontWeight.bold, letterSpacing: 0.8 },
-  modePill: { paddingHorizontal: spacing.sm, paddingVertical: 4, borderRadius: borderRadius.full, backgroundColor: colors.primary[50] },
-  modeText: { color: colors.primary[700], fontSize: fontSize.xs, fontWeight: fontWeight.semibold },
-  summary: { marginTop: spacing.md, color: colors.text.primary, fontSize: fontSize.sm, lineHeight: 21 },
-  originalLabel: { marginTop: spacing.md, color: colors.text.tertiary, fontSize: fontSize.xs, fontWeight: fontWeight.semibold },
-  originalText: { marginTop: spacing.xs, color: colors.text.secondary, fontSize: fontSize.sm, lineHeight: 20 },
-  professionRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.md },
-  professionName: { color: colors.primary[700], fontSize: fontSize.lg, fontWeight: fontWeight.bold },
-  uncertain: { marginTop: spacing.md, color: colors.text.secondary, fontSize: fontSize.sm, lineHeight: 20 },
-  alert: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, marginTop: spacing.md, padding: spacing.sm, borderRadius: borderRadius.md, backgroundColor: colors.warning[50] },
+  error: {
+    marginTop: spacing.md,
+    color: colors.error[700],
+    fontSize: fontSize.sm,
+    textAlign: 'center',
+  },
+  resultCard: {
+    marginTop: spacing.xl,
+    padding: spacing.md,
+    backgroundColor: colors.white,
+  },
+  resultHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  resultEyebrow: {
+    color: colors.text.tertiary,
+    fontSize: fontSize.xs,
+    fontWeight: fontWeight.bold,
+    letterSpacing: 0.8,
+  },
+  modePill: {
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 4,
+    borderRadius: borderRadius.full,
+    backgroundColor: colors.primary[50],
+  },
+  modeText: {
+    color: colors.primary[700],
+    fontSize: fontSize.xs,
+    fontWeight: fontWeight.semibold,
+  },
+  summary: {
+    marginTop: spacing.md,
+    color: colors.text.primary,
+    fontSize: fontSize.sm,
+    lineHeight: 21,
+  },
+  originalLabel: {
+    marginTop: spacing.md,
+    color: colors.text.tertiary,
+    fontSize: fontSize.xs,
+    fontWeight: fontWeight.semibold,
+  },
+  originalText: {
+    marginTop: spacing.xs,
+    color: colors.text.secondary,
+    fontSize: fontSize.sm,
+    lineHeight: 20,
+  },
+  professionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    marginTop: spacing.md,
+  },
+  professionName: {
+    color: colors.primary[700],
+    fontSize: fontSize.lg,
+    fontWeight: fontWeight.bold,
+  },
+  uncertain: {
+    marginTop: spacing.md,
+    color: colors.text.secondary,
+    fontSize: fontSize.sm,
+    lineHeight: 20,
+  },
+  alert: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.sm,
+    marginTop: spacing.md,
+    padding: spacing.sm,
+    borderRadius: borderRadius.md,
+    backgroundColor: colors.warning[50],
+  },
   emergency: { backgroundColor: colors.error[50] },
-  alertText: { flex: 1, color: colors.text.primary, fontSize: fontSize.xs, lineHeight: 18 },
-  callEmergency: { color: colors.error[700], fontSize: fontSize.xs, fontWeight: fontWeight.bold },
-  question: { marginTop: spacing.md, color: colors.text.secondary, fontSize: fontSize.sm },
+  alertText: {
+    flex: 1,
+    color: colors.text.primary,
+    fontSize: fontSize.xs,
+    lineHeight: 18,
+  },
+  callEmergency: {
+    color: colors.error[700],
+    fontSize: fontSize.xs,
+    fontWeight: fontWeight.bold,
+  },
+  question: {
+    marginTop: spacing.md,
+    color: colors.text.secondary,
+    fontSize: fontSize.sm,
+  },
   findButton: { marginTop: spacing.lg },
-  editButton: { alignSelf: 'center', marginTop: spacing.md, padding: spacing.sm },
-  editText: { color: colors.primary[600], fontSize: fontSize.sm, fontWeight: fontWeight.semibold },
+  editButton: {
+    alignSelf: 'center',
+    marginTop: spacing.md,
+    padding: spacing.sm,
+  },
+  editText: {
+    color: colors.primary[600],
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.semibold,
+  },
 });

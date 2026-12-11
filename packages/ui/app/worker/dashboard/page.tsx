@@ -29,7 +29,12 @@ import {
   Zap,
 } from 'lucide-react';
 import { Button, Field, FieldLabel, Input } from '@/components/design/ui';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/design/ui';
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from '@/components/design/ui';
 import { Badge } from '@/components/design/ui';
 import { VerifiedBadge } from '@/components/design/verified-badge';
 import { DigitalEstimateModal } from '@/components/estimates/digital-estimate-modal';
@@ -125,7 +130,12 @@ interface WorkerProfile {
 
 export default function WorkerDashboardPage() {
   const router = useRouter();
-  const { user, isAuthenticated, isLoading: authLoading, hydrated } = useAuthStore();
+  const {
+    user,
+    isAuthenticated,
+    isLoading: authLoading,
+    hydrated,
+  } = useAuthStore();
   const [profile, setProfile] = useState<WorkerProfile | null>(null);
   const [requests, setRequests] = useState<ServiceRequest[]>([]);
   const [openLeads, setOpenLeads] = useState<OpenLead[]>([]);
@@ -137,7 +147,9 @@ export default function WorkerDashboardPage() {
   // Shown only after the registration form was actually submitted.
   const [showRegisteredNotice, setShowRegisteredNotice] = useState(false);
   const [stageRequest, setStageRequest] = useState<ServiceRequest | null>(null);
-  const [stageAction, setStageAction] = useState<'start' | 'complete' | null>(null);
+  const [stageAction, setStageAction] = useState<'start' | 'complete' | null>(
+    null,
+  );
   const [stageOtp, setStageOtp] = useState('');
   const [finalPrice, setFinalPrice] = useState('');
   const [stageError, setStageError] = useState('');
@@ -145,15 +157,21 @@ export default function WorkerDashboardPage() {
   const [quoteAmount, setQuoteAmount] = useState('');
   const [quoteHours, setQuoteHours] = useState('2');
   const [quoteNote, setQuoteNote] = useState('');
-  const [quoteBidType, setQuoteBidType] = useState<'FIXED' | 'HOURLY' | 'VISIT'>('FIXED');
+  const [quoteBidType, setQuoteBidType] = useState<
+    'FIXED' | 'HOURLY' | 'VISIT'
+  >('FIXED');
   const [quoteSentIds, setQuoteSentIds] = useState<Record<string, number>>({});
   const [quoteError, setQuoteError] = useState('');
   const [travelTarget, setTravelTarget] = useState<ServiceRequest | null>(null);
   const [travelEta, setTravelEta] = useState('15');
   const [travelVehicle, setTravelVehicle] = useState('');
   const [travelBusy, setTravelBusy] = useState(false);
-  const [liveTrackingRequestId, setLiveTrackingRequestId] = useState<string | null>(null);
-  const [estimateTarget, setEstimateTarget] = useState<ServiceRequest | null>(null);
+  const [liveTrackingRequestId, setLiveTrackingRequestId] = useState<
+    string | null
+  >(null);
+  const [estimateTarget, setEstimateTarget] = useState<ServiceRequest | null>(
+    null,
+  );
 
   const handleSendQuote = async (leadId: string) => {
     const amount = Number(quoteAmount);
@@ -181,14 +199,21 @@ export default function WorkerDashboardPage() {
     }
   };
 
-  const getCurrentCoords = (): Promise<{ latitude?: number; longitude?: number }> =>
+  const getCurrentCoords = (): Promise<{
+    latitude?: number;
+    longitude?: number;
+  }> =>
     new Promise((resolve) => {
       if (typeof navigator === 'undefined' || !navigator.geolocation) {
         resolve({});
         return;
       }
       navigator.geolocation.getCurrentPosition(
-        (pos) => resolve({ latitude: pos.coords.latitude, longitude: pos.coords.longitude }),
+        (pos) =>
+          resolve({
+            latitude: pos.coords.latitude,
+            longitude: pos.coords.longitude,
+          }),
         () => resolve({}),
         { enableHighAccuracy: true, timeout: 6000 },
       );
@@ -218,7 +243,8 @@ export default function WorkerDashboardPage() {
                 enRouteAt: res.data?.enRouteAt ?? new Date().toISOString(),
                 etaMinutes: res.data?.etaMinutes ?? eta,
                 estimatedArrivalAt: res.data?.estimatedArrivalAt ?? null,
-                vehicleDetails: res.data?.vehicleDetails ?? (travelVehicle.trim() || null),
+                vehicleDetails:
+                  res.data?.vehicleDetails ?? (travelVehicle.trim() || null),
                 arrivalNotifiedAt: null,
               }
             : item,
@@ -242,7 +268,8 @@ export default function WorkerDashboardPage() {
           item.id === requestId
             ? {
                 ...item,
-                arrivalNotifiedAt: res.data?.arrivalNotifiedAt ?? new Date().toISOString(),
+                arrivalNotifiedAt:
+                  res.data?.arrivalNotifiedAt ?? new Date().toISOString(),
                 etaMinutes: 0,
               }
             : item,
@@ -257,7 +284,11 @@ export default function WorkerDashboardPage() {
   };
 
   useEffect(() => {
-    if (!liveTrackingRequestId || typeof navigator === 'undefined' || !navigator.geolocation) {
+    if (
+      !liveTrackingRequestId ||
+      typeof navigator === 'undefined' ||
+      !navigator.geolocation
+    ) {
       return;
     }
     let lastSent = 0;
@@ -267,10 +298,13 @@ export default function WorkerDashboardPage() {
         if (now - lastSent < 10_000) return;
         lastSent = now;
         void api
-          .post(`/api/v1/service-requests/${liveTrackingRequestId}/tracking/location`, {
-            latitude: pos.coords.latitude,
-            longitude: pos.coords.longitude,
-          })
+          .post(
+            `/api/v1/service-requests/${liveTrackingRequestId}/tracking/location`,
+            {
+              latitude: pos.coords.latitude,
+              longitude: pos.coords.longitude,
+            },
+          )
           .catch(() => undefined);
       },
       () => undefined,
@@ -320,7 +354,9 @@ export default function WorkerDashboardPage() {
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
-    if (new URLSearchParams(window.location.search).get('registered') === 'true') {
+    if (
+      new URLSearchParams(window.location.search).get('registered') === 'true'
+    ) {
       setShowRegisteredNotice(true);
     }
   }, []);
@@ -348,19 +384,32 @@ export default function WorkerDashboardPage() {
     try {
       // Fetch independently so a failure in one (e.g. requests are not
       // available yet for a PENDING worker) doesn't hide the worker profile.
-      const [profileOutcome, requestsOutcome, openLeadsOutcome, analyticsOutcome, subStatusOutcome] = await Promise.allSettled([
+      const [
+        profileOutcome,
+        requestsOutcome,
+        openLeadsOutcome,
+        analyticsOutcome,
+        subStatusOutcome,
+      ] = await Promise.allSettled([
         api.get<WorkerProfile>('/api/v1/workers/me/profile'),
-        api.get<ServiceRequest[] | { items: ServiceRequest[] }>('/api/v1/service-requests/worker-requests'),
+        api.get<ServiceRequest[] | { items: ServiceRequest[] }>(
+          '/api/v1/service-requests/worker-requests',
+        ),
         api.get<OpenLead[]>('/api/v1/service-requests/open-leads?limit=10'),
         api.get<WorkerAnalytics>('/api/v1/workers/me/analytics'),
         api.get<any>('/api/v1/subscription/status'),
       ]);
 
-      const profileRes = profileOutcome.status === 'fulfilled' ? profileOutcome.value : null;
-      const requestsRes = requestsOutcome.status === 'fulfilled' ? requestsOutcome.value : null;
-      const openLeadsRes = openLeadsOutcome.status === 'fulfilled' ? openLeadsOutcome.value : null;
-      const analyticsRes = analyticsOutcome.status === 'fulfilled' ? analyticsOutcome.value : null;
-      const subStatusRes = subStatusOutcome.status === 'fulfilled' ? subStatusOutcome.value : null;
+      const profileRes =
+        profileOutcome.status === 'fulfilled' ? profileOutcome.value : null;
+      const requestsRes =
+        requestsOutcome.status === 'fulfilled' ? requestsOutcome.value : null;
+      const openLeadsRes =
+        openLeadsOutcome.status === 'fulfilled' ? openLeadsOutcome.value : null;
+      const analyticsRes =
+        analyticsOutcome.status === 'fulfilled' ? analyticsOutcome.value : null;
+      const subStatusRes =
+        subStatusOutcome.status === 'fulfilled' ? subStatusOutcome.value : null;
 
       if (subStatusRes?.success && subStatusRes.data) {
         setSubStatus(subStatusRes.data);
@@ -370,7 +419,9 @@ export default function WorkerDashboardPage() {
         setOpenLeads(openLeadsRes.data);
         setOpenLeadsError(null);
       } else if (openLeadsRes?.success === false) {
-        setOpenLeadsError(openLeadsRes.error?.message || 'Unknown error fetching open leads');
+        setOpenLeadsError(
+          openLeadsRes.error?.message || 'Unknown error fetching open leads',
+        );
       } else {
         setOpenLeadsError('Could not fetch open leads. Please try again.');
       }
@@ -401,10 +452,12 @@ export default function WorkerDashboardPage() {
         // Update stats with request counts
         const pending = items.filter((r) => r.status === 'PENDING').length;
         const active = items.filter((r) =>
-          ['ACCEPTED', 'IN_PROGRESS'].includes(r.status)
+          ['ACCEPTED', 'IN_PROGRESS'].includes(r.status),
         ).length;
         setStats((prev) =>
-          prev ? { ...prev, pendingRequests: pending, activeRequests: active } : null
+          prev
+            ? { ...prev, pendingRequests: pending, activeRequests: active }
+            : null,
         );
       }
     } catch (error) {
@@ -416,7 +469,9 @@ export default function WorkerDashboardPage() {
 
   const fetchReviews = async () => {
     try {
-      const response = await api.get<any[]>('/api/v1/reviews/received?limit=20');
+      const response = await api.get<any[]>(
+        '/api/v1/reviews/received?limit=20',
+      );
       if (response.success) {
         setReviews(response.data || []);
       }
@@ -438,7 +493,9 @@ export default function WorkerDashboardPage() {
     setRespondError('');
 
     try {
-      await api.post(`/api/v1/reviews/${respondTarget}/respond`, { response: trimmed });
+      await api.post(`/api/v1/reviews/${respondTarget}/respond`, {
+        response: trimmed,
+      });
       setRespondTarget(null);
       setRespondText('');
       fetchReviews();
@@ -449,7 +506,10 @@ export default function WorkerDashboardPage() {
     }
   };
 
-  const handleAction = async (requestId: string, action: 'accept' | 'reject' | 'start' | 'complete') => {
+  const handleAction = async (
+    requestId: string,
+    action: 'accept' | 'reject' | 'start' | 'complete',
+  ) => {
     if (action === 'start' || action === 'complete') {
       const request = requests.find((item) => item.id === requestId);
       if (!request) return;
@@ -482,7 +542,11 @@ export default function WorkerDashboardPage() {
       fetchDashboardData();
     } catch (error: any) {
       console.error(`Failed to ${action} request:`, error);
-      window.alert(error?.error?.message || error?.message || `Could not ${action} request.`);
+      window.alert(
+        error?.error?.message ||
+          error?.message ||
+          `Could not ${action} request.`,
+      );
     } finally {
       setActionLoading(null);
     }
@@ -490,7 +554,10 @@ export default function WorkerDashboardPage() {
 
   const submitStageAction = async () => {
     if (!stageRequest || !stageAction) return;
-    if (stageRequest.verificationMode !== 'QUICK' && !/^\d{4}$/.test(stageOtp)) {
+    if (
+      stageRequest.verificationMode !== 'QUICK' &&
+      !/^\d{4}$/.test(stageOtp)
+    ) {
       setStageError('Enter the 4-digit code provided by the customer.');
       return;
     }
@@ -502,18 +569,33 @@ export default function WorkerDashboardPage() {
     setActionLoading(stageRequest.id);
     setStageError('');
     try {
-      const payload = stageAction === 'start'
-        ? { otp: stageRequest.verificationMode === 'QUICK' ? undefined : stageOtp }
-        : {
-            otp: stageRequest.verificationMode === 'QUICK' ? undefined : stageOtp,
-            finalPrice: price,
-          };
-      await api.post(`/api/v1/service-requests/${stageRequest.id}/${stageAction}`, payload);
+      const payload =
+        stageAction === 'start'
+          ? {
+              otp:
+                stageRequest.verificationMode === 'QUICK'
+                  ? undefined
+                  : stageOtp,
+            }
+          : {
+              otp:
+                stageRequest.verificationMode === 'QUICK'
+                  ? undefined
+                  : stageOtp,
+              finalPrice: price,
+            };
+      await api.post(
+        `/api/v1/service-requests/${stageRequest.id}/${stageAction}`,
+        payload,
+      );
       setStageRequest(null);
       setStageAction(null);
       fetchDashboardData();
     } catch (error: any) {
-      setStageError(error?.error?.message || `Could not ${stageAction === 'start' ? 'check in' : 'check out'}.`);
+      setStageError(
+        error?.error?.message ||
+          `Could not ${stageAction === 'start' ? 'check in' : 'check out'}.`,
+      );
     } finally {
       setActionLoading(null);
     }
@@ -532,7 +614,9 @@ export default function WorkerDashboardPage() {
     }
     setActionLoading(request.id);
     try {
-      await api.post(`/api/v1/service-requests/${request.id}/quote`, { amount });
+      await api.post(`/api/v1/service-requests/${request.id}/quote`, {
+        amount,
+      });
       await fetchDashboardData();
     } catch (error: any) {
       window.alert(error?.error?.message || 'Could not update the quote.');
@@ -547,7 +631,9 @@ export default function WorkerDashboardPage() {
       await api.put('/api/v1/workers/me/profile', {
         isAvailable: !profile.isAvailable,
       });
-      setProfile((prev) => (prev ? { ...prev, isAvailable: !prev.isAvailable } : null));
+      setProfile((prev) =>
+        prev ? { ...prev, isAvailable: !prev.isAvailable } : null,
+      );
     } catch (error) {
       console.error('Failed to toggle availability:', error);
     }
@@ -568,7 +654,9 @@ export default function WorkerDashboardPage() {
       <div className="container py-8">
         <Card>
           <CardContent className="py-12 text-center">
-            <h3 className="text-lg font-semibold mb-2">Worker profile not found</h3>
+            <h3 className="text-lg font-semibold mb-2">
+              Worker profile not found
+            </h3>
             <Button onClick={() => router.push('/worker/register')}>
               Register as Worker
             </Button>
@@ -579,7 +667,9 @@ export default function WorkerDashboardPage() {
   }
 
   const pendingRequests = requests.filter((r) => r.status === 'PENDING');
-  const activeRequests = requests.filter((r) => ['ACCEPTED', 'IN_PROGRESS'].includes(r.status));
+  const activeRequests = requests.filter((r) =>
+    ['ACCEPTED', 'IN_PROGRESS'].includes(r.status),
+  );
 
   return (
     <div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-8 sm:py-8">
@@ -625,7 +715,9 @@ export default function WorkerDashboardPage() {
               >
                 <span
                   className={`size-1.5 rounded-full ${
-                    profile.isAvailable ? 'bg-emerald-500' : 'bg-muted-foreground/50'
+                    profile.isAvailable
+                      ? 'bg-emerald-500'
+                      : 'bg-muted-foreground/50'
                   }`}
                 />
                 {profile.isAvailable ? 'Online for jobs' : 'Paused'}
@@ -637,7 +729,10 @@ export default function WorkerDashboardPage() {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
-          <Button variant="outline" onClick={() => router.push('/worker/subscription')}>
+          <Button
+            variant="outline"
+            onClick={() => router.push('/worker/subscription')}
+          >
             <Crown className="mr-1.5 h-4 w-4 text-amber-500" />
             Pro Plans
           </Button>
@@ -661,9 +756,24 @@ export default function WorkerDashboardPage() {
       {/* Primary KPI Grid */}
       <div className="mb-4 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         {[
-          { label: 'Pending requests', value: stats?.pendingRequests ?? 0, icon: Clock, tone: 'bg-amber-500/10 text-amber-600' },
-          { label: 'Active jobs', value: stats?.activeRequests ?? 0, icon: ClipboardList, tone: 'bg-primary/10 text-primary' },
-          { label: 'Completed jobs', value: stats?.completedJobs ?? 0, icon: CheckCircle, tone: 'bg-emerald-500/10 text-emerald-600' },
+          {
+            label: 'Pending requests',
+            value: stats?.pendingRequests ?? 0,
+            icon: Clock,
+            tone: 'bg-amber-500/10 text-amber-600',
+          },
+          {
+            label: 'Active jobs',
+            value: stats?.activeRequests ?? 0,
+            icon: ClipboardList,
+            tone: 'bg-primary/10 text-primary',
+          },
+          {
+            label: 'Completed jobs',
+            value: stats?.completedJobs ?? 0,
+            icon: CheckCircle,
+            tone: 'bg-emerald-500/10 text-emerald-600',
+          },
           {
             label: 'Average rating',
             value: (stats?.averageRating ?? 0).toFixed(1),
@@ -672,7 +782,10 @@ export default function WorkerDashboardPage() {
             suffix: <Star className="size-4 fill-chart-3 text-chart-3" />,
           },
         ].map((item) => (
-          <Card key={item.label} className="rounded-2xl border-border/70 shadow-sm">
+          <Card
+            key={item.label}
+            className="rounded-2xl border-border/70 shadow-sm"
+          >
             <CardContent className="flex items-center justify-between gap-3 p-4 sm:p-5">
               <div>
                 <p className="text-xs font-medium text-muted-foreground sm:text-sm">
@@ -683,7 +796,9 @@ export default function WorkerDashboardPage() {
                   {item.suffix}
                 </p>
               </div>
-              <div className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${item.tone}`}>
+              <div
+                className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${item.tone}`}
+              >
                 <item.icon className="size-5" />
               </div>
             </CardContent>
@@ -698,7 +813,9 @@ export default function WorkerDashboardPage() {
             <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
               <Eye className="size-3.5" /> Profile views (7d)
             </p>
-            <p className="mt-1 text-lg font-bold">{analytics.profileViewsLast7Days}</p>
+            <p className="mt-1 text-lg font-bold">
+              {analytics.profileViewsLast7Days}
+            </p>
           </div>
           <div className="px-4 py-3.5 sm:px-5">
             <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
@@ -707,12 +824,20 @@ export default function WorkerDashboardPage() {
             <p className="mt-1 text-lg font-bold">{analytics.callsLast7Days}</p>
           </div>
           <div className="px-4 py-3.5 sm:px-5">
-            <p className="text-xs font-medium text-muted-foreground">Acceptance rate</p>
-            <p className="mt-1 text-lg font-bold">{analytics.acceptanceRate}%</p>
+            <p className="text-xs font-medium text-muted-foreground">
+              Acceptance rate
+            </p>
+            <p className="mt-1 text-lg font-bold">
+              {analytics.acceptanceRate}%
+            </p>
           </div>
           <div className="px-4 py-3.5 sm:px-5">
-            <p className="text-xs font-medium text-muted-foreground">Est. earnings</p>
-            <p className="mt-1 text-lg font-bold text-emerald-700">₹{Math.round(analytics.estimatedEarnings)}</p>
+            <p className="text-xs font-medium text-muted-foreground">
+              Est. earnings
+            </p>
+            <p className="mt-1 text-lg font-bold text-emerald-700">
+              ₹{Math.round(analytics.estimatedEarnings)}
+            </p>
           </div>
         </div>
       )}
@@ -728,7 +853,10 @@ export default function WorkerDashboardPage() {
             <p className="max-w-md text-xs text-muted-foreground">
               Jobs farther away are not shown because you cannot reach them in
               time. Widen your radius in{' '}
-              <a href="/worker/dashboard/settings" className="font-medium text-primary hover:underline">
+              <a
+                href="/worker/dashboard/settings"
+                className="font-medium text-primary hover:underline"
+              >
                 settings
               </a>{' '}
               to see more leads.
@@ -746,35 +874,51 @@ export default function WorkerDashboardPage() {
           </CardHeader>
           <CardContent className="grid gap-3 md:grid-cols-2">
             {openLeads.map((lead) => (
-              <div key={lead.id} className="flex flex-col justify-between gap-3 rounded-lg border border-border bg-card p-4">
+              <div
+                key={lead.id}
+                className="flex flex-col justify-between gap-3 rounded-lg border border-border bg-card p-4"
+              >
                 <div>
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-semibold uppercase tracking-wide text-primary">
                       {lead.profession.name}
-                      {lead.distanceKm != null ? ` · ${lead.distanceKm} km` : ''}
+                      {lead.distanceKm != null
+                        ? ` · ${lead.distanceKm} km`
+                        : ''}
                     </span>
-                    <Badge variant={lead.urgency === 'EMERGENCY' ? 'destructive' : lead.urgency === 'URGENT' ? 'warning' : 'secondary'}>
+                    <Badge
+                      variant={
+                        lead.urgency === 'EMERGENCY'
+                          ? 'destructive'
+                          : lead.urgency === 'URGENT'
+                          ? 'warning'
+                          : 'secondary'
+                      }
+                    >
                       {lead.urgency}
                     </Badge>
                   </div>
                   <p className="mt-1 font-medium">{lead.title}</p>
-                  <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{lead.description}</p>
+                  <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">
+                    {lead.description}
+                  </p>
                   {lead.sitePhotos && lead.sitePhotos.length > 0 && (
                     <div className="mt-2">
-                      <PhotoGallery photos={lead.sitePhotos} label="Site photos" />
+                      <PhotoGallery
+                        photos={lead.sitePhotos}
+                        label="Site photos"
+                      />
                     </div>
                   )}
                 </div>
                 {quotingLeadId === lead.id ? (
                   <div className="space-y-2 rounded-lg border border-border bg-muted/30 p-3">
                     <div className="grid grid-cols-3 gap-1.5">
-                      {(
-                        [
-                          { id: 'FIXED' as const, label: 'Fixed price' },
-                          { id: 'HOURLY' as const, label: 'Hourly' },
-                          { id: 'VISIT' as const, label: 'Visit fee' },
-                        ]
-                      ).map((option) => (
+                      {[
+                        { id: 'FIXED' as const, label: 'Fixed price' },
+                        { id: 'HOURLY' as const, label: 'Hourly' },
+                        { id: 'VISIT' as const, label: 'Visit fee' },
+                      ].map((option) => (
                         <button
                           key={option.id}
                           type="button"
@@ -816,7 +960,9 @@ export default function WorkerDashboardPage() {
                       onChange={(e) => setQuoteNote(e.target.value)}
                       className="h-9 w-full rounded-lg border border-input bg-background px-2.5 text-sm"
                     />
-                    {quoteError && <p className="text-xs text-destructive">{quoteError}</p>}
+                    {quoteError && (
+                      <p className="text-xs text-destructive">{quoteError}</p>
+                    )}
                     <div className="flex gap-2">
                       <Button
                         size="sm"
@@ -824,7 +970,11 @@ export default function WorkerDashboardPage() {
                         onClick={() => void handleSendQuote(lead.id)}
                         disabled={actionLoading === lead.id}
                       >
-                        {actionLoading === lead.id ? <Loader2 className="size-4 animate-spin" /> : 'Submit quote'}
+                        {actionLoading === lead.id ? (
+                          <Loader2 className="size-4 animate-spin" />
+                        ) : (
+                          'Submit quote'
+                        )}
                       </Button>
                       <Button
                         size="sm"
@@ -846,7 +996,11 @@ export default function WorkerDashboardPage() {
                       variant={quoteSentIds[lead.id] ? 'outline' : 'default'}
                       onClick={() => {
                         setQuotingLeadId(lead.id);
-                        setQuoteAmount(quoteSentIds[lead.id] ? String(quoteSentIds[lead.id]) : '');
+                        setQuoteAmount(
+                          quoteSentIds[lead.id]
+                            ? String(quoteSentIds[lead.id])
+                            : '',
+                        );
                         setQuoteError('');
                       }}
                     >
@@ -873,8 +1027,12 @@ export default function WorkerDashboardPage() {
                   <ClipboardList className="size-4.5" />
                 </div>
                 <div>
-                  <CardTitle className="text-base font-semibold">Active jobs</CardTitle>
-                  <p className="text-xs text-muted-foreground">Ongoing &amp; upcoming confirmed bookings</p>
+                  <CardTitle className="text-base font-semibold">
+                    Active jobs
+                  </CardTitle>
+                  <p className="text-xs text-muted-foreground">
+                    Ongoing &amp; upcoming confirmed bookings
+                  </p>
                 </div>
               </div>
               <Badge variant="secondary" className="rounded-full px-2.5">
@@ -885,9 +1043,12 @@ export default function WorkerDashboardPage() {
               {activeRequests.length === 0 ? (
                 <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border/80 bg-muted/20 py-10 text-center">
                   <ClipboardList className="size-7 text-muted-foreground/50" />
-                  <p className="mt-2.5 text-sm font-medium">No active jobs right now</p>
+                  <p className="mt-2.5 text-sm font-medium">
+                    No active jobs right now
+                  </p>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    Accept a pending request below or quote an open lead above to get started.
+                    Accept a pending request below or quote an open lead above
+                    to get started.
                   </p>
                 </div>
               ) : (
@@ -901,13 +1062,30 @@ export default function WorkerDashboardPage() {
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <p className="font-semibold">
-                              {request.user?.firstName ?? 'Customer'} {request.user?.lastName ?? ''}
+                              {request.user?.firstName ?? 'Customer'}{' '}
+                              {request.user?.lastName ?? ''}
                             </p>
-                            <Badge variant={request.status === 'ACCEPTED' ? 'secondary' : 'default'}>
-                              {request.status === 'ACCEPTED' ? 'Accepted' : 'In Progress'}
+                            <Badge
+                              variant={
+                                request.status === 'ACCEPTED'
+                                  ? 'secondary'
+                                  : 'default'
+                              }
+                            >
+                              {request.status === 'ACCEPTED'
+                                ? 'Accepted'
+                                : 'In Progress'}
                             </Badge>
-                            <Badge variant={request.verificationMode === 'QUICK' ? 'outline' : 'secondary'}>
-                              {request.verificationMode === 'QUICK' ? 'Quick · no OTP' : 'OTP verified'}
+                            <Badge
+                              variant={
+                                request.verificationMode === 'QUICK'
+                                  ? 'outline'
+                                  : 'secondary'
+                              }
+                            >
+                              {request.verificationMode === 'QUICK'
+                                ? 'Quick · no OTP'
+                                : 'OTP verified'}
                             </Badge>
                           </div>
                           <p className="mt-1 text-sm text-muted-foreground">
@@ -917,10 +1095,15 @@ export default function WorkerDashboardPage() {
                       </div>
                       <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                         <MapPin className="size-3.5 shrink-0 text-primary/70" />
-                        <span className="truncate">{request.serviceAddress || 'Address not provided'}</span>
+                        <span className="truncate">
+                          {request.serviceAddress || 'Address not provided'}
+                        </span>
                       </div>
                       {request.sitePhotos && request.sitePhotos.length > 0 && (
-                        <PhotoGallery photos={request.sitePhotos} label="Site photos" />
+                        <PhotoGallery
+                          photos={request.sitePhotos}
+                          label="Site photos"
+                        />
                       )}
                       <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-3">
                         {request.status === 'ACCEPTED' && (
@@ -938,17 +1121,20 @@ export default function WorkerDashboardPage() {
                               {request.arrivalNotifiedAt
                                 ? 'Arrived'
                                 : request.enRouteAt
-                                  ? `ETA ~${request.etaMinutes ?? 15}m`
-                                  : 'On my way:'}
+                                ? `ETA ~${request.etaMinutes ?? 15}m`
+                                : 'On my way:'}
                             </span>
                             {[15, 30, 45].map((mins) => (
                               <button
                                 key={mins}
                                 type="button"
                                 disabled={actionLoading === request.id}
-                                onClick={() => void sendOnMyWay(request.id, mins)}
+                                onClick={() =>
+                                  void sendOnMyWay(request.id, mins)
+                                }
                                 className={`rounded px-1.5 py-0.5 text-[11px] font-semibold transition-colors ${
-                                  request.enRouteAt && request.etaMinutes === mins
+                                  request.enRouteAt &&
+                                  request.etaMinutes === mins
                                     ? 'bg-emerald-600 text-white'
                                     : 'bg-background text-foreground hover:bg-primary/10 hover:text-primary'
                                 }`}
@@ -970,7 +1156,9 @@ export default function WorkerDashboardPage() {
                             disabled={actionLoading === request.id}
                           >
                             <Navigation className="mr-1.5 size-3.5" />
-                            {request.enRouteAt ? 'Update travel' : 'Start travel'}
+                            {request.enRouteAt
+                              ? 'Update travel'
+                              : 'Start travel'}
                           </Button>
                         )}
                         {request.status === 'ACCEPTED' &&
@@ -987,7 +1175,8 @@ export default function WorkerDashboardPage() {
                               I&apos;ve arrived
                             </Button>
                           )}
-                        {(request.status === 'ACCEPTED' || request.status === 'IN_PROGRESS') && (
+                        {(request.status === 'ACCEPTED' ||
+                          request.status === 'IN_PROGRESS') && (
                           <Button
                             size="sm"
                             variant="outline"
@@ -1042,8 +1231,12 @@ export default function WorkerDashboardPage() {
                   <Clock className="size-4.5" />
                 </div>
                 <div>
-                  <CardTitle className="text-base font-semibold">Pending requests</CardTitle>
-                  <p className="text-xs text-muted-foreground">Direct customer invitations awaiting reply</p>
+                  <CardTitle className="text-base font-semibold">
+                    Pending requests
+                  </CardTitle>
+                  <p className="text-xs text-muted-foreground">
+                    Direct customer invitations awaiting reply
+                  </p>
                 </div>
               </div>
               <Badge variant="secondary" className="rounded-full px-2.5">
@@ -1054,8 +1247,12 @@ export default function WorkerDashboardPage() {
               {pendingRequests.length === 0 ? (
                 <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border/80 bg-muted/20 py-9 text-center">
                   <Clock className="size-6 text-muted-foreground/50" />
-                  <p className="mt-2 text-sm font-medium">No pending direct requests</p>
-                  <p className="mt-0.5 text-xs text-muted-foreground">New bookings from customers will show up here.</p>
+                  <p className="mt-2 text-sm font-medium">
+                    No pending direct requests
+                  </p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    New bookings from customers will show up here.
+                  </p>
                 </div>
               ) : (
                 <div className="space-y-3.5">
@@ -1067,7 +1264,8 @@ export default function WorkerDashboardPage() {
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
                           <p className="font-semibold">
-                            {request.user?.firstName ?? 'Customer'} {request.user?.lastName ?? ''}
+                            {request.user?.firstName ?? 'Customer'}{' '}
+                            {request.user?.lastName ?? ''}
                           </p>
                           <p className="mt-1 text-sm text-muted-foreground">
                             {request.description}
@@ -1079,10 +1277,15 @@ export default function WorkerDashboardPage() {
                       </div>
                       <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                         <MapPin className="size-3.5 shrink-0 text-primary/70" />
-                        <span className="truncate">{request.serviceAddress || 'Address not provided'}</span>
+                        <span className="truncate">
+                          {request.serviceAddress || 'Address not provided'}
+                        </span>
                       </div>
                       {request.sitePhotos && request.sitePhotos.length > 0 && (
-                        <PhotoGallery photos={request.sitePhotos} label="Site photos" />
+                        <PhotoGallery
+                          photos={request.sitePhotos}
+                          label="Site photos"
+                        />
                       )}
                       <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-3">
                         <Button
@@ -1128,11 +1331,18 @@ export default function WorkerDashboardPage() {
                   <MessageCircle className="size-4.5" />
                 </div>
                 <div>
-                  <CardTitle className="text-base font-semibold">Customer reviews</CardTitle>
-                  <p className="text-xs text-muted-foreground">Feedback from completed jobs</p>
+                  <CardTitle className="text-base font-semibold">
+                    Customer reviews
+                  </CardTitle>
+                  <p className="text-xs text-muted-foreground">
+                    Feedback from completed jobs
+                  </p>
                 </div>
               </div>
-              <Badge variant="outline" className="gap-1 rounded-full border-amber-200 bg-amber-50 text-amber-900">
+              <Badge
+                variant="outline"
+                className="gap-1 rounded-full border-amber-200 bg-amber-50 text-amber-900"
+              >
                 <Star className="size-3.5 fill-amber-500 text-amber-500" />
                 {(stats?.averageRating ?? 0).toFixed(1)} · {reviews.length}
               </Badge>
@@ -1142,15 +1352,22 @@ export default function WorkerDashboardPage() {
                 <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border/80 bg-muted/20 py-9 text-center">
                   <Star className="size-6 text-muted-foreground/50" />
                   <p className="mt-2 text-sm font-medium">No reviews yet</p>
-                  <p className="mt-0.5 text-xs text-muted-foreground">Complete jobs to start building customer ratings.</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    Complete jobs to start building customer ratings.
+                  </p>
                 </div>
               ) : (
                 <div className="space-y-4">
                   {reviews.map((review) => (
-                    <div key={review.id} className="rounded-xl border border-border/70 bg-muted/20 p-4">
+                    <div
+                      key={review.id}
+                      className="rounded-xl border border-border/70 bg-muted/20 p-4"
+                    >
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
-                          <span className="font-semibold">{review.authorName}</span>
+                          <span className="font-semibold">
+                            {review.authorName}
+                          </span>
                           {review.status !== 'APPROVED' && (
                             <Badge variant="secondary">{review.status}</Badge>
                           )}
@@ -1171,15 +1388,25 @@ export default function WorkerDashboardPage() {
                       <p className="mt-0.5 text-xs text-muted-foreground">
                         {new Date(review.createdAt).toLocaleDateString()}
                       </p>
-                      {review.title && <p className="mt-2 text-sm font-medium">{review.title}</p>}
+                      {review.title && (
+                        <p className="mt-2 text-sm font-medium">
+                          {review.title}
+                        </p>
+                      )}
                       {review.comment && (
-                        <p className="mt-1 text-sm text-muted-foreground">{review.comment}</p>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                          {review.comment}
+                        </p>
                       )}
 
                       {review.workerResponse ? (
                         <div className="mt-3 rounded-lg border-l-2 border-primary/40 bg-background/80 px-3 py-2">
-                          <p className="text-[11px] font-semibold uppercase tracking-wide text-primary">Your reply</p>
-                          <p className="mt-0.5 text-sm">{review.workerResponse}</p>
+                          <p className="text-[11px] font-semibold uppercase tracking-wide text-primary">
+                            Your reply
+                          </p>
+                          <p className="mt-0.5 text-sm">
+                            {review.workerResponse}
+                          </p>
                         </div>
                       ) : review.status === 'APPROVED' ? (
                         respondTarget === review.id ? (
@@ -1192,7 +1419,9 @@ export default function WorkerDashboardPage() {
                               className="min-h-[80px] w-full rounded-lg border border-input bg-background p-3 text-sm"
                             />
                             {respondError && (
-                              <p className="text-xs text-destructive">{respondError}</p>
+                              <p className="text-xs text-destructive">
+                                {respondError}
+                              </p>
                             )}
                             <div className="flex gap-2">
                               <Button
@@ -1207,8 +1436,16 @@ export default function WorkerDashboardPage() {
                               >
                                 Cancel
                               </Button>
-                              <Button size="sm" onClick={submitResponse} disabled={respondLoading}>
-                                {respondLoading ? <Loader2 className="size-4 animate-spin" /> : 'Post reply'}
+                              <Button
+                                size="sm"
+                                onClick={submitResponse}
+                                disabled={respondLoading}
+                              >
+                                {respondLoading ? (
+                                  <Loader2 className="size-4 animate-spin" />
+                                ) : (
+                                  'Post reply'
+                                )}
                               </Button>
                             </div>
                           </div>
@@ -1245,7 +1482,8 @@ export default function WorkerDashboardPage() {
                   <Crown className="size-4 text-amber-500" />
                   MistriPe Pro
                 </div>
-                {subStatus?.status === 'ACTIVE' && subStatus.daysRemaining > 0 ? (
+                {subStatus?.status === 'ACTIVE' &&
+                subStatus.daysRemaining > 0 ? (
                   <Badge variant="success" className="gap-1">
                     <CheckCircle className="size-3" />
                     Active
@@ -1266,9 +1504,12 @@ export default function WorkerDashboardPage() {
             <CardContent className="space-y-4">
               {subStatus?.status === 'ACTIVE' && subStatus.daysRemaining > 0 ? (
                 <div className="rounded-xl border border-emerald-200/70 bg-emerald-50/70 p-3 text-xs text-emerald-900">
-                  <p className="font-semibold">{subStatus.daysRemaining} days remaining</p>
+                  <p className="font-semibold">
+                    {subStatus.daysRemaining} days remaining
+                  </p>
                   <p className="mt-0.5 text-emerald-800/80">
-                    Active until {new Date(subStatus.endsAt).toLocaleDateString('en-IN')}
+                    Active until{' '}
+                    {new Date(subStatus.endsAt).toLocaleDateString('en-IN')}
                   </p>
                 </div>
               ) : (
@@ -1303,13 +1544,19 @@ export default function WorkerDashboardPage() {
           <Card className="overflow-hidden rounded-2xl border-border/70 shadow-sm">
             <CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0 pb-4">
               <div>
-                <CardTitle className="text-base font-semibold">Your profile</CardTitle>
+                <CardTitle className="text-base font-semibold">
+                  Your profile
+                </CardTitle>
                 <p className="mt-0.5 text-xs text-muted-foreground">
                   Services &amp; trust status
                 </p>
               </div>
               <Badge
-                variant={profile.verificationStatus === 'VERIFIED' ? 'success' : 'secondary'}
+                variant={
+                  profile.verificationStatus === 'VERIFIED'
+                    ? 'success'
+                    : 'secondary'
+                }
                 className="shrink-0"
               >
                 {profile.verificationStatus === 'VERIFIED' ? (
@@ -1317,7 +1564,9 @@ export default function WorkerDashboardPage() {
                 ) : (
                   <ShieldCheck className="mr-1 size-3.5" />
                 )}
-                {profile.verificationStatus === 'VERIFIED' ? 'Verified' : profile.verificationStatus}
+                {profile.verificationStatus === 'VERIFIED'
+                  ? 'Verified'
+                  : profile.verificationStatus}
               </Badge>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -1329,31 +1578,52 @@ export default function WorkerDashboardPage() {
                     className="rounded-full px-2.5 py-0.5 text-xs"
                   >
                     {profession.name}
-                    {profession.isPrimary && <span className="ml-1 opacity-80">· Primary</span>}
+                    {profession.isPrimary && (
+                      <span className="ml-1 opacity-80">· Primary</span>
+                    )}
                   </Badge>
                 ))}
               </div>
 
               <div className="grid grid-cols-2 gap-2.5">
                 {[
-                  { label: 'Hourly rate', value: `₹${profile.hourlyRate}/hr`, icon: TrendingUp },
-                  { label: 'Radius', value: `${profile.serviceRadius} km`, icon: MapPin },
+                  {
+                    label: 'Hourly rate',
+                    value: `₹${profile.hourlyRate}/hr`,
+                    icon: TrendingUp,
+                  },
+                  {
+                    label: 'Radius',
+                    value: `${profile.serviceRadius} km`,
+                    icon: MapPin,
+                  },
                   {
                     label: 'Experience',
-                    value: `${profile.experience} ${profile.experience === 1 ? 'yr' : 'yrs'}`,
+                    value: `${profile.experience} ${
+                      profile.experience === 1 ? 'yr' : 'yrs'
+                    }`,
                     icon: Calendar,
                   },
-                  { label: 'Trust score', value: stats?.trustScore.toFixed(2) ?? '0.00', icon: Star },
+                  {
+                    label: 'Trust score',
+                    value: stats?.trustScore.toFixed(2) ?? '0.00',
+                    icon: Star,
+                  },
                 ].map(({ label, value, icon: Icon }) => (
                   <div
                     key={label}
                     className="min-w-0 rounded-xl border border-border/70 bg-muted/35 p-3"
                   >
                     <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                      <Icon className="size-3.5 text-primary" aria-hidden="true" />
+                      <Icon
+                        className="size-3.5 text-primary"
+                        aria-hidden="true"
+                      />
                       <span>{label}</span>
                     </div>
-                    <p className="mt-1 truncate text-base font-bold tracking-tight">{value}</p>
+                    <p className="mt-1 truncate text-base font-bold tracking-tight">
+                      {value}
+                    </p>
                   </div>
                 ))}
               </div>
@@ -1403,18 +1673,25 @@ export default function WorkerDashboardPage() {
           >
             <DialogHeader>
               <DialogTitle>
-                {stageAction === 'start' ? 'Verify check-in' : 'Verify check-out'}
+                {stageAction === 'start'
+                  ? 'Verify check-in'
+                  : 'Verify check-out'}
               </DialogTitle>
               <DialogDescription>
                 {stageRequest.verificationMode === 'QUICK'
                   ? 'Quick mode was explicitly selected for this booking. The service time will still be recorded without OTP verification.'
-                  : `Ask the customer for their 4-digit ${stageAction === 'start' ? 'check-in' : 'check-out'} code.`}
+                  : `Ask the customer for their 4-digit ${
+                      stageAction === 'start' ? 'check-in' : 'check-out'
+                    } code.`}
               </DialogDescription>
             </DialogHeader>
 
             <DialogBody className="space-y-4">
               {stageRequest.verificationMode !== 'QUICK' && (
-                <label className="block text-sm font-medium" htmlFor="stage-otp">
+                <label
+                  className="block text-sm font-medium"
+                  htmlFor="stage-otp"
+                >
                   Customer OTP
                   <input
                     id="stage-otp"
@@ -1423,7 +1700,9 @@ export default function WorkerDashboardPage() {
                     maxLength={4}
                     value={stageOtp}
                     onChange={(event) =>
-                      setStageOtp(event.target.value.replace(/\D/g, '').slice(0, 4))
+                      setStageOtp(
+                        event.target.value.replace(/\D/g, '').slice(0, 4),
+                      )
                     }
                     className="mt-1.5 h-11 w-full rounded-lg border border-input bg-background px-3 text-center font-mono text-lg tracking-[0.4em]"
                     placeholder="••••"
@@ -1431,7 +1710,10 @@ export default function WorkerDashboardPage() {
                 </label>
               )}
               {stageAction === 'complete' && (
-                <label className="block text-sm font-medium" htmlFor="final-price">
+                <label
+                  className="block text-sm font-medium"
+                  htmlFor="final-price"
+                >
                   Final service price (₹)
                   <input
                     id="final-price"
@@ -1445,7 +1727,8 @@ export default function WorkerDashboardPage() {
                 </label>
               )}
               <p className="text-xs text-muted-foreground">
-                Verification confirms a service milestone only; it is not proof of physical safety.
+                Verification confirms a service milestone only; it is not proof
+                of physical safety.
               </p>
               {stageError && (
                 <p role="alert" className="text-sm text-destructive">
@@ -1465,7 +1748,10 @@ export default function WorkerDashboardPage() {
               >
                 Cancel
               </Button>
-              <Button onClick={submitStageAction} disabled={actionLoading === stageRequest.id}>
+              <Button
+                onClick={submitStageAction}
+                disabled={actionLoading === stageRequest.id}
+              >
                 {actionLoading === stageRequest.id ? (
                   <Loader2 className="size-4 animate-spin" />
                 ) : stageAction === 'start' ? (
@@ -1493,12 +1779,15 @@ export default function WorkerDashboardPage() {
                 <DialogTitle>Start travelling &amp; share live GPS</DialogTitle>
               </div>
               <DialogDescription>
-                Share your live location, ETA, and vehicle details with the customer.
+                Share your live location, ETA, and vehicle details with the
+                customer.
               </DialogDescription>
             </DialogHeader>
             <DialogBody className="space-y-4">
               <Field>
-                <FieldLabel htmlFor="travel-eta">Estimated arrival (minutes)</FieldLabel>
+                <FieldLabel htmlFor="travel-eta">
+                  Estimated arrival (minutes)
+                </FieldLabel>
                 <Input
                   id="travel-eta"
                   type="number"
@@ -1527,7 +1816,11 @@ export default function WorkerDashboardPage() {
               </Field>
             </DialogBody>
             <DialogFooter>
-              <Button variant="outline" onClick={() => setTravelTarget(null)} disabled={travelBusy}>
+              <Button
+                variant="outline"
+                onClick={() => setTravelTarget(null)}
+                disabled={travelBusy}
+              >
                 Cancel
               </Button>
               <Button onClick={startLiveTravel} disabled={travelBusy}>

@@ -1,7 +1,12 @@
 import React from 'react';
 import { View, Text, StyleSheet, ViewStyle } from 'react-native';
 import { colors } from '../../theme/colors';
-import { spacing, borderRadius, fontSize, fontWeight } from '../../theme/spacing';
+import {
+  spacing,
+  borderRadius,
+  fontSize,
+  fontWeight,
+} from '../../theme/spacing';
 
 type BadgeVariant = 'success' | 'warning' | 'error' | 'info' | 'neutral';
 

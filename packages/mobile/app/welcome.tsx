@@ -14,7 +14,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Button } from '../src/components/ui';
 import { colors } from '../src/theme/colors';
-import { spacing, fontSize, fontWeight, borderRadius } from '../src/theme/spacing';
+import {
+  spacing,
+  fontSize,
+  fontWeight,
+  borderRadius,
+} from '../src/theme/spacing';
 import { useTranslation } from '../src/hooks/useTranslation';
 import { BrandMark } from '../src/components/layout/BrandMark';
 
@@ -44,7 +49,11 @@ export default function WelcomeScreen() {
             <Text style={styles.logoText}>MistriPe</Text>
           </View>
           <Pressable style={styles.languageButton} onPress={toggleLanguage}>
-            <Ionicons name="globe-outline" size={18} color={colors.text.primary} />
+            <Ionicons
+              name="globe-outline"
+              size={18}
+              color={colors.text.primary}
+            />
             <Text style={styles.languageText}>{t('welcome.language')}</Text>
           </Pressable>
         </View>
@@ -56,7 +65,11 @@ export default function WelcomeScreen() {
 
         <View style={styles.content}>
           <View style={styles.locationRow}>
-            <Ionicons name="location-outline" size={16} color={colors.primary[600]} />
+            <Ionicons
+              name="location-outline"
+              size={16}
+              color={colors.primary[600]}
+            />
             <Text style={styles.locationText}>
               INDIRANAGAR &bull; BENGALURU
             </Text>
@@ -80,37 +93,75 @@ export default function WelcomeScreen() {
               onPress={() => router.push('/auth/signup')}
               fullWidth
             />
-            <Pressable style={styles.loginLink} onPress={() => router.push('/auth/login')}>
-              <Text style={styles.loginLinkText}>{t('welcome.alreadyHaveAccount')} {t('welcome.signIn')}</Text>
+            <Pressable
+              style={styles.loginLink}
+              onPress={() => router.push('/auth/login')}
+            >
+              <Text style={styles.loginLinkText}>
+                {t('welcome.alreadyHaveAccount')} {t('welcome.signIn')}
+              </Text>
             </Pressable>
           </View>
 
           <View style={styles.quickActions}>
-            <Pressable style={styles.quickAction} onPress={() => router.push('/how-it-works')}>
+            <Pressable
+              style={styles.quickAction}
+              onPress={() => router.push('/how-it-works')}
+            >
               <View style={styles.quickActionIcon}>
-                <Ionicons name="checkmark-done-outline" size={20} color={colors.primary[600]} />
+                <Ionicons
+                  name="checkmark-done-outline"
+                  size={20}
+                  color={colors.primary[600]}
+                />
               </View>
               <View>
-                <Text style={styles.quickActionTitle}>{t('welcome.howItWorks')}</Text>
-                <Text style={styles.quickActionSubtitle}>{t('welcome.simple3Step')}</Text>
+                <Text style={styles.quickActionTitle}>
+                  {t('welcome.howItWorks')}
+                </Text>
+                <Text style={styles.quickActionSubtitle}>
+                  {t('welcome.simple3Step')}
+                </Text>
               </View>
             </Pressable>
-            <Pressable style={styles.quickAction} onPress={() => router.push('/become-a-pro')}>
+            <Pressable
+              style={styles.quickAction}
+              onPress={() => router.push('/become-a-pro')}
+            >
               <View style={styles.quickActionIcon}>
-                <Ionicons name="briefcase-outline" size={20} color={colors.primary[600]} />
+                <Ionicons
+                  name="briefcase-outline"
+                  size={20}
+                  color={colors.primary[600]}
+                />
               </View>
               <View>
-                <Text style={styles.quickActionTitle}>{t('welcome.becomePro')}</Text>
-                <Text style={styles.quickActionSubtitle}>{t('welcome.growBusiness')}</Text>
+                <Text style={styles.quickActionTitle}>
+                  {t('welcome.becomePro')}
+                </Text>
+                <Text style={styles.quickActionSubtitle}>
+                  {t('welcome.growBusiness')}
+                </Text>
               </View>
             </Pressable>
-            <Pressable style={styles.quickAction} onPress={() => router.push('/support')}>
+            <Pressable
+              style={styles.quickAction}
+              onPress={() => router.push('/support')}
+            >
               <View style={styles.quickActionIcon}>
-                <Ionicons name="headset-outline" size={20} color={colors.primary[600]} />
+                <Ionicons
+                  name="headset-outline"
+                  size={20}
+                  color={colors.primary[600]}
+                />
               </View>
               <View>
-                <Text style={styles.quickActionTitle}>{t('welcome.support')}</Text>
-                <Text style={styles.quickActionSubtitle}>{t('welcome.hereToHelp')}</Text>
+                <Text style={styles.quickActionTitle}>
+                  {t('welcome.support')}
+                </Text>
+                <Text style={styles.quickActionSubtitle}>
+                  {t('welcome.hereToHelp')}
+                </Text>
               </View>
             </Pressable>
           </View>

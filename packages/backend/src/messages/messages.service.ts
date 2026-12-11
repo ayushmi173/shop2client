@@ -35,7 +35,12 @@ export class MessagesService {
    * `workerId` accepts either the worker profile id used in URLs or the user id.
    */
   @Trace()
-  async startConversation(userId: string, workerId: string, role: UserRole, customerId?: string) {
+  async startConversation(
+    userId: string,
+    workerId: string,
+    role: UserRole,
+    customerId?: string,
+  ) {
     const targetId = customerId || workerId;
     if (!targetId) {
       throw new BadRequestException('workerId or customerId is required');
@@ -67,7 +72,10 @@ export class MessagesService {
       if (targetWorker && targetWorker.userId !== userId && !customerId) {
         const conversation = await this.prisma.conversation.upsert({
           where: {
-            customerId_workerUserId: { customerId: userId, workerUserId: targetWorker.userId },
+            customerId_workerUserId: {
+              customerId: userId,
+              workerUserId: targetWorker.userId,
+            },
           },
           update: {},
           create: { customerId: userId, workerUserId: targetWorker.userId },
@@ -98,11 +106,18 @@ export class MessagesService {
         select: { id: true },
       });
       if (!hasJobTogether) {
-        throw new ForbiddenException('You can message customers only for an accepted or completed job');
+        throw new ForbiddenException(
+          'You can message customers only for an accepted or completed job',
+        );
       }
 
       const conversation = await this.prisma.conversation.upsert({
-        where: { customerId_workerUserId: { customerId: resolvedCustomerId, workerUserId: userId } },
+        where: {
+          customerId_workerUserId: {
+            customerId: resolvedCustomerId,
+            workerUserId: userId,
+          },
+        },
         update: {},
         create: { customerId: resolvedCustomerId, workerUserId: userId },
         select: { id: true },
@@ -122,7 +137,10 @@ export class MessagesService {
 
     const conversation = await this.prisma.conversation.upsert({
       where: {
-        customerId_workerUserId: { customerId: userId, workerUserId: worker.userId },
+        customerId_workerUserId: {
+          customerId: userId,
+          workerUserId: worker.userId,
+        },
       },
       update: {},
       create: { customerId: userId, workerUserId: worker.userId },
@@ -142,7 +160,13 @@ export class MessagesService {
       take: 50,
       include: {
         customer: {
-          select: { id: true, firstName: true, lastName: true, avatarUrl: true, phone: true },
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            avatarUrl: true,
+            phone: true,
+          },
         },
         worker: {
           select: {
@@ -170,7 +194,11 @@ export class MessagesService {
         id: conversation.id,
         participant: other,
         lastMessage: last
-          ? { body: last.body, senderId: last.senderId, createdAt: last.createdAt }
+          ? {
+              body: last.body,
+              senderId: last.senderId,
+              createdAt: last.createdAt,
+            }
           : null,
         unreadCount: conversation._count.messages,
         lastMessageAt: conversation.lastMessageAt,
@@ -184,7 +212,13 @@ export class MessagesService {
       where: { id: conversationId },
       include: {
         customer: {
-          select: { id: true, firstName: true, lastName: true, avatarUrl: true, phone: true },
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            avatarUrl: true,
+            phone: true,
+          },
         },
         worker: {
           select: {
@@ -206,8 +240,13 @@ export class MessagesService {
     });
 
     if (!conversation) throw new NotFoundException('Conversation not found');
-    if (conversation.customerId !== userId && conversation.workerUserId !== userId) {
-      throw new ForbiddenException('You do not have access to this conversation');
+    if (
+      conversation.customerId !== userId &&
+      conversation.workerUserId !== userId
+    ) {
+      throw new ForbiddenException(
+        'You do not have access to this conversation',
+      );
     }
 
     const last = conversation.messages[0];
@@ -215,7 +254,11 @@ export class MessagesService {
       id: conversation.id,
       participant: this.otherParticipant(conversation, userId),
       lastMessage: last
-        ? { body: last.body, senderId: last.senderId, createdAt: last.createdAt }
+        ? {
+            body: last.body,
+            senderId: last.senderId,
+            createdAt: last.createdAt,
+          }
         : null,
       unreadCount: conversation._count.messages,
       lastMessageAt: conversation.lastMessageAt,
@@ -223,7 +266,12 @@ export class MessagesService {
   }
 
   @Trace()
-  async listMessages(userId: string, conversationId: string, page = 1, limit = 50) {
+  async listMessages(
+    userId: string,
+    conversationId: string,
+    page = 1,
+    limit = 50,
+  ) {
     await this.assertMember(userId, conversationId);
     const safeLimit = Math.min(Math.max(limit, 1), 100);
     const safePage = Math.max(page, 1);
@@ -262,7 +310,9 @@ export class MessagesService {
     const body = (rawBody ?? '').trim();
     if (!body) throw new BadRequestException('Message cannot be empty');
     if (body.length > MAX_BODY_LENGTH) {
-      throw new BadRequestException(`Message cannot exceed ${MAX_BODY_LENGTH} characters`);
+      throw new BadRequestException(
+        `Message cannot exceed ${MAX_BODY_LENGTH} characters`,
+      );
     }
 
     const conversation = await this.assertMember(userId, conversationId);
@@ -277,7 +327,9 @@ export class MessagesService {
     });
 
     const recipientId =
-      conversation.customerId === userId ? conversation.workerUserId : conversation.customerId;
+      conversation.customerId === userId
+        ? conversation.workerUserId
+        : conversation.customerId;
 
     try {
       const sender = await this.prisma.user.findUnique({
@@ -338,8 +390,13 @@ export class MessagesService {
     });
 
     if (!conversation) throw new NotFoundException('Conversation not found');
-    if (conversation.customerId !== userId && conversation.workerUserId !== userId) {
-      throw new ForbiddenException('You do not have access to this conversation');
+    if (
+      conversation.customerId !== userId &&
+      conversation.workerUserId !== userId
+    ) {
+      throw new ForbiddenException(
+        'You do not have access to this conversation',
+      );
     }
     return conversation;
   }

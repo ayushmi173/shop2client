@@ -42,20 +42,20 @@ export function Trace(): MethodDecorator {
       };
 
       const fail = (error: unknown): never => {
-        finish(false, `failed: ${error instanceof Error ? error.message : String(error)}`);
+        finish(
+          false,
+          `failed: ${error instanceof Error ? error.message : String(error)}`,
+        );
         throw error;
       };
 
       try {
         const result = original.apply(this, args);
         if (result && typeof result.then === 'function') {
-          return result.then(
-            (value: unknown) => {
-              finish(true);
-              return value;
-            },
-            fail,
-          );
+          return result.then((value: unknown) => {
+            finish(true);
+            return value;
+          }, fail);
         }
         finish(true);
         return result;

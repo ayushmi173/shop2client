@@ -30,7 +30,8 @@ export class PushTokensController {
   @ApiResponse({ status: 201, description: 'Push token registered' })
   async register(
     @CurrentUser() user: User,
-    @Body(ZodValidate(RegisterPushTokenSchema)) body: z.infer<typeof RegisterPushTokenSchema>,
+    @Body(ZodValidate(RegisterPushTokenSchema))
+    body: z.infer<typeof RegisterPushTokenSchema>,
   ) {
     return this.pushTokenService.register(user.id, body.token, body.platform);
   }

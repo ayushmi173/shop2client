@@ -75,7 +75,14 @@ export function useCurrentLocation() {
 
   const displayLabel = locating
     ? 'Finding your location…'
-    : filters.city ?? (filters.latitude != null ? label ?? 'Near you' : 'All of India');
+    : filters.city ??
+      (filters.latitude != null ? label ?? 'Near you' : 'All of India');
 
-  return { label, locating, displayLabel, detectLocation, restoreSavedLocation };
+  return {
+    label,
+    locating,
+    displayLabel,
+    detectLocation,
+    restoreSavedLocation,
+  };
 }

@@ -35,12 +35,17 @@ function buildLabel(city: string, state?: string) {
  */
 async function reverseGeocode(latitude: number, longitude: number) {
   // expo-location has no web geocoder (it warns about the removed Geocoding API).
-  if (Platform.OS === 'web') return reverseGeocodeWithPhoton(latitude, longitude);
+  if (Platform.OS === 'web')
+    return reverseGeocodeWithPhoton(latitude, longitude);
 
   const fromDevice = async () => {
     try {
-      const [place] = await Location.reverseGeocodeAsync({ latitude, longitude });
-      const city = place?.city || place?.subregion || place?.district || place?.region;
+      const [place] = await Location.reverseGeocodeAsync({
+        latitude,
+        longitude,
+      });
+      const city =
+        place?.city || place?.subregion || place?.district || place?.region;
       return city ? { city, state: place?.region ?? undefined } : null;
     } catch {
       return null;
@@ -55,12 +60,16 @@ async function reverseGeocode(latitude: number, longitude: number) {
 async function reverseGeocodeWithPhoton(latitude: number, longitude: number) {
   try {
     // Never let a slow geocoder keep the user waiting on "Finding your location…".
-    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const controller =
+      typeof AbortController !== 'undefined' ? new AbortController() : null;
     const timer = setTimeout(() => controller?.abort(), GEOCODE_TIMEOUT_MS);
 
     const res = await fetch(
       `${PHOTON_REVERSE}?lat=${latitude}&lon=${longitude}&lang=en`,
-      { headers: { Accept: 'application/json' }, signal: controller?.signal },
+      {
+        headers: { Accept: 'application/json' },
+        signal: controller?.signal,
+      },
     ).finally(() => clearTimeout(timer));
     if (res.ok) {
       const data = (await res.json()) as {
@@ -77,7 +86,11 @@ async function reverseGeocodeWithPhoton(latitude: number, longitude: number) {
       };
       const props = data.features?.[0]?.properties;
       const city =
-        props?.city || props?.town || props?.village || props?.district || props?.county;
+        props?.city ||
+        props?.town ||
+        props?.village ||
+        props?.district ||
+        props?.county;
       if (city) return { city, state: props?.state };
     }
   } catch {
@@ -92,7 +105,10 @@ export async function getSavedLocation(): Promise<DeviceLocation | null> {
     const raw = await AsyncStorage.getItem(LOCATION_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as DeviceLocation;
-    if (typeof parsed?.latitude !== 'number' || typeof parsed?.longitude !== 'number') {
+    if (
+      typeof parsed?.latitude !== 'number' ||
+      typeof parsed?.longitude !== 'number'
+    ) {
       return null;
     }
     return parsed;
@@ -115,7 +131,8 @@ export async function saveLocation(location: DeviceLocation) {
  * be shown directly to the user.
  */
 export async function detectCurrentLocation(): Promise<DeviceLocation> {
-  const { status, canAskAgain } = await Location.requestForegroundPermissionsAsync();
+  const { status, canAskAgain } =
+    await Location.requestForegroundPermissionsAsync();
 
   if (status !== 'granted') {
     throw new LocationUnavailableError(
@@ -128,9 +145,14 @@ export async function detectCurrentLocation(): Promise<DeviceLocation> {
   let coords: { latitude: number; longitude: number };
   try {
     const position = await Promise.race([
-      Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
+      Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+      }),
       new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error('Location request timed out')), POSITION_TIMEOUT_MS),
+        setTimeout(
+          () => reject(new Error('Location request timed out')),
+          POSITION_TIMEOUT_MS,
+        ),
       ),
     ]);
     coords = {
@@ -147,7 +169,9 @@ export async function detectCurrentLocation(): Promise<DeviceLocation> {
   const location: DeviceLocation = {
     city: place?.city ?? '',
     state: place?.state,
-    label: place?.city ? buildLabel(place.city, place.state) : 'Current location',
+    label: place?.city
+      ? buildLabel(place.city, place.state)
+      : 'Current location',
     ...coords,
   };
 

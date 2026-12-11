@@ -17,7 +17,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { Avatar } from '../src/components/ui';
 import { api } from '../src/lib/api';
 import { colors } from '../src/theme/colors';
-import { spacing, fontSize, fontWeight, borderRadius } from '../src/theme/spacing';
+import {
+  spacing,
+  fontSize,
+  fontWeight,
+  borderRadius,
+} from '../src/theme/spacing';
 
 interface ConversationMessage {
   id: string;
@@ -35,7 +40,9 @@ export default function MessageAaravScreen() {
     participantAvatar?: string;
   }>();
   const workerName = params.name || 'Conversation';
-  const [conversationId, setConversationId] = React.useState(params.conversationId || '');
+  const [conversationId, setConversationId] = React.useState(
+    params.conversationId || '',
+  );
   const [messages, setMessages] = React.useState<ConversationMessage[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState('');
@@ -51,7 +58,9 @@ export default function MessageAaravScreen() {
       await api.post(`/messages/conversations/${id}/read`);
       setError('');
     } catch (loadError: any) {
-      setError(loadError?.error?.message || 'Could not load this conversation.');
+      setError(
+        loadError?.error?.message || 'Could not load this conversation.',
+      );
     } finally {
       setLoading(false);
     }
@@ -78,7 +87,11 @@ export default function MessageAaravScreen() {
         await loadMessages(id);
       } catch (openError: any) {
         if (!cancelled) {
-          setError(openError?.error?.message || openError?.message || 'Could not open conversation.');
+          setError(
+            openError?.error?.message ||
+              openError?.message ||
+              'Could not open conversation.',
+          );
           setLoading(false);
         }
       }
@@ -107,7 +120,10 @@ export default function MessageAaravScreen() {
       if (response.data) setMessages((items) => [...items, response.data!]);
       setMessageText('');
     } catch (sendError: any) {
-      Alert.alert('Message not sent', sendError?.error?.message || 'Please try again.');
+      Alert.alert(
+        'Message not sent',
+        sendError?.error?.message || 'Please try again.',
+      );
     } finally {
       setSending(false);
     }
@@ -122,9 +138,15 @@ export default function MessageAaravScreen() {
         <View style={styles.headerBar}>
           <Pressable
             style={styles.backButton}
-            onPress={() => (router.canGoBack() ? router.back() : router.replace('/workers'))}
+            onPress={() =>
+              router.canGoBack() ? router.back() : router.replace('/workers')
+            }
           >
-            <Ionicons name="chevron-back-outline" size={20} color={colors.primary[600]} />
+            <Ionicons
+              name="chevron-back-outline"
+              size={20}
+              color={colors.primary[600]}
+            />
             <Text style={styles.backText}>{workerName.split(' ')[0]}</Text>
           </Pressable>
           <Text style={styles.headerTitle}>{workerName}</Text>
@@ -173,7 +195,11 @@ export default function MessageAaravScreen() {
                       })}
                     </Text>
                     {msg.mine && msg.readAt && (
-                      <Ionicons name="checkmark-done" size={14} color={colors.primary[600]} />
+                      <Ionicons
+                        name="checkmark-done"
+                        size={14}
+                        color={colors.primary[600]}
+                      />
                     )}
                   </View>
                 </View>
@@ -182,7 +208,8 @@ export default function MessageAaravScreen() {
           ) : (
             <View style={styles.emptyState}>
               <Text style={styles.emptyText}>
-                No messages yet. Send {workerName.split(' ')[0]} a message to get started.
+                No messages yet. Send {workerName.split(' ')[0]} a message to
+                get started.
               </Text>
             </View>
           )}

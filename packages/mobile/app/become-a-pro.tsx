@@ -13,7 +13,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Button, Input, Card } from '../src/components/ui';
 import { colors } from '../src/theme/colors';
-import { spacing, fontSize, fontWeight, borderRadius } from '../src/theme/spacing';
+import {
+  spacing,
+  fontSize,
+  fontWeight,
+  borderRadius,
+} from '../src/theme/spacing';
 
 const SERVICES = [
   { value: 'Plumber', label: 'Plumber', icon: 'water-outline' },
@@ -23,18 +28,29 @@ const SERVICES = [
 ];
 
 export default function BecomeAProScreen() {
-  const [selectedService, setSelectedService] = React.useState<string | null>(null);
+  const [selectedService, setSelectedService] = React.useState<string | null>(
+    null,
+  );
   const [phone, setPhone] = React.useState('');
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.content}
+      >
         <View style={styles.headerBar}>
           <Pressable
             style={styles.backButton}
-            onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+            onPress={() =>
+              router.canGoBack() ? router.back() : router.replace('/')
+            }
           >
-            <Ionicons name="chevron-back-outline" size={20} color={colors.primary[600]} />
+            <Ionicons
+              name="chevron-back-outline"
+              size={20}
+              color={colors.primary[600]}
+            />
             <Text style={styles.backText}>Back</Text>
           </Pressable>
           <Text style={styles.headerTitle}>Become a pro</Text>
@@ -45,7 +61,9 @@ export default function BecomeAProScreen() {
         <Image source={require('../assets/hero.jpg')} style={styles.hero} />
 
         <View style={styles.heading}>
-          <Text style={styles.headline}>Build your local business with MistriPe</Text>
+          <Text style={styles.headline}>
+            Build your local business with MistriPe
+          </Text>
           <Text style={styles.subhead}>
             Find nearby customers, set your rates, and choose when you work.
           </Text>
@@ -54,7 +72,11 @@ export default function BecomeAProScreen() {
         <View style={styles.features}>
           <View style={styles.featureItem}>
             <View style={styles.featureIcon}>
-              <Ionicons name="wallet-outline" size={20} color={colors.primary[600]} />
+              <Ionicons
+                name="wallet-outline"
+                size={20}
+                color={colors.primary[600]}
+              />
             </View>
             <View style={styles.featureBody}>
               <Text style={styles.featureTitle}>Set your own rates</Text>
@@ -65,7 +87,11 @@ export default function BecomeAProScreen() {
           </View>
           <View style={styles.featureItem}>
             <View style={styles.featureIcon}>
-              <Ionicons name="shield-checkmark-outline" size={20} color={colors.primary[600]} />
+              <Ionicons
+                name="shield-checkmark-outline"
+                size={20}
+                color={colors.primary[600]}
+              />
             </View>
             <View style={styles.featureBody}>
               <Text style={styles.featureTitle}>Build trust</Text>
@@ -76,7 +102,11 @@ export default function BecomeAProScreen() {
           </View>
           <View style={styles.featureItem}>
             <View style={styles.featureIcon}>
-              <Ionicons name="calendar-outline" size={20} color={colors.primary[600]} />
+              <Ionicons
+                name="calendar-outline"
+                size={20}
+                color={colors.primary[600]}
+              />
             </View>
             <View style={styles.featureBody}>
               <Text style={styles.featureTitle}>Choose your schedule</Text>
@@ -100,7 +130,9 @@ export default function BecomeAProScreen() {
               <Input
                 placeholder="10-digit mobile number"
                 value={phone}
-                onChangeText={(value) => setPhone(value.replace(/\D/g, '').slice(0, 10))}
+                onChangeText={(value) =>
+                  setPhone(value.replace(/\D/g, '').slice(0, 10))
+                }
                 keyboardType="phone-pad"
                 maxLength={10}
                 size="sm"
@@ -121,15 +153,25 @@ export default function BecomeAProScreen() {
                   return (
                     <Pressable
                       key={service.value}
-                      style={[styles.serviceChip, active && styles.serviceChipActive]}
+                      style={[
+                        styles.serviceChip,
+                        active && styles.serviceChipActive,
+                      ]}
                       onPress={() => setSelectedService(service.value)}
                     >
                       <Ionicons
                         name={service.icon as keyof typeof Ionicons.glyphMap}
                         size={16}
-                        color={active ? colors.primary[700] : colors.text.secondary}
+                        color={
+                          active ? colors.primary[700] : colors.text.secondary
+                        }
                       />
-                      <Text style={[styles.serviceChipText, active && styles.serviceChipTextActive]}>
+                      <Text
+                        style={[
+                          styles.serviceChipText,
+                          active && styles.serviceChipTextActive,
+                        ]}
+                      >
                         {service.label}
                       </Text>
                     </Pressable>
@@ -155,7 +197,9 @@ export default function BecomeAProScreen() {
               style={styles.submitButton}
             />
             {(!phone || !selectedService) && (
-              <Text style={styles.submitHint}>Enter your mobile number and choose a service to continue.</Text>
+              <Text style={styles.submitHint}>
+                Enter your mobile number and choose a service to continue.
+              </Text>
             )}
           </View>
         </Card>

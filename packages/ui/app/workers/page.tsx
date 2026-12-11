@@ -77,7 +77,8 @@ function initials(first?: string, last?: string) {
 }
 
 function WorkerCard({ worker }: { worker: WorkerListItem }) {
-  const primary = worker.professions.find((p) => p.isPrimary) ?? worker.professions[0];
+  const primary =
+    worker.professions.find((p) => p.isPrimary) ?? worker.professions[0];
   const name = `${worker.user.firstName} ${worker.user.lastName ?? ''}`.trim();
 
   const rating = worker.averageRating ? worker.averageRating.toFixed(1) : null;
@@ -116,7 +117,9 @@ function WorkerCard({ worker }: { worker: WorkerListItem }) {
           >
             <span
               className={`size-1.5 rounded-full ${
-                worker.isAvailable ? 'bg-emerald-500 animate-pulse' : 'bg-muted-foreground/40'
+                worker.isAvailable
+                  ? 'bg-emerald-500 animate-pulse'
+                  : 'bg-muted-foreground/40'
               }`}
             />
             {worker.isAvailable ? 'Available today' : 'Busy'}
@@ -173,7 +176,9 @@ function WorkerCard({ worker }: { worker: WorkerListItem }) {
               <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-1.5 py-0.5 font-semibold text-amber-900 ring-1 ring-amber-200/70">
                 <Star className="size-3 fill-amber-500 text-amber-500" />
                 {rating}
-                <span className="font-normal text-amber-800/75">({worker.totalReviews})</span>
+                <span className="font-normal text-amber-800/75">
+                  ({worker.totalReviews})
+                </span>
               </span>
             ) : (
               <span className="rounded-md bg-muted px-2 py-0.5 font-medium text-muted-foreground">
@@ -188,7 +193,9 @@ function WorkerCard({ worker }: { worker: WorkerListItem }) {
               <MapPin className="size-3.5 shrink-0 text-primary/70" />
               <span className="truncate">
                 {worker.location?.city ?? 'Nearby'}
-                {worker.distance != null ? ` · ${worker.distance.toFixed(1)} km` : ''}
+                {worker.distance != null
+                  ? ` · ${worker.distance.toFixed(1)} km`
+                  : ''}
               </span>
             </span>
           </div>
@@ -197,10 +204,14 @@ function WorkerCard({ worker }: { worker: WorkerListItem }) {
           <div className="mt-auto flex items-center justify-between gap-3 border-t border-border/60 pt-3">
             <div className="flex items-baseline gap-1 min-w-0">
               <span className="text-lg font-bold tracking-tight text-foreground">
-                {worker.hourlyRate != null ? `₹${Math.round(worker.hourlyRate)}` : 'Rate on request'}
+                {worker.hourlyRate != null
+                  ? `₹${Math.round(worker.hourlyRate)}`
+                  : 'Rate on request'}
               </span>
               {worker.hourlyRate != null && (
-                <span className="text-xs font-medium text-muted-foreground">/hr</span>
+                <span className="text-xs font-medium text-muted-foreground">
+                  /hr
+                </span>
               )}
             </div>
             <Link
@@ -289,11 +300,18 @@ function WorkersSearchPage() {
     isFetchNextPageError,
     fetchNextPage,
   } = useInfiniteQuery({
-    queryKey: ['workers', debouncedServiceQuery, professionSlug, location.city, minRating],
+    queryKey: [
+      'workers',
+      debouncedServiceQuery,
+      professionSlug,
+      location.city,
+      minRating,
+    ],
     initialPageParam: 1,
     queryFn: async ({ pageParam }) => {
       const params = new URLSearchParams();
-      if (debouncedServiceQuery.trim()) params.append('search', debouncedServiceQuery.trim());
+      if (debouncedServiceQuery.trim())
+        params.append('search', debouncedServiceQuery.trim());
       if (professionSlug) params.append('professionSlug', professionSlug);
       if (location.city) params.append('city', location.city);
       if (minRating) params.append('minRating', minRating);
@@ -301,7 +319,9 @@ function WorkersSearchPage() {
       params.append('page', String(pageParam));
       params.append('limit', String(PAGE_SIZE));
 
-      const response = await api.get<WorkerListItem[]>(`/api/v1/workers/search?${params.toString()}`);
+      const response = await api.get<WorkerListItem[]>(
+        `/api/v1/workers/search?${params.toString()}`,
+      );
       return { workers: response.data ?? [], meta: response.meta };
     },
     getNextPageParam: (lastPage) =>
@@ -312,9 +332,13 @@ function WorkersSearchPage() {
   const total = data?.pages[0]?.meta?.totalItems ?? workers.length;
   const ratedWorkers = workers.filter((worker) => worker.averageRating > 0);
   const averageRating = ratedWorkers.length
-    ? ratedWorkers.reduce((sum, worker) => sum + worker.averageRating, 0) / ratedWorkers.length
+    ? ratedWorkers.reduce((sum, worker) => sum + worker.averageRating, 0) /
+      ratedWorkers.length
     : null;
-  const completedJobs = workers.reduce((sum, worker) => sum + worker.completedJobs, 0);
+  const completedJobs = workers.reduce(
+    (sum, worker) => sum + worker.completedJobs,
+    0,
+  );
   useEffect(() => {
     const target = loadMoreRef.current;
     if (!target || !hasNextPage || isFetchingNextPage) return;
@@ -331,7 +355,10 @@ function WorkersSearchPage() {
   const professionOptions = useMemo(
     () => [
       { value: '', label: 'All services' },
-      ...professions.map((profession) => ({ value: profession.slug, label: profession.name })),
+      ...professions.map((profession) => ({
+        value: profession.slug,
+        label: profession.name,
+      })),
     ],
     [professions],
   );
@@ -365,24 +392,29 @@ function WorkersSearchPage() {
           </p>
         </section>
 
-        <section className="mt-6 space-y-3 sm:mt-8" aria-label="Search professionals">
+        <section
+          className="mt-6 space-y-3 sm:mt-8"
+          aria-label="Search professionals"
+        >
           <div className="grid items-end gap-3 lg:grid-cols-12">
-          <div className="relative lg:col-span-5">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              aria-label="Search local pros"
-              placeholder="Try “plumber”, “AC repair” or “home cleaning”"
-              value={serviceQuery}
-              onChange={(event) => {
-                setServiceQuery(event.target.value);
-              }}
-              className="h-12 rounded-xl border-border bg-card pl-10 text-base"
-            />
-          </div>
+            <div className="relative lg:col-span-5">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                aria-label="Search local pros"
+                placeholder="Try “plumber”, “AC repair” or “home cleaning”"
+                value={serviceQuery}
+                onChange={(event) => {
+                  setServiceQuery(event.target.value);
+                }}
+                className="h-12 rounded-xl border-border bg-card pl-10 text-base"
+              />
+            </div>
 
-          <FieldGroup className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 lg:col-span-7 lg:grid-cols-7">
+            <FieldGroup className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 lg:col-span-7 lg:grid-cols-7">
               <Field className="hidden sm:flex sm:col-span-1 lg:col-span-2">
-                <FieldLabel className="text-xs text-muted-foreground">Profession</FieldLabel>
+                <FieldLabel className="text-xs text-muted-foreground">
+                  Profession
+                </FieldLabel>
                 <Select
                   aria-label="Profession"
                   value={professionSlug}
@@ -394,7 +426,9 @@ function WorkersSearchPage() {
                 />
               </Field>
               <Field className="sm:col-span-1 lg:col-span-3">
-                <FieldLabel className="text-xs text-muted-foreground">City</FieldLabel>
+                <FieldLabel className="text-xs text-muted-foreground">
+                  City
+                </FieldLabel>
                 <Select
                   aria-label="City"
                   value={location.city}
@@ -406,7 +440,9 @@ function WorkersSearchPage() {
                 />
               </Field>
               <Field className="sm:col-span-1 lg:col-span-2">
-                <FieldLabel className="text-xs text-muted-foreground">Rating</FieldLabel>
+                <FieldLabel className="text-xs text-muted-foreground">
+                  Rating
+                </FieldLabel>
                 <Select
                   aria-label="Minimum rating"
                   value={minRating}
@@ -416,33 +452,63 @@ function WorkersSearchPage() {
                   options={RATINGS}
                   className="h-12 min-w-0 rounded-xl pl-2.5 pr-8 text-xs sm:pl-3 sm:pr-9 sm:text-sm"
                 />
-            </Field>
-          </FieldGroup>
+              </Field>
+            </FieldGroup>
           </div>
           {(serviceQuery || professionSlug || location.city || minRating) && (
             <div className="relative flex flex-wrap items-center gap-2 border-t border-border pt-3">
-              <span className="mr-1 text-xs font-medium text-muted-foreground">Active filters</span>
+              <span className="mr-1 text-xs font-medium text-muted-foreground">
+                Active filters
+              </span>
               {serviceQuery && (
-                <button type="button" onClick={() => setServiceQuery('')} className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary/15">
+                <button
+                  type="button"
+                  onClick={() => setServiceQuery('')}
+                  className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary/15"
+                >
                   “{serviceQuery}” <X className="size-3" />
                 </button>
               )}
               {professionSlug && (
-                <button type="button" onClick={() => setProfessionSlug('')} className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary/15">
-                  {professions.find((item) => item.slug === professionSlug)?.name ?? 'Service'} <X className="size-3" />
+                <button
+                  type="button"
+                  onClick={() => setProfessionSlug('')}
+                  className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary/15"
+                >
+                  {professions.find((item) => item.slug === professionSlug)
+                    ?.name ?? 'Service'}{' '}
+                  <X className="size-3" />
                 </button>
               )}
               {location.city && (
-                <button type="button" onClick={() => updateCity('')} className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary/15">
+                <button
+                  type="button"
+                  onClick={() => updateCity('')}
+                  className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary/15"
+                >
                   {location.city} <X className="size-3" />
                 </button>
               )}
               {minRating && (
-                <button type="button" onClick={() => setMinRating('')} className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary/15">
-                  <Star className="size-3 fill-current" /> {minRating}+ <X className="size-3" />
+                <button
+                  type="button"
+                  onClick={() => setMinRating('')}
+                  className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary/15"
+                >
+                  <Star className="size-3 fill-current" /> {minRating}+{' '}
+                  <X className="size-3" />
                 </button>
               )}
-              <button type="button" onClick={() => { setServiceQuery(''); setProfessionSlug(''); updateCity(''); setMinRating(''); }} className="ml-auto text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+              <button
+                type="button"
+                onClick={() => {
+                  setServiceQuery('');
+                  setProfessionSlug('');
+                  updateCity('');
+                  setMinRating('');
+                }}
+                className="ml-auto text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+              >
                 Clear all
               </button>
             </div>
@@ -465,13 +531,23 @@ function WorkersSearchPage() {
                   Trusted around you
                 </h2>
                 <span className="text-xs text-muted-foreground sm:text-sm">
-                  {isLoading ? 'Finding pros…' : `${total} ${total === 1 ? 'professional' : 'professionals'} found`}
+                  {isLoading
+                    ? 'Finding pros…'
+                    : `${total} ${
+                        total === 1 ? 'professional' : 'professionals'
+                      } found`}
                 </span>
               </div>
               <Link
                 href={(() => {
-                  const matchedProf = professions.find((p) => p.slug === professionSlug);
-                  return matchedProf ? `/requests/new?profession=${encodeURIComponent(matchedProf.id)}` : '/requests/new';
+                  const matchedProf = professions.find(
+                    (p) => p.slug === professionSlug,
+                  );
+                  return matchedProf
+                    ? `/requests/new?profession=${encodeURIComponent(
+                        matchedProf.id,
+                      )}`
+                    : '/requests/new';
                 })()}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-semibold text-primary-foreground shadow-sm shadow-primary/20 transition-colors hover:bg-primary/90 sm:text-sm"
               >
@@ -483,18 +559,26 @@ function WorkersSearchPage() {
             {error ? (
               <div className="rounded-xl border border-border bg-card p-10 text-center">
                 <SearchX className="mx-auto mb-3 h-6 w-6 text-muted-foreground" />
-                <h3 className="font-semibold">We couldn&apos;t load professionals</h3>
+                <h3 className="font-semibold">
+                  We couldn&apos;t load professionals
+                </h3>
                 <p className="mt-1 text-sm text-muted-foreground">
                   Check your connection and try again.
                 </p>
-                <Button className="mt-4" onClick={() => window.location.reload()}>
+                <Button
+                  className="mt-4"
+                  onClick={() => window.location.reload()}
+                >
                   Try again
                 </Button>
               </div>
             ) : isLoading ? (
               <div className="grid gap-5 md:grid-cols-2">
                 {Array.from({ length: 6 }).map((_, index) => (
-                  <div key={index} className="h-80 animate-pulse rounded-xl border border-border bg-muted" />
+                  <div
+                    key={index}
+                    className="h-80 animate-pulse rounded-xl border border-border bg-muted"
+                  />
                 ))}
               </div>
             ) : workers.length === 0 ? (
@@ -519,10 +603,12 @@ function WorkersSearchPage() {
               </div>
             ) : (
               <>
-                  <div className="md:hidden">
+                <div className="md:hidden">
                   <div className="mb-4 flex items-end justify-between gap-3">
                     <div>
-                      <h2 className="text-xl font-semibold tracking-tight">Trusted around you</h2>
+                      <h2 className="text-xl font-semibold tracking-tight">
+                        Trusted around you
+                      </h2>
                       <p className="mt-1 text-sm text-muted-foreground">
                         Top-rated pros, ready when you are
                       </p>
@@ -532,7 +618,7 @@ function WorkersSearchPage() {
                     </Badge>
                   </div>
 
-                   {workers[0] && <FeaturedWorkerCard worker={workers[0]} />}
+                  {workers[0] && <FeaturedWorkerCard worker={workers[0]} />}
 
                   {workers.length > 1 && (
                     <div className="mt-6 flex items-center justify-between">
@@ -550,9 +636,9 @@ function WorkersSearchPage() {
                   </div>
                 </div>
 
-                  <div className="hidden gap-5 md:grid md:grid-cols-2">
+                <div className="hidden gap-5 md:grid md:grid-cols-2">
                   {workers.map((worker) => (
-                   <WorkerCard key={worker.id} worker={worker} />
+                    <WorkerCard key={worker.id} worker={worker} />
                   ))}
                 </div>
               </>
@@ -585,7 +671,8 @@ function WorkersSearchPage() {
               <CardHeader>
                 <CardTitle>Local pros, verified for peace of mind</CardTitle>
                 <CardDescription>
-                  Identity and skill documents are checked before profiles go live.
+                  Identity and skill documents are checked before profiles go
+                  live.
                 </CardDescription>
               </CardHeader>
               <CardContent className="grid grid-cols-2 gap-4">
@@ -593,11 +680,15 @@ function WorkersSearchPage() {
                   <p className="text-xl font-semibold">
                     {averageRating != null ? averageRating.toFixed(1) : '—'}
                   </p>
-                  <p className="mt-1 text-sm text-muted-foreground">average rating</p>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    average rating
+                  </p>
                 </div>
                 <div className="rounded-lg bg-muted p-4">
                   <p className="text-xl font-semibold">{completedJobs}+</p>
-                  <p className="mt-1 text-sm text-muted-foreground">completed jobs</p>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    completed jobs
+                  </p>
                 </div>
               </CardContent>
             </Card>
@@ -624,8 +715,8 @@ function WorkersSearchPage() {
               <AccordionItem>
                 <AccordionTrigger>How are pros verified?</AccordionTrigger>
                 <AccordionContent>
-                  Every professional completes identity and skill-document checks before their
-                  profile is activated.
+                  Every professional completes identity and skill-document
+                  checks before their profile is activated.
                 </AccordionContent>
               </AccordionItem>
             </AccordionDetails>
@@ -633,8 +724,8 @@ function WorkersSearchPage() {
               <AccordionItem>
                 <AccordionTrigger>When do I pay?</AccordionTrigger>
                 <AccordionContent>
-                  You can contact a pro directly or confirm a booking. Any estimate is shown
-                  before work begins.
+                  You can contact a pro directly or confirm a booking. Any
+                  estimate is shown before work begins.
                 </AccordionContent>
               </AccordionItem>
             </AccordionDetails>

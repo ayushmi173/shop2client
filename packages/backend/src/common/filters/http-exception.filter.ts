@@ -70,7 +70,10 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     };
 
     // Don't expose internal details in production
-    if (process.env.NODE_ENV === 'production' && status === HttpStatus.INTERNAL_SERVER_ERROR) {
+    if (
+      process.env.NODE_ENV === 'production' &&
+      status === HttpStatus.INTERNAL_SERVER_ERROR
+    ) {
       errorResponse.error.message = 'An unexpected error occurred';
       delete errorResponse.error.details;
     }

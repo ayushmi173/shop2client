@@ -2,7 +2,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import { ApiResponse } from '../types';
 
-const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
+const API_BASE_URL =
+  process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
 
 const TOKEN_KEY = 'accessToken';
 const REFRESH_TOKEN_KEY = 'refreshToken';
@@ -108,7 +109,11 @@ class ApiClient {
       let response = await this.fetchWithToken(url, options, token);
       let data = await this.parseJsonSafe(response);
 
-      if (response.status === 401 && token && !endpoint.includes('/auth/refresh')) {
+      if (
+        response.status === 401 &&
+        token &&
+        !endpoint.includes('/auth/refresh')
+      ) {
         const refreshedToken = await this.refreshAccessToken(token);
         if (refreshedToken) {
           token = refreshedToken;
@@ -143,12 +148,15 @@ class ApiClient {
       'Content-Type': 'application/json',
       ...options.headers,
     };
-    if (token) (headers as Record<string, string>).Authorization = `Bearer ${token}`;
+    if (token)
+      (headers as Record<string, string>).Authorization = `Bearer ${token}`;
     else delete (headers as Record<string, string>).Authorization;
     return fetch(url, { ...options, headers });
   }
 
-  private async refreshAccessToken(rejectedToken: string | null): Promise<string | null> {
+  private async refreshAccessToken(
+    rejectedToken: string | null,
+  ): Promise<string | null> {
     // Requests rejected with an older token can reuse the token another
     // concurrent request has already refreshed.
     const latestToken = await this.getAccessToken();
@@ -204,19 +212,29 @@ class ApiClient {
    * Upload multipart/form-data (e.g. profile images, verification docs).
    * Do not set Content-Type manually so fetch adds the multipart boundary.
    */
-  async upload<T>(endpoint: string, formData: FormData): Promise<ApiResponse<T>> {
+  async upload<T>(
+    endpoint: string,
+    formData: FormData,
+  ): Promise<ApiResponse<T>> {
     const url = `${this.baseUrl}${endpoint}`;
 
     try {
       let token = await this.getAccessToken();
       const sendUpload = (authToken: string | null) => {
         const headers: HeadersInit = {};
-        if (authToken) (headers as Record<string, string>).Authorization = `Bearer ${authToken}`;
+        if (authToken)
+          (
+            headers as Record<string, string>
+          ).Authorization = `Bearer ${authToken}`;
         return fetch(url, { method: 'POST', headers, body: formData });
       };
       let response = await sendUpload(token);
       let data = await this.parseJsonSafe(response);
-      if (response.status === 401 && token && !endpoint.includes('/auth/refresh')) {
+      if (
+        response.status === 401 &&
+        token &&
+        !endpoint.includes('/auth/refresh')
+      ) {
         const refreshedToken = await this.refreshAccessToken(token);
         if (refreshedToken) {
           token = refreshedToken;

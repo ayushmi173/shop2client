@@ -107,9 +107,9 @@ export const SUBSCRIPTION_TIER_LABELS: Record<string, string> = {
 };
 
 export const SUBSCRIPTION_TIER_COLORS: Record<string, string> = {
-  BASIC: '#6366F1',    // indigo-500
+  BASIC: '#6366F1', // indigo-500
   STANDARD: '#059669', // emerald-600
-  PREMIUM: '#B45309',  // amber-700
+  PREMIUM: '#B45309', // amber-700
 };
 
 export const DAYS_IN_MONTH = 30;
@@ -121,8 +121,7 @@ export const DEFAULT_SUBSCRIPTION_PLANS = [
     price: 1000, // ₹10/month in paise
     currency: 'INR',
     interval: 'month',
-    description:
-      'Verified badge emphasis and slight search priority boost',
+    description: 'Verified badge emphasis and slight search priority boost',
     features: [
       'Verified badge emphasis',
       'Slight search priority boost',
@@ -136,8 +135,7 @@ export const DEFAULT_SUBSCRIPTION_PLANS = [
     price: 2000, // ₹20/month in paise
     currency: 'INR',
     interval: 'month',
-    description:
-      'Highlighted card border and featured category placement',
+    description: 'Highlighted card border and featured category placement',
     features: [
       'All Basic benefits',
       'Highlighted card border in listings',
@@ -152,8 +150,7 @@ export const DEFAULT_SUBSCRIPTION_PLANS = [
     price: 5000, // ₹50/month in paise
     currency: 'INR',
     interval: 'month',
-    description:
-      'Top search slots and home screen banner',
+    description: 'Top search slots and home screen banner',
     features: [
       'All Standard benefits',
       'Top 3 search result slots',

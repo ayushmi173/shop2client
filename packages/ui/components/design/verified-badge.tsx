@@ -17,7 +17,9 @@ export function VerifiedBadge({
       alt={label}
       width={size}
       height={size}
-      className={`inline-block shrink-0 object-contain align-[-0.125em] ${className ?? ''}`}
+      className={`inline-block shrink-0 object-contain align-[-0.125em] ${
+        className ?? ''
+      }`}
       draggable={false}
     />
   );

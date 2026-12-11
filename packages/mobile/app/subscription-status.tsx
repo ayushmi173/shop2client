@@ -14,7 +14,12 @@ import { router } from 'expo-router';
 import { Button } from '../src/components/ui';
 import { PageLoader } from '../src/components/ui/Spinner';
 import { colors } from '../src/theme/colors';
-import { spacing, fontSize, fontWeight, borderRadius } from '../src/theme/spacing';
+import {
+  spacing,
+  fontSize,
+  fontWeight,
+  borderRadius,
+} from '../src/theme/spacing';
 import { api } from '../src/lib/api';
 
 export default function SubscriptionStatusScreen() {
@@ -55,17 +60,21 @@ export default function SubscriptionStatusScreen() {
       'Are you sure you want to cancel your subscription? You will lose profile highlighting at the end of your billing period.',
       [
         { text: 'Keep Subscription', style: 'cancel' },
-        { text: 'Cancel', style: 'destructive', onPress: async () => {
-          setLoading(true);
-          try {
-            await api.post('/subscription/cancel');
-            await fetchStatus();
-          } catch (err: any) {
-            setError(err?.error?.message || 'Failed to cancel subscription');
-          } finally {
-            setLoading(false);
-          }
-        }},
+        {
+          text: 'Cancel',
+          style: 'destructive',
+          onPress: async () => {
+            setLoading(true);
+            try {
+              await api.post('/subscription/cancel');
+              await fetchStatus();
+            } catch (err: any) {
+              setError(err?.error?.message || 'Failed to cancel subscription');
+            } finally {
+              setLoading(false);
+            }
+          },
+        },
       ],
     );
   };
@@ -91,13 +100,22 @@ export default function SubscriptionStatusScreen() {
       <SafeAreaView style={styles.container} edges={['top']}>
         <View style={styles.content}>
           <View style={styles.emptyState}>
-            <Ionicons name="card-outline" size={48} color={colors.text.tertiary} />
+            <Ionicons
+              name="card-outline"
+              size={48}
+              color={colors.text.tertiary}
+            />
             <Text style={styles.emptyTitle}>No Active Subscription</Text>
             <Text style={styles.emptySubtitle}>
               You are on the free plan. Subscribe to highlight your profile.
             </Text>
           </View>
-          <Button title="Choose a Plan" variant="primary" fullWidth onPress={() => (router as any).push('/subscribe')} />
+          <Button
+            title="Choose a Plan"
+            variant="primary"
+            fullWidth
+            onPress={() => (router as any).push('/subscribe')}
+          />
         </View>
       </SafeAreaView>
     );
@@ -108,13 +126,22 @@ export default function SubscriptionStatusScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.content}
+      >
         <View style={styles.headerBar}>
           <Pressable
             style={styles.backButton}
-            onPress={() => (router.canGoBack() ? router.back() : router.replace('/profile'))}
+            onPress={() =>
+              router.canGoBack() ? router.back() : router.replace('/profile')
+            }
           >
-            <Ionicons name="chevron-back-outline" size={20} color={colors.primary[600]} />
+            <Ionicons
+              name="chevron-back-outline"
+              size={20}
+              color={colors.primary[600]}
+            />
             <Text style={styles.backText}>Profile</Text>
           </Pressable>
           <Text style={styles.headerTitle}>Subscription</Text>
@@ -130,11 +157,20 @@ export default function SubscriptionStatusScreen() {
         <View style={styles.statusCard}>
           <View style={styles.statusHeader}>
             <View style={styles.tierBadge}>
-              <View style={[styles.statusDot, { backgroundColor: tierColor }]} />
-              <Text style={styles.tierText}>{subscription.tier.charAt(0) + subscription.tier.slice(1).toLowerCase()} Plan</Text>
+              <View
+                style={[styles.statusDot, { backgroundColor: tierColor }]}
+              />
+              <Text style={styles.tierText}>
+                {subscription.tier.charAt(0) +
+                  subscription.tier.slice(1).toLowerCase()}{' '}
+                Plan
+              </Text>
             </View>
             <Text style={styles.statusText}>
-              {isActive ? 'Active' : subscription.status.charAt(0) + subscription.status.slice(1).toLowerCase()}
+              {isActive
+                ? 'Active'
+                : subscription.status.charAt(0) +
+                  subscription.status.slice(1).toLowerCase()}
             </Text>
           </View>
 
@@ -150,7 +186,9 @@ export default function SubscriptionStatusScreen() {
           </View>
           <View style={styles.detailRow}>
             <Text style={styles.detailLabel}>Days Remaining</Text>
-            <Text style={styles.detailValue}>{subscription.daysRemaining} days</Text>
+            <Text style={styles.detailValue}>
+              {subscription.daysRemaining} days
+            </Text>
           </View>
           <View style={styles.detailRow}>
             <Text style={styles.detailLabel}>Auto-Renew</Text>
@@ -160,11 +198,15 @@ export default function SubscriptionStatusScreen() {
           </View>
           <View style={styles.detailRow}>
             <Text style={styles.detailLabel}>Started</Text>
-            <Text style={styles.detailValue}>{new Date(subscription.startsAt).toLocaleDateString()}</Text>
+            <Text style={styles.detailValue}>
+              {new Date(subscription.startsAt).toLocaleDateString()}
+            </Text>
           </View>
           <View style={styles.detailRow}>
             <Text style={styles.detailLabel}>Renews On</Text>
-            <Text style={styles.detailValue}>{new Date(subscription.endsAt).toLocaleDateString()}</Text>
+            <Text style={styles.detailValue}>
+              {new Date(subscription.endsAt).toLocaleDateString()}
+            </Text>
           </View>
         </View>
 
@@ -181,7 +223,12 @@ export default function SubscriptionStatusScreen() {
 
         {!isActive && (
           <View style={styles.actionSection}>
-          <Button title="Choose a Plan" variant="primary" fullWidth onPress={() => (router as any).push('/subscribe')} />
+            <Button
+              title="Choose a Plan"
+              variant="primary"
+              fullWidth
+              onPress={() => (router as any).push('/subscribe')}
+            />
           </View>
         )}
       </ScrollView>

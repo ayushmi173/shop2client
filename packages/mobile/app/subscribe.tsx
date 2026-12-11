@@ -12,7 +12,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Card, Button, Badge } from '../src/components/ui';
 import { colors } from '../src/theme/colors';
-import { spacing, fontSize, fontWeight, borderRadius } from '../src/theme/spacing';
+import {
+  spacing,
+  fontSize,
+  fontWeight,
+  borderRadius,
+} from '../src/theme/spacing';
 import { api } from '../src/lib/api';
 
 const TIERS = [
@@ -78,14 +83,18 @@ export default function SubscribeScreen() {
       // Get plans to find the plan ID for this tier
       const plansRes = await api.get<any>('/subscription/plans');
       const plans = plansRes?.data ?? [];
-      const plan = Array.isArray(plans) ? plans.find((p: any) => p.tier === tier) : null;
+      const plan = Array.isArray(plans)
+        ? plans.find((p: any) => p.tier === tier)
+        : null;
 
       if (!plan) {
         throw new Error('Plan not found');
       }
 
       // Create Razorpay order
-      const orderRes = await api.post<any>('/subscription/create-order', { planId: plan.id });
+      const orderRes = await api.post<any>('/subscription/create-order', {
+        planId: plan.id,
+      });
 
       const order = orderRes?.data;
 
@@ -114,13 +123,22 @@ export default function SubscribeScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.content}
+      >
         <View style={styles.headerBar}>
           <Pressable
             style={styles.backButton}
-            onPress={() => (router.canGoBack() ? router.back() : router.replace('/dashboard'))}
+            onPress={() =>
+              router.canGoBack() ? router.back() : router.replace('/dashboard')
+            }
           >
-            <Ionicons name="chevron-back-outline" size={20} color={colors.primary[600]} />
+            <Ionicons
+              name="chevron-back-outline"
+              size={20}
+              color={colors.primary[600]}
+            />
             <Text style={styles.backText}>Worker Profile</Text>
           </Pressable>
           <Text style={styles.headerTitle}>Choose a Plan</Text>
@@ -129,7 +147,11 @@ export default function SubscribeScreen() {
 
         <Card variant="outlined" style={styles.introCard}>
           <View style={styles.introContent}>
-            <Ionicons name="ribbon-outline" size={32} color={colors.primary[600]} />
+            <Ionicons
+              name="ribbon-outline"
+              size={32}
+              color={colors.primary[600]}
+            />
             <Text style={styles.introTitle}>Go Pro with MistriPe</Text>
             <Text style={styles.introText}>
               Subscribe monthly to highlight your profile, get more customer
@@ -173,7 +195,11 @@ export default function SubscribeScreen() {
             <View style={styles.tierFeatures}>
               {tier.features.map((feature, i) => (
                 <Pressable key={i} style={styles.featureRow}>
-                  <Ionicons name="checkmark-outline" size={16} color={colors.success[600]} />
+                  <Ionicons
+                    name="checkmark-outline"
+                    size={16}
+                    color={colors.success[600]}
+                  />
                   <Text style={styles.featureText}>{feature}</Text>
                 </Pressable>
               ))}
@@ -191,7 +217,12 @@ export default function SubscribeScreen() {
       {loading && (
         <View style={styles.overlay}>
           <View style={styles.spinner}>
-            <Ionicons name="refresh-outline" size={32} color={colors.primary[600]} style={styles.spinIcon} />
+            <Ionicons
+              name="refresh-outline"
+              size={32}
+              color={colors.primary[600]}
+              style={styles.spinIcon}
+            />
             <Text style={styles.spinnerText}>Processing...</Text>
           </View>
         </View>

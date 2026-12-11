@@ -69,7 +69,7 @@ export function Avatar({
           </Text>
         </View>
       )}
-      
+
       {showOnlineIndicator && (
         <View
           style={[

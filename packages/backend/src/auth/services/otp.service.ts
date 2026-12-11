@@ -27,7 +27,8 @@ export class OtpService {
     const expiry = Number(this.config.get('OTP_EXPIRY_MINUTES', 5));
     const attempts = Number(this.config.get('OTP_MAX_ATTEMPTS', 3));
     this.otpExpiry = Number.isFinite(expiry) && expiry > 0 ? expiry : 5;
-    this.maxAttempts = Number.isFinite(attempts) && attempts > 0 ? Math.floor(attempts) : 3;
+    this.maxAttempts =
+      Number.isFinite(attempts) && attempts > 0 ? Math.floor(attempts) : 3;
   }
 
   /**
@@ -41,7 +42,10 @@ export class OtpService {
    * Send OTP to phone number
    */
   @Trace()
-  async sendOtp(phone: string, channel: 'sms' | 'whatsapp' = 'sms'): Promise<{ expiresIn: number; otp?: string }> {
+  async sendOtp(
+    phone: string,
+    channel: 'sms' | 'whatsapp' = 'sms',
+  ): Promise<{ expiresIn: number; otp?: string }> {
     // Check rate limit
     const rateLimitKey = `otp:ratelimit:${phone}`;
     const { allowed, resetIn } = await this.redis.checkRateLimit(
@@ -98,7 +102,9 @@ export class OtpService {
 
     if (!delivery.success) {
       this.logger.error(
-        `OTP delivery failed for ${phone} via ${channel}: ${delivery.error ?? 'unknown error'}`,
+        `OTP delivery failed for ${phone} via ${channel}: ${
+          delivery.error ?? 'unknown error'
+        }`,
       );
       throw new ServiceUnavailableException(
         'We could not send the verification code. Please try again in a moment.',
@@ -112,7 +118,8 @@ export class OtpService {
     // Return OTP in development mode or mock provider for testing
     if (
       this.config.get('NODE_ENV') !== 'production' &&
-      (this.config.get('NODE_ENV') === 'development' || this.config.get('SMS_PROVIDER') === 'mock')
+      (this.config.get('NODE_ENV') === 'development' ||
+        this.config.get('SMS_PROVIDER') === 'mock')
     ) {
       response.otp = otp;
       this.logger.debug(`OTP for ${phone} (${channel}): ${otp}`);
@@ -163,7 +170,10 @@ export class OtpService {
 
     // Verify OTP
     if (otpRecord.otp !== otp) {
-      const remainingAttempts = Math.max(0, this.maxAttempts - otpRecord.attempts - 1);
+      const remainingAttempts = Math.max(
+        0,
+        this.maxAttempts - otpRecord.attempts - 1,
+      );
       throw new BadRequestException({
         code: ErrorCodes.OTP_INVALID,
         message: `Invalid OTP. ${remainingAttempts} attempts remaining.`,

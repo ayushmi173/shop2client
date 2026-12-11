@@ -16,9 +16,19 @@ import { PageLoader } from '../../src/components/ui/Spinner';
 import { useAuthStore } from '../../src/stores/auth';
 import { useWorkerStore } from '../../src/stores/worker';
 import { colors } from '../../src/theme/colors';
-import { spacing, fontSize, fontWeight, borderRadius, shadows } from '../../src/theme/spacing';
+import {
+  spacing,
+  fontSize,
+  fontWeight,
+  borderRadius,
+  shadows,
+} from '../../src/theme/spacing';
 import { WorkerListItem } from '../../src/types';
-import { formatCurrency, formatDistance, getFullName } from '../../src/lib/utils';
+import {
+  formatCurrency,
+  formatDistance,
+  getFullName,
+} from '../../src/lib/utils';
 import { useCurrentLocation } from '../../src/hooks/use-current-location';
 import { LocationRow } from '../../src/components/location/LocationRow';
 import { BrandMark } from '../../src/components/layout/BrandMark';
@@ -57,7 +67,10 @@ function serviceIcon(slug: string) {
 }
 
 function primaryProfession(worker: WorkerListItem) {
-  return worker.professions.find((profession) => profession.isPrimary) ?? worker.professions[0];
+  return (
+    worker.professions.find((profession) => profession.isPrimary) ??
+    worker.professions[0]
+  );
 }
 
 function ratingLabel(worker: WorkerListItem) {
@@ -73,7 +86,10 @@ function FeaturedWorkerCard({ worker }: { worker: WorkerListItem }) {
       <Pressable onPress={() => router.push(`/worker/${worker.id}`)}>
         <View style={styles.featuredImageWrap}>
           {worker.user.avatarUrl ? (
-            <Image source={{ uri: worker.user.avatarUrl }} style={styles.featuredImage} />
+            <Image
+              source={{ uri: worker.user.avatarUrl }}
+              style={styles.featuredImage}
+            />
           ) : (
             <View style={styles.featuredPlaceholder}>
               <Text style={styles.featuredInitial}>{name.charAt(0)}</Text>
@@ -90,10 +106,16 @@ function FeaturedWorkerCard({ worker }: { worker: WorkerListItem }) {
               {worker.verificationStatus === 'VERIFIED' ? (
                 <VerifiedBadge size={12} />
               ) : (
-                <Ionicons name="shield-checkmark" size={12} color={colors.primary[700]} />
+                <Ionicons
+                  name="shield-checkmark"
+                  size={12}
+                  color={colors.primary[700]}
+                />
               )}
               <Text style={styles.topMatchText}>
-                {worker.verificationStatus === 'VERIFIED' ? 'Top match' : 'Local pro'}
+                {worker.verificationStatus === 'VERIFIED'
+                  ? 'Top match'
+                  : 'Local pro'}
               </Text>
             </View>
             <Text style={styles.featuredName} numberOfLines={1}>
@@ -101,7 +123,9 @@ function FeaturedWorkerCard({ worker }: { worker: WorkerListItem }) {
             </Text>
             <Text style={styles.featuredMeta} numberOfLines={1}>
               {profession?.name ?? 'Local professional'}
-              {worker.distance ? ` · ${formatDistance(worker.distance)} away` : ''}
+              {worker.distance
+                ? ` · ${formatDistance(worker.distance)} away`
+                : ''}
             </Text>
           </View>
         </View>
@@ -110,8 +134,12 @@ function FeaturedWorkerCard({ worker }: { worker: WorkerListItem }) {
       <View style={styles.featuredBody}>
         <View style={styles.featuredPriceBlock}>
           <Text style={styles.featuredPrice}>
-            {worker.hourlyRate != null ? `${formatCurrency(worker.hourlyRate)}` : 'Rate on request'}
-            {worker.hourlyRate != null && <Text style={styles.featuredPriceUnit}> / hour</Text>}
+            {worker.hourlyRate != null
+              ? `${formatCurrency(worker.hourlyRate)}`
+              : 'Rate on request'}
+            {worker.hourlyRate != null && (
+              <Text style={styles.featuredPriceUnit}> / hour</Text>
+            )}
           </Text>
           <Text style={styles.featuredSub} numberOfLines={1}>
             {worker.isAvailable ? 'Available today' : 'Currently unavailable'} ·{' '}
@@ -134,10 +162,17 @@ function WorkerRow({ worker }: { worker: WorkerListItem }) {
   const profession = primaryProfession(worker);
 
   return (
-    <Card padding="none" style={styles.rowCard} onPress={() => router.push(`/worker/${worker.id}`)}>
+    <Card
+      padding="none"
+      style={styles.rowCard}
+      onPress={() => router.push(`/worker/${worker.id}`)}
+    >
       <View style={styles.rowContent}>
         {worker.user.avatarUrl ? (
-          <Image source={{ uri: worker.user.avatarUrl }} style={styles.rowImage} />
+          <Image
+            source={{ uri: worker.user.avatarUrl }}
+            style={styles.rowImage}
+          />
         ) : (
           <View style={[styles.rowImage, styles.rowPlaceholder]}>
             <Text style={styles.rowInitial}>{name.charAt(0)}</Text>
@@ -149,7 +184,9 @@ function WorkerRow({ worker }: { worker: WorkerListItem }) {
             <Text style={styles.rowName} numberOfLines={1}>
               {name}
             </Text>
-            {worker.verificationStatus === 'VERIFIED' && <VerifiedBadge size={15} />}
+            {worker.verificationStatus === 'VERIFIED' && (
+              <VerifiedBadge size={15} />
+            )}
           </View>
 
           <Text style={styles.rowProfession} numberOfLines={1}>
@@ -162,7 +199,9 @@ function WorkerRow({ worker }: { worker: WorkerListItem }) {
             <Text style={styles.rowRating}>{ratingLabel(worker)}</Text>
             <Text style={styles.rowReviews}>({worker.totalReviews})</Text>
             <Text style={styles.rowPrice}>
-              {worker.hourlyRate != null ? `${formatCurrency(worker.hourlyRate)}/hr` : 'On request'}
+              {worker.hourlyRate != null
+                ? `${formatCurrency(worker.hourlyRate)}/hr`
+                : 'On request'}
             </Text>
           </View>
 
@@ -177,11 +216,17 @@ function WorkerRow({ worker }: { worker: WorkerListItem }) {
 
 export default function HomeScreen() {
   const { user, isAuthenticated, appMode } = useAuthStore();
-  const { workers, fetchWorkers, isLoadingWorkers, professions, fetchProfessions } =
-    useWorkerStore();
+  const {
+    workers,
+    fetchWorkers,
+    isLoadingWorkers,
+    professions,
+    fetchProfessions,
+  } = useWorkerStore();
 
   const [refreshing, setRefreshing] = useState(false);
-  const { locating, displayLabel, detectLocation, restoreSavedLocation } = useCurrentLocation();
+  const { locating, displayLabel, detectLocation, restoreSavedLocation } =
+    useCurrentLocation();
 
   useEffect(() => {
     if (appMode === 'WORKER') return;
@@ -210,7 +255,10 @@ export default function HomeScreen() {
   const services = useMemo(
     () =>
       professions.length > 0
-        ? professions.map((profession) => ({ slug: profession.slug, name: profession.name }))
+        ? professions.map((profession) => ({
+            slug: profession.slug,
+            name: profession.name,
+          }))
         : FALLBACK_SERVICES,
     [professions],
   );
@@ -222,7 +270,11 @@ export default function HomeScreen() {
   }
 
   const openService = (slug: string) => {
-    router.push(slug ? { pathname: '/workers', params: { profession: slug } } : '/workers');
+    router.push(
+      slug
+        ? { pathname: '/workers', params: { profession: slug } }
+        : '/workers',
+    );
   };
 
   return (
@@ -230,7 +282,9 @@ export default function HomeScreen() {
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+        }
       >
         <View style={styles.brandRow}>
           <View style={styles.brandLeft}>
@@ -239,9 +293,15 @@ export default function HomeScreen() {
           </View>
 
           {isAuthenticated ? (
-            <Pressable style={styles.avatarButton} onPress={() => router.push('/profile')}>
+            <Pressable
+              style={styles.avatarButton}
+              onPress={() => router.push('/profile')}
+            >
               {user?.avatarUrl ? (
-                <Image source={{ uri: user.avatarUrl }} style={styles.avatarImage} />
+                <Image
+                  source={{ uri: user.avatarUrl }}
+                  style={styles.avatarImage}
+                />
               ) : (
                 <Text style={styles.avatarInitial}>
                   {user?.firstName?.charAt(0)?.toUpperCase() ?? 'U'}
@@ -249,7 +309,11 @@ export default function HomeScreen() {
               )}
             </Pressable>
           ) : (
-            <Button title="Login" size="sm" onPress={() => router.push('/auth')} />
+            <Button
+              title="Login"
+              size="sm"
+              onPress={() => router.push('/auth')}
+            />
           )}
         </View>
 
@@ -261,11 +325,18 @@ export default function HomeScreen() {
         />
 
         <Text style={styles.title}>Good help is closer than you think.</Text>
-        <Text style={styles.subtitle}>Book a trusted local pro in just a few taps.</Text>
+        <Text style={styles.subtitle}>
+          Book a trusted local pro in just a few taps.
+        </Text>
 
-        <Pressable style={styles.searchBar} onPress={() => router.push('/workers')}>
+        <Pressable
+          style={styles.searchBar}
+          onPress={() => router.push('/workers')}
+        >
           <Ionicons name="search" size={20} color={colors.text.tertiary} />
-          <Text style={styles.searchPlaceholder}>What do you need help with?</Text>
+          <Text style={styles.searchPlaceholder}>
+            What do you need help with?
+          </Text>
         </Pressable>
 
         <Pressable
@@ -275,13 +346,23 @@ export default function HomeScreen() {
           accessibilityLabel="Describe a problem and get help finding the right professional"
         >
           <View style={styles.aiIcon}>
-            <Ionicons name="sparkles-outline" size={20} color={colors.primary[700]} />
+            <Ionicons
+              name="sparkles-outline"
+              size={20}
+              color={colors.primary[700]}
+            />
           </View>
           <View style={styles.aiCopy}>
             <Text style={styles.aiTitle}>Not sure which service you need?</Text>
-            <Text style={styles.aiSubtitle}>Describe the problem in your own words</Text>
+            <Text style={styles.aiSubtitle}>
+              Describe the problem in your own words
+            </Text>
           </View>
-          <Ionicons name="chevron-forward" size={18} color={colors.primary[600]} />
+          <Ionicons
+            name="chevron-forward"
+            size={18}
+            color={colors.primary[600]}
+          />
         </Pressable>
 
         <Pressable
@@ -291,13 +372,23 @@ export default function HomeScreen() {
           accessibilityLabel="See top rated professionals on the Great Work leaderboard"
         >
           <View style={styles.leaderboardIcon}>
-            <Ionicons name="trophy-outline" size={20} color={colors.warning[700]} />
+            <Ionicons
+              name="trophy-outline"
+              size={20}
+              color={colors.warning[700]}
+            />
           </View>
           <View style={styles.aiCopy}>
             <Text style={styles.aiTitle}>Celebrate great work</Text>
-            <Text style={styles.aiSubtitle}>See this week’s, month’s, and year’s top pros</Text>
+            <Text style={styles.aiSubtitle}>
+              See this week’s, month’s, and year’s top pros
+            </Text>
           </View>
-          <Ionicons name="chevron-forward" size={18} color={colors.primary[600]} />
+          <Ionicons
+            name="chevron-forward"
+            size={18}
+            color={colors.primary[600]}
+          />
         </Pressable>
 
         <View style={styles.sectionHeader}>
@@ -311,13 +402,28 @@ export default function HomeScreen() {
           contentContainerStyle={styles.tilesRow}
           style={styles.tilesScroll}
         >
-          <Pressable style={[styles.tile, styles.tileActive]} onPress={() => openService('')}>
-            <Ionicons name="grid-outline" size={20} color={colors.text.primary} />
+          <Pressable
+            style={[styles.tile, styles.tileActive]}
+            onPress={() => openService('')}
+          >
+            <Ionicons
+              name="grid-outline"
+              size={20}
+              color={colors.text.primary}
+            />
             <Text style={[styles.tileLabel, styles.tileLabelActive]}>All</Text>
           </Pressable>
           {services.map((service) => (
-            <Pressable key={service.slug} style={styles.tile} onPress={() => openService(service.slug)}>
-              <Ionicons name={serviceIcon(service.slug)} size={20} color={colors.text.secondary} />
+            <Pressable
+              key={service.slug}
+              style={styles.tile}
+              onPress={() => openService(service.slug)}
+            >
+              <Ionicons
+                name={serviceIcon(service.slug)}
+                size={20}
+                color={colors.text.secondary}
+              />
               <Text style={styles.tileLabel} numberOfLines={1}>
                 {service.name}
               </Text>
@@ -328,7 +434,9 @@ export default function HomeScreen() {
         <View style={styles.resultsHeader}>
           <View style={styles.resultsTitleBlock}>
             <Text style={styles.resultsTitle}>Trusted around you</Text>
-            <Text style={styles.resultsSubtitle}>Top-rated pros, ready when you are</Text>
+            <Text style={styles.resultsSubtitle}>
+              Top-rated pros, ready when you are
+            </Text>
           </View>
           <Pressable onPress={() => router.push('/workers')} hitSlop={8}>
             <Text style={styles.viewAll}>View all</Text>
@@ -360,11 +468,15 @@ export default function HomeScreen() {
           </>
         ) : (
           <Card variant="outlined" style={styles.emptyCard}>
-            <Ionicons name="people-outline" size={40} color={colors.secondary[300]} />
+            <Ionicons
+              name="people-outline"
+              size={40}
+              color={colors.secondary[300]}
+            />
             <Text style={styles.emptyTitle}>No pros nearby yet</Text>
             <Text style={styles.emptySubtitle}>
-              We&apos;re onboarding professionals in your area. Try another service or pull to
-              refresh.
+              We&apos;re onboarding professionals in your area. Try another
+              service or pull to refresh.
             </Text>
           </Card>
         )}
@@ -478,8 +590,16 @@ const styles = StyleSheet.create({
     backgroundColor: colors.white,
   },
   aiCopy: { flex: 1 },
-  aiTitle: { color: colors.text.primary, fontSize: fontSize.sm, fontWeight: fontWeight.semibold },
-  aiSubtitle: { marginTop: 2, color: colors.text.secondary, fontSize: fontSize.xs },
+  aiTitle: {
+    color: colors.text.primary,
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.semibold,
+  },
+  aiSubtitle: {
+    marginTop: 2,
+    color: colors.text.secondary,
+    fontSize: fontSize.xs,
+  },
   leaderboardCard: {
     flexDirection: 'row',
     alignItems: 'center',

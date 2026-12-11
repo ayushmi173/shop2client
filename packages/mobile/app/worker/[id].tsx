@@ -13,12 +13,25 @@ import { useLocalSearchParams, router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Card, Avatar, Badge, Rating, Button, VerifiedBadge } from '../../src/components/ui';
+import {
+  Card,
+  Avatar,
+  Badge,
+  Rating,
+  Button,
+  VerifiedBadge,
+} from '../../src/components/ui';
 import { useWorkerStore } from '../../src/stores/worker';
 import { useAuthStore } from '../../src/stores/auth';
 import { api } from '../../src/lib/api';
 import { colors } from '../../src/theme/colors';
-import { spacing, fontSize, fontWeight, borderRadius, shadows } from '../../src/theme/spacing';
+import {
+  spacing,
+  fontSize,
+  fontWeight,
+  borderRadius,
+  shadows,
+} from '../../src/theme/spacing';
 import { getFullName, formatCurrency } from '../../src/lib/utils';
 
 const TIME_SLOTS = ['9:00 AM', '11:30 AM', '2:00 PM'];
@@ -109,7 +122,8 @@ export default function WorkerDetailScreen() {
   const worker = selectedWorker;
   const fullName = getFullName(worker.user.firstName, worker.user.lastName);
   const firstName = worker.user.firstName;
-  const primaryProfession = worker.professions.find((p) => p.isPrimary) || worker.professions[0];
+  const primaryProfession =
+    worker.professions.find((p) => p.isPrimary) || worker.professions[0];
   const verified = worker.verificationStatus === 'VERIFIED';
   const rating = worker.averageRating || 0;
 
@@ -118,14 +132,24 @@ export default function WorkerDetailScreen() {
       <View style={styles.headerBar}>
         <Pressable
           style={styles.backButton}
-          onPress={() => (router.canGoBack() ? router.back() : router.replace('/workers'))}
+          onPress={() =>
+            router.canGoBack() ? router.back() : router.replace('/workers')
+          }
           hitSlop={8}
         >
-          <Ionicons name="chevron-back-outline" size={20} color={colors.primary[600]} />
+          <Ionicons
+            name="chevron-back-outline"
+            size={20}
+            color={colors.primary[600]}
+          />
           <Text style={styles.backText}>Search</Text>
         </Pressable>
         <Text style={styles.headerTitle}>Worker profile</Text>
-        <Pressable style={styles.favoriteButton} onPress={handleFavorite} hitSlop={8}>
+        <Pressable
+          style={styles.favoriteButton}
+          onPress={handleFavorite}
+          hitSlop={8}
+        >
           <Ionicons
             name={isFavorite ? 'heart' : 'heart-outline'}
             size={22}
@@ -134,7 +158,10 @@ export default function WorkerDetailScreen() {
         </Pressable>
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.scrollContent}
+      >
         {/* Profile card */}
         <Card style={styles.profileCard}>
           <View style={styles.identityRow}>
@@ -153,10 +180,16 @@ export default function WorkerDetailScreen() {
               </View>
               <Text style={styles.profession}>
                 {primaryProfession?.name || 'Service provider'}
-                {worker.experience ? ` · ${worker.experience} years experience` : ''}
+                {worker.experience
+                  ? ` · ${worker.experience} years experience`
+                  : ''}
               </Text>
               <View style={styles.locationRow}>
-                <Ionicons name="location-outline" size={14} color={colors.primary[600]} />
+                <Ionicons
+                  name="location-outline"
+                  size={14}
+                  color={colors.primary[600]}
+                />
                 <Text style={styles.location}>
                   {worker.location?.city || 'Bengaluru'}
                   {worker.location?.state ? `, ${worker.location.state}` : ''}
@@ -171,14 +204,18 @@ export default function WorkerDetailScreen() {
                 <Ionicons name="star" size={14} color={colors.primary[600]} />
                 <Text style={styles.statValue}>{rating.toFixed(1)}</Text>
               </View>
-              <Text style={styles.statLabel}>{worker.totalReviews} reviews</Text>
+              <Text style={styles.statLabel}>
+                {worker.totalReviews} reviews
+              </Text>
             </View>
             <View style={styles.statItem}>
               <Text style={styles.statValue}>{worker.completedJobs}</Text>
               <Text style={styles.statLabel}>Jobs completed</Text>
             </View>
             <View style={styles.statItem}>
-              <Text style={styles.statValue}>{formatCurrency(worker.hourlyRate || 0)}</Text>
+              <Text style={styles.statValue}>
+                {formatCurrency(worker.hourlyRate || 0)}
+              </Text>
               <Text style={styles.statLabel}>per hour</Text>
             </View>
           </View>
@@ -192,8 +229,14 @@ export default function WorkerDetailScreen() {
               })
             }
           >
-            <Text style={styles.reviewsLinkText}>Read all {worker.totalReviews} reviews</Text>
-            <Ionicons name="chevron-forward" size={16} color={colors.primary[600]} />
+            <Text style={styles.reviewsLinkText}>
+              Read all {worker.totalReviews} reviews
+            </Text>
+            <Ionicons
+              name="chevron-forward"
+              size={16}
+              color={colors.primary[600]}
+            />
           </Pressable>
 
           {Boolean(worker.minimumCharge) && (
@@ -209,8 +252,12 @@ export default function WorkerDetailScreen() {
         <View style={styles.chipsRow}>
           {rating >= 4.5 && <Badge label="Top rated" variant="neutral" />}
           {verified && <VerifiedBadge size={16} />}
-          {worker.completedJobs >= 10 && <Badge label="On time" variant="neutral" />}
-          {worker.isAvailable && <Badge label="Available now" variant="neutral" />}
+          {worker.completedJobs >= 10 && (
+            <Badge label="On time" variant="neutral" />
+          )}
+          {worker.isAvailable && (
+            <Badge label="Available now" variant="neutral" />
+          )}
         </View>
 
         {/* About */}
@@ -228,9 +275,15 @@ export default function WorkerDetailScreen() {
             <View style={styles.servicesList}>
               {worker.professions.map((prof) => (
                 <View key={prof.id} style={styles.serviceItem}>
-                  <Ionicons name="checkmark-circle" size={18} color={colors.success[500]} />
+                  <Ionicons
+                    name="checkmark-circle"
+                    size={18}
+                    color={colors.success[500]}
+                  />
                   <Text style={styles.serviceName}>{prof.name}</Text>
-                  {prof.isPrimary && <Badge label="Primary" variant="info" size="sm" />}
+                  {prof.isPrimary && (
+                    <Badge label="Primary" variant="info" size="sm" />
+                  )}
                 </View>
               ))}
             </View>
@@ -249,10 +302,17 @@ export default function WorkerDetailScreen() {
                   style={[styles.dateChip, active && styles.dateChipActive]}
                   onPress={() => setSelectedDate(date.key)}
                 >
-                  <Text style={[styles.dateWeekday, active && styles.dateTextActive]}>
+                  <Text
+                    style={[
+                      styles.dateWeekday,
+                      active && styles.dateTextActive,
+                    ]}
+                  >
                     {date.weekday}
                   </Text>
-                  <Text style={[styles.dateDay, active && styles.dateTextActive]}>
+                  <Text
+                    style={[styles.dateDay, active && styles.dateTextActive]}
+                  >
                     {date.day}
                   </Text>
                 </Pressable>
@@ -268,7 +328,11 @@ export default function WorkerDetailScreen() {
                   style={[styles.timeChip, active && styles.timeChipActive]}
                   onPress={() => setSelectedTime(slot)}
                 >
-                  <Text style={[styles.timeText, active && styles.timeTextActive]}>{slot}</Text>
+                  <Text
+                    style={[styles.timeText, active && styles.timeTextActive]}
+                  >
+                    {slot}
+                  </Text>
                 </Pressable>
               );
             })}
@@ -280,11 +344,15 @@ export default function WorkerDetailScreen() {
           <Text style={styles.sectionTitle}>Documents verified</Text>
           <View style={styles.documentRow}>
             <Text style={styles.documentLabel}>Identity</Text>
-            <Text style={styles.documentStatus}>{verified ? 'Verified' : 'Pending'}</Text>
+            <Text style={styles.documentStatus}>
+              {verified ? 'Verified' : 'Pending'}
+            </Text>
           </View>
           <View style={styles.documentRow}>
             <Text style={styles.documentLabel}>Skill certificate</Text>
-            <Text style={styles.documentStatus}>{verified ? 'Verified' : 'Pending'}</Text>
+            <Text style={styles.documentStatus}>
+              {verified ? 'Verified' : 'Pending'}
+            </Text>
           </View>
         </Card>
       </ScrollView>
@@ -316,10 +384,17 @@ export default function WorkerDetailScreen() {
             if (phone) {
               void Linking.openURL(`tel:${phone}`);
             } else {
-              Alert.alert('Sign in required', 'Sign in to call this professional directly.', [
-                { text: 'Cancel', style: 'cancel' },
-                { text: 'Sign in', onPress: () => router.push('/auth/login') },
-              ]);
+              Alert.alert(
+                'Sign in required',
+                'Sign in to call this professional directly.',
+                [
+                  { text: 'Cancel', style: 'cancel' },
+                  {
+                    text: 'Sign in',
+                    onPress: () => router.push('/auth/login'),
+                  },
+                ],
+              );
             }
           }}
         >
@@ -338,7 +413,11 @@ export default function WorkerDetailScreen() {
             })
           }
         >
-          <Ionicons name="chatbubble-outline" size={18} color={colors.primary[600]} />
+          <Ionicons
+            name="chatbubble-outline"
+            size={18}
+            color={colors.primary[600]}
+          />
           <Text style={styles.messageText}>Message</Text>
         </Pressable>
       </View>

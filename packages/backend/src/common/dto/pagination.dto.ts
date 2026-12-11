@@ -58,7 +58,7 @@ export function createPaginatedResponse<T>(
   totalItems: number,
 ): PaginatedResponse<T> {
   const totalPages = Math.ceil(totalItems / limit);
-  
+
   return {
     data,
     meta: {
@@ -79,7 +79,8 @@ export function createCursorPaginatedResponse<T extends { id: string }>(
 ): CursorPaginatedResponse<T> {
   const hasMore = data.length > limit;
   const items = hasMore ? data.slice(0, limit) : data;
-  const nextCursor = hasMore && items.length > 0 ? items[items.length - 1].id : null;
+  const nextCursor =
+    hasMore && items.length > 0 ? items[items.length - 1].id : null;
 
   return {
     data: items,

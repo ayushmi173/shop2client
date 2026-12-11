@@ -21,7 +21,9 @@ export function CameraCapture({
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [stream, setStream] = useState<MediaStream | null>(null);
-  const [capturedImage, setCapturedImage] = useState<string | null>(initialImage || null);
+  const [capturedImage, setCapturedImage] = useState<string | null>(
+    initialImage || null,
+  );
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cameraActive, setCameraActive] = useState(false);
@@ -50,7 +52,7 @@ export function CameraCapture({
     } catch (err) {
       console.error('Camera access error:', err);
       setError(
-        'Unable to access camera. Please ensure you have granted camera permissions.'
+        'Unable to access camera. Please ensure you have granted camera permissions.',
       );
     } finally {
       setIsLoading(false);
@@ -76,7 +78,10 @@ export function CameraCapture({
 
     // Scale down to max 720px on the long edge and compress heavily for fast upload
     const maxDim = 720;
-    const scale = Math.min(1, maxDim / Math.max(video.videoWidth || 1, video.videoHeight || 1));
+    const scale = Math.min(
+      1,
+      maxDim / Math.max(video.videoWidth || 1, video.videoHeight || 1),
+    );
     canvas.width = Math.max(1, Math.round((video.videoWidth || 1) * scale));
     canvas.height = Math.max(1, Math.round((video.videoHeight || 1) * scale));
 
@@ -146,7 +151,7 @@ export function CameraCapture({
           muted
           className={cn(
             'w-full h-full object-cover scale-x-[-1]', // Mirror for selfie
-            (!cameraActive || capturedImage) && 'hidden'
+            (!cameraActive || capturedImage) && 'hidden',
           )}
         />
 
@@ -236,8 +241,8 @@ export function CameraCapture({
 
       {/* Privacy notice */}
       <p className="text-xs text-center text-muted-foreground max-w-sm mx-auto">
-        Your photo is used only for identity verification and will be securely stored.
-        It helps build trust with customers.
+        Your photo is used only for identity verification and will be securely
+        stored. It helps build trust with customers.
       </p>
     </div>
   );

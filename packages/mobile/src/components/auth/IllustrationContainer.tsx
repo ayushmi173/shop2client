@@ -12,11 +12,11 @@ interface IllustrationContainerProps {
 
 /**
  * IllustrationContainer - A placeholder for vector illustrations
- * 
+ *
  * Replace the Ionicons with your actual illustrations:
  * - SVG: Use react-native-svg
  * - Lottie: Use lottie-react-native
- * 
+ *
  * Example with Lottie:
  * <LottieView source={require('./animation.json')} autoPlay loop />
  */
@@ -45,7 +45,7 @@ export const IllustrationContainer: React.FC<IllustrationContainerProps> = ({
           duration: 2000,
           useNativeDriver: true,
         }),
-      ])
+      ]),
     ).start();
 
     // Subtle pulse
@@ -61,7 +61,7 @@ export const IllustrationContainer: React.FC<IllustrationContainerProps> = ({
           duration: 3000,
           useNativeDriver: true,
         }),
-      ])
+      ]),
     ).start();
   }, [animated]);
 
@@ -83,10 +83,7 @@ export const IllustrationContainer: React.FC<IllustrationContainerProps> = ({
       style={[
         styles.container,
         {
-          transform: [
-            { translateY: floatAnim },
-            { scale: scaleAnim },
-          ],
+          transform: [{ translateY: floatAnim }, { scale: scaleAnim }],
         },
       ]}
     >
@@ -101,7 +98,7 @@ export const IllustrationContainer: React.FC<IllustrationContainerProps> = ({
           },
         ]}
       />
-      
+
       {/* Middle ring */}
       <View
         style={[
@@ -127,15 +124,24 @@ export const IllustrationContainer: React.FC<IllustrationContainerProps> = ({
       >
         {/* Gradient overlay effect */}
         <View
-          style={[
-            styles.gradientOverlay,
-            { backgroundColor: gradient[1] },
-          ]}
+          style={[styles.gradientOverlay, { backgroundColor: gradient[1] }]}
         />
 
         {/* Decorative shapes */}
-        <View style={[styles.shape, styles.shape1, { backgroundColor: `${gradient[1]}40` }]} />
-        <View style={[styles.shape, styles.shape2, { backgroundColor: `${gradient[0]}60` }]} />
+        <View
+          style={[
+            styles.shape,
+            styles.shape1,
+            { backgroundColor: `${gradient[1]}40` },
+          ]}
+        />
+        <View
+          style={[
+            styles.shape,
+            styles.shape2,
+            { backgroundColor: `${gradient[0]}60` },
+          ]}
+        />
 
         {/* 
           ILLUSTRATION PLACEHOLDER
@@ -161,9 +167,27 @@ export const IllustrationContainer: React.FC<IllustrationContainerProps> = ({
       </View>
 
       {/* Floating accent dots */}
-      <View style={[styles.accentDot, styles.dot1, { backgroundColor: gradient[1] }]} />
-      <View style={[styles.accentDot, styles.dot2, { backgroundColor: gradient[0] }]} />
-      <View style={[styles.accentDot, styles.dot3, { backgroundColor: `${gradient[1]}80` }]} />
+      <View
+        style={[
+          styles.accentDot,
+          styles.dot1,
+          { backgroundColor: gradient[1] },
+        ]}
+      />
+      <View
+        style={[
+          styles.accentDot,
+          styles.dot2,
+          { backgroundColor: gradient[0] },
+        ]}
+      />
+      <View
+        style={[
+          styles.accentDot,
+          styles.dot3,
+          { backgroundColor: `${gradient[1]}80` },
+        ]}
+      />
     </Animated.View>
   );
 };

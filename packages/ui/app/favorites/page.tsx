@@ -97,10 +97,12 @@ export default function FavoritesPage() {
   return (
     <main className="mx-auto w-full max-w-7xl px-4 pb-24 pt-4 sm:px-8 sm:py-10">
       <header>
-        <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">Saved workers</h1>
+        <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
+          Saved workers
+        </h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          {favorites.length} saved worker{favorites.length !== 1 ? 's' : ''} · call or book them
-          again in one tap.
+          {favorites.length} saved worker{favorites.length !== 1 ? 's' : ''} ·
+          call or book them again in one tap.
         </p>
       </header>
 
@@ -112,7 +114,8 @@ export default function FavoritesPage() {
             </span>
             <h2 className="mt-4 text-lg font-semibold">No saved workers yet</h2>
             <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-              Save the pros you like so you can reach them again without searching.
+              Save the pros you like so you can reach them again without
+              searching.
             </p>
             <Button className="mt-5" onClick={() => router.push('/workers')}>
               Find a professional
@@ -124,16 +127,25 @@ export default function FavoritesPage() {
           {favorites.map((fav) => {
             const worker = fav.worker;
             const primaryProfession = worker.professions?.[0];
-            const fullName = `${worker.firstName} ${worker.lastName || ''}`.trim();
+            const fullName = `${worker.firstName} ${
+              worker.lastName || ''
+            }`.trim();
             const profileTargetId = worker.profileId || worker.id;
 
             return (
-              <Card key={fav.id} className="transition-colors hover:ring-primary/40">
+              <Card
+                key={fav.id}
+                className="transition-colors hover:ring-primary/40"
+              >
                 <CardContent className="flex flex-col gap-3">
                   <div className="flex items-start gap-3">
                     <div className="relative size-12 shrink-0 overflow-hidden rounded-full bg-muted">
                       {worker.avatarUrl ? (
-                        <img src={worker.avatarUrl} alt="" className="size-full object-cover" />
+                        <img
+                          src={worker.avatarUrl}
+                          alt=""
+                          className="size-full object-cover"
+                        />
                       ) : (
                         <span className="flex size-full items-center justify-center text-base font-semibold text-muted-foreground">
                           {worker.firstName?.[0] ?? 'W'}
@@ -141,12 +153,16 @@ export default function FavoritesPage() {
                       )}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <h2 className="truncate text-base font-semibold">{fullName}</h2>
+                      <h2 className="truncate text-base font-semibold">
+                        {fullName}
+                      </h2>
                       <p className="truncate text-sm text-muted-foreground">
                         {primaryProfession?.name ?? 'Local professional'}
                       </p>
                     </div>
-                    {worker.verificationStatus === 'VERIFIED' && <VerifiedBadge size={16} />}
+                    {worker.verificationStatus === 'VERIFIED' && (
+                      <VerifiedBadge size={16} />
+                    )}
                   </div>
 
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
@@ -183,7 +199,13 @@ export default function FavoritesPage() {
                       <a
                         href={`tel:${worker.phone}`}
                         aria-label={`Call ${fullName}`}
-                        className={cn(buttonVariants({ variant: 'outline', size: 'icon-sm' }), 'size-10')}
+                        className={cn(
+                          buttonVariants({
+                            variant: 'outline',
+                            size: 'icon-sm',
+                          }),
+                          'size-10',
+                        )}
                       >
                         <Phone className="size-4" />
                       </a>

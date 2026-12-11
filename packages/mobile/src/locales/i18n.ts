@@ -16,7 +16,10 @@ const resources = {
 export type SupportedLanguage = keyof typeof resources;
 export type TranslationKey = string;
 
-export const LANGUAGES: Record<SupportedLanguage, { label: string; nativeLabel: string }> = {
+export const LANGUAGES: Record<
+  SupportedLanguage,
+  { label: string; nativeLabel: string }
+> = {
   en: { label: 'English', nativeLabel: 'English' },
   hi: { label: 'Hindi', nativeLabel: 'हिंदी' },
 };
@@ -36,7 +39,9 @@ export const getStoredLanguage = async (): Promise<SupportedLanguage> => {
   return 'en';
 };
 
-export const setStoredLanguage = async (language: SupportedLanguage): Promise<void> => {
+export const setStoredLanguage = async (
+  language: SupportedLanguage,
+): Promise<void> => {
   if (Platform.OS === 'web' && typeof window === 'undefined') {
     return;
   }

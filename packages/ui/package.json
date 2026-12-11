@@ -7,7 +7,8 @@
     "start:dev": "lsof -ti:3004 | xargs kill -9 2>/dev/null || true; next dev -p 3004",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,css,md}\""
   },
   "dependencies": {
     "@hookform/resolvers": "^3.3.0",

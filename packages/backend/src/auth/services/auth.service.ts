@@ -11,18 +11,21 @@ import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../prisma';
 import { RedisService } from '../../redis';
 import { OtpService } from './otp.service';
-import { 
-  RegisterDto, 
-  RegisterWorkerDto, 
+import {
+  RegisterDto,
+  RegisterWorkerDto,
   UpdateProfileDto,
-  AuthResponse, 
+  AuthResponse,
   AuthTokens,
   VerifyOtpDto,
 } from '../dto';
 import { User, UserRole, VerificationStatus } from '@prisma/client';
 import { v4 as uuidv4 } from 'uuid';
 import { ErrorCodes } from '../../common';
-import { optimizeDataUrlImage, optimizeDataUrlImages } from '../../common/images/image-optimizer';
+import {
+  optimizeDataUrlImage,
+  optimizeDataUrlImages,
+} from '../../common/images/image-optimizer';
 import type { OAuthProfile } from './oauth.service';
 import { createLogger } from '../../common/logger/app-logger';
 import { Trace } from '../../common/logger/trace.decorator';
@@ -41,7 +44,10 @@ export class AuthService {
     private otpService: OtpService,
   ) {
     this.accessTokenExpiry = this.config.get('JWT_ACCESS_TOKEN_EXPIRY', '15m');
-    this.refreshTokenExpiry = this.config.get('JWT_REFRESH_TOKEN_EXPIRY', '60d');
+    this.refreshTokenExpiry = this.config.get(
+      'JWT_REFRESH_TOKEN_EXPIRY',
+      '60d',
+    );
   }
 
   /**
@@ -120,14 +126,18 @@ export class AuthService {
    * Complete user registration
    */
   @Trace()
-  async completeRegistration(userId: string, dto: RegisterDto): Promise<AuthResponse> {
+  async completeRegistration(
+    userId: string,
+    dto: RegisterDto,
+  ): Promise<AuthResponse> {
     let user: User;
     try {
       const existing = await this.prisma.user.findUnique({
         where: { id: userId },
         select: { email: true, emailVerified: true },
       });
-      const emailChanged = dto.email !== undefined && dto.email !== existing?.email;
+      const emailChanged =
+        dto.email !== undefined && dto.email !== existing?.email;
 
       user = await this.prisma.user.update({
         where: { id: userId },
@@ -163,13 +173,18 @@ export class AuthService {
    * Register as worker
    */
   @Trace()
-  async registerWorker(userId: string, dto: RegisterWorkerDto): Promise<AuthResponse> {
+  async registerWorker(
+    userId: string,
+    dto: RegisterWorkerDto,
+  ): Promise<AuthResponse> {
     const currentUser = await this.prisma.user.findUnique({
       where: { id: userId },
       select: { role: true, email: true },
     });
     if (currentUser?.role === UserRole.ADMIN) {
-      throw new ForbiddenException('Administrator accounts cannot register as workers');
+      throw new ForbiddenException(
+        'Administrator accounts cannot register as workers',
+      );
     }
 
     // Re-encode the captured images before anything is stored: the client sends
@@ -183,7 +198,8 @@ export class AuthService {
       ]);
 
     // Update user to WORKER role
-    const emailChanged = dto.email !== undefined && dto.email !== currentUser?.email;
+    const emailChanged =
+      dto.email !== undefined && dto.email !== currentUser?.email;
     let user: User;
     try {
       user = await this.prisma.user.update({
@@ -194,7 +210,9 @@ export class AuthService {
           email: dto.email,
           ...(emailChanged ? { emailVerified: false } : {}),
           // Use the live selfie captured during registration as the profile photo.
-          ...(selfieImage ?? avatarUrl ? { avatarUrl: selfieImage ?? avatarUrl } : {}),
+          ...(selfieImage ?? avatarUrl
+            ? { avatarUrl: selfieImage ?? avatarUrl }
+            : {}),
           role: UserRole.WORKER,
         },
       });
@@ -253,9 +271,23 @@ export class AuthService {
     const verification = dto.verification;
     const documents = [
       { type: 'SELFIE', category: 'IDENTITY', url: selfieImage },
-      { type: 'AADHAAR_FRONT', category: 'IDENTITY', url: aadhaarFrontImage, aadhaarNumber: verification?.aadhaarNumber },
+      {
+        type: 'AADHAAR_FRONT',
+        category: 'IDENTITY',
+        url: aadhaarFrontImage,
+        aadhaarNumber: verification?.aadhaarNumber,
+      },
       { type: 'AADHAAR_BACK', category: 'IDENTITY', url: aadhaarBackImage },
-    ].filter((doc): doc is { type: string; category: string; url: string; aadhaarNumber?: string } => Boolean(doc.url));
+    ].filter(
+      (
+        doc,
+      ): doc is {
+        type: string;
+        category: string;
+        url: string;
+        aadhaarNumber?: string;
+      } => Boolean(doc.url),
+    );
 
     if (documents.length > 0) {
       const docTypes = documents.map((d) => d.type);
@@ -336,7 +368,8 @@ export class AuthService {
       if (account.user.isBlocked || account.user.deletedAt) {
         throw new UnauthorizedException({
           code: ErrorCodes.USER_BLOCKED,
-          message: account.user.blockedReason || 'Your account has been blocked',
+          message:
+            account.user.blockedReason || 'Your account has been blocked',
         });
       }
 
@@ -366,7 +399,9 @@ export class AuthService {
       });
 
       await this.invalidateUserCache(user.id);
-      this.logger.log(`OAuth login user=${user.id} provider=${profile.provider}`);
+      this.logger.log(
+        `OAuth login user=${user.id} provider=${profile.provider}`,
+      );
       return { user, isNewUser: false };
     }
 
@@ -438,7 +473,9 @@ export class AuthService {
       },
     });
 
-    this.logger.log(`OAuth signup user=${user.id} provider=${profile.provider}`);
+    this.logger.log(
+      `OAuth signup user=${user.id} provider=${profile.provider}`,
+    );
     return { user, isNewUser: true };
   }
 
@@ -470,7 +507,8 @@ export class AuthService {
         where: { id: userId },
         select: { email: true },
       });
-      const emailChanged = dto.email !== undefined && dto.email !== existing?.email;
+      const emailChanged =
+        dto.email !== undefined && dto.email !== existing?.email;
 
       user = await this.prisma.user.update({
         where: { id: userId },
@@ -522,7 +560,11 @@ export class AuthService {
       throw new UnauthorizedException('Refresh token has expired');
     }
 
-    if (tokenRecord.user.isBlocked || tokenRecord.user.deletedAt || !tokenRecord.user.isActive) {
+    if (
+      tokenRecord.user.isBlocked ||
+      tokenRecord.user.deletedAt ||
+      !tokenRecord.user.isActive
+    ) {
       await this.prisma.refreshToken.updateMany({
         where: { userId: tokenRecord.userId, revokedAt: null },
         data: { revokedAt: new Date() },
@@ -569,7 +611,9 @@ export class AuthService {
     await this.redis.del(`user:${userId}`);
 
     this.logger.log(
-      `Logout user=${userId} scope=${refreshToken ? 'single-token' : 'all-tokens'}`,
+      `Logout user=${userId} scope=${
+        refreshToken ? 'single-token' : 'all-tokens'
+      }`,
     );
   }
 
@@ -610,7 +654,10 @@ export class AuthService {
    * Validate user for JWT strategy
    */
   @Trace()
-  async validateUser(payload: { sub: string; phone?: string | null }): Promise<User | null> {
+  async validateUser(payload: {
+    sub: string;
+    phone?: string | null;
+  }): Promise<User | null> {
     return this.getUserById(payload.sub);
   }
 
@@ -662,7 +709,7 @@ export class AuthService {
   private parseExpiry(expiry: string): Date {
     const now = new Date();
     const match = expiry.match(/^(\d+)([smhd])$/);
-    
+
     if (!match) {
       return new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000); // Default 7 days
     }
@@ -671,11 +718,16 @@ export class AuthService {
     const num = parseInt(value, 10);
 
     switch (unit) {
-      case 's': return new Date(now.getTime() + num * 1000);
-      case 'm': return new Date(now.getTime() + num * 60 * 1000);
-      case 'h': return new Date(now.getTime() + num * 60 * 60 * 1000);
-      case 'd': return new Date(now.getTime() + num * 24 * 60 * 60 * 1000);
-      default: return new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+      case 's':
+        return new Date(now.getTime() + num * 1000);
+      case 'm':
+        return new Date(now.getTime() + num * 60 * 1000);
+      case 'h':
+        return new Date(now.getTime() + num * 60 * 60 * 1000);
+      case 'd':
+        return new Date(now.getTime() + num * 24 * 60 * 60 * 1000);
+      default:
+        return new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
     }
   }
 
@@ -684,18 +736,23 @@ export class AuthService {
    */
   private getExpiryInSeconds(expiry: string): number {
     const match = expiry.match(/^(\d+)([smhd])$/);
-    
+
     if (!match) return 900; // Default 15 minutes
 
     const [, value, unit] = match;
     const num = parseInt(value, 10);
 
     switch (unit) {
-      case 's': return num;
-      case 'm': return num * 60;
-      case 'h': return num * 60 * 60;
-      case 'd': return num * 24 * 60 * 60;
-      default: return 900;
+      case 's':
+        return num;
+      case 'm':
+        return num * 60;
+      case 'h':
+        return num * 60 * 60;
+      case 'd':
+        return num * 24 * 60 * 60;
+      default:
+        return 900;
     }
   }
 
@@ -723,7 +780,13 @@ export class AuthService {
 
   async addSavedAddress(
     userId: string,
-    body: { label: string; address: string; latitude?: number; longitude?: number; isDefault?: boolean },
+    body: {
+      label: string;
+      address: string;
+      latitude?: number;
+      longitude?: number;
+      isDefault?: boolean;
+    },
   ) {
     const label = body.label?.trim().slice(0, 40);
     const address = body.address?.trim().slice(0, 300);
@@ -741,8 +804,14 @@ export class AuthService {
         userId,
         label,
         address,
-        latitude: typeof body.latitude === 'number' && Number.isFinite(body.latitude) ? body.latitude : null,
-        longitude: typeof body.longitude === 'number' && Number.isFinite(body.longitude) ? body.longitude : null,
+        latitude:
+          typeof body.latitude === 'number' && Number.isFinite(body.latitude)
+            ? body.latitude
+            : null,
+        longitude:
+          typeof body.longitude === 'number' && Number.isFinite(body.longitude)
+            ? body.longitude
+            : null,
         isDefault: Boolean(body.isDefault),
       },
     });

@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { View, ActivityIndicator, StyleSheet, Platform } from 'react-native';
-import { Stack, useRootNavigationState, useRouter, useSegments } from 'expo-router';
+import {
+  Stack,
+  useRootNavigationState,
+  useRouter,
+  useSegments,
+} from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
@@ -39,7 +44,7 @@ export default function RootLayout() {
         }
       }
     }
-    
+
     // Add a small delay for web to ensure window is available
     if (Platform.OS === 'web') {
       setTimeout(init, 100);
@@ -85,7 +90,17 @@ export default function RootLayout() {
     })();
   }, [isReady, navigationState?.key, isAuthenticated, router]);
 
-  const protectedRoutes = ['profile','favorites','messages','notifications','document-upload','book-service','payment','subscription-status','worker/register'];
+  const protectedRoutes = [
+    'profile',
+    'favorites',
+    'messages',
+    'notifications',
+    'document-upload',
+    'book-service',
+    'payment',
+    'subscription-status',
+    'worker/register',
+  ];
   useEffect(() => {
     if (!isReady || !navigationState?.key) return;
     // Typed routes make `segments` a union of tuples, so index 1 is not

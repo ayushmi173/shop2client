@@ -8,16 +8,16 @@
 
 ## 1. What the repo already has (ground truth)
 
-| Area | Fact that the AI feature must build on |
-|---|---|
-| Trades | `Profession` table, seeded with 15 real trades: Plumber, Electrician, Carpenter, Painter, Mechanic, Maid / House Helper, Cook, Milkman, Garbage Collector, Laundry / Dhobi, Gardener, AC Technician, Driver, Security Guard, Tutor |
-| Search | `GET /api/v1/workers/search` — city or lat/lng, `radiusKm` via Redis GEO, rating, trust score, price, experience, pagination, 5-min cache |
-| Ranking | `trustScore = rating*0.6 + jobs*0.3 + verification*0.1`, then paid subscription tier on top |
-| Requests | `ServiceRequest` with `urgency` (NORMAL / URGENT / EMERGENCY), preferred date and slot, price estimate + final price, check-in/out OTP, status history |
-| Chat | `Conversation` / `Message` models and `messages` module |
-| Notifications | SMS / WhatsApp / Push / in-app, BullMQ jobs, user channel preferences |
-| Flags | `FeatureFlag` table already seeds `ai_recommendations` |
-| Gaps | No LLM provider, no AI env vars, no text-understanding endpoint, no price data product, no review digest |
+| Area          | Fact that the AI feature must build on                                                                                                                                                                                             |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Trades        | `Profession` table, seeded with 15 real trades: Plumber, Electrician, Carpenter, Painter, Mechanic, Maid / House Helper, Cook, Milkman, Garbage Collector, Laundry / Dhobi, Gardener, AC Technician, Driver, Security Guard, Tutor |
+| Search        | `GET /api/v1/workers/search` — city or lat/lng, `radiusKm` via Redis GEO, rating, trust score, price, experience, pagination, 5-min cache                                                                                          |
+| Ranking       | `trustScore = rating*0.6 + jobs*0.3 + verification*0.1`, then paid subscription tier on top                                                                                                                                        |
+| Requests      | `ServiceRequest` with `urgency` (NORMAL / URGENT / EMERGENCY), preferred date and slot, price estimate + final price, check-in/out OTP, status history                                                                             |
+| Chat          | `Conversation` / `Message` models and `messages` module                                                                                                                                                                            |
+| Notifications | SMS / WhatsApp / Push / in-app, BullMQ jobs, user channel preferences                                                                                                                                                              |
+| Flags         | `FeatureFlag` table already seeds `ai_recommendations`                                                                                                                                                                             |
+| Gaps          | No LLM provider, no AI env vars, no text-understanding endpoint, no price data product, no review digest                                                                                                                           |
 
 Key constraint: customers and workers in this market type in **Hindi, Hinglish and broken English** ("bathroom ka tap leak ho raha hai, neeche chhat se paani aa raha hai"). The current search box only matches profession names and worker names. That is the broken step in the funnel.
 
@@ -40,6 +40,7 @@ The worker side is the mirror image: a good mistri cannot write a profile or a j
 ## 3. The feature: "Mistri" — say the problem, get the right mistri
 
 ### One-line pitch
+
 > **MistriPe.ai** — describe the problem in Hindi or English. We find the right trade, the fair price, and the nearest verified mistri.
 
 ### Customer journey (MVP, one screen)
@@ -80,6 +81,7 @@ The AI **writes search parameters, not SQL**. It picks a profession from the DB 
 ## 4. Scope
 
 ### MVP (ship this)
+
 1. `POST /api/v1/ai/intake` — text → trade + urgency + summary + price band + clarifying questions + search filters.
 2. Deterministic keyword fallback (Hindi / Hinglish / English) so the endpoint works with no LLM key.
 3. Logging table `AiIntake` for quality, cost and demand analytics.
@@ -88,16 +90,19 @@ The AI **writes search parameters, not SQL**. It picks a profession from the DB 
 6. Admin: see top intakes and low-confidence ones, to grow the keyword map.
 
 ### Phase 2 (after MVP proves itself)
+
 7. `POST /api/v1/ai/job-spec` — turns the intake into `{title, description, urgency, checklist, preferredSlot, priceBand}` for `ServiceRequest`.
 8. AI review digest on the worker page: "What 42 customers say" + 3 tags, cached 24 h in Redis.
 9. AI price band with real percentile data from `WorkerProfile.hourlyRate` / `minimumCharge` / `ServiceRequest.finalPrice` in the same city.
 
 ### Phase 3 (worker side — the second half of the problem)
+
 10. `POST /api/v1/ai/profile-draft` — worker speaks 40 seconds in Hindi, gets a bio, tags and profession picks.
 11. AI scope checker on completion photos (later; needs vision cost review).
 12. WhatsApp intake: send a voice note to the MistriPe number, get a booking link. Uses the existing WhatsApp channel.
 
 ### Explicitly out of scope
+
 - A general chat assistant or "ask anything" bot.
 - Autonomous price setting per worker.
 - Auto-assigning a worker without the customer's choice.
@@ -171,9 +176,10 @@ Register `AiModule` in `packages/backend/src/app.module.ts` next to `WorkersModu
 
 ## 6. API contract
 
-### `POST /api/v1/ai/intake`  (public, throttled 10/min per IP+user)
+### `POST /api/v1/ai/intake` (public, throttled 10/min per IP+user)
 
 Request
+
 ```json
 {
   "text": "bathroom ka tap leak ho raha hai, neeche chhat se paani aa raha hai",
@@ -185,6 +191,7 @@ Request
 ```
 
 Response
+
 ```json
 {
   "success": true,
@@ -198,7 +205,12 @@ Response
       "Can you shut the main valve?"
     ],
     "safetyNote": null,
-    "priceBand": { "min": 350, "max": 800, "unit": "visit", "basis": "Patna plumber median" },
+    "priceBand": {
+      "min": 350,
+      "max": 800,
+      "unit": "visit",
+      "basis": "Patna plumber median"
+    },
     "search": {
       "professionSlug": "plumber",
       "sortBy": "distance",
@@ -217,10 +229,12 @@ Response
 - `search` is exactly what the client passes to the existing `/workers/search`.
 
 ### `POST /api/v1/ai/job-spec` (auth optional, Phase 2)
+
 Input: `{ intakeId?, text, professionSlug, answers? }`
 Output: `{ title, description, urgency, checklist[], preferredSlot?, priceBand }` — used to prefill `/requests/new`.
 
 ### `GET /api/v1/ai/admin/stats` (ADMIN)
+
 Top matched trades, low-confidence rate, fallback rate, cache hit rate, tokens and cost per day, top raw texts (truncated). This is the demand map and the quality dashboard in one screen.
 
 ---
@@ -275,6 +289,7 @@ Retention: a nightly BullMQ job (the queue already exists) nulls `rawText` after
 5. 3 few-shot examples: one Hinglish, one Devanagari, one vague ("kuch kharab hai ghar me" → null or low confidence + question).
 
 **Guardrails**
+
 - Zod-validate the model output; on failure, retry once with the error, then fall back.
 - Clamp slug to the DB profession set; unknown slug → keyword matcher.
 - Strip phone numbers, emails, OTPs and long digit runs before the call and before storage.
@@ -287,13 +302,13 @@ Retention: a nightly BullMQ job (the queue already exists) nulls `rawText` after
 
 ## 9. Cost and latency budget
 
-| Item | Target |
-|---|---|
-| Latency p95 | < 2.5 s (6 s hard timeout → fallback) |
-| Cost per intake | ₹0.05 – ₹0.20 (8B–flash class model, ~350 in / 150 out tokens) |
-| Cache hit rate | > 25 % (short, repeated problem texts) |
-| 10k intakes / month | ≈ ₹500 – ₹2,000 |
-| Calls per user action | exactly 1 (no multi-step agent loop in MVP) |
+| Item                  | Target                                                         |
+| --------------------- | -------------------------------------------------------------- |
+| Latency p95           | < 2.5 s (6 s hard timeout → fallback)                          |
+| Cost per intake       | ₹0.05 – ₹0.20 (8B–flash class model, ~350 in / 150 out tokens) |
+| Cache hit rate        | > 25 % (short, repeated problem texts)                         |
+| 10k intakes / month   | ≈ ₹500 – ₹2,000                                                |
+| Calls per user action | exactly 1 (no multi-step agent loop in MVP)                    |
 
 Use one non-streaming call. Streaming adds nothing here because the answer is a structured card. Reuse Redis `setJson/getJson` (already there) with key `ai:intake:v1:{sha256(text|city|lang)}`.
 
@@ -325,19 +340,20 @@ Scoring: exact keyword 2 points, substring 1 point, profession name 3 points; no
 
 ## 12. Delivery plan
 
-| Phase | Work | Est. | Done means |
-|---|---|---|---|
-| 0 | Catalog + price bands + `AiProvider` interface + mock provider + env vars | 0.5 d | `/ai/intake` returns a keyword-based answer with no key |
-| 1 | Gemini/OpenAI providers, prompts, Zod validation, Redis cache, `AiIntake` migration, throttle, Swagger | 2–3 d | Golden-set run ≥ 85 % top-1, p95 < 2.5 s |
-| 2 | Web: hero input, `/ai` results, worker grid reuse, prefilled `/requests/new` | 2 d | A Hinglish sentence ends in a real booking on `localhost:3004` |
-| 3 | Mobile: `app/ai.tsx` + Home entry card, `expo-router` push | 1–2 d | Same flow in Expo |
-| 4 | Admin demand dashboard + low-confidence review queue | 1 d | Admin sees top trades and fixes keywords |
-| 5 | `job-spec`, review digest, price percentiles | 3–4 d | Booking form prefilled; worker page shows digest |
-| 6 | Worker voice profile draft, WhatsApp intake | 4–5 d | Worker registers from a voice note |
+| Phase | Work                                                                                                   | Est.  | Done means                                                     |
+| ----- | ------------------------------------------------------------------------------------------------------ | ----- | -------------------------------------------------------------- |
+| 0     | Catalog + price bands + `AiProvider` interface + mock provider + env vars                              | 0.5 d | `/ai/intake` returns a keyword-based answer with no key        |
+| 1     | Gemini/OpenAI providers, prompts, Zod validation, Redis cache, `AiIntake` migration, throttle, Swagger | 2–3 d | Golden-set run ≥ 85 % top-1, p95 < 2.5 s                       |
+| 2     | Web: hero input, `/ai` results, worker grid reuse, prefilled `/requests/new`                           | 2 d   | A Hinglish sentence ends in a real booking on `localhost:3004` |
+| 3     | Mobile: `app/ai.tsx` + Home entry card, `expo-router` push                                             | 1–2 d | Same flow in Expo                                              |
+| 4     | Admin demand dashboard + low-confidence review queue                                                   | 1 d   | Admin sees top trades and fixes keywords                       |
+| 5     | `job-spec`, review digest, price percentiles                                                           | 3–4 d | Booking form prefilled; worker page shows digest               |
+| 6     | Worker voice profile draft, WhatsApp intake                                                            | 4–5 d | Worker registers from a voice note                             |
 
 Total to a shippable MVP: **about one week of focused work** (Phases 0–2), plus mobile.
 
 ### Env vars to add (`.env` + `.env.example`)
+
 ```env
 # Mistri AI
 AI_PROVIDER=mock            # mock | gemini | openai
@@ -355,17 +371,17 @@ AI_INTAKE_CACHE_TTL=604800
 
 ## 13. Risks
 
-| Risk | Mitigation |
-|---|---|
-| Wrong trade shown → lost trust | Confidence floor (0.6); below it show two trades + one question, not a single guess |
-| LLM invents a price or a worker | Price from static bands; workers only from the existing search API |
-| Hindi/Hinglish accuracy is poor | Golden set gates the rollout; keyword matcher catches misses; admin queue tunes keywords |
-| Cost creep | 600-char cap, 300-token cap, 7-day cache, daily cap, one call per submit |
-| Emergency handled by a bot | Hard-coded emergency keywords → banner + emergency-available workers, before any model call |
-| Privacy | PII scrub before call and before storage, 90-day raw-text purge, no photos in MVP |
-| Vendor lock-in | `AiProvider` interface; switching is one env var |
-| Latency blocks the funnel | Timeout → fallback; the box always returns something in < 6 s |
-| Feature seen as a gimmick | It must end in a booking. The success metric is intake → booking rate, not messages sent |
+| Risk                            | Mitigation                                                                                  |
+| ------------------------------- | ------------------------------------------------------------------------------------------- |
+| Wrong trade shown → lost trust  | Confidence floor (0.6); below it show two trades + one question, not a single guess         |
+| LLM invents a price or a worker | Price from static bands; workers only from the existing search API                          |
+| Hindi/Hinglish accuracy is poor | Golden set gates the rollout; keyword matcher catches misses; admin queue tunes keywords    |
+| Cost creep                      | 600-char cap, 300-token cap, 7-day cache, daily cap, one call per submit                    |
+| Emergency handled by a bot      | Hard-coded emergency keywords → banner + emergency-available workers, before any model call |
+| Privacy                         | PII scrub before call and before storage, 90-day raw-text purge, no photos in MVP           |
+| Vendor lock-in                  | `AiProvider` interface; switching is one env var                                            |
+| Latency blocks the funnel       | Timeout → fallback; the box always returns something in < 6 s                               |
+| Feature seen as a gimmick       | It must end in a booking. The success metric is intake → booking rate, not messages sent    |
 
 ---
 
@@ -377,6 +393,7 @@ AI_INTAKE_CACHE_TTL=604800
 4. **First build step**: Phase 0 + Phase 1 (backend only), verified with the golden set. UI comes after the accuracy gate.
 
 ### Decisions needed from you
+
 - **A.** Provider: Gemini first, or OpenAI first? (I recommend Gemini for Hindi quality per rupee.)
 - **B.** Do you have an API key now? If yes, I can build Phases 0–1 and measure the golden set in this session. If not, I build mock + fallback and you add the key later.
 - **C.** Should the MVP include the price band, or only trade + urgency + workers? (I recommend including it — "upfront pricing" is already a trust promise on your home page.)

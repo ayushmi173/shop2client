@@ -12,7 +12,13 @@ import {
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
+import {
+  ApiTags,
+  ApiOperation,
+  ApiResponse,
+  ApiBearerAuth,
+  ApiQuery,
+} from '@nestjs/swagger';
 import { WorkersService } from './workers.service';
 import {
   WorkerSearchSchema,
@@ -52,7 +58,11 @@ export class WorkersController {
   @ApiQuery({ name: 'professionSlug', required: false })
   @ApiQuery({ name: 'minRating', required: false })
   @ApiQuery({ name: 'isVerified', required: false })
-  @ApiQuery({ name: 'sortBy', required: false, enum: ['distance', 'rating', 'trustScore', 'price', 'experience'] })
+  @ApiQuery({
+    name: 'sortBy',
+    required: false,
+    enum: ['distance', 'rating', 'trustScore', 'price', 'experience'],
+  })
   async searchWorkers(
     @Query(ZodValidate(WorkerSearchSchema)) query: WorkerSearchDto,
   ) {
@@ -66,7 +76,11 @@ export class WorkersController {
   @Public()
   @Get('leaderboard')
   @ApiOperation({ summary: 'Get opt-in top professionals for a time period' })
-  @ApiQuery({ name: 'period', required: false, enum: ['week', 'month', 'year'] })
+  @ApiQuery({
+    name: 'period',
+    required: false,
+    enum: ['week', 'month', 'year'],
+  })
   @ApiQuery({ name: 'profession', required: false })
   @ApiQuery({ name: 'city', required: false })
   async getLeaderboard(
@@ -74,7 +88,8 @@ export class WorkersController {
     @Query('profession') profession?: string,
     @Query('city') city?: string,
   ) {
-    const safePeriod = period === 'week' || period === 'year' ? period : 'month';
+    const safePeriod =
+      period === 'week' || period === 'year' ? period : 'month';
     return {
       success: true,
       data: await this.workersService.getLeaderboard(
@@ -132,7 +147,10 @@ export class WorkersController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.WORKER)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Get profile views, calls, acceptance rate, and earnings analytics' })
+  @ApiOperation({
+    summary:
+      'Get profile views, calls, acceptance rate, and earnings analytics',
+  })
   async getMyAnalytics(@CurrentUser() user: User) {
     const analytics = await this.workersService.getWorkerAnalytics(user.id);
     return {
@@ -222,9 +240,13 @@ export class WorkersController {
   @ApiResponse({ status: 200, description: 'Documents updated' })
   async updateDocuments(
     @CurrentUser() user: User,
-    @Body(ZodValidate(UpdateWorkerDocumentsSchema)) dto: UpdateWorkerDocumentsDto,
+    @Body(ZodValidate(UpdateWorkerDocumentsSchema))
+    dto: UpdateWorkerDocumentsDto,
   ) {
-    const result = await this.workersService.updateWorkerDocuments(user.id, dto);
+    const result = await this.workersService.updateWorkerDocuments(
+      user.id,
+      dto,
+    );
     return {
       success: true,
       message: 'Documents updated successfully. Re-verification required.',

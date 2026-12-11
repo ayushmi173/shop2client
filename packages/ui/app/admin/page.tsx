@@ -26,7 +26,14 @@ import {
   RefreshCw,
   MessageSquareWarning,
 } from 'lucide-react';
-import { Button, Input, Select, Card, CardContent, Badge } from '@/components/design/ui';
+import {
+  Button,
+  Input,
+  Select,
+  Card,
+  CardContent,
+  Badge,
+} from '@/components/design/ui';
 import {
   Dialog,
   DialogBody,
@@ -68,7 +75,12 @@ interface SafetyIncident {
   longitude?: number | null;
   locationAddress?: string | null;
   message?: string | null;
-  actions: Array<{ action: string; timestamp: string; note: string; performedById?: string }>;
+  actions: Array<{
+    action: string;
+    timestamp: string;
+    note: string;
+    performedById?: string;
+  }>;
   serviceRequest: {
     id: string;
     requestNumber: string;
@@ -105,7 +117,12 @@ interface AdminReview {
 
 interface OperationsSummary {
   generatedAt: string;
-  payments: { held: number; released: number; failed: number; captured: number };
+  payments: {
+    held: number;
+    released: number;
+    failed: number;
+    captured: number;
+  };
   openDisputes: number;
   openSafetyIncidents: number;
   failedNotifications24h: number;
@@ -126,7 +143,12 @@ interface AdminDispute {
     title: string;
     status: string;
   };
-  raisedBy: { id: string; firstName: string; lastName?: string; phone?: string };
+  raisedBy: {
+    id: string;
+    firstName: string;
+    lastName?: string;
+    phone?: string;
+  };
   against: { id: string; firstName: string; lastName?: string; phone?: string };
 }
 
@@ -142,7 +164,12 @@ interface AdminPayment {
   refundAmount?: number | null;
   createdAt: string;
   user?: { id: string; firstName: string; lastName?: string; phone?: string };
-  serviceRequest?: { id: string; requestNumber: string; title: string; status: string };
+  serviceRequest?: {
+    id: string;
+    requestNumber: string;
+    title: string;
+    status: string;
+  };
 }
 
 interface AdminPageMeta {
@@ -225,7 +252,11 @@ interface WorkerDetail {
     email?: string | null;
     avatarUrl?: string | null;
     isBlocked: boolean;
-    location?: { city?: string | null; state?: string | null; address?: string | null } | null;
+    location?: {
+      city?: string | null;
+      state?: string | null;
+      address?: string | null;
+    } | null;
   };
   professions: Array<{ id: string; name: string; isPrimary: boolean }>;
   documents: WorkerDocumentDetail[];
@@ -235,7 +266,12 @@ interface WorkerDetail {
     endTime: string;
     isActive: boolean;
   }>;
-  verificationLogs: Array<{ action: string; newStatus: string; notes?: string | null; createdAt: string }>;
+  verificationLogs: Array<{
+    action: string;
+    newStatus: string;
+    notes?: string | null;
+    createdAt: string;
+  }>;
 }
 
 const documentLabels: Record<string, string> = {
@@ -257,7 +293,12 @@ const dayLabels: Record<string, string> = {
 
 export default function AdminPage() {
   const router = useRouter();
-  const { user, isAuthenticated, isLoading: authLoading, hydrated } = useAuthStore();
+  const {
+    user,
+    isAuthenticated,
+    isLoading: authLoading,
+    hydrated,
+  } = useAuthStore();
   const [activeTab, setActiveTab] = useState<
     'overview' | 'pending' | 'all' | 'reviews' | 'safety' | 'operations'
   >('overview');
@@ -266,7 +307,9 @@ export default function AdminPage() {
   const [pendingPage, setPendingPage] = useState(1);
   const [pendingSearch, setPendingSearch] = useState('');
   const [allWorkers, setAllWorkers] = useState<WorkerItem[]>([]);
-  const [allWorkersMeta, setAllWorkersMeta] = useState<AdminPageMeta | null>(null);
+  const [allWorkersMeta, setAllWorkersMeta] = useState<AdminPageMeta | null>(
+    null,
+  );
   const [allWorkersPage, setAllWorkersPage] = useState(1);
   const [allWorkersSearch, setAllWorkersSearch] = useState('');
   const [allWorkersStatus, setAllWorkersStatus] = useState('');
@@ -301,7 +344,8 @@ export default function AdminPage() {
   const [queueLoading, setQueueLoading] = useState(false);
 
   // Operations: payments, disputes and notification health
-  const [operationsSummary, setOperationsSummary] = useState<OperationsSummary | null>(null);
+  const [operationsSummary, setOperationsSummary] =
+    useState<OperationsSummary | null>(null);
   const [disputes, setDisputes] = useState<AdminDispute[]>([]);
   const [payments, setPayments] = useState<AdminPayment[]>([]);
   const [operationsLoading, setOperationsLoading] = useState(false);
@@ -326,15 +370,21 @@ export default function AdminPage() {
 
   const loadStats = async () => {
     try {
-      const response = await api.get<any>('/api/v1/admin/workers?limit=1&status=PENDING');
+      const response = await api.get<any>(
+        '/api/v1/admin/workers?limit=1&status=PENDING',
+      );
       setPendingCount(response?.meta?.totalItems || 0);
     } catch {}
     try {
-      const response = await api.get<any>('/api/v1/admin/workers?limit=1&status=VERIFIED');
+      const response = await api.get<any>(
+        '/api/v1/admin/workers?limit=1&status=VERIFIED',
+      );
       setVerifiedCount(response?.meta?.totalItems || 0);
     } catch {}
     try {
-      const response = await api.get<any>('/api/v1/admin/workers?limit=1&status=REJECTED');
+      const response = await api.get<any>(
+        '/api/v1/admin/workers?limit=1&status=REJECTED',
+      );
       setRejectedCount(response?.meta?.totalItems || 0);
     } catch {}
     try {
@@ -350,80 +400,108 @@ export default function AdminPage() {
         api.get<any>('/api/v1/admin/reviews?status=FLAGGED&limit=1'),
       ]);
       setReviewQueueCount(
-        (pendingResponse?.meta?.totalItems ?? pendingResponse?.data?.length ?? 0) +
-        (flaggedResponse?.meta?.totalItems ?? flaggedResponse?.data?.length ?? 0),
+        (pendingResponse?.meta?.totalItems ??
+          pendingResponse?.data?.length ??
+          0) +
+          (flaggedResponse?.meta?.totalItems ??
+            flaggedResponse?.data?.length ??
+            0),
       );
     } catch {}
   };
 
-  const loadPendingWorkers = useCallback(async (page: number, search: string) => {
-    setQueueLoading(true);
-    try {
-      const params = new URLSearchParams({ page: String(page), limit: '20' });
-      if (search.trim()) params.set('search', search.trim());
-      const response = await api.get<PendingWorker[]>(`/api/v1/admin/workers/pending?${params}`);
-      setPendingWorkers(response.data || []);
-      setPendingMeta(response.meta ?? null);
-    } catch (err: any) {
-      setError(err.error?.message || 'Failed to load pending workers');
-    } finally {
-      setQueueLoading(false);
-    }
-  }, []);
+  const loadPendingWorkers = useCallback(
+    async (page: number, search: string) => {
+      setQueueLoading(true);
+      try {
+        const params = new URLSearchParams({ page: String(page), limit: '20' });
+        if (search.trim()) params.set('search', search.trim());
+        const response = await api.get<PendingWorker[]>(
+          `/api/v1/admin/workers/pending?${params}`,
+        );
+        setPendingWorkers(response.data || []);
+        setPendingMeta(response.meta ?? null);
+      } catch (err: any) {
+        setError(err.error?.message || 'Failed to load pending workers');
+      } finally {
+        setQueueLoading(false);
+      }
+    },
+    [],
+  );
 
-  const loadAllWorkers = useCallback(async (page: number, status: string, search: string) => {
-    setQueueLoading(true);
-    try {
-      const params = new URLSearchParams({ page: String(page), limit: '20' });
-      if (status) params.set('status', status);
-      if (search.trim()) params.set('search', search.trim());
-      const response = await api.get<WorkerItem[]>(`/api/v1/admin/workers?${params}`);
-      setAllWorkers(response.data || []);
-      setAllWorkersMeta(response.meta ?? null);
-    } catch (err: any) {
-      setError(err.error?.message || 'Failed to load workers');
-    } finally {
-      setQueueLoading(false);
-    }
-  }, []);
+  const loadAllWorkers = useCallback(
+    async (page: number, status: string, search: string) => {
+      setQueueLoading(true);
+      try {
+        const params = new URLSearchParams({ page: String(page), limit: '20' });
+        if (status) params.set('status', status);
+        if (search.trim()) params.set('search', search.trim());
+        const response = await api.get<WorkerItem[]>(
+          `/api/v1/admin/workers?${params}`,
+        );
+        setAllWorkers(response.data || []);
+        setAllWorkersMeta(response.meta ?? null);
+      } catch (err: any) {
+        setError(err.error?.message || 'Failed to load workers');
+      } finally {
+        setQueueLoading(false);
+      }
+    },
+    [],
+  );
 
-  const loadReviews = useCallback(async (status: string, page: number, search: string) => {
-    setQueueLoading(true);
-    try {
-      const params = new URLSearchParams({ page: String(page), limit: '20' });
-      if (status !== 'ALL') params.set('status', status);
-      if (search.trim()) params.set('search', search.trim());
-      const response = await api.get<AdminReview[]>(`/api/v1/admin/reviews?${params}`);
-      setReviews(response.data || []);
-      setReviewsMeta(response.meta ?? null);
-    } catch (err: any) {
-      setError(err.error?.message || 'Failed to load reviews');
-    } finally {
-      setQueueLoading(false);
-    }
-  }, []);
+  const loadReviews = useCallback(
+    async (status: string, page: number, search: string) => {
+      setQueueLoading(true);
+      try {
+        const params = new URLSearchParams({ page: String(page), limit: '20' });
+        if (status !== 'ALL') params.set('status', status);
+        if (search.trim()) params.set('search', search.trim());
+        const response = await api.get<AdminReview[]>(
+          `/api/v1/admin/reviews?${params}`,
+        );
+        setReviews(response.data || []);
+        setReviewsMeta(response.meta ?? null);
+      } catch (err: any) {
+        setError(err.error?.message || 'Failed to load reviews');
+      } finally {
+        setQueueLoading(false);
+      }
+    },
+    [],
+  );
 
-  const loadSafetyIncidents = useCallback(async (page: number, status: string, search: string) => {
-    setQueueLoading(true);
-    try {
-      const params = new URLSearchParams({ page: String(page), limit: '20' });
-      if (status !== 'ALL') params.set('status', status);
-      if (search.trim()) params.set('search', search.trim());
-      const response = await api.get<SafetyIncident[]>(`/api/v1/service-requests/admin/safety-incidents?${params}`);
-      setSafetyIncidents(response.data || []);
-      setSafetyMeta(response.meta ?? null);
-    } catch (err: any) {
-      setError(err.error?.message || 'Failed to load safety incidents');
-    } finally {
-      setQueueLoading(false);
-    }
-  }, []);
+  const loadSafetyIncidents = useCallback(
+    async (page: number, status: string, search: string) => {
+      setQueueLoading(true);
+      try {
+        const params = new URLSearchParams({ page: String(page), limit: '20' });
+        if (status !== 'ALL') params.set('status', status);
+        if (search.trim()) params.set('search', search.trim());
+        const response = await api.get<SafetyIncident[]>(
+          `/api/v1/service-requests/admin/safety-incidents?${params}`,
+        );
+        setSafetyIncidents(response.data || []);
+        setSafetyMeta(response.meta ?? null);
+      } catch (err: any) {
+        setError(err.error?.message || 'Failed to load safety incidents');
+      } finally {
+        setQueueLoading(false);
+      }
+    },
+    [],
+  );
 
   const loadSafetySummary = async () => {
     try {
       const [open, acknowledged] = await Promise.all([
-        api.get<SafetyIncident[]>('/api/v1/service-requests/admin/safety-incidents?page=1&limit=1&status=OPEN'),
-        api.get<SafetyIncident[]>('/api/v1/service-requests/admin/safety-incidents?page=1&limit=1&status=ACKNOWLEDGED'),
+        api.get<SafetyIncident[]>(
+          '/api/v1/service-requests/admin/safety-incidents?page=1&limit=1&status=OPEN',
+        ),
+        api.get<SafetyIncident[]>(
+          '/api/v1/service-requests/admin/safety-incidents?page=1&limit=1&status=ACKNOWLEDGED',
+        ),
       ]);
       setOpenSafetyCount(open.meta?.totalItems ?? 0);
       setAcknowledgedSafetyCount(acknowledged.meta?.totalItems ?? 0);
@@ -456,8 +534,8 @@ export default function AdminPage() {
       action === 'UNDER_REVIEW'
         ? 'Add an internal note for this review:'
         : action === 'RESOLVE'
-          ? 'Describe the resolution for both parties:'
-          : 'Why is this dispute being rejected?',
+        ? 'Describe the resolution for both parties:'
+        : 'Why is this dispute being rejected?',
     );
     if (!resolution?.trim()) return;
 
@@ -484,14 +562,18 @@ export default function AdminPage() {
     try {
       await api.post(
         `/api/v1/service-requests/admin/disputes/${dispute.id}/resolve`,
-        { action, resolution: resolution.trim(), refundAmount },
+        {
+          action,
+          resolution: resolution.trim(),
+          refundAmount,
+        },
       );
       setSuccessMessage(
         action === 'UNDER_REVIEW'
           ? 'Dispute marked as under review.'
           : action === 'RESOLVE'
-            ? 'Dispute resolved and participants notified.'
-            : 'Dispute rejected and participants notified.',
+          ? 'Dispute resolved and participants notified.'
+          : 'Dispute rejected and participants notified.',
       );
       await loadOperations();
     } catch (err: any) {
@@ -542,7 +624,12 @@ export default function AdminPage() {
     incidentId: string,
     action: 'ACKNOWLEDGE' | 'RESOLVE',
   ) => {
-    if (action === 'RESOLVE' && !window.confirm('Resolve this safety incident? Add a resolution note next.')) {
+    if (
+      action === 'RESOLVE' &&
+      !window.confirm(
+        'Resolve this safety incident? Add a resolution note next.',
+      )
+    ) {
       return;
     }
     const note = window.prompt(
@@ -557,7 +644,10 @@ export default function AdminPage() {
     try {
       await api.post(
         `/api/v1/service-requests/admin/safety-incidents/${incidentId}/action`,
-        { action, note: note.trim() },
+        {
+          action,
+          note: note.trim(),
+        },
       );
       await Promise.all([
         loadSafetyIncidents(safetyPage, safetyStatusFilter, safetySearch),
@@ -575,10 +665,17 @@ export default function AdminPage() {
     }
   };
 
-  const moderateReview = async (reviewId: string, action: 'approve' | 'remove' | 'restore', note?: string) => {
+  const moderateReview = async (
+    reviewId: string,
+    action: 'approve' | 'remove' | 'restore',
+    note?: string,
+  ) => {
     setLoading(true);
     try {
-      await api.post(`/api/v1/admin/reviews/${reviewId}/moderate`, { action, note });
+      await api.post(`/api/v1/admin/reviews/${reviewId}/moderate`, {
+        action,
+        note,
+      });
       setRemoveReviewId(null);
       setRemoveReviewNote('');
       await loadReviews(reviewStatusFilter, reviewsPage, reviewsSearch);
@@ -594,7 +691,9 @@ export default function AdminPage() {
     setDetailLoading(true);
     setError('');
     try {
-      const response = await api.get<WorkerDetail>(`/api/v1/admin/workers/${workerId}`);
+      const response = await api.get<WorkerDetail>(
+        `/api/v1/admin/workers/${workerId}`,
+      );
       if (response.success && response.data) {
         setDetail(response.data);
       }
@@ -605,7 +704,11 @@ export default function AdminPage() {
     }
   };
 
-  const verifyWorker = async (workerId: string, action: 'approve' | 'reject', note?: string) => {
+  const verifyWorker = async (
+    workerId: string,
+    action: 'approve' | 'reject',
+    note?: string,
+  ) => {
     setLoading(true);
     try {
       await api.post(`/api/v1/admin/workers/${workerId}/verify`, {
@@ -617,7 +720,11 @@ export default function AdminPage() {
       setAllWorkers((prev) =>
         prev.map((w) =>
           w.id === workerId
-            ? { ...w, verificationStatus: action === 'approve' ? 'VERIFIED' : 'REJECTED' }
+            ? {
+                ...w,
+                verificationStatus:
+                  action === 'approve' ? 'VERIFIED' : 'REJECTED',
+              }
             : w,
         ),
       );
@@ -625,7 +732,11 @@ export default function AdminPage() {
       setRejectNote('');
       setDetail((prev) =>
         prev && prev.id === workerId
-          ? { ...prev, verificationStatus: action === 'approve' ? 'VERIFIED' : 'REJECTED' }
+          ? {
+              ...prev,
+              verificationStatus:
+                action === 'approve' ? 'VERIFIED' : 'REJECTED',
+            }
           : prev,
       );
       loadStats();
@@ -696,16 +807,24 @@ export default function AdminPage() {
   }
 
   return (
-      <div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-8 sm:py-10">
+    <div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-8 sm:py-10">
       <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-sm font-medium text-primary">MistriPe operations</p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">Admin dashboard</h1>
+          <p className="text-sm font-medium text-primary">
+            MistriPe operations
+          </p>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">
+            Admin dashboard
+          </h1>
           <p className="mt-2 text-sm text-muted-foreground">
             Review marketplace activity and take action where it matters.
           </p>
         </div>
-        <Button onClick={() => router.push('/workers')} variant="outline" className="w-fit">
+        <Button
+          onClick={() => router.push('/workers')}
+          variant="outline"
+          className="w-fit"
+        >
           <LayoutDashboard className="mr-2 size-4" />
           View marketplace
         </Button>
@@ -717,7 +836,10 @@ export default function AdminPage() {
         </div>
       )}
       {successMessage && (
-        <div className="mb-6 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800" role="status">
+        <div
+          className="mb-6 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800"
+          role="status"
+        >
           {successMessage}
         </div>
       )}
@@ -725,11 +847,37 @@ export default function AdminPage() {
       {/* Operational overview */}
       <div className="mb-6 grid grid-cols-2 gap-3 sm:mb-8 sm:gap-4 lg:grid-cols-5">
         {[
-          { label: 'Needs approval', value: pendingCount, icon: Clock, tab: 'pending' as const, highlight: true },
-          { label: 'Verified workers', value: verifiedCount, icon: CheckCircle, tab: 'all' as const },
-          { label: 'Total workers', value: totalWorkerCount, icon: Users, tab: 'all' as const },
-          { label: 'Review queue', value: reviewQueueCount, icon: Star, tab: 'reviews' as const },
-          { label: 'Unresolved safety', value: openSafetyCount + acknowledgedSafetyCount, icon: ShieldAlert, tab: 'safety' as const },
+          {
+            label: 'Needs approval',
+            value: pendingCount,
+            icon: Clock,
+            tab: 'pending' as const,
+            highlight: true,
+          },
+          {
+            label: 'Verified workers',
+            value: verifiedCount,
+            icon: CheckCircle,
+            tab: 'all' as const,
+          },
+          {
+            label: 'Total workers',
+            value: totalWorkerCount,
+            icon: Users,
+            tab: 'all' as const,
+          },
+          {
+            label: 'Review queue',
+            value: reviewQueueCount,
+            icon: Star,
+            tab: 'reviews' as const,
+          },
+          {
+            label: 'Unresolved safety',
+            value: openSafetyCount + acknowledgedSafetyCount,
+            icon: ShieldAlert,
+            tab: 'safety' as const,
+          },
         ].map((item) => (
           <button
             key={item.label}
@@ -737,19 +885,27 @@ export default function AdminPage() {
             onClick={() => setActiveTab(item.tab)}
             className="rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-          <Card className="h-full transition-colors hover:border-primary/40 hover:bg-muted/30">
-            <CardContent className="flex min-h-24 flex-col gap-1 p-4 sm:p-5">
-              <p className="text-xs font-medium text-muted-foreground sm:text-sm">{item.label}</p>
-              <div className="flex items-center justify-between gap-2">
-                <p
-                  className={`text-2xl font-semibold tracking-tight sm:text-3xl ${item.highlight ? 'text-primary' : ''}`}
-                >
-                  {item.value}
+            <Card className="h-full transition-colors hover:border-primary/40 hover:bg-muted/30">
+              <CardContent className="flex min-h-24 flex-col gap-1 p-4 sm:p-5">
+                <p className="text-xs font-medium text-muted-foreground sm:text-sm">
+                  {item.label}
                 </p>
-                <item.icon className={`size-5 shrink-0 ${item.highlight ? 'text-primary' : 'text-muted-foreground'}`} />
-              </div>
-            </CardContent>
-          </Card>
+                <div className="flex items-center justify-between gap-2">
+                  <p
+                    className={`text-2xl font-semibold tracking-tight sm:text-3xl ${
+                      item.highlight ? 'text-primary' : ''
+                    }`}
+                  >
+                    {item.value}
+                  </p>
+                  <item.icon
+                    className={`size-5 shrink-0 ${
+                      item.highlight ? 'text-primary' : 'text-muted-foreground'
+                    }`}
+                  />
+                </div>
+              </CardContent>
+            </Card>
           </button>
         ))}
       </div>
@@ -760,13 +916,33 @@ export default function AdminPage() {
             <CardContent className="p-5 sm:p-6">
               <h2 className="text-base font-semibold">Priority queue</h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                Work through requests that may need an administrator’s attention.
+                Work through requests that may need an administrator’s
+                attention.
               </p>
               <div className="mt-5 divide-y divide-border">
                 {[
-                  { label: 'Worker applications', detail: 'Review identity documents and approve qualified professionals.', count: pendingCount, tab: 'pending' as const, icon: Clock },
-                  { label: 'Reviews to moderate', detail: 'Check pending or flagged customer reviews.', count: reviewQueueCount, tab: 'reviews' as const, icon: Star },
-                  { label: 'Safety incidents', detail: 'Follow up on incidents until they are resolved.', count: openSafetyCount + acknowledgedSafetyCount, tab: 'safety' as const, icon: ShieldAlert },
+                  {
+                    label: 'Worker applications',
+                    detail:
+                      'Review identity documents and approve qualified professionals.',
+                    count: pendingCount,
+                    tab: 'pending' as const,
+                    icon: Clock,
+                  },
+                  {
+                    label: 'Reviews to moderate',
+                    detail: 'Check pending or flagged customer reviews.',
+                    count: reviewQueueCount,
+                    tab: 'reviews' as const,
+                    icon: Star,
+                  },
+                  {
+                    label: 'Safety incidents',
+                    detail: 'Follow up on incidents until they are resolved.',
+                    count: openSafetyCount + acknowledgedSafetyCount,
+                    tab: 'safety' as const,
+                    icon: ShieldAlert,
+                  },
                 ].map((item) => (
                   <button
                     key={item.label}
@@ -778,10 +954,16 @@ export default function AdminPage() {
                       <item.icon className="size-5" />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-medium">{item.label}</span>
-                      <span className="mt-0.5 block text-xs text-muted-foreground">{item.detail}</span>
+                      <span className="block text-sm font-medium">
+                        {item.label}
+                      </span>
+                      <span className="mt-0.5 block text-xs text-muted-foreground">
+                        {item.detail}
+                      </span>
                     </span>
-                    <Badge variant={item.count > 0 ? 'default' : 'secondary'}>{item.count}</Badge>
+                    <Badge variant={item.count > 0 ? 'default' : 'secondary'}>
+                      {item.count}
+                    </Badge>
                   </button>
                 ))}
               </div>
@@ -790,29 +972,52 @@ export default function AdminPage() {
           <Card>
             <CardContent className="p-5 sm:p-6">
               <h2 className="text-base font-semibold">Marketplace health</h2>
-              <p className="mt-1 text-sm text-muted-foreground">Current worker verification totals.</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Current worker verification totals.
+              </p>
               <div className="mt-5 space-y-4">
                 {[
-                  { label: 'Verified', value: verifiedCount, color: 'bg-emerald-500' },
-                  { label: 'Pending', value: pendingCount, color: 'bg-amber-500' },
-                  { label: 'Rejected', value: rejectedCount, color: 'bg-rose-500' },
+                  {
+                    label: 'Verified',
+                    value: verifiedCount,
+                    color: 'bg-emerald-500',
+                  },
+                  {
+                    label: 'Pending',
+                    value: pendingCount,
+                    color: 'bg-amber-500',
+                  },
+                  {
+                    label: 'Rejected',
+                    value: rejectedCount,
+                    color: 'bg-rose-500',
+                  },
                 ].map((item) => {
-                  const percentage = totalWorkerCount > 0 ? Math.min(100, (item.value / totalWorkerCount) * 100) : 0;
+                  const percentage =
+                    totalWorkerCount > 0
+                      ? Math.min(100, (item.value / totalWorkerCount) * 100)
+                      : 0;
                   return (
                     <div key={item.label}>
                       <div className="mb-1.5 flex justify-between text-sm">
-                        <span className="text-muted-foreground">{item.label}</span>
+                        <span className="text-muted-foreground">
+                          {item.label}
+                        </span>
                         <span className="font-medium">{item.value}</span>
                       </div>
                       <div className="h-2 overflow-hidden rounded-full bg-muted">
-                        <div className={`h-full rounded-full ${item.color}`} style={{ width: `${percentage}%` }} />
+                        <div
+                          className={`h-full rounded-full ${item.color}`}
+                          style={{ width: `${percentage}%` }}
+                        />
                       </div>
                     </div>
                   );
                 })}
               </div>
               <p className="mt-4 text-xs text-muted-foreground">
-                {totalWorkerCount} total professional{totalWorkerCount === 1 ? '' : 's'} in the marketplace.
+                {totalWorkerCount} total professional
+                {totalWorkerCount === 1 ? '' : 's'} in the marketplace.
               </p>
             </CardContent>
           </Card>
@@ -877,10 +1082,15 @@ export default function AdminPage() {
             <div>
               <h2 className="text-lg font-semibold">Payments & disputes</h2>
               <p className="text-sm text-muted-foreground">
-                Reconcile online payments, settle disputes and check notification delivery.
+                Reconcile online payments, settle disputes and check
+                notification delivery.
               </p>
             </div>
-            <Button variant="outline" onClick={() => void loadOperations()} disabled={operationsLoading}>
+            <Button
+              variant="outline"
+              onClick={() => void loadOperations()}
+              disabled={operationsLoading}
+            >
               {operationsLoading ? (
                 <Loader2 className="mr-2 size-4 animate-spin" />
               ) : (
@@ -932,7 +1142,9 @@ export default function AdminPage() {
                       </p>
                       <item.icon
                         className={`size-5 shrink-0 ${
-                          item.highlight ? 'text-destructive' : 'text-muted-foreground'
+                          item.highlight
+                            ? 'text-destructive'
+                            : 'text-muted-foreground'
                         }`}
                       />
                     </div>
@@ -947,7 +1159,9 @@ export default function AdminPage() {
               <CardContent className="p-5 sm:p-6">
                 <div className="mb-4 flex items-center justify-between gap-2">
                   <h3 className="text-base font-semibold">Disputes</h3>
-                  <Badge variant={disputes.length > 0 ? 'warning' : 'secondary'}>
+                  <Badge
+                    variant={disputes.length > 0 ? 'warning' : 'secondary'}
+                  >
                     {disputes.length}
                   </Badge>
                 </div>
@@ -962,12 +1176,19 @@ export default function AdminPage() {
                 ) : (
                   <div className="divide-y divide-border">
                     {disputes.map((dispute) => (
-                      <div key={dispute.id} className="py-4 first:pt-0 last:pb-0">
+                      <div
+                        key={dispute.id}
+                        className="py-4 first:pt-0 last:pb-0"
+                      >
                         <div className="flex flex-wrap items-center gap-2">
                           {statusBadge(dispute.status)}
-                          <span className="text-sm font-medium">{dispute.reason}</span>
+                          <span className="text-sm font-medium">
+                            {dispute.reason}
+                          </span>
                           <span className="ml-auto text-xs text-muted-foreground">
-                            {new Date(dispute.createdAt).toLocaleDateString('en-IN')}
+                            {new Date(dispute.createdAt).toLocaleDateString(
+                              'en-IN',
+                            )}
                           </span>
                         </div>
                         <p className="mt-1 text-sm text-muted-foreground">
@@ -976,9 +1197,13 @@ export default function AdminPage() {
                         </p>
                         <p className="mt-2 text-sm">{dispute.description}</p>
                         <p className="mt-1 text-xs text-muted-foreground">
-                          {dispute.raisedBy.firstName} {dispute.raisedBy.lastName ?? ''} vs{' '}
-                          {dispute.against.firstName} {dispute.against.lastName ?? ''}
-                          {dispute.raisedBy.phone ? ` · ${dispute.raisedBy.phone}` : ''}
+                          {dispute.raisedBy.firstName}{' '}
+                          {dispute.raisedBy.lastName ?? ''} vs{' '}
+                          {dispute.against.firstName}{' '}
+                          {dispute.against.lastName ?? ''}
+                          {dispute.raisedBy.phone
+                            ? ` · ${dispute.raisedBy.phone}`
+                            : ''}
                         </p>
                         {dispute.resolution && (
                           <p className="mt-2 rounded-lg bg-muted p-2 text-xs">
@@ -994,7 +1219,9 @@ export default function AdminPage() {
                               <Button
                                 size="sm"
                                 variant="outline"
-                                onClick={() => void resolveDispute(dispute, 'UNDER_REVIEW')}
+                                onClick={() =>
+                                  void resolveDispute(dispute, 'UNDER_REVIEW')
+                                }
                                 disabled={disputeBusyId === dispute.id}
                               >
                                 Mark under review
@@ -1002,7 +1229,9 @@ export default function AdminPage() {
                             )}
                             <Button
                               size="sm"
-                              onClick={() => void resolveDispute(dispute, 'RESOLVE')}
+                              onClick={() =>
+                                void resolveDispute(dispute, 'RESOLVE')
+                              }
                               disabled={disputeBusyId === dispute.id}
                             >
                               Resolve
@@ -1010,7 +1239,9 @@ export default function AdminPage() {
                             <Button
                               size="sm"
                               variant="destructive"
-                              onClick={() => void resolveDispute(dispute, 'REJECT')}
+                              onClick={() =>
+                                void resolveDispute(dispute, 'REJECT')
+                              }
                               disabled={disputeBusyId === dispute.id}
                             >
                               Reject
@@ -1027,8 +1258,12 @@ export default function AdminPage() {
             <Card>
               <CardContent className="p-5 sm:p-6">
                 <div className="mb-4 flex items-center justify-between gap-2">
-                  <h3 className="text-base font-semibold">Payments needing attention</h3>
-                  <Badge variant={payments.length > 0 ? 'warning' : 'secondary'}>
+                  <h3 className="text-base font-semibold">
+                    Payments needing attention
+                  </h3>
+                  <Badge
+                    variant={payments.length > 0 ? 'warning' : 'secondary'}
+                  >
                     {payments.length}
                   </Badge>
                 </div>
@@ -1043,14 +1278,19 @@ export default function AdminPage() {
                 ) : (
                   <div className="divide-y divide-border">
                     {payments.map((payment) => (
-                      <div key={payment.id} className="py-4 first:pt-0 last:pb-0">
+                      <div
+                        key={payment.id}
+                        className="py-4 first:pt-0 last:pb-0"
+                      >
                         <div className="flex flex-wrap items-center gap-2">
                           {statusBadge(payment.status)}
                           <span className="text-sm font-medium">
                             ₹{(payment.amount / 100).toFixed(2)}
                           </span>
                           <span className="ml-auto text-xs text-muted-foreground">
-                            {new Date(payment.createdAt).toLocaleString('en-IN')}
+                            {new Date(payment.createdAt).toLocaleString(
+                              'en-IN',
+                            )}
                           </span>
                         </div>
                         <p className="mt-1 text-sm text-muted-foreground">
@@ -1060,9 +1300,13 @@ export default function AdminPage() {
                         </p>
                         <p className="mt-1 text-xs text-muted-foreground">
                           {payment.user
-                            ? `${payment.user.firstName} ${payment.user.lastName ?? ''}`.trim()
+                            ? `${payment.user.firstName} ${
+                                payment.user.lastName ?? ''
+                              }`.trim()
                             : 'Unknown customer'}
-                          {payment.user?.phone ? ` · ${payment.user.phone}` : ''}
+                          {payment.user?.phone
+                            ? ` · ${payment.user.phone}`
+                            : ''}
                           {payment.method ? ` · ${payment.method}` : ''}
                         </p>
                         {payment.failureReason && (
@@ -1070,30 +1314,36 @@ export default function AdminPage() {
                             {payment.failureReason}
                           </p>
                         )}
-                        {payment.serviceRequest && payment.status === 'PAID' && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="mt-3"
-                            disabled={disputeBusyId === payment.id}
-                            onClick={async () => {
-                              setDisputeBusyId(payment.id);
-                              try {
-                                await api.post(
-                                  `/api/v1/service-requests/admin/payments/${payment.serviceRequest!.id}/refund`,
-                                );
-                                setSuccessMessage('Refund retry completed.');
-                                await loadOperations();
-                              } catch (err: any) {
-                                setError(err.error?.message || 'Could not retry the refund.');
-                              } finally {
-                                setDisputeBusyId(null);
-                              }
-                            }}
-                          >
-                            Retry refund
-                          </Button>
-                        )}
+                        {payment.serviceRequest &&
+                          payment.status === 'PAID' && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="mt-3"
+                              disabled={disputeBusyId === payment.id}
+                              onClick={async () => {
+                                setDisputeBusyId(payment.id);
+                                try {
+                                  await api.post(
+                                    `/api/v1/service-requests/admin/payments/${
+                                      payment.serviceRequest!.id
+                                    }/refund`,
+                                  );
+                                  setSuccessMessage('Refund retry completed.');
+                                  await loadOperations();
+                                } catch (err: any) {
+                                  setError(
+                                    err.error?.message ||
+                                      'Could not retry the refund.',
+                                  );
+                                } finally {
+                                  setDisputeBusyId(null);
+                                }
+                              }}
+                            >
+                              Retry refund
+                            </Button>
+                          )}
                       </div>
                     ))}
                   </div>
@@ -1108,27 +1358,36 @@ export default function AdminPage() {
                 <h3 className="text-base font-semibold">System checks</h3>
                 <div className="mt-4 grid gap-3 text-sm sm:grid-cols-3">
                   <div className="rounded-lg border border-border p-3">
-                    <p className="text-xs text-muted-foreground">Released payments</p>
+                    <p className="text-xs text-muted-foreground">
+                      Released payments
+                    </p>
                     <p className="mt-1 text-lg font-semibold">
                       {operationsSummary.payments.released}
                     </p>
                   </div>
                   <div className="rounded-lg border border-border p-3">
-                    <p className="text-xs text-muted-foreground">Open SOS incidents</p>
+                    <p className="text-xs text-muted-foreground">
+                      Open SOS incidents
+                    </p>
                     <p className="mt-1 text-lg font-semibold">
                       {operationsSummary.openSafetyIncidents}
                     </p>
                   </div>
                   <div className="rounded-lg border border-border p-3">
-                    <p className="text-xs text-muted-foreground">Pending verifications</p>
+                    <p className="text-xs text-muted-foreground">
+                      Pending verifications
+                    </p>
                     <p className="mt-1 text-lg font-semibold">
                       {operationsSummary.pendingVerifications}
                     </p>
                   </div>
                 </div>
                 <p className="mt-4 text-xs text-muted-foreground">
-                  Snapshot generated {new Date(operationsSummary.generatedAt).toLocaleString('en-IN')}.
-                  Health endpoint: <code>/api/v1/health</code>.
+                  Snapshot generated{' '}
+                  {new Date(operationsSummary.generatedAt).toLocaleString(
+                    'en-IN',
+                  )}
+                  . Health endpoint: <code>/api/v1/health</code>.
                 </p>
               </CardContent>
             </Card>
@@ -1162,7 +1421,10 @@ export default function AdminPage() {
                 }}
                 options={[
                   { value: 'OPEN', label: `Open (${openSafetyCount})` },
-                  { value: 'ACKNOWLEDGED', label: `Acknowledged (${acknowledgedSafetyCount})` },
+                  {
+                    value: 'ACKNOWLEDGED',
+                    label: `Acknowledged (${acknowledgedSafetyCount})`,
+                  },
                   { value: 'RESOLVED', label: 'Resolved' },
                   { value: 'ALL', label: 'All statuses' },
                 ]}
@@ -1170,81 +1432,153 @@ export default function AdminPage() {
             </div>
           </div>
           {queueLoading ? (
-            <Card><CardContent className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Loading safety cases…</CardContent></Card>
+            <Card>
+              <CardContent className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground">
+                <Loader2 className="size-4 animate-spin" /> Loading safety
+                cases…
+              </CardContent>
+            </Card>
           ) : safetyIncidents.length === 0 ? (
-            <Card><CardContent className="py-10 text-center"><p className="font-medium">{safetyStatusFilter === 'OPEN' ? 'No open safety cases' : 'No matching safety cases'}</p><p className="mt-1 text-sm text-muted-foreground">{safetyStatusFilter === 'OPEN' ? 'New reports will appear here for immediate follow-up.' : 'Try another status or search term.'}</p></CardContent></Card>
-          ) : safetyIncidents.map((incident) => (
-            <Card key={incident.id} className={incident.status !== 'RESOLVED' ? 'border-destructive/40' : ''}>
-              <CardContent className="space-y-4 p-4 sm:p-5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h2 className="font-semibold">
-                      {incident.serviceRequest.requestNumber} · {incident.serviceRequest.title}
-                    </h2>
-                    <p className="text-sm text-muted-foreground">
-                      Reported {new Date(incident.createdAt).toLocaleString()} by {incident.reportedBy.firstName} {incident.reportedBy.lastName || ''}
-                    </p>
-                    {incident.status !== 'RESOLVED' && (
-                      <p className="mt-1 text-xs font-medium text-destructive">
-                        {formatWaitingSince(incident.createdAt)}
-                      </p>
-                    )}
-                  </div>
-                  <Badge variant={incident.status === 'RESOLVED' ? 'success' : 'destructive'}>
-                    {incident.status}
-                  </Badge>
-                </div>
-                <div className="grid gap-2 text-sm sm:grid-cols-2">
-                  <p>Customer: {incident.serviceRequest.user?.firstName} {incident.serviceRequest.user?.lastName || ''} · {incident.serviceRequest.user?.phone || incident.reportedBy.phone || 'No phone'}</p>
-                  <p>Worker: {incident.serviceRequest.worker?.firstName || 'Unassigned'} {incident.serviceRequest.worker?.lastName || ''} · {incident.serviceRequest.worker?.phone || 'No phone'}</p>
-                  <p>Booking status: {incident.serviceRequest.status}</p>
-                  <p>Location: {incident.locationAddress || (incident.latitude != null && incident.longitude != null ? `${incident.latitude}, ${incident.longitude}` : 'Not shared')}</p>
-                </div>
-                {incident.message && (
-                  <div className="rounded-lg border border-destructive/20 bg-destructive/5 p-3">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-destructive">Reported details</p>
-                    <p className="mt-1 whitespace-pre-wrap text-sm">{incident.message}</p>
-                  </div>
-                )}
-                {incident.latitude != null && incident.longitude != null && (
-                  <a
-                    href={`https://maps.google.com/?q=${incident.latitude},${incident.longitude}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-sm text-primary underline"
-                  >
-                    Open reported location <ExternalLink className="size-3" />
-                  </a>
-                )}
-                {incident.actions?.length > 0 && (
-                  <ol className="space-y-2 border-l-2 border-border pl-4 text-sm">
-                    {incident.actions.map((action, index) => (
-                      <li key={`${action.timestamp}-${index}`}>
-                        <span className="font-medium">{action.action}</span>
-                        <span className="ml-2 text-muted-foreground">{new Date(action.timestamp).toLocaleString()}</span>
-                        <p className="text-muted-foreground">{action.note}</p>
-                      </li>
-                    ))}
-                  </ol>
-                )}
-                {incident.status !== 'RESOLVED' && (
-                  <div className="flex flex-wrap gap-2">
-                    {incident.status === 'OPEN' && (
-                      <Button size="sm" onClick={() => updateSafetyIncident(incident.id, 'ACKNOWLEDGE')} disabled={loading}>
-                        Acknowledge & record response
-                      </Button>
-                    )}
-                    <Button size="sm" variant="outline" onClick={() => updateSafetyIncident(incident.id, 'RESOLVE')} disabled={loading}>
-                      Resolve incident
-                    </Button>
-                  </div>
-                )}
-                <p className="text-xs font-medium text-destructive">
-                  In immediate danger: contact emergency services directly on 112. Do not rely only on internal support.
+            <Card>
+              <CardContent className="py-10 text-center">
+                <p className="font-medium">
+                  {safetyStatusFilter === 'OPEN'
+                    ? 'No open safety cases'
+                    : 'No matching safety cases'}
+                </p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {safetyStatusFilter === 'OPEN'
+                    ? 'New reports will appear here for immediate follow-up.'
+                    : 'Try another status or search term.'}
                 </p>
               </CardContent>
             </Card>
-          ))}
+          ) : (
+            safetyIncidents.map((incident) => (
+              <Card
+                key={incident.id}
+                className={
+                  incident.status !== 'RESOLVED' ? 'border-destructive/40' : ''
+                }
+              >
+                <CardContent className="space-y-4 p-4 sm:p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="font-semibold">
+                        {incident.serviceRequest.requestNumber} ·{' '}
+                        {incident.serviceRequest.title}
+                      </h2>
+                      <p className="text-sm text-muted-foreground">
+                        Reported {new Date(incident.createdAt).toLocaleString()}{' '}
+                        by {incident.reportedBy.firstName}{' '}
+                        {incident.reportedBy.lastName || ''}
+                      </p>
+                      {incident.status !== 'RESOLVED' && (
+                        <p className="mt-1 text-xs font-medium text-destructive">
+                          {formatWaitingSince(incident.createdAt)}
+                        </p>
+                      )}
+                    </div>
+                    <Badge
+                      variant={
+                        incident.status === 'RESOLVED'
+                          ? 'success'
+                          : 'destructive'
+                      }
+                    >
+                      {incident.status}
+                    </Badge>
+                  </div>
+                  <div className="grid gap-2 text-sm sm:grid-cols-2">
+                    <p>
+                      Customer: {incident.serviceRequest.user?.firstName}{' '}
+                      {incident.serviceRequest.user?.lastName || ''} ·{' '}
+                      {incident.serviceRequest.user?.phone ||
+                        incident.reportedBy.phone ||
+                        'No phone'}
+                    </p>
+                    <p>
+                      Worker:{' '}
+                      {incident.serviceRequest.worker?.firstName ||
+                        'Unassigned'}{' '}
+                      {incident.serviceRequest.worker?.lastName || ''} ·{' '}
+                      {incident.serviceRequest.worker?.phone || 'No phone'}
+                    </p>
+                    <p>Booking status: {incident.serviceRequest.status}</p>
+                    <p>
+                      Location:{' '}
+                      {incident.locationAddress ||
+                        (incident.latitude != null && incident.longitude != null
+                          ? `${incident.latitude}, ${incident.longitude}`
+                          : 'Not shared')}
+                    </p>
+                  </div>
+                  {incident.message && (
+                    <div className="rounded-lg border border-destructive/20 bg-destructive/5 p-3">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-destructive">
+                        Reported details
+                      </p>
+                      <p className="mt-1 whitespace-pre-wrap text-sm">
+                        {incident.message}
+                      </p>
+                    </div>
+                  )}
+                  {incident.latitude != null && incident.longitude != null && (
+                    <a
+                      href={`https://maps.google.com/?q=${incident.latitude},${incident.longitude}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-sm text-primary underline"
+                    >
+                      Open reported location <ExternalLink className="size-3" />
+                    </a>
+                  )}
+                  {incident.actions?.length > 0 && (
+                    <ol className="space-y-2 border-l-2 border-border pl-4 text-sm">
+                      {incident.actions.map((action, index) => (
+                        <li key={`${action.timestamp}-${index}`}>
+                          <span className="font-medium">{action.action}</span>
+                          <span className="ml-2 text-muted-foreground">
+                            {new Date(action.timestamp).toLocaleString()}
+                          </span>
+                          <p className="text-muted-foreground">{action.note}</p>
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                  {incident.status !== 'RESOLVED' && (
+                    <div className="flex flex-wrap gap-2">
+                      {incident.status === 'OPEN' && (
+                        <Button
+                          size="sm"
+                          onClick={() =>
+                            updateSafetyIncident(incident.id, 'ACKNOWLEDGE')
+                          }
+                          disabled={loading}
+                        >
+                          Acknowledge & record response
+                        </Button>
+                      )}
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                          updateSafetyIncident(incident.id, 'RESOLVE')
+                        }
+                        disabled={loading}
+                      >
+                        Resolve incident
+                      </Button>
+                    </div>
+                  )}
+                  <p className="text-xs font-medium text-destructive">
+                    In immediate danger: contact emergency services directly on
+                    112. Do not rely only on internal support.
+                  </p>
+                </CardContent>
+              </Card>
+            ))
+          )}
           <AdminPager meta={safetyMeta} onPageChange={setSafetyPage} />
         </section>
       )}
@@ -1268,37 +1602,62 @@ export default function AdminPage() {
                 />
               </div>
             </div>
-            {queueLoading && <p className="px-4 py-2 text-xs text-muted-foreground">Updating applications…</p>}
+            {queueLoading && (
+              <p className="px-4 py-2 text-xs text-muted-foreground">
+                Updating applications…
+              </p>
+            )}
             <div className="overflow-x-auto">
               <table className="w-full min-w-[760px] text-sm text-left">
                 <thead className="bg-muted/60">
                   <tr>
-                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Worker</th>
-                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Profession</th>
-                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Location</th>
-                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Experience</th>
-                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Rate</th>
-                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Submitted</th>
-                    <th className="p-4 font-semibold text-muted-foreground text-right">Actions</th>
+                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      Worker
+                    </th>
+                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      Profession
+                    </th>
+                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      Location
+                    </th>
+                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      Experience
+                    </th>
+                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      Rate
+                    </th>
+                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      Submitted
+                    </th>
+                    <th className="p-4 font-semibold text-muted-foreground text-right">
+                      Actions
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
                   {pendingWorkers.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="p-8 text-center text-muted-foreground">
+                      <td
+                        colSpan={7}
+                        className="p-8 text-center text-muted-foreground"
+                      >
                         {queueLoading
                           ? 'Loading applications…'
                           : pendingSearch
-                            ? 'No applications match this search.'
-                            : 'No pending workers.'}
+                          ? 'No applications match this search.'
+                          : 'No pending workers.'}
                       </td>
                     </tr>
                   ) : (
                     pendingWorkers.map((w) => (
                       <tr key={w.id} className="border-b">
                         <td className="p-4">
-                          <div className="font-medium">{w.firstName} {w.lastName}</div>
-                          <div className="text-xs text-muted-foreground">{w.phone}</div>
+                          <div className="font-medium">
+                            {w.firstName} {w.lastName}
+                          </div>
+                          <div className="text-xs text-muted-foreground">
+                            {w.phone}
+                          </div>
                         </td>
                         <td className="p-4">{w.profession}</td>
                         <td className="p-4">
@@ -1310,7 +1669,9 @@ export default function AdminPage() {
                         </td>
                         <td className="p-4 text-muted-foreground">
                           {new Date(w.submittedAt).toLocaleDateString()}
-                          <span className="mt-1 block text-xs">{formatWaitingSince(w.submittedAt)}</span>
+                          <span className="mt-1 block text-xs">
+                            {formatWaitingSince(w.submittedAt)}
+                          </span>
                         </td>
                         <td className="p-4 text-right">
                           <div className="flex justify-end gap-2">
@@ -1389,38 +1750,61 @@ export default function AdminPage() {
                 />
               </div>
             </div>
-            {queueLoading && <p className="px-4 py-2 text-xs text-muted-foreground">Updating workers…</p>}
+            {queueLoading && (
+              <p className="px-4 py-2 text-xs text-muted-foreground">
+                Updating workers…
+              </p>
+            )}
             <div className="overflow-x-auto">
               <table className="w-full min-w-[760px] text-sm text-left">
                 <thead className="bg-muted/60">
                   <tr>
-                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Worker</th>
-                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Profession</th>
-                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Status</th>
-                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Location</th>
-                    <th className="p-4 font-semibold text-muted-foreground text-right">Actions</th>
+                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      Worker
+                    </th>
+                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      Profession
+                    </th>
+                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      Status
+                    </th>
+                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      Location
+                    </th>
+                    <th className="p-4 font-semibold text-muted-foreground text-right">
+                      Actions
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
                   {allWorkers.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="p-8 text-center text-muted-foreground">
+                      <td
+                        colSpan={5}
+                        className="p-8 text-center text-muted-foreground"
+                      >
                         {queueLoading
                           ? 'Loading workers…'
                           : allWorkersSearch || allWorkersStatus
-                            ? 'No workers match these filters.'
-                            : 'No workers found.'}
+                          ? 'No workers match these filters.'
+                          : 'No workers found.'}
                       </td>
                     </tr>
                   ) : (
                     allWorkers.map((w) => (
                       <tr key={w.id} className="border-b">
                         <td className="p-4">
-                          <div className="font-medium">{w.firstName} {w.lastName}</div>
-                          <div className="text-xs text-muted-foreground">{w.phone}</div>
+                          <div className="font-medium">
+                            {w.firstName} {w.lastName}
+                          </div>
+                          <div className="text-xs text-muted-foreground">
+                            {w.phone}
+                          </div>
                         </td>
                         <td className="p-4">{w.profession}</td>
-                        <td className="p-4">{statusBadge(w.verificationStatus)}</td>
+                        <td className="p-4">
+                          {statusBadge(w.verificationStatus)}
+                        </td>
                         <td className="p-4">
                           {w.city && w.state && `${w.city}, ${w.state}`}
                         </td>
@@ -1465,7 +1849,10 @@ export default function AdminPage() {
                 </tbody>
               </table>
             </div>
-            <AdminPager meta={allWorkersMeta} onPageChange={setAllWorkersPage} />
+            <AdminPager
+              meta={allWorkersMeta}
+              onPageChange={setAllWorkersPage}
+            />
           </CardContent>
         </Card>
       )}
@@ -1508,7 +1895,9 @@ export default function AdminPage() {
                       </span>
                     )}
                   </div>
-                  <div className="mt-2">{statusBadge(detail.verificationStatus)}</div>
+                  <div className="mt-2">
+                    {statusBadge(detail.verificationStatus)}
+                  </div>
                 </div>
               </div>
             </DialogHeader>
@@ -1521,11 +1910,16 @@ export default function AdminPage() {
                   Identity Documents
                 </h3>
                 {detail.documents.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">No documents uploaded.</p>
+                  <p className="text-sm text-muted-foreground">
+                    No documents uploaded.
+                  </p>
                 ) : (
                   <div className="grid gap-4 sm:grid-cols-3">
                     {detail.documents.map((doc) => (
-                      <div key={doc.id} className="border rounded-xl overflow-hidden">
+                      <div
+                        key={doc.id}
+                        className="border rounded-xl overflow-hidden"
+                      >
                         <a
                           href={doc.documentUrl}
                           target="_blank"
@@ -1534,7 +1928,10 @@ export default function AdminPage() {
                         >
                           <img
                             src={doc.documentUrl}
-                            alt={documentLabels[doc.documentType] || doc.documentType}
+                            alt={
+                              documentLabels[doc.documentType] ||
+                              doc.documentType
+                            }
                             className="w-full h-full object-cover"
                           />
                           <span className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white text-xs font-medium gap-1">
@@ -1543,7 +1940,9 @@ export default function AdminPage() {
                           </span>
                           <span
                             className={`absolute top-2 right-2 px-2 py-0.5 rounded-md text-xs font-medium ${
-                              doc.isVerified ? 'bg-green-500 text-white' : 'bg-amber-500 text-white'
+                              doc.isVerified
+                                ? 'bg-green-500 text-white'
+                                : 'bg-amber-500 text-white'
                             }`}
                           >
                             {doc.isVerified ? 'Verified' : 'Pending'}
@@ -1556,7 +1955,8 @@ export default function AdminPage() {
                             ) : (
                               <FileText className="w-3.5 h-3.5 text-muted-foreground" />
                             )}
-                            {documentLabels[doc.documentType] || doc.documentType}
+                            {documentLabels[doc.documentType] ||
+                              doc.documentType}
                           </p>
                           {doc.aadhaarNumber && (
                             <p className="text-xs text-muted-foreground mt-1 font-mono">
@@ -1564,7 +1964,8 @@ export default function AdminPage() {
                             </p>
                           )}
                           <p className="text-xs text-muted-foreground mt-1">
-                            Uploaded {new Date(doc.createdAt).toLocaleDateString()}
+                            Uploaded{' '}
+                            {new Date(doc.createdAt).toLocaleDateString()}
                           </p>
                         </div>
                       </div>
@@ -1576,30 +1977,43 @@ export default function AdminPage() {
               {/* Profile summary */}
               <div>
                 <h3 className="text-sm font-semibold mb-3">Profile</h3>
-                {detail.bio && <p className="text-sm text-muted-foreground mb-4">{detail.bio}</p>}
+                {detail.bio && (
+                  <p className="text-sm text-muted-foreground mb-4">
+                    {detail.bio}
+                  </p>
+                )}
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 text-sm">
                   <div>
                     <p className="text-xs text-muted-foreground">Professions</p>
                     <p className="font-medium">
-                      {detail.professions.map((p) => p.name).join(', ') || 'Not specified'}
+                      {detail.professions.map((p) => p.name).join(', ') ||
+                        'Not specified'}
                     </p>
                   </div>
                   <div>
                     <p className="text-xs text-muted-foreground">Experience</p>
-                    <p className="font-medium">{detail.experience ?? 0} years</p>
+                    <p className="font-medium">
+                      {detail.experience ?? 0} years
+                    </p>
                   </div>
                   <div>
                     <p className="text-xs text-muted-foreground">Hourly Rate</p>
                     <p className="font-medium">
-                      {detail.hourlyRate != null ? `₹${detail.hourlyRate}/hr` : '-'}
+                      {detail.hourlyRate != null
+                        ? `₹${detail.hourlyRate}/hr`
+                        : '-'}
                     </p>
                   </div>
                   <div>
-                    <p className="text-xs text-muted-foreground">Service Radius</p>
+                    <p className="text-xs text-muted-foreground">
+                      Service Radius
+                    </p>
                     <p className="font-medium">{detail.serviceRadius} km</p>
                   </div>
                   <div>
-                    <p className="text-xs text-muted-foreground">Availability</p>
+                    <p className="text-xs text-muted-foreground">
+                      Availability
+                    </p>
                     <p className="font-medium">
                       {detail.isAvailable ? 'Available' : 'Unavailable'}
                       {detail.emergencyAvailable && ' · Emergency'}
@@ -1615,34 +2029,45 @@ export default function AdminPage() {
                     </p>
                   </div>
                   <div>
-                    <p className="text-xs text-muted-foreground">Jobs Completed</p>
+                    <p className="text-xs text-muted-foreground">
+                      Jobs Completed
+                    </p>
                     <p className="font-medium">{detail.completedJobs}</p>
                   </div>
                   <div>
                     <p className="text-xs text-muted-foreground">Rating</p>
                     <p className="font-medium">
-                      {detail.averageRating?.toFixed(1) || '0.0'} ({detail.totalReviews})
+                      {detail.averageRating?.toFixed(1) || '0.0'} (
+                      {detail.totalReviews})
                     </p>
                   </div>
                   <div>
                     <p className="text-xs text-muted-foreground">Trust Score</p>
-                    <p className="font-medium">{detail.trustScore?.toFixed(2) || '0.00'}</p>
+                    <p className="font-medium">
+                      {detail.trustScore?.toFixed(2) || '0.00'}
+                    </p>
                   </div>
                 </div>
               </div>
 
               {/* Weekly availability */}
               <div>
-                <h3 className="text-sm font-semibold mb-3">Weekly Availability</h3>
-                {detail.availabilitySlots.filter((s) => s.isActive).length === 0 ? (
-                  <p className="text-sm text-muted-foreground">No availability slots set.</p>
+                <h3 className="text-sm font-semibold mb-3">
+                  Weekly Availability
+                </h3>
+                {detail.availabilitySlots.filter((s) => s.isActive).length ===
+                0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    No availability slots set.
+                  </p>
                 ) : (
                   <div className="flex flex-wrap gap-2">
                     {detail.availabilitySlots
                       .filter((slot) => slot.isActive)
                       .map((slot) => (
                         <Badge key={slot.dayOfWeek} variant="outline">
-                          {dayLabels[slot.dayOfWeek] || slot.dayOfWeek} {slot.startTime}-{slot.endTime}
+                          {dayLabels[slot.dayOfWeek] || slot.dayOfWeek}{' '}
+                          {slot.startTime}-{slot.endTime}
                         </Badge>
                       ))}
                   </div>
@@ -1668,7 +2093,10 @@ export default function AdminPage() {
                 </Button>
               )}
               {detail.verificationStatus !== 'VERIFIED' && (
-                <Button onClick={() => verifyWorker(detail.id, 'approve')} disabled={loading}>
+                <Button
+                  onClick={() => verifyWorker(detail.id, 'approve')}
+                  disabled={loading}
+                >
                   <CheckCircle className="w-4 h-4 mr-2" />
                   Approve
                 </Button>
@@ -1697,38 +2125,57 @@ export default function AdminPage() {
                 />
               </div>
               <div className="flex flex-wrap gap-2">
-              {['ALL', 'PENDING', 'APPROVED', 'FLAGGED', 'REMOVED'].map((option) => (
-                <Button
-                  key={option}
-                  size="sm"
-                  variant={reviewStatusFilter === option ? 'default' : 'outline'}
-                  onClick={() => {
-                    setReviewStatusFilter(option);
-                    setReviewsPage(1);
-                  }}
-                >
-                  {option}
-                </Button>
-              ))}
+                {['ALL', 'PENDING', 'APPROVED', 'FLAGGED', 'REMOVED'].map(
+                  (option) => (
+                    <Button
+                      key={option}
+                      size="sm"
+                      variant={
+                        reviewStatusFilter === option ? 'default' : 'outline'
+                      }
+                      onClick={() => {
+                        setReviewStatusFilter(option);
+                        setReviewsPage(1);
+                      }}
+                    >
+                      {option}
+                    </Button>
+                  ),
+                )}
               </div>
             </div>
 
-            {queueLoading && <p className="px-4 py-2 text-xs text-muted-foreground">Updating reviews…</p>}
+            {queueLoading && (
+              <p className="px-4 py-2 text-xs text-muted-foreground">
+                Updating reviews…
+              </p>
+            )}
             {reviews.length === 0 ? (
               <p className="p-8 text-center text-muted-foreground">
-                {queueLoading ? 'Loading reviews…' : reviewsSearch || reviewStatusFilter !== 'ALL' ? 'No reviews match these filters.' : 'No reviews found.'}
+                {queueLoading
+                  ? 'Loading reviews…'
+                  : reviewsSearch || reviewStatusFilter !== 'ALL'
+                  ? 'No reviews match these filters.'
+                  : 'No reviews found.'}
               </p>
             ) : (
               <div className="divide-y">
                 {reviews.map((review) => (
-                  <div key={review.id} className="p-4 flex flex-col sm:flex-row sm:items-start gap-4">
+                  <div
+                    key={review.id}
+                    className="p-4 flex flex-col sm:flex-row sm:items-start gap-4"
+                  >
                     <div className="flex-1">
                       <div className="flex flex-wrap items-center gap-2 mb-1">
                         <span className="font-medium">{review.authorName}</span>
-                        <span className="text-xs text-muted-foreground">→ {review.workerName}</span>
+                        <span className="text-xs text-muted-foreground">
+                          → {review.workerName}
+                        </span>
                         {statusBadge(review.status)}
                         {review.reportCount > 0 && (
-                          <Badge variant="destructive">{review.reportCount} report(s)</Badge>
+                          <Badge variant="destructive">
+                            {review.reportCount} report(s)
+                          </Badge>
                         )}
                       </div>
                       <div className="flex items-center gap-0.5 mb-1">
@@ -1746,12 +2193,18 @@ export default function AdminPage() {
                           {new Date(review.createdAt).toLocaleDateString()}
                         </span>
                       </div>
-                      {review.title && <p className="text-sm font-medium">{review.title}</p>}
+                      {review.title && (
+                        <p className="text-sm font-medium">{review.title}</p>
+                      )}
                       {review.comment && (
-                        <p className="text-sm text-muted-foreground mt-1">{review.comment}</p>
+                        <p className="text-sm text-muted-foreground mt-1">
+                          {review.comment}
+                        </p>
                       )}
                       {review.requestTitle && (
-                        <p className="text-xs text-muted-foreground mt-1">{review.requestTitle}</p>
+                        <p className="text-xs text-muted-foreground mt-1">
+                          {review.requestTitle}
+                        </p>
                       )}
                     </div>
 
@@ -1795,7 +2248,8 @@ export default function AdminPage() {
           <CardContent className="p-6">
             <h2 className="text-lg font-bold mb-2">Remove review</h2>
             <p className="text-sm text-muted-foreground mb-4">
-              A reason is required. The worker's rating will be recalculated without this review.
+              A reason is required. The worker's rating will be recalculated
+              without this review.
             </p>
             <Input
               value={removeReviewNote}
@@ -1809,7 +2263,13 @@ export default function AdminPage() {
               </Button>
               <Button
                 variant="destructive"
-                onClick={() => moderateReview(removeReviewId, 'remove', removeReviewNote || undefined)}
+                onClick={() =>
+                  moderateReview(
+                    removeReviewId,
+                    'remove',
+                    removeReviewNote || undefined,
+                  )
+                }
                 disabled={loading || !removeReviewNote.trim()}
               >
                 Confirm removal
@@ -1834,15 +2294,18 @@ export default function AdminPage() {
               className="mb-4"
             />
             <div className="flex gap-2">
-              <Button
-                variant="outline"
-                onClick={() => setRejectWorkerId(null)}
-              >
+              <Button variant="outline" onClick={() => setRejectWorkerId(null)}>
                 Cancel
               </Button>
               <Button
                 variant="destructive"
-                onClick={() => verifyWorker(rejectWorkerId!, 'reject', rejectNote || undefined)}
+                onClick={() =>
+                  verifyWorker(
+                    rejectWorkerId!,
+                    'reject',
+                    rejectNote || undefined,
+                  )
+                }
                 disabled={loading}
               >
                 Confirm Reject

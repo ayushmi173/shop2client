@@ -8,7 +8,13 @@ import { z } from 'zod';
 import { User, MapPin, Loader2, CheckCircle, LockKeyhole } from 'lucide-react';
 import { Alert, Button } from '@/components/design/ui';
 import { Input } from '@/components/design/ui';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/design/ui';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/design/ui';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/stores/auth';
 import type { AuthResponse } from '@/types';
@@ -45,7 +51,10 @@ export default function CompleteProfilePage() {
     setError('');
 
     try {
-      const response = await api.post<AuthResponse>('/api/v1/auth/register/complete', data);
+      const response = await api.post<AuthResponse>(
+        '/api/v1/auth/register/complete',
+        data,
+      );
       if (response.success && response.data) {
         setAuth(response.data.user, response.data.tokens);
         router.push('/');
@@ -64,8 +73,12 @@ export default function CompleteProfilePage() {
           <div className="mx-auto mb-3 flex size-12 items-center justify-center rounded-xl bg-primary/10">
             <User className="size-6 text-primary" />
           </div>
-          <CardTitle className="text-xl sm:text-2xl">Complete your profile</CardTitle>
-          <CardDescription>Tell us a bit about yourself to get started.</CardDescription>
+          <CardTitle className="text-xl sm:text-2xl">
+            Complete your profile
+          </CardTitle>
+          <CardDescription>
+            Tell us a bit about yourself to get started.
+          </CardDescription>
         </CardHeader>
 
         <CardContent>

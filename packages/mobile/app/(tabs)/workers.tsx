@@ -19,9 +19,19 @@ import { useWorkerStore } from '../../src/stores/worker';
 import { useAuthStore } from '../../src/stores/auth';
 import { useAiIntakeStore } from '../../src/stores/ai-intake';
 import { colors } from '../../src/theme/colors';
-import { spacing, fontSize, fontWeight, borderRadius, shadows } from '../../src/theme/spacing';
+import {
+  spacing,
+  fontSize,
+  fontWeight,
+  borderRadius,
+  shadows,
+} from '../../src/theme/spacing';
 import { WorkerListItem } from '../../src/types';
-import { formatCurrency, formatDistance, getFullName } from '../../src/lib/utils';
+import {
+  formatCurrency,
+  formatDistance,
+  getFullName,
+} from '../../src/lib/utils';
 import { useCurrentLocation } from '../../src/hooks/use-current-location';
 import { LocationRow } from '../../src/components/location/LocationRow';
 import { BrandMark } from '../../src/components/layout/BrandMark';
@@ -74,7 +84,10 @@ function WorkerGridCard({
 
   return (
     <Pressable
-      style={({ pressed }) => [styles.gridCard, pressed && styles.gridCardPressed]}
+      style={({ pressed }) => [
+        styles.gridCard,
+        pressed && styles.gridCardPressed,
+      ]}
       onPress={() =>
         router.push({
           pathname: '/worker/[id]',
@@ -84,13 +97,15 @@ function WorkerGridCard({
     >
       <View style={styles.gridImageWrap}>
         {worker.user.avatarUrl ? (
-          <Image source={{ uri: worker.user.avatarUrl }} style={styles.gridImage} />
+          <Image
+            source={{ uri: worker.user.avatarUrl }}
+            style={styles.gridImage}
+          />
         ) : (
           <View style={styles.gridPlaceholder}>
             <Text style={styles.gridInitial}>{name.charAt(0)}</Text>
           </View>
         )}
-
       </View>
 
       <View style={styles.gridBody}>
@@ -98,7 +113,9 @@ function WorkerGridCard({
           <Text style={styles.gridName} numberOfLines={1}>
             {name}
           </Text>
-          {worker.verificationStatus === 'VERIFIED' && <VerifiedBadge size={14} />}
+          {worker.verificationStatus === 'VERIFIED' && (
+            <VerifiedBadge size={14} />
+          )}
         </View>
         <Text style={styles.gridProfession} numberOfLines={2}>
           {profession?.name ?? 'Local professional'}
@@ -113,7 +130,9 @@ function WorkerGridCard({
         </View>
 
         <Text style={styles.gridPrice}>
-          {worker.hourlyRate != null ? `${formatCurrency(worker.hourlyRate)}/hr` : 'On request'}
+          {worker.hourlyRate != null
+            ? `${formatCurrency(worker.hourlyRate)}/hr`
+            : 'On request'}
         </Text>
 
         <Text style={styles.gridLocation} numberOfLines={1}>
@@ -129,7 +148,10 @@ function WorkerGridCard({
 }
 
 export default function WorkersScreen() {
-  const params = useLocalSearchParams<{ profession?: string; aiDraft?: string }>();
+  const params = useLocalSearchParams<{
+    profession?: string;
+    aiDraft?: string;
+  }>();
   const aiDraft = useAiIntakeStore((state) => state.draft);
   const {
     workers,
@@ -146,7 +168,8 @@ export default function WorkersScreen() {
 
   const [searchQuery, setSearchQuery] = useState(filters.search ?? '');
   const [picker, setPicker] = useState<PickerState | null>(null);
-  const { label, locating, detectLocation, restoreSavedLocation } = useCurrentLocation();
+  const { label, locating, detectLocation, restoreSavedLocation } =
+    useCurrentLocation();
 
   useEffect(() => {
     fetchProfessions();
@@ -188,8 +211,8 @@ export default function WorkersScreen() {
     setSearchQuery(filters.search ?? '');
   }, [filters.search]);
 
-  const activeFiltersCount = Object.keys(filters).filter(
-    (key) => Boolean(filters[key as keyof typeof filters]),
+  const activeFiltersCount = Object.keys(filters).filter((key) =>
+    Boolean(filters[key as keyof typeof filters]),
   ).length;
 
   const handleSearch = useCallback(() => {
@@ -202,7 +225,10 @@ export default function WorkersScreen() {
       selected: filters.profession ?? '',
       options: [
         { label: 'All services', value: '' },
-        ...professions.map((profession) => ({ label: profession.name, value: profession.slug })),
+        ...professions.map((profession) => ({
+          label: profession.name,
+          value: profession.slug,
+        })),
       ],
       onSelect: (value) => setFilters({ profession: value || undefined }),
     });
@@ -211,7 +237,10 @@ export default function WorkersScreen() {
     setPicker({
       title: 'City',
       selected: filters.city ?? '',
-      options: [{ label: 'All cities', value: '' }, ...CITIES.map((city) => ({ label: city, value: city }))],
+      options: [
+        { label: 'All cities', value: '' },
+        ...CITIES.map((city) => ({ label: city, value: city })),
+      ],
       onSelect: (value) =>
         setFilters({
           city: value || undefined,
@@ -236,10 +265,14 @@ export default function WorkersScreen() {
       selected: filters.sortBy ?? 'trustScore',
       options: SORTS,
       onSelect: (value) =>
-        setFilters({ sortBy: value as 'trustScore' | 'rating' | 'price' | 'experience' }),
+        setFilters({
+          sortBy: value as 'trustScore' | 'rating' | 'price' | 'experience',
+        }),
     });
 
-  const professionName = professions.find((item) => item.slug === filters.profession)?.name;
+  const professionName = professions.find(
+    (item) => item.slug === filters.profession,
+  )?.name;
 
   const renderHeader = () => (
     <View style={styles.headerBlock}>
@@ -254,19 +287,28 @@ export default function WorkersScreen() {
           accessibilityLabel={isAuthenticated ? 'Open your profile' : 'Log in'}
         >
           {isAuthenticated && user?.avatarUrl ? (
-            <Image source={{ uri: user.avatarUrl }} style={styles.avatarImage} />
+            <Image
+              source={{ uri: user.avatarUrl }}
+              style={styles.avatarImage}
+            />
           ) : isAuthenticated ? (
             <Text style={styles.avatarInitial}>
               {user?.firstName?.charAt(0)?.toUpperCase() ?? 'U'}
             </Text>
           ) : (
-            <Ionicons name="person-outline" size={18} color={colors.primary[700]} />
+            <Ionicons
+              name="person-outline"
+              size={18}
+              color={colors.primary[700]}
+            />
           )}
         </Pressable>
       </View>
 
       <Text style={styles.title}>Find trusted local pros</Text>
-      <Text style={styles.subtitle}>Verified help, right around the corner.</Text>
+      <Text style={styles.subtitle}>
+        Verified help, right around the corner.
+      </Text>
 
       <Pressable
         onPress={() => router.push('/book-service')}
@@ -284,9 +326,21 @@ export default function WorkersScreen() {
           paddingVertical: spacing.sm,
         }}
       >
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: spacing.xs,
+          }}
+        >
           <Ionicons name="flash" size={16} color={colors.primary[600]} />
-          <Text style={{ fontSize: fontSize.xs, fontWeight: fontWeight.semibold, color: colors.primary[700] }}>
+          <Text
+            style={{
+              fontSize: fontSize.xs,
+              fontWeight: fontWeight.semibold,
+              color: colors.primary[700],
+            }}
+          >
             Post an open job &amp; compare quotes
           </Text>
         </View>
@@ -313,19 +367,28 @@ export default function WorkersScreen() {
                 setFilters({ search: undefined });
               }}
             >
-              <Ionicons name="close-circle" size={18} color={colors.text.tertiary} />
+              <Ionicons
+                name="close-circle"
+                size={18}
+                color={colors.text.tertiary}
+              />
             </Pressable>
           )}
         </View>
 
         <Pressable
-          style={[styles.iconButton, activeFiltersCount > 0 && styles.iconButtonActive]}
+          style={[
+            styles.iconButton,
+            activeFiltersCount > 0 && styles.iconButtonActive,
+          ]}
           onPress={openSortPicker}
         >
           <Ionicons
             name="options-outline"
             size={20}
-            color={activeFiltersCount > 0 ? colors.white : colors.text.secondary}
+            color={
+              activeFiltersCount > 0 ? colors.white : colors.text.secondary
+            }
           />
         </Pressable>
       </View>
@@ -334,7 +397,8 @@ export default function WorkersScreen() {
         label={
           locating
             ? 'Finding your location…'
-            : filters.city ?? (filters.latitude != null ? label ?? 'Near you' : 'All of India')
+            : filters.city ??
+              (filters.latitude != null ? label ?? 'Near you' : 'All of India')
         }
         locating={locating}
         onPress={detectLocation}
@@ -346,21 +410,34 @@ export default function WorkersScreen() {
           <Text style={styles.selectChipText} numberOfLines={1}>
             {professionName ?? 'All services'}
           </Text>
-          <Ionicons name="chevron-down" size={14} color={colors.text.tertiary} />
+          <Ionicons
+            name="chevron-down"
+            size={14}
+            color={colors.text.tertiary}
+          />
         </Pressable>
 
         <Pressable style={styles.selectChip} onPress={openCityPicker}>
           <Text style={styles.selectChipText} numberOfLines={1}>
-            {filters.city ?? (filters.latitude != null ? label ?? 'Near you' : 'All cities')}
+            {filters.city ??
+              (filters.latitude != null ? label ?? 'Near you' : 'All cities')}
           </Text>
-          <Ionicons name="chevron-down" size={14} color={colors.text.tertiary} />
+          <Ionicons
+            name="chevron-down"
+            size={14}
+            color={colors.text.tertiary}
+          />
         </Pressable>
 
         <Pressable style={styles.selectChip} onPress={openRatingPicker}>
           <Text style={styles.selectChipText} numberOfLines={1}>
             {filters.minRating != null ? `${filters.minRating}+` : 'Any rating'}
           </Text>
-          <Ionicons name="chevron-down" size={14} color={colors.text.tertiary} />
+          <Ionicons
+            name="chevron-down"
+            size={14}
+            color={colors.text.tertiary}
+          />
         </Pressable>
       </View>
 
@@ -370,11 +447,17 @@ export default function WorkersScreen() {
         contentContainerStyle={styles.quickFilters}
       >
         <Pressable
-          style={[styles.quickChip, filters.available && styles.quickChipActive]}
+          style={[
+            styles.quickChip,
+            filters.available && styles.quickChipActive,
+          ]}
           onPress={() => setFilters({ available: !filters.available })}
         >
           <Text
-            style={[styles.quickChipText, filters.available && styles.quickChipTextActive]}
+            style={[
+              styles.quickChipText,
+              filters.available && styles.quickChipTextActive,
+            ]}
           >
             Available now
           </Text>
@@ -384,13 +467,21 @@ export default function WorkersScreen() {
           style={[styles.quickChip, filters.verified && styles.quickChipActive]}
           onPress={() => setFilters({ verified: !filters.verified })}
         >
-          <Text style={[styles.quickChipText, filters.verified && styles.quickChipTextActive]}>
+          <Text
+            style={[
+              styles.quickChipText,
+              filters.verified && styles.quickChipTextActive,
+            ]}
+          >
             Verified
           </Text>
         </Pressable>
 
         <Pressable
-          style={[styles.quickChip, filters.minRating === 4 && styles.quickChipActive]}
+          style={[
+            styles.quickChip,
+            filters.minRating === 4 && styles.quickChipActive,
+          ]}
           onPress={() =>
             setFilters({ minRating: filters.minRating === 4 ? undefined : 4 })
           }
@@ -415,7 +506,9 @@ export default function WorkersScreen() {
       <View style={styles.resultsHeader}>
         <Text style={styles.resultsTitle}>Top rated near you</Text>
         <Text style={styles.resultsCount}>
-          {isLoadingWorkers && workers.length === 0 ? 'Finding pros…' : `${workers.length} shown`}
+          {isLoadingWorkers && workers.length === 0
+            ? 'Finding pros…'
+            : `${workers.length} shown`}
         </Text>
       </View>
     </View>
@@ -445,7 +538,11 @@ export default function WorkersScreen() {
     }
     return (
       <Card variant="outlined" style={styles.emptyCard}>
-        <Ionicons name="search-outline" size={40} color={colors.secondary[300]} />
+        <Ionicons
+          name="search-outline"
+          size={40}
+          color={colors.secondary[300]}
+        />
         <Text style={styles.emptyTitle}>No pros found</Text>
         <Text style={styles.emptySubtitle}>
           No pros match that search. Try another service or adjust your filters.
@@ -469,7 +566,9 @@ export default function WorkersScreen() {
         renderItem={({ item }) => (
           <WorkerGridCard
             worker={item}
-            jobDescription={params.aiDraft === '1' ? aiDraft ?? undefined : undefined}
+            jobDescription={
+              params.aiDraft === '1' ? aiDraft ?? undefined : undefined
+            }
           />
         )}
         numColumns={2}
@@ -499,11 +598,18 @@ export default function WorkersScreen() {
             <View style={styles.sheetHeader}>
               <Text style={styles.sheetTitle}>{picker?.title}</Text>
               <Pressable onPress={() => setPicker(null)} hitSlop={8}>
-                <Ionicons name="close" size={22} color={colors.text.secondary} />
+                <Ionicons
+                  name="close"
+                  size={22}
+                  color={colors.text.secondary}
+                />
               </Pressable>
             </View>
 
-            <ScrollView style={styles.sheetList} showsVerticalScrollIndicator={false}>
+            <ScrollView
+              style={styles.sheetList}
+              showsVerticalScrollIndicator={false}
+            >
               {picker?.options.map((option) => {
                 const active = picker.selected === option.value;
                 return (
@@ -516,12 +622,19 @@ export default function WorkersScreen() {
                     }}
                   >
                     <Text
-                      style={[styles.sheetOptionText, active && styles.sheetOptionTextActive]}
+                      style={[
+                        styles.sheetOptionText,
+                        active && styles.sheetOptionTextActive,
+                      ]}
                     >
                       {option.label}
                     </Text>
                     {active && (
-                      <Ionicons name="checkmark" size={18} color={colors.primary[600]} />
+                      <Ionicons
+                        name="checkmark"
+                        size={18}
+                        color={colors.primary[600]}
+                      />
                     )}
                   </Pressable>
                 );

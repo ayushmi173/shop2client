@@ -42,10 +42,10 @@ export const Carousel: React.FC<CarouselProps> = ({
   const [activeIndex, setActiveIndex] = useState(0);
   const [isUserScrolling, setIsUserScrolling] = useState(false);
   const autoPlayRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  
+
   // Animated values for pagination dots
   const dotAnimations = useRef(
-    React.Children.map(children, () => new Animated.Value(0)) || []
+    React.Children.map(children, () => new Animated.Value(0)) || [],
   ).current;
 
   const slideWidth = SCREEN_WIDTH - sideMargin * 2;
@@ -72,7 +72,7 @@ export const Carousel: React.FC<CarouselProps> = ({
         });
       }
     },
-    [slideWidth, gap, totalSlides]
+    [slideWidth, gap, totalSlides],
   );
 
   // Auto-play functionality
@@ -89,7 +89,14 @@ export const Carousel: React.FC<CarouselProps> = ({
         }
       };
     }
-  }, [autoPlay, autoPlayInterval, activeIndex, totalSlides, scrollToIndex, isUserScrolling]);
+  }, [
+    autoPlay,
+    autoPlayInterval,
+    activeIndex,
+    totalSlides,
+    scrollToIndex,
+    isUserScrolling,
+  ]);
 
   const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const offsetX = event.nativeEvent.contentOffset.x;
@@ -129,7 +136,7 @@ export const Carousel: React.FC<CarouselProps> = ({
       >
         {React.Children.map(children, (_, index) => {
           const animValue = dotAnimations[index];
-          
+
           return (
             <Pressable
               key={index}
@@ -146,7 +153,10 @@ export const Carousel: React.FC<CarouselProps> = ({
                     }),
                     backgroundColor: animValue.interpolate({
                       inputRange: [0, 1],
-                      outputRange: ['rgba(255, 255, 255, 0.4)', 'rgba(255, 255, 255, 1)'],
+                      outputRange: [
+                        'rgba(255, 255, 255, 0.4)',
+                        'rgba(255, 255, 255, 1)',
+                      ],
                     }),
                     transform: [
                       {
@@ -190,7 +200,10 @@ export const Carousel: React.FC<CarouselProps> = ({
             key={index}
             style={[
               styles.slide,
-              { width: slideWidth, marginRight: index < totalSlides - 1 ? gap : 0 },
+              {
+                width: slideWidth,
+                marginRight: index < totalSlides - 1 ? gap : 0,
+              },
               slideStyle,
             ]}
           >

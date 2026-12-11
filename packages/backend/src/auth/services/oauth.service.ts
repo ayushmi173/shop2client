@@ -153,8 +153,9 @@ export class OAuthService {
     }
 
     const profile = await this.fetchProfile(provider, code);
-    const { user, isNewUser } =
-      await this.authService.findOrCreateOAuthUser(profile);
+    const { user, isNewUser } = await this.authService.findOrCreateOAuthUser(
+      profile,
+    );
 
     const exchangeCode = randomBytes(32).toString('hex');
     await this.redis.setJson<OAuthExchangeRecord>(
@@ -270,9 +271,15 @@ export class OAuthService {
       email: this.normalizeEmail(infoResponse.email),
       emailVerified: infoResponse.email_verified === true,
       firstName: firstName.slice(0, 50),
-      lastName: String(infoResponse.family_name || '').trim().slice(0, 50) || undefined,
+      lastName:
+        String(infoResponse.family_name || '')
+          .trim()
+          .slice(0, 50) || undefined,
       displayName: name || undefined,
-      avatarUrl: typeof infoResponse.picture === 'string' ? infoResponse.picture : undefined,
+      avatarUrl:
+        typeof infoResponse.picture === 'string'
+          ? infoResponse.picture
+          : undefined,
     };
   }
 
@@ -295,7 +302,9 @@ export class OAuthService {
     );
     const accessToken = tokenResponse.access_token as string;
     if (!accessToken) {
-      throw new UnauthorizedException('Facebook did not return an access token');
+      throw new UnauthorizedException(
+        'Facebook did not return an access token',
+      );
     }
 
     const infoUrl = new URL(`https://graph.facebook.com/${version}/me`);
@@ -318,10 +327,14 @@ export class OAuthService {
     const email = this.normalizeEmail(info.email);
     const firstName =
       String(info.first_name || '').trim() ||
-      String(info.name || '').trim().split(/\s+/)[0] ||
+      String(info.name || '')
+        .trim()
+        .split(/\s+/)[0] ||
       'MistriPe user';
     const pictureUrl =
-      info.picture && info.picture.data && typeof info.picture.data.url === 'string'
+      info.picture &&
+      info.picture.data &&
+      typeof info.picture.data.url === 'string'
         ? info.picture.data.url
         : undefined;
 
@@ -332,7 +345,10 @@ export class OAuthService {
       // Facebook only exposes an email the user has confirmed on their account.
       emailVerified: Boolean(email),
       firstName: firstName.slice(0, 50),
-      lastName: String(info.last_name || '').trim().slice(0, 50) || undefined,
+      lastName:
+        String(info.last_name || '')
+          .trim()
+          .slice(0, 50) || undefined,
       displayName: String(info.name || '').trim() || undefined,
       avatarUrl: pictureUrl,
     };
@@ -371,7 +387,9 @@ export class OAuthService {
   ): Promise<Record<string, any>> {
     const text = await response.text();
     if (!response.ok) {
-      this.logger.warn(`${errorMessage}: ${response.status} ${text.slice(0, 300)}`);
+      this.logger.warn(
+        `${errorMessage}: ${response.status} ${text.slice(0, 300)}`,
+      );
       throw new UnauthorizedException(
         'The social sign-in provider rejected the request. Please try again.',
       );
@@ -489,7 +507,8 @@ export class OAuthService {
   private isAllowedFrontendOrigin(url: URL): boolean {
     const allowed = new Set<string>();
     const configured = [
-      this.config.get<string>('FRONTEND_URL') || this.config.get<string>('UI_URL'),
+      this.config.get<string>('FRONTEND_URL') ||
+        this.config.get<string>('UI_URL'),
       ...(this.config.get<string>('OAUTH_ALLOWED_ORIGINS') || '').split(','),
     ];
 

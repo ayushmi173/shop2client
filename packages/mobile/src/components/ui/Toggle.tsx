@@ -8,7 +8,12 @@ import {
   Animated,
 } from 'react-native';
 import { colors } from '../../theme/colors';
-import { spacing, borderRadius, fontSize, fontWeight } from '../../theme/spacing';
+import {
+  spacing,
+  borderRadius,
+  fontSize,
+  fontWeight,
+} from '../../theme/spacing';
 
 interface ToggleProps {
   value: boolean;
@@ -34,9 +39,7 @@ export function Toggle({
   const thumbSize = size === 'sm' ? 20 : 24;
   const thumbOffset = size === 'sm' ? 2 : 2;
 
-  const translateX = value
-    ? trackWidth - thumbSize - thumbOffset * 2
-    : 0;
+  const translateX = value ? trackWidth - thumbSize - thumbOffset * 2 : 0;
 
   return (
     <Pressable
@@ -58,7 +61,7 @@ export function Toggle({
           )}
         </View>
       )}
-      
+
       <View
         style={[
           styles.track,

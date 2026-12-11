@@ -9,10 +9,7 @@ export class ProfessionsService {
   private readonly logger = createLogger(ProfessionsService.name);
   private readonly CACHE_TTL = 3600; // 1 hour
 
-  constructor(
-    private prisma: PrismaService,
-    private redis: RedisService,
-  ) {}
+  constructor(private prisma: PrismaService, private redis: RedisService) {}
 
   /**
    * Get all active professions
@@ -20,11 +17,13 @@ export class ProfessionsService {
   @Trace()
   async getAllProfessions() {
     const cacheKey = 'professions:all';
-    
+
     // Try cache
     const cached = await this.redis.getJson<any[]>(cacheKey);
     if (cached) {
-      this.logger.debug(`Profession list served from cache (${cached.length} items)`);
+      this.logger.debug(
+        `Profession list served from cache (${cached.length} items)`,
+      );
       return cached;
     }
 
@@ -59,7 +58,9 @@ export class ProfessionsService {
     // Cache for 1 hour
     await this.redis.setJson(cacheKey, result, this.CACHE_TTL);
 
-    this.logger.debug(`Profession list loaded from database (${result.length} items)`);
+    this.logger.debug(
+      `Profession list loaded from database (${result.length} items)`,
+    );
 
     return result;
   }
@@ -116,10 +117,12 @@ export class ProfessionsService {
   @Trace()
   async getPopularProfessions(limit = 10) {
     const cacheKey = `professions:popular:${limit}`;
-    
+
     const cached = await this.redis.getJson<any[]>(cacheKey);
     if (cached) {
-      this.logger.debug(`Popular professions served from cache (limit=${limit})`);
+      this.logger.debug(
+        `Popular professions served from cache (limit=${limit})`,
+      );
       return cached;
     }
 

@@ -55,7 +55,10 @@ import { cn } from '@/lib/utils';
 const pendingRequestsCount = (requests: ServiceRequest[]) =>
   requests.filter((r) => r.status === 'PENDING' && !r.worker).length;
 
-const quotesWaitingCount = (requests: ServiceRequest[], quotesByRequest: Record<string, any[]>) =>
+const quotesWaitingCount = (
+  requests: ServiceRequest[],
+  quotesByRequest: Record<string, any[]>,
+) =>
   requests
     .filter((r) => r.status === 'PENDING' && !r.worker)
     .reduce((acc, r) => acc + (quotesByRequest[r.id] ?? []).length, 0);
@@ -114,7 +117,13 @@ interface ServiceRequest {
   };
 }
 
-type BadgeVariant = 'default' | 'secondary' | 'outline' | 'destructive' | 'success' | 'warning';
+type BadgeVariant =
+  | 'default'
+  | 'secondary'
+  | 'outline'
+  | 'destructive'
+  | 'success'
+  | 'warning';
 
 const statusConfig: Record<
   string,
@@ -130,7 +139,12 @@ const statusConfig: Record<
 
 export default function RequestsPage() {
   const router = useRouter();
-  const { user, isAuthenticated, isLoading: authLoading, hydrated } = useAuthStore();
+  const {
+    user,
+    isAuthenticated,
+    isLoading: authLoading,
+    hydrated,
+  } = useAuthStore();
   const [requests, setRequests] = useState<ServiceRequest[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [filter, setFilter] = useState<string>('all');
@@ -150,19 +164,28 @@ export default function RequestsPage() {
   const [actionError, setActionError] = useState('');
   const [busyActionId, setBusyActionId] = useState<string | null>(null);
   const [sosSentFor, setSosSentFor] = useState<Record<string, string>>({});
-  const [rescheduleTarget, setRescheduleTarget] = useState<ServiceRequest | null>(null);
+  const [rescheduleTarget, setRescheduleTarget] =
+    useState<ServiceRequest | null>(null);
   const [newDate, setNewDate] = useState('');
   const [newTime, setNewTime] = useState('');
   const [newCustomTime, setNewCustomTime] = useState('');
-  const [disputeTarget, setDisputeTarget] = useState<ServiceRequest | null>(null);
+  const [disputeTarget, setDisputeTarget] = useState<ServiceRequest | null>(
+    null,
+  );
   const [disputeReason, setDisputeReason] = useState('Work not completed');
   const [disputeDescription, setDisputeDescription] = useState('');
   const [dialogBusy, setDialogBusy] = useState(false);
-  const [quotesByRequest, setQuotesByRequest] = useState<Record<string, any[]>>({});
+  const [quotesByRequest, setQuotesByRequest] = useState<Record<string, any[]>>(
+    {},
+  );
   const [openQuotesId, setOpenQuotesId] = useState<string | null>(null);
   const [quotesLoadingId, setQuotesLoadingId] = useState<string | null>(null);
-  const [trackingRequestId, setTrackingRequestId] = useState<string | null>(null);
-  const [estimateTarget, setEstimateTarget] = useState<ServiceRequest | null>(null);
+  const [trackingRequestId, setTrackingRequestId] = useState<string | null>(
+    null,
+  );
+  const [estimateTarget, setEstimateTarget] = useState<ServiceRequest | null>(
+    null,
+  );
 
   const toggleQuotes = async (requestId: string) => {
     if (openQuotesId === requestId) {
@@ -172,7 +195,9 @@ export default function RequestsPage() {
     setOpenQuotesId(requestId);
     setQuotesLoadingId(requestId);
     try {
-      const res = await api.get<any[]>(`/api/v1/service-requests/${requestId}/quotes`);
+      const res = await api.get<any[]>(
+        `/api/v1/service-requests/${requestId}/quotes`,
+      );
       setQuotesByRequest((prev) => ({ ...prev, [requestId]: res.data ?? [] }));
     } catch {
       setQuotesByRequest((prev) => ({ ...prev, [requestId]: [] }));
@@ -185,9 +210,13 @@ export default function RequestsPage() {
     setActionError('');
     setBusyActionId(requestId);
     try {
-      await api.post(`/api/v1/service-requests/${requestId}/quotes/${quoteId}/accept`);
+      await api.post(
+        `/api/v1/service-requests/${requestId}/quotes/${quoteId}/accept`,
+      );
       setOpenQuotesId(null);
-      const res = await api.get<ServiceRequest[]>('/api/v1/service-requests/my-requests');
+      const res = await api.get<ServiceRequest[]>(
+        '/api/v1/service-requests/my-requests',
+      );
       if (Array.isArray(res.data)) setRequests(res.data);
     } catch (err: any) {
       setActionError(err?.error?.message || 'Could not accept this quote.');
@@ -197,15 +226,18 @@ export default function RequestsPage() {
   };
 
   const loadEligibility = async (requestList: ServiceRequest[]) => {
-    const completed = requestList.filter((request) => request.status === 'COMPLETED');
+    const completed = requestList.filter(
+      (request) => request.status === 'COMPLETED',
+    );
     if (completed.length === 0) return;
 
     const results = await Promise.all(
       completed.map(async (request) => {
         try {
-          const response = await api.get<{ canReview: boolean; reason: string | null }>(
-            `/api/v1/reviews/eligibility/${request.id}`,
-          );
+          const response = await api.get<{
+            canReview: boolean;
+            reason: string | null;
+          }>(`/api/v1/reviews/eligibility/${request.id}`);
           return response.data ? ([request.id, response.data] as const) : null;
         } catch {
           // Unknown state: leave it so the button still renders and the API
@@ -234,7 +266,9 @@ export default function RequestsPage() {
   };
 
   const patchRequest = (id: string, patch: Partial<ServiceRequest>) => {
-    setRequests((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)));
+    setRequests((prev) =>
+      prev.map((r) => (r.id === id ? { ...r, ...patch } : r)),
+    );
   };
 
   const confirmPrice = async (request: ServiceRequest) => {
@@ -255,8 +289,12 @@ export default function RequestsPage() {
     setActionError('');
     setBusyActionId(request.id);
     try {
-      await api.post(`/api/v1/service-requests/${request.id}/confirm-completion`);
-      patchRequest(request.id, { customerConfirmedAt: new Date().toISOString() });
+      await api.post(
+        `/api/v1/service-requests/${request.id}/confirm-completion`,
+      );
+      patchRequest(request.id, {
+        customerConfirmedAt: new Date().toISOString(),
+      });
       setReviewSuccess('Thanks for confirming the job was completed.');
     } catch (err: any) {
       setActionError(err.error?.message || 'Could not confirm completion');
@@ -269,9 +307,12 @@ export default function RequestsPage() {
     setActionError('');
     setBusyActionId(request.id);
     try {
-      const durationMatch = request.description?.match(/Estimated duration:\s*(\d+)\s*hour/i);
+      const durationMatch = request.description?.match(
+        /Estimated duration:\s*(\d+)\s*hour/i,
+      );
       const parsedHours = durationMatch ? Number(durationMatch[1]) : 2;
-      const durationHours = Number.isFinite(parsedHours) && parsedHours >= 1 ? parsedHours : 2;
+      const durationHours =
+        Number.isFinite(parsedHours) && parsedHours >= 1 ? parsedHours : 2;
       const orderResponse = await api.post<{
         requestId: string;
         orderId: string;
@@ -296,7 +337,9 @@ export default function RequestsPage() {
         name: 'MistriPe',
         description: order.description,
         prefill: {
-          name: user ? `${user.firstName} ${user.lastName ?? ''}`.trim() : undefined,
+          name: user
+            ? `${user.firstName} ${user.lastName ?? ''}`.trim()
+            : undefined,
           contact: user?.phone ?? undefined,
         },
       });
@@ -319,7 +362,9 @@ export default function RequestsPage() {
       setReviewSuccess('Payment received. Your booking is now paid.');
     } catch (err: any) {
       setActionError(
-        err?.error?.message || err?.message || 'The online payment could not be completed.',
+        err?.error?.message ||
+          err?.message ||
+          'The online payment could not be completed.',
       );
     } finally {
       setBusyActionId(null);
@@ -329,16 +374,18 @@ export default function RequestsPage() {
   const sendSos = async (request: ServiceRequest) => {
     setActionError('');
     setBusyActionId(request.id);
-    let location: { latitude?: number; longitude?: number; accuracy?: number } = {};
+    let location: { latitude?: number; longitude?: number; accuracy?: number } =
+      {};
     if ('geolocation' in navigator) {
       try {
         location = await new Promise((resolve) => {
           navigator.geolocation.getCurrentPosition(
-            (position) => resolve({
-              latitude: position.coords.latitude,
-              longitude: position.coords.longitude,
-              accuracy: position.coords.accuracy,
-            }),
+            (position) =>
+              resolve({
+                latitude: position.coords.latitude,
+                longitude: position.coords.longitude,
+                accuracy: position.coords.accuracy,
+              }),
             () => resolve({}),
             { enableHighAccuracy: true, timeout: 6000, maximumAge: 30_000 },
           );
@@ -357,7 +404,10 @@ export default function RequestsPage() {
         setSosSentFor((prev) => ({ ...prev, [request.id]: response.data!.id }));
       }
     } catch (err: any) {
-      setActionError(err?.error?.message || 'Could not send the SOS alert. Call 112 if you are in immediate danger.');
+      setActionError(
+        err?.error?.message ||
+          'Could not send the SOS alert. Call 112 if you are in immediate danger.',
+      );
     } finally {
       setBusyActionId(null);
     }
@@ -367,16 +417,20 @@ export default function RequestsPage() {
     if (minutes == null) return null;
     const hours = Math.floor(minutes / 60);
     const remainder = minutes % 60;
-    return [hours ? `${hours}h` : '', remainder ? `${remainder}m` : '']
-      .filter(Boolean)
-      .join(' ') || '0m';
+    return (
+      [hours ? `${hours}h` : '', remainder ? `${remainder}m` : '']
+        .filter(Boolean)
+        .join(' ') || '0m'
+    );
   };
 
   const rebook = async (request: ServiceRequest) => {
     setActionError('');
     setBusyActionId(request.id);
     try {
-      const response = await api.post(`/api/v1/service-requests/${request.id}/rebook`);
+      const response = await api.post(
+        `/api/v1/service-requests/${request.id}/rebook`,
+      );
       if (response.success) {
         setReviewSuccess('Booked again — the worker has been notified.');
         fetchRequests();
@@ -389,7 +443,12 @@ export default function RequestsPage() {
   };
 
   const openReschedule = (request: ServiceRequest) => {
-    const timeWindows = ['09:00-12:00', '12:00-15:00', '15:00-18:00', '18:00-21:00'];
+    const timeWindows = [
+      '09:00-12:00',
+      '12:00-15:00',
+      '15:00-18:00',
+      '18:00-21:00',
+    ];
     const preferred = request.preferredTimeSlot ?? '';
     setRescheduleTarget(request);
     setNewDate(
@@ -418,18 +477,25 @@ export default function RequestsPage() {
     setDialogBusy(true);
     setActionError('');
     try {
-      await api.post(`/api/v1/service-requests/${rescheduleTarget.id}/reschedule`, {
-        preferredDate: newDate,
-        preferredTimeSlot,
-      });
+      await api.post(
+        `/api/v1/service-requests/${rescheduleTarget.id}/reschedule`,
+        {
+          preferredDate: newDate,
+          preferredTimeSlot,
+        },
+      );
       patchRequest(rescheduleTarget.id, {
         preferredDate: newDate,
         preferredTimeSlot,
       });
-      setReviewSuccess('Booking rescheduled. The other person has been notified.');
+      setReviewSuccess(
+        'Booking rescheduled. The other person has been notified.',
+      );
       setRescheduleTarget(null);
     } catch (err: any) {
-      setActionError(err?.error?.message || 'Could not reschedule the booking.');
+      setActionError(
+        err?.error?.message || 'Could not reschedule the booking.',
+      );
     } finally {
       setDialogBusy(false);
     }
@@ -454,7 +520,9 @@ export default function RequestsPage() {
         reason: disputeReason,
         description: disputeDescription.trim(),
       });
-      setReviewSuccess('Dispute submitted. Support will review it and contact both sides.');
+      setReviewSuccess(
+        'Dispute submitted. Support will review it and contact both sides.',
+      );
       setDisputeTarget(null);
     } catch (err: any) {
       setActionError(err?.error?.message || 'Could not submit the dispute.');
@@ -481,7 +549,9 @@ export default function RequestsPage() {
 
     const trimmedComment = comment.trim();
     if (trimmedComment && trimmedComment.length < 10) {
-      setReviewError('Please write at least 10 characters, or leave the comment empty');
+      setReviewError(
+        'Please write at least 10 characters, or leave the comment empty',
+      );
       return;
     }
 
@@ -498,7 +568,10 @@ export default function RequestsPage() {
       });
       setEligibility((prev) => ({
         ...prev,
-        [reviewedId]: { canReview: false, reason: 'You already reviewed this request' },
+        [reviewedId]: {
+          canReview: false,
+          reason: 'You already reviewed this request',
+        },
       }));
       setReviewSuccess('Thanks! Your review has been posted.');
       resetReviewDialog();
@@ -509,7 +582,10 @@ export default function RequestsPage() {
       if (/already reviewed/i.test(message) && reviewTarget) {
         setEligibility((prev) => ({
           ...prev,
-          [reviewTarget.id]: { canReview: false, reason: 'You already reviewed this request' },
+          [reviewTarget.id]: {
+            canReview: false,
+            reason: 'You already reviewed this request',
+          },
         }));
       }
     } finally {
@@ -542,19 +618,28 @@ export default function RequestsPage() {
 
   const fetchRequests = async () => {
     try {
-      const response = await api.get<ServiceRequest[]>('/api/v1/service-requests/my-requests');
+      const response = await api.get<ServiceRequest[]>(
+        '/api/v1/service-requests/my-requests',
+      );
       if (response.success && response.data) {
         const list = response.data || [];
         setRequests(list);
         loadEligibility(list);
         // Load the quote counts up front so the banner shows the real number
         // before the customer taps "Compare quotes".
-        const open = list.filter((request) => request.status === 'PENDING' && !request.worker);
+        const open = list.filter(
+          (request) => request.status === 'PENDING' && !request.worker,
+        );
         await Promise.all(
           open.map(async (request) => {
             try {
-              const res = await api.get<any[]>(`/api/v1/service-requests/${request.id}/quotes`);
-              setQuotesByRequest((prev) => ({ ...prev, [request.id]: res.data ?? [] }));
+              const res = await api.get<any[]>(
+                `/api/v1/service-requests/${request.id}/quotes`,
+              );
+              setQuotesByRequest((prev) => ({
+                ...prev,
+                [request.id]: res.data ?? [],
+              }));
             } catch {
               // A failed count must not break the page.
             }
@@ -581,7 +666,8 @@ export default function RequestsPage() {
 
   const filteredRequests = requests.filter((r) => {
     if (filter === 'all') return true;
-    if (filter === 'active') return ['PENDING', 'ACCEPTED', 'IN_PROGRESS'].includes(r.status);
+    if (filter === 'active')
+      return ['PENDING', 'ACCEPTED', 'IN_PROGRESS'].includes(r.status);
     if (filter === 'completed') return r.status === 'COMPLETED';
     return true;
   });
@@ -591,7 +677,9 @@ export default function RequestsPage() {
       <div className="flex min-h-[60vh] items-center justify-center">
         <div className="flex flex-col items-center gap-3 animate-fade-in">
           <Loader2 className="size-8 animate-spin text-primary" />
-          <p className="text-sm text-muted-foreground">Loading your bookings…</p>
+          <p className="text-sm text-muted-foreground">
+            Loading your bookings…
+          </p>
         </div>
       </div>
     );
@@ -616,8 +704,9 @@ export default function RequestsPage() {
                 My bookings
               </h1>
               <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-muted-foreground">
-                {requests.length} service request{requests.length !== 1 ? 's' : ''} · confirm
-                prices, track progress, and leave a review.
+                {requests.length} service request
+                {requests.length !== 1 ? 's' : ''} · confirm prices, track
+                progress, and leave a review.
               </p>
             </div>
           </div>
@@ -668,20 +757,27 @@ export default function RequestsPage() {
           },
           {
             label: 'Completed',
-            value: filteredRequests.filter((r) => r.status === 'COMPLETED').length,
+            value: filteredRequests.filter((r) => r.status === 'COMPLETED')
+              .length,
             icon: CheckCircle,
             tone: 'bg-emerald-500/10 text-emerald-600',
           },
           {
             label: 'Est. value',
-            value: `₹${requests.reduce((sum, r) => sum + (r.estimatedPrice ?? 0), 0)}`,
+            value: `₹${requests.reduce(
+              (sum, r) => sum + (r.estimatedPrice ?? 0),
+              0,
+            )}`,
             icon: MapPin,
             tone: 'bg-violet-500/10 text-violet-600',
           },
         ].map((stat) => {
           const StatIcon = stat.icon;
           return (
-            <Card key={stat.label} className="rounded-2xl border-border/60 p-0 shadow-sm">
+            <Card
+              key={stat.label}
+              className="rounded-2xl border-border/60 p-0 shadow-sm"
+            >
               <CardContent className="flex items-center justify-between gap-3 p-4 sm:p-5">
                 <div className="min-w-0">
                   <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
@@ -739,12 +835,19 @@ export default function RequestsPage() {
                 <Star className="size-5" />
               </span>
               <div>
-                <h3 className="text-base font-semibold">Compare quotes from nearby pros</h3>
+                <h3 className="text-base font-semibold">
+                  Compare quotes from nearby pros
+                </h3>
                 <p className="mt-0.5 text-sm text-muted-foreground">
                   Received {quotesWaitingCount(requests, quotesByRequest)} quote
-                  {quotesWaitingCount(requests, quotesByRequest) !== 1 ? 's' : ''} on{' '}
-                  {pendingRequestsCount(requests)} pending{' '}
-                  {pendingRequestsCount(requests) !== 1 ? 'requests' : 'request'}.
+                  {quotesWaitingCount(requests, quotesByRequest) !== 1
+                    ? 's'
+                    : ''}{' '}
+                  on {pendingRequestsCount(requests)} pending{' '}
+                  {pendingRequestsCount(requests) !== 1
+                    ? 'requests'
+                    : 'request'}
+                  .
                 </p>
               </div>
             </div>
@@ -803,7 +906,9 @@ export default function RequestsPage() {
             const workerName = `${request.worker?.firstName ?? ''} ${
               request.worker?.lastName || ''
             }`.trim();
-            const profession = request.worker?.professions?.find((p) => p.isPrimary)?.name;
+            const profession = request.worker?.professions?.find(
+              (p) => p.isPrimary,
+            )?.name;
             const busy = busyActionId === request.id;
 
             return (
@@ -818,11 +923,14 @@ export default function RequestsPage() {
                       {status.label}
                     </Badge>
                     <span className="text-xs text-muted-foreground">
-                      {new Date(request.createdAt).toLocaleDateString(undefined, {
-                        day: 'numeric',
-                        month: 'short',
-                        year: 'numeric',
-                      })}
+                      {new Date(request.createdAt).toLocaleDateString(
+                        undefined,
+                        {
+                          day: 'numeric',
+                          month: 'short',
+                          year: 'numeric',
+                        },
+                      )}
                     </span>
                     {request.paymentStatus === 'PAID' ? (
                       <Badge variant="success">Paid online</Badge>
@@ -846,7 +954,9 @@ export default function RequestsPage() {
                           {workerName || 'Worker'}
                         </h2>
                         {profession && (
-                          <span className="text-xs text-muted-foreground">{profession}</span>
+                          <span className="text-xs text-muted-foreground">
+                            {profession}
+                          </span>
                         )}
                       </div>
                       <p className="mt-1 line-clamp-2 text-sm leading-relaxed text-muted-foreground">
@@ -876,19 +986,26 @@ export default function RequestsPage() {
                       <span className="inline-flex items-start gap-2 text-muted-foreground">
                         <CalendarDays className="mt-0.5 size-4 shrink-0 text-primary/70" />
                         <span className="min-w-0">
-                          {new Date(request.preferredDate).toLocaleDateString(undefined, {
-                            weekday: 'short',
-                            day: 'numeric',
-                            month: 'short',
-                          })}
-                          {request.preferredTimeSlot && ` · ${request.preferredTimeSlot}`}
+                          {new Date(request.preferredDate).toLocaleDateString(
+                            undefined,
+                            {
+                              weekday: 'short',
+                              day: 'numeric',
+                              month: 'short',
+                            },
+                          )}
+                          {request.preferredTimeSlot &&
+                            ` · ${request.preferredTimeSlot}`}
                         </span>
                       </span>
                     )}
                   </div>
 
                   {request.sitePhotos && request.sitePhotos.length > 0 && (
-                    <PhotoGallery photos={request.sitePhotos} label="Site photos" />
+                    <PhotoGallery
+                      photos={request.sitePhotos}
+                      label="Site photos"
+                    />
                   )}
 
                   {(request.status === 'ACCEPTED' ||
@@ -900,8 +1017,16 @@ export default function RequestsPage() {
                           <Clock className="size-4 text-primary" />
                           Service timeline
                         </h3>
-                        <Badge variant={request.verificationMode === 'QUICK' ? 'outline' : 'secondary'}>
-                          {request.verificationMode === 'QUICK' ? 'Quick · not OTP-verified' : 'OTP verification'}
+                        <Badge
+                          variant={
+                            request.verificationMode === 'QUICK'
+                              ? 'outline'
+                              : 'secondary'
+                          }
+                        >
+                          {request.verificationMode === 'QUICK'
+                            ? 'Quick · not OTP-verified'
+                            : 'OTP verification'}
                         </Badge>
                       </div>
                       <ol className="mt-3 space-y-3 text-sm">
@@ -911,11 +1036,14 @@ export default function RequestsPage() {
                             {request.acceptedAt
                               ? new Date(request.acceptedAt).toLocaleString()
                               : request.status === 'ACCEPTED'
-                                ? 'Awaiting worker acceptance'
-                                : request.createdAt ? new Date(request.createdAt).toLocaleString() : '—'}
+                              ? 'Awaiting worker acceptance'
+                              : request.createdAt
+                              ? new Date(request.createdAt).toLocaleString()
+                              : '—'}
                           </span>
                         </li>
-                        {request.status === 'ACCEPTED' && request.arrivalNotifiedAt ? (
+                        {request.status === 'ACCEPTED' &&
+                        request.arrivalNotifiedAt ? (
                           <li className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-emerald-500/15 px-3 py-2 text-emerald-900 dark:text-emerald-200">
                             <span className="flex items-center gap-1.5 font-semibold">
                               <ShieldCheck className="size-4 text-emerald-600" />
@@ -931,14 +1059,18 @@ export default function RequestsPage() {
                               Live map &amp; share
                             </Button>
                           </li>
-                        ) : request.status === 'ACCEPTED' && request.enRouteAt ? (
+                        ) : request.status === 'ACCEPTED' &&
+                          request.enRouteAt ? (
                           <li className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-emerald-500/10 px-3 py-2 text-emerald-800 dark:text-emerald-200">
                             <div>
                               <span className="font-medium">
-                                Pro is on the way · ETA ~{request.etaMinutes ?? 15} mins
+                                Pro is on the way · ETA ~
+                                {request.etaMinutes ?? 15} mins
                               </span>
                               {request.vehicleDetails && (
-                                <p className="text-xs opacity-80">Vehicle: {request.vehicleDetails}</p>
+                                <p className="text-xs opacity-80">
+                                  Vehicle: {request.vehicleDetails}
+                                </p>
                               )}
                             </div>
                             <Button
@@ -954,7 +1086,8 @@ export default function RequestsPage() {
                         ) : request.status === 'ACCEPTED' ? (
                           <li className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/60 bg-background/80 px-3 py-2">
                             <span className="text-xs text-muted-foreground">
-                              Live tracking &amp; family sharing ready once pro starts travelling
+                              Live tracking &amp; family sharing ready once pro
+                              starts travelling
                             </span>
                             <Button
                               size="sm"
@@ -967,17 +1100,28 @@ export default function RequestsPage() {
                             </Button>
                           </li>
                         ) : null}
-                        {request.status !== 'ACCEPTED' && request.checkedInAt && (
-                          <li className="flex items-start justify-between gap-3">
-                            <span>Worker checked in · {request.checkInOtpVerified ? 'OTP verified' : 'not OTP-verified'}</span>
-                            <span className="text-right text-muted-foreground">
-                              {new Date(request.checkedInAt).toLocaleString()}
-                            </span>
-                          </li>
-                        )}
+                        {request.status !== 'ACCEPTED' &&
+                          request.checkedInAt && (
+                            <li className="flex items-start justify-between gap-3">
+                              <span>
+                                Worker checked in ·{' '}
+                                {request.checkInOtpVerified
+                                  ? 'OTP verified'
+                                  : 'not OTP-verified'}
+                              </span>
+                              <span className="text-right text-muted-foreground">
+                                {new Date(request.checkedInAt).toLocaleString()}
+                              </span>
+                            </li>
+                          )}
                         {request.checkedOutAt && (
                           <li className="flex items-start justify-between gap-3">
-                            <span>Service checked out · {request.checkOutOtpVerified ? 'OTP verified' : 'not OTP-verified'}</span>
+                            <span>
+                              Service checked out ·{' '}
+                              {request.checkOutOtpVerified
+                                ? 'OTP verified'
+                                : 'not OTP-verified'}
+                            </span>
                             <span className="text-right text-muted-foreground">
                               {new Date(request.checkedOutAt).toLocaleString()}
                             </span>
@@ -986,23 +1130,33 @@ export default function RequestsPage() {
                       </ol>
                       {request.serviceDurationMinutes != null && (
                         <p className="mt-3 border-t border-border pt-3 text-sm font-semibold">
-                          Total service duration: {formatDuration(request.serviceDurationMinutes)}
+                          Total service duration:{' '}
+                          {formatDuration(request.serviceDurationMinutes)}
                         </p>
                       )}
-                      {request.verificationMode !== 'QUICK' && request.status === 'ACCEPTED' && request.checkInOtp && (
-                        <p className="mt-4 rounded-xl border border-primary/15 bg-background p-4 text-sm">
-                          Share this check-in code with your worker:{' '}
-                          <strong className="ml-1 font-mono text-lg tracking-[0.25em] text-primary">{request.checkInOtp}</strong>
-                        </p>
-                      )}
-                      {request.status === 'IN_PROGRESS' && request.verificationMode !== 'QUICK' && request.checkOutOtp && (
-                        <p className="mt-4 rounded-xl border border-primary/15 bg-background p-4 text-sm">
-                          Share this check-out code when work is complete:{' '}
-                          <strong className="ml-1 font-mono text-lg tracking-[0.25em] text-primary">{request.checkOutOtp}</strong>
-                        </p>
-                      )}
+                      {request.verificationMode !== 'QUICK' &&
+                        request.status === 'ACCEPTED' &&
+                        request.checkInOtp && (
+                          <p className="mt-4 rounded-xl border border-primary/15 bg-background p-4 text-sm">
+                            Share this check-in code with your worker:{' '}
+                            <strong className="ml-1 font-mono text-lg tracking-[0.25em] text-primary">
+                              {request.checkInOtp}
+                            </strong>
+                          </p>
+                        )}
+                      {request.status === 'IN_PROGRESS' &&
+                        request.verificationMode !== 'QUICK' &&
+                        request.checkOutOtp && (
+                          <p className="mt-4 rounded-xl border border-primary/15 bg-background p-4 text-sm">
+                            Share this check-out code when work is complete:{' '}
+                            <strong className="ml-1 font-mono text-lg tracking-[0.25em] text-primary">
+                              {request.checkOutOtp}
+                            </strong>
+                          </p>
+                        )}
                       <p className="mt-3 text-xs text-muted-foreground">
-                        OTPs verify service milestones only. They do not confirm anyone’s physical safety.
+                        OTPs verify service milestones only. They do not confirm
+                        anyone’s physical safety.
                       </p>
                     </section>
                   )}
@@ -1019,8 +1173,8 @@ export default function RequestsPage() {
                         {request.arrivalNotifiedAt
                           ? 'Arrived · Track'
                           : request.enRouteAt
-                            ? 'Track live'
-                            : 'Track & share'}
+                          ? 'Track live'
+                          : 'Track & share'}
                       </Button>
                     )}
                     {request.status === 'ACCEPTED' && request.worker?.phone && (
@@ -1053,7 +1207,8 @@ export default function RequestsPage() {
                       <Button
                         size="sm"
                         variant={
-                          request.estimateApprovedByWorker && !request.estimateApprovedByCustomer
+                          request.estimateApprovedByWorker &&
+                          !request.estimateApprovedByCustomer
                             ? 'default'
                             : 'outline'
                         }
@@ -1063,21 +1218,30 @@ export default function RequestsPage() {
                         <FileText className="mr-1.5 size-4" />
                         {request.status === 'COMPLETED'
                           ? 'Final bill & warranty'
-                          : request.estimateApprovedByWorker && !request.estimateApprovedByCustomer
-                            ? 'Review & approve estimate'
-                            : 'Digital estimate'}
+                          : request.estimateApprovedByWorker &&
+                            !request.estimateApprovedByCustomer
+                          ? 'Review & approve estimate'
+                          : 'Digital estimate'}
                       </Button>
                     )}
                     {request.status === 'IN_PROGRESS' && (
                       <div className="flex w-full flex-wrap items-center gap-3 rounded-xl border border-destructive/25 bg-destructive/[0.04] p-4">
                         <div className="min-w-0 flex-1">
-                          <p className="text-sm font-semibold">Need emergency help?</p>
+                          <p className="text-sm font-semibold">
+                            Need emergency help?
+                          </p>
                           <p className="mt-0.5 text-xs text-muted-foreground">
-                            SOS alerts support. Call 112 directly for immediate danger.
+                            SOS alerts support. Call 112 directly for immediate
+                            danger.
                           </p>
                         </div>
-                        {sosSentFor[request.id] || request.sosIncidents?.some((incident) => incident.status !== 'RESOLVED') ? (
-                          <Badge variant="destructive">SOS sent · support alerted</Badge>
+                        {sosSentFor[request.id] ||
+                        request.sosIncidents?.some(
+                          (incident) => incident.status !== 'RESOLVED',
+                        ) ? (
+                          <Badge variant="destructive">
+                            SOS sent · support alerted
+                          </Badge>
                         ) : (
                           <Button
                             variant="destructive"
@@ -1085,28 +1249,37 @@ export default function RequestsPage() {
                             disabled={busy}
                             onClick={() => sendSos(request)}
                           >
-                            {busy ? <Loader2 className="size-4 animate-spin" /> : <ShieldAlert className="size-4" />}
+                            {busy ? (
+                              <Loader2 className="size-4 animate-spin" />
+                            ) : (
+                              <ShieldAlert className="size-4" />
+                            )}
                             Send SOS
                           </Button>
                         )}
                         <a
                           href="tel:112"
-                          className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'border-destructive/40 text-destructive')}
+                          className={cn(
+                            buttonVariants({ variant: 'outline', size: 'sm' }),
+                            'border-destructive/40 text-destructive',
+                          )}
                         >
                           Call 112
                         </a>
                       </div>
                     )}
-                    {request.status === 'COMPLETED' && !request.customerConfirmedAt && !request.checkedOutAt && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => confirmCompletion(request)}
-                        disabled={busy}
-                      >
-                        Confirm job done
-                      </Button>
-                    )}
+                    {request.status === 'COMPLETED' &&
+                      !request.customerConfirmedAt &&
+                      !request.checkedOutAt && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => confirmCompletion(request)}
+                          disabled={busy}
+                        >
+                          Confirm job done
+                        </Button>
+                      )}
                     {request.status === 'COMPLETED' && (
                       <Button
                         size="sm"
@@ -1128,7 +1301,9 @@ export default function RequestsPage() {
                         Reschedule
                       </Button>
                     )}
-                    {['ACCEPTED', 'IN_PROGRESS', 'COMPLETED'].includes(request.status) && (
+                    {['ACCEPTED', 'IN_PROGRESS', 'COMPLETED'].includes(
+                      request.status,
+                    ) && (
                       <Button
                         size="sm"
                         variant="outline"
@@ -1164,7 +1339,9 @@ export default function RequestsPage() {
                         onClick={() => void toggleQuotes(request.id)}
                         disabled={busy}
                       >
-                        {openQuotesId === request.id ? 'Hide quotes' : 'Compare quotes'}
+                        {openQuotesId === request.id
+                          ? 'Hide quotes'
+                          : 'Compare quotes'}
                       </Button>
                     )}
                     {['PENDING', 'ACCEPTED'].includes(request.status) && (
@@ -1180,62 +1357,94 @@ export default function RequestsPage() {
                     {openQuotesId === request.id && (
                       <div className="mt-2 w-full basis-full rounded-xl border border-border/60 bg-muted/25 p-4">
                         <div className="mb-3 flex items-center justify-between">
-                          <h4 className="text-sm font-semibold">Quotes from nearby pros</h4>
+                          <h4 className="text-sm font-semibold">
+                            Quotes from nearby pros
+                          </h4>
                           <span className="text-xs text-muted-foreground">
-                            {(quotesByRequest[request.id] ?? []).length} received
+                            {(quotesByRequest[request.id] ?? []).length}{' '}
+                            received
                           </span>
                         </div>
                         {quotesLoadingId === request.id ? (
                           <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
-                            <Loader2 className="size-4 animate-spin" /> Loading quotes…
+                            <Loader2 className="size-4 animate-spin" /> Loading
+                            quotes…
                           </div>
                         ) : (quotesByRequest[request.id] ?? []).length === 0 ? (
                           <p className="text-sm text-muted-foreground">
-                            No quotes yet. A quote shows here as soon as a pro bids on this job.
+                            No quotes yet. A quote shows here as soon as a pro
+                            bids on this job.
                           </p>
                         ) : (
                           <div className="grid gap-3 sm:grid-cols-2">
-                            {(quotesByRequest[request.id] ?? []).map((quote) => {
-                              const proName = `${quote.worker?.firstName ?? ''} ${quote.worker?.lastName ?? ''}`.trim() || 'Local pro';
-                              const profile = quote.worker?.workerProfile;
-                              return (
-                                <div key={quote.id} className="flex flex-col justify-between gap-3 rounded-xl border border-border/60 bg-card p-4 shadow-sm">
-                                  <div>
-                                    <div className="flex items-start justify-between gap-2">
-                                      <div>
-                                        <p className="font-semibold">{proName}</p>
-                                        <p className="text-xs text-muted-foreground">
-                                          {profile?.averageRating ? `★ ${profile.averageRating.toFixed(1)}` : 'New pro'}
-                                          {profile?.completedJobs ? ` · ${profile.completedJobs} jobs` : ''}
-                                        </p>
-                                        <p className="mt-1 text-[11px] font-medium text-muted-foreground">
-                                          {quote.bidType === 'HOURLY'
-                                            ? 'Hourly rate'
-                                            : quote.bidType === 'VISIT'
+                            {(quotesByRequest[request.id] ?? []).map(
+                              (quote) => {
+                                const proName =
+                                  `${quote.worker?.firstName ?? ''} ${
+                                    quote.worker?.lastName ?? ''
+                                  }`.trim() || 'Local pro';
+                                const profile = quote.worker?.workerProfile;
+                                return (
+                                  <div
+                                    key={quote.id}
+                                    className="flex flex-col justify-between gap-3 rounded-xl border border-border/60 bg-card p-4 shadow-sm"
+                                  >
+                                    <div>
+                                      <div className="flex items-start justify-between gap-2">
+                                        <div>
+                                          <p className="font-semibold">
+                                            {proName}
+                                          </p>
+                                          <p className="text-xs text-muted-foreground">
+                                            {profile?.averageRating
+                                              ? `★ ${profile.averageRating.toFixed(
+                                                  1,
+                                                )}`
+                                              : 'New pro'}
+                                            {profile?.completedJobs
+                                              ? ` · ${profile.completedJobs} jobs`
+                                              : ''}
+                                          </p>
+                                          <p className="mt-1 text-[11px] font-medium text-muted-foreground">
+                                            {quote.bidType === 'HOURLY'
+                                              ? 'Hourly rate'
+                                              : quote.bidType === 'VISIT'
                                               ? 'Visit & inspect'
                                               : 'Fixed price'}
+                                          </p>
+                                        </div>
+                                        <div className="rounded-lg bg-primary/[0.06] px-2.5 py-1.5 text-right ring-1 ring-primary/10">
+                                          <p className="text-base font-bold text-primary">
+                                            ₹{Math.round(quote.amount)}
+                                          </p>
+                                          <p className="text-[11px] text-muted-foreground">
+                                            ~{quote.estimatedHours} hrs
+                                          </p>
+                                        </div>
+                                      </div>
+                                      {quote.note && (
+                                        <p className="mt-2 text-xs text-muted-foreground">
+                                          {quote.note}
                                         </p>
-                                      </div>
-                                      <div className="rounded-lg bg-primary/[0.06] px-2.5 py-1.5 text-right ring-1 ring-primary/10">
-                                        <p className="text-base font-bold text-primary">₹{Math.round(quote.amount)}</p>
-                                        <p className="text-[11px] text-muted-foreground">~{quote.estimatedHours} hrs</p>
-                                      </div>
+                                      )}
                                     </div>
-                                    {quote.note && (
-                                      <p className="mt-2 text-xs text-muted-foreground">{quote.note}</p>
-                                    )}
+                                    <Button
+                                      size="sm"
+                                      className="h-9 w-full rounded-lg"
+                                      onClick={() =>
+                                        void handleAcceptQuote(
+                                          request.id,
+                                          quote.id,
+                                        )
+                                      }
+                                      disabled={busy}
+                                    >
+                                      Accept &amp; Book
+                                    </Button>
                                   </div>
-                                  <Button
-                                    size="sm"
-                                    className="h-9 w-full rounded-lg"
-                                    onClick={() => void handleAcceptQuote(request.id, quote.id)}
-                                    disabled={busy}
-                                  >
-                                    Accept &amp; Book
-                                  </Button>
-                                </div>
-                              );
-                            })}
+                                );
+                              },
+                            )}
                           </div>
                         )}
                       </div>
@@ -1246,10 +1455,14 @@ export default function RequestsPage() {
                           size="sm"
                           variant="outline"
                           disabled
-                          title={reviewStateFor(request.id)?.reason || undefined}
+                          title={
+                            reviewStateFor(request.id)?.reason || undefined
+                          }
                           className="ml-auto"
                         >
-                          {reviewButtonLabel(reviewStateFor(request.id)?.reason)}
+                          {reviewButtonLabel(
+                            reviewStateFor(request.id)?.reason,
+                          )}
                         </Button>
                       ) : (
                         <Button
@@ -1338,7 +1551,9 @@ export default function RequestsPage() {
                 />
               </Field>
               <Field>
-                <FieldLabel htmlFor="review-comment">Comment (optional)</FieldLabel>
+                <FieldLabel htmlFor="review-comment">
+                  Comment (optional)
+                </FieldLabel>
                 <Textarea
                   id="review-comment"
                   value={comment}
@@ -1347,7 +1562,9 @@ export default function RequestsPage() {
                   placeholder="How was the service?"
                   className="min-h-[110px]"
                 />
-                <p className="text-xs text-muted-foreground">{comment.length}/1000</p>
+                <p className="text-xs text-muted-foreground">
+                  {comment.length}/1000
+                </p>
               </Field>
             </div>
 
@@ -1355,7 +1572,11 @@ export default function RequestsPage() {
           </DialogBody>
 
           <DialogFooter>
-            <Button variant="outline" onClick={resetReviewDialog} disabled={isSubmittingReview}>
+            <Button
+              variant="outline"
+              onClick={resetReviewDialog}
+              disabled={isSubmittingReview}
+            >
               Cancel
             </Button>
             <Button onClick={submitReview} disabled={isSubmittingReview}>
@@ -1428,7 +1649,9 @@ export default function RequestsPage() {
             </Field>
             {newTime === 'custom' && (
               <Field>
-                <FieldLabel htmlFor="new-custom-time">Your preferred time</FieldLabel>
+                <FieldLabel htmlFor="new-custom-time">
+                  Your preferred time
+                </FieldLabel>
                 <Input
                   id="new-custom-time"
                   type="time"
@@ -1452,7 +1675,11 @@ export default function RequestsPage() {
               Cancel
             </Button>
             <Button onClick={submitReschedule} disabled={dialogBusy}>
-              {dialogBusy ? <Loader2 className="size-4 animate-spin" /> : 'Confirm new time'}
+              {dialogBusy ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                'Confirm new time'
+              )}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1493,7 +1720,10 @@ export default function RequestsPage() {
                 options={[
                   { value: 'Work not completed', label: 'Work not completed' },
                   { value: 'Work quality issue', label: 'Work quality issue' },
-                  { value: 'Charged more than quoted', label: 'Charged more than quoted' },
+                  {
+                    value: 'Charged more than quoted',
+                    label: 'Charged more than quoted',
+                  },
                   { value: 'Safety concern', label: 'Safety concern' },
                   { value: 'Refund request', label: 'Refund request' },
                   { value: 'Other', label: 'Other' },
@@ -1525,7 +1755,11 @@ export default function RequestsPage() {
               Cancel
             </Button>
             <Button onClick={submitDispute} disabled={dialogBusy}>
-              {dialogBusy ? <Loader2 className="size-4 animate-spin" /> : 'Submit dispute'}
+              {dialogBusy ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                'Submit dispute'
+              )}
             </Button>
           </DialogFooter>
         </DialogContent>

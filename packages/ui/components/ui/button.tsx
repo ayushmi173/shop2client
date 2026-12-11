@@ -16,10 +16,8 @@ const buttonVariants = cva(
           'border-2 border-slate-200 bg-background hover:bg-slate-50 hover:text-accent-foreground hover:border-primary/40 hover:shadow-md',
         secondary:
           'bg-secondary text-secondary-foreground hover:bg-secondary/80 hover:shadow-md',
-        ghost:
-          'hover:bg-slate-100 hover:text-accent-foreground',
-        link:
-          'text-primary underline-offset-4 hover:underline',
+        ghost: 'hover:bg-slate-100 hover:text-accent-foreground',
+        link: 'text-primary underline-offset-4 hover:underline',
         gradient:
           'bg-gradient-to-r from-indigo-400 to-purple-400 text-white shadow-sm hover:shadow-lg hover:opacity-95',
         success:
@@ -59,10 +57,25 @@ interface Ripple {
 }
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, asChild = false, ripple = true, children, onClick, ...props }, ref) => {
+  (
+    {
+      className,
+      variant,
+      size,
+      asChild = false,
+      ripple = true,
+      children,
+      onClick,
+      ...props
+    },
+    ref,
+  ) => {
     const [ripples, setRipples] = React.useState<Ripple[]>([]);
     const internalRef = React.useRef<HTMLButtonElement>(null);
-    React.useImperativeHandle(ref, () => internalRef.current as HTMLButtonElement);
+    React.useImperativeHandle(
+      ref,
+      () => internalRef.current as HTMLButtonElement,
+    );
 
     const handleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
       if (ripple && internalRef.current) {
@@ -72,7 +85,10 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         const y = e.clientY - rect.top - size / 2;
         const id = Date.now();
         setRipples((prev) => [...prev, { id, x, y, size }]);
-        setTimeout(() => setRipples((prev) => prev.filter((r) => r.id !== id)), 700);
+        setTimeout(
+          () => setRipples((prev) => prev.filter((r) => r.id !== id)),
+          700,
+        );
       }
       onClick?.(e);
     };

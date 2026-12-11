@@ -14,7 +14,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { api } from '../src/lib/api';
 import { useAuthStore } from '../src/stores/auth';
 import { colors } from '../src/theme/colors';
-import { borderRadius, fontSize, fontWeight, spacing } from '../src/theme/spacing';
+import {
+  borderRadius,
+  fontSize,
+  fontWeight,
+  spacing,
+} from '../src/theme/spacing';
 
 interface MobileNotification {
   id: string;
@@ -40,7 +45,9 @@ export default function NotificationsScreen() {
   const loadNotifications = useCallback(async () => {
     setError('');
     try {
-      const response = await api.get<MobileNotification[]>('/notifications?page=1&limit=50');
+      const response = await api.get<MobileNotification[]>(
+        '/notifications?page=1&limit=50',
+      );
       setNotifications(response.data ?? []);
       setUnreadCount((response as any).unreadCount ?? 0);
     } catch (loadError: any) {
@@ -77,14 +84,18 @@ export default function NotificationsScreen() {
         params: { conversationId: notification.data.conversationId },
       });
     } else if (notification.data?.requestId) {
-      router.push(appMode === 'WORKER' ? '/(tabs)/dashboard' : '/(tabs)/requests');
+      router.push(
+        appMode === 'WORKER' ? '/(tabs)/dashboard' : '/(tabs)/requests',
+      );
     }
   };
 
   const markAllRead = async () => {
     try {
       await api.post('/notifications/read-all');
-      setNotifications((items) => items.map((item) => ({ ...item, isRead: true })));
+      setNotifications((items) =>
+        items.map((item) => ({ ...item, isRead: true })),
+      );
       setUnreadCount(0);
     } catch {
       setError('Could not mark notifications as read. Please try again.');
@@ -97,7 +108,9 @@ export default function NotificationsScreen() {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Go back"
-          onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))}
+          onPress={() =>
+            router.canGoBack() ? router.back() : router.replace('/(tabs)')
+          }
           style={styles.backButton}
         >
           <Ionicons name="chevron-back" size={22} color={colors.primary[600]} />
@@ -114,7 +127,12 @@ export default function NotificationsScreen() {
           disabled={unreadCount === 0}
           style={styles.readAllButton}
         >
-          <Text style={[styles.readAllText, unreadCount === 0 && styles.disabledText]}>
+          <Text
+            style={[
+              styles.readAllText,
+              unreadCount === 0 && styles.disabledText,
+            ]}
+          >
             Read all
           </Text>
         </Pressable>
@@ -127,7 +145,10 @@ export default function NotificationsScreen() {
       ) : error && notifications.length === 0 ? (
         <View style={styles.centered}>
           <Text style={styles.errorText}>{error}</Text>
-          <Pressable onPress={() => void loadNotifications()} style={styles.retryButton}>
+          <Pressable
+            onPress={() => void loadNotifications()}
+            style={styles.retryButton}
+          >
             <Text style={styles.retryText}>Try again</Text>
           </Pressable>
         </View>
@@ -135,14 +156,21 @@ export default function NotificationsScreen() {
         <ScrollView
           contentContainerStyle={styles.list}
           refreshControl={
-            <RefreshControl refreshing={isLoading} onRefresh={() => void loadNotifications()} />
+            <RefreshControl
+              refreshing={isLoading}
+              onRefresh={() => void loadNotifications()}
+            />
           }
         >
           {error ? <Text style={styles.errorText}>{error}</Text> : null}
           {notifications.length === 0 ? (
             <View style={styles.emptyState}>
               <View style={styles.emptyIcon}>
-                <Ionicons name="notifications-outline" size={25} color={colors.text.tertiary} />
+                <Ionicons
+                  name="notifications-outline"
+                  size={25}
+                  color={colors.text.tertiary}
+                />
               </View>
               <Text style={styles.emptyTitle}>No notifications yet</Text>
               <Text style={styles.emptyDescription}>
@@ -162,14 +190,20 @@ export default function NotificationsScreen() {
               >
                 <View style={styles.notificationIcon}>
                   <Ionicons
-                    name={notification.type === 'SERVICE_REQUEST' ? 'briefcase-outline' : 'notifications-outline'}
+                    name={
+                      notification.type === 'SERVICE_REQUEST'
+                        ? 'briefcase-outline'
+                        : 'notifications-outline'
+                    }
                     size={19}
                     color={colors.primary[600]}
                   />
                 </View>
                 <View style={styles.notificationBody}>
                   <View style={styles.notificationHeading}>
-                    <Text style={styles.notificationTitle}>{notification.title}</Text>
+                    <Text style={styles.notificationTitle}>
+                      {notification.title}
+                    </Text>
                     {!notification.isRead && <View style={styles.unreadDot} />}
                   </View>
                   <Text style={styles.message}>{notification.message}</Text>

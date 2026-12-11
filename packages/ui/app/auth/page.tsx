@@ -50,12 +50,17 @@ function AuthPageInner() {
     searchParams.get('mode') === 'signup' ? 'signup' : 'login',
   );
   const [step, setStep] = useState<Step>('phone');
-  const [phone, setPhone] = useState(() => phoneFieldValue(searchParams.get('phone')));
+  const [phone, setPhone] = useState(() =>
+    phoneFieldValue(searchParams.get('phone')),
+  );
   const [otp, setOtp] = useState('');
   const [devOtp, setDevOtp] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [providers, setProviders] = useState<Record<OAuthProvider, boolean> | null>(null);
+  const [providers, setProviders] = useState<Record<
+    OAuthProvider,
+    boolean
+  > | null>(null);
   const [oauthLoading, setOauthLoading] = useState<OAuthProvider | null>(null);
   // Set when this page itself signs the user in. The redirect effect below
   // must then stand down, otherwise it races the post-verification redirect
@@ -64,10 +69,13 @@ function AuthPageInner() {
   const justAuthenticated = useRef(false);
 
   const isLogin = mode === 'login';
-  const rawReturn = searchParams.get('return') || searchParams.get('redirect') || '/';
+  const rawReturn =
+    searchParams.get('return') || searchParams.get('redirect') || '/';
   // Only allow internal paths after sign-in (prevents open redirects).
   const returnUrl =
-    rawReturn.startsWith('/') && !rawReturn.startsWith('//') && !rawReturn.includes('\\')
+    rawReturn.startsWith('/') &&
+    !rawReturn.startsWith('//') &&
+    !rawReturn.includes('\\')
       ? rawReturn
       : '/';
 
@@ -130,16 +138,21 @@ function AuthPageInner() {
 
     setLoading(true);
     try {
-      const response = await api.post<{ expiresIn: number; otp?: string }>('/api/v1/auth/otp/send', {
-        phone: normalized,
-      });
+      const response = await api.post<{ expiresIn: number; otp?: string }>(
+        '/api/v1/auth/otp/send',
+        {
+          phone: normalized,
+        },
+      );
       if (response.success) {
         setPhone(normalized);
         setStep('otp');
         if (response.data?.otp) setDevOtp(response.data.otp);
       }
     } catch (err: any) {
-      setError(err?.error?.message || 'Could not send the code. Please try again.');
+      setError(
+        err?.error?.message || 'Could not send the code. Please try again.',
+      );
     } finally {
       setLoading(false);
     }
@@ -187,7 +200,9 @@ function AuthPageInner() {
         />
         <div className="flex flex-col gap-2 sm:gap-4">
           <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl lg:text-4xl">
-            {isLogin ? 'Trusted help, right at home.' : 'A better way to get things done.'}
+            {isLogin
+              ? 'Trusted help, right at home.'
+              : 'A better way to get things done.'}
           </h1>
           <p className="text-sm text-muted-foreground sm:text-lg">
             {isLogin
@@ -198,7 +213,10 @@ function AuthPageInner() {
         <div className="hidden flex-col gap-5 sm:flex">
           {[
             { icon: ShieldCheck, text: 'Identity-verified professionals' },
-            { icon: BadgeIndianRupee, text: 'Clear pricing before work begins' },
+            {
+              icon: BadgeIndianRupee,
+              text: 'Clear pricing before work begins',
+            },
             { icon: LockKeyhole, text: 'Your phone number stays private' },
           ].map((item) => (
             <div key={item.text} className="flex items-center gap-4">
@@ -296,8 +314,16 @@ function AuthPageInner() {
 
                 {error && <Alert variant="destructive">{error}</Alert>}
 
-                <Button className="h-11 w-full font-semibold" onClick={sendOtp} disabled={loading}>
-                  {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Continue with OTP'}
+                <Button
+                  className="h-11 w-full font-semibold"
+                  onClick={sendOtp}
+                  disabled={loading}
+                >
+                  {loading ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    'Continue with OTP'
+                  )}
                 </Button>
 
                 <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
@@ -324,7 +350,9 @@ function AuthPageInner() {
                     {devOtp ? (
                       <span>
                         Development code:{' '}
-                        <span className="font-mono font-semibold text-primary">{devOtp}</span>
+                        <span className="font-mono font-semibold text-primary">
+                          {devOtp}
+                        </span>
                       </span>
                     ) : (
                       'Enter the code from your SMS.'
@@ -334,7 +362,11 @@ function AuthPageInner() {
 
                 {error && <Alert variant="destructive">{error}</Alert>}
 
-                <Button className="h-11 w-full font-semibold" onClick={verifyOtp} disabled={loading}>
+                <Button
+                  className="h-11 w-full font-semibold"
+                  onClick={verifyOtp}
+                  disabled={loading}
+                >
                   {loading ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
                   ) : isLogin ? (
@@ -343,7 +375,12 @@ function AuthPageInner() {
                     'Verify and create account'
                   )}
                 </Button>
-                <Button variant="link" className="self-start px-0" onClick={sendOtp} disabled={loading}>
+                <Button
+                  variant="link"
+                  className="self-start px-0"
+                  onClick={sendOtp}
+                  disabled={loading}
+                >
                   Resend code
                 </Button>
                 <Button
@@ -367,7 +404,9 @@ function AuthPageInner() {
           className="text-sm font-medium text-primary hover:underline"
           onClick={handleModeSwitch}
         >
-          {isLogin ? 'New here? Create an account' : 'Already have an account? Sign in'}
+          {isLogin
+            ? 'New here? Create an account'
+            : 'Already have an account? Sign in'}
         </button>
       </section>
     </main>

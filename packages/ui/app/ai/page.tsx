@@ -2,9 +2,23 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, ArrowRight, Loader2, ShieldAlert, Sparkles, Wrench } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Loader2,
+  ShieldAlert,
+  Sparkles,
+  Wrench,
+} from 'lucide-react';
 import { api } from '@/lib/api';
-import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/design/ui';
+import {
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/design/ui';
 
 interface IntakeResult {
   professionSlug: string | null;
@@ -58,7 +72,10 @@ export default function AiIntakePage() {
       if (!response.data) throw new Error('No suggestion was returned.');
       setResult(response.data);
     } catch (requestError: any) {
-      setError(requestError?.error?.message || 'Could not understand that yet. Try browsing services.');
+      setError(
+        requestError?.error?.message ||
+          'Could not understand that yet. Try browsing services.',
+      );
     } finally {
       setLoading(false);
     }
@@ -66,7 +83,10 @@ export default function AiIntakePage() {
 
   return (
     <main className="mx-auto min-h-[70vh] w-full max-w-3xl px-4 py-8 sm:px-8 sm:py-12">
-      <Link href="/" className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-primary">
+      <Link
+        href="/"
+        className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-primary"
+      >
         <ArrowLeft className="size-4" />
         Back home
       </Link>
@@ -74,14 +94,21 @@ export default function AiIntakePage() {
       <div className="mt-8 flex size-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
         <Sparkles className="size-6" />
       </div>
-      <p className="mt-5 text-xs font-semibold uppercase tracking-[0.16em] text-primary">MistriPe AI</p>
-      <h1 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">What needs fixing?</h1>
+      <p className="mt-5 text-xs font-semibold uppercase tracking-[0.16em] text-primary">
+        MistriPe AI
+      </p>
+      <h1 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">
+        What needs fixing?
+      </h1>
       <p className="mt-3 max-w-xl text-sm leading-6 text-muted-foreground sm:text-base">
-        Describe the problem in your own words. Hindi, Hinglish, and English are welcome.
+        Describe the problem in your own words. Hindi, Hinglish, and English are
+        welcome.
       </p>
 
       <form onSubmit={interpret} className="mt-7">
-        <label htmlFor="problem-description" className="sr-only">Describe the service problem</label>
+        <label htmlFor="problem-description" className="sr-only">
+          Describe the service problem
+        </label>
         <textarea
           id="problem-description"
           value={text}
@@ -91,7 +118,9 @@ export default function AiIntakePage() {
           placeholder="For example: bathroom ka tap leak ho raha hai…"
           className="w-full resize-y rounded-2xl border border-border bg-card p-4 text-base leading-6 outline-none transition focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
         />
-        <div className="mt-1 text-right text-xs text-muted-foreground">{text.length}/600</div>
+        <div className="mt-1 text-right text-xs text-muted-foreground">
+          {text.length}/600
+        </div>
         <div className="mt-3 flex flex-wrap gap-2">
           {EXAMPLES.map((example) => (
             <button
@@ -104,17 +133,29 @@ export default function AiIntakePage() {
             </button>
           ))}
         </div>
-        <Button type="submit" disabled={text.trim().length < 3 || loading} className="mt-5 w-full sm:w-auto">
-          {loading ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
+        <Button
+          type="submit"
+          disabled={text.trim().length < 3 || loading}
+          className="mt-5 w-full sm:w-auto"
+        >
+          {loading ? (
+            <Loader2 className="size-4 animate-spin" />
+          ) : (
+            <Sparkles className="size-4" />
+          )}
           {loading ? 'Understanding…' : 'Help me find the right pro'}
         </Button>
         <p className="mt-3 text-center text-xs text-muted-foreground sm:text-left">
-          Your description is used to suggest a service; it isn’t saved as an AI chat.
+          Your description is used to suggest a service; it isn’t saved as an AI
+          chat.
         </p>
       </form>
 
       {error && (
-        <p role="alert" className="mt-5 rounded-xl border border-destructive/20 bg-destructive/5 p-4 text-sm text-destructive">
+        <p
+          role="alert"
+          className="mt-5 rounded-xl border border-destructive/20 bg-destructive/5 p-4 text-sm text-destructive"
+        >
           {error}
         </p>
       )}
@@ -132,7 +173,9 @@ export default function AiIntakePage() {
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="rounded-lg bg-muted/60 p-3">
-              <p className="text-xs font-medium text-muted-foreground">You described</p>
+              <p className="text-xs font-medium text-muted-foreground">
+                You described
+              </p>
               <p className="mt-1 text-sm">{text}</p>
             </div>
             {result.profession ? (
@@ -142,22 +185,30 @@ export default function AiIntakePage() {
               </div>
             ) : (
               <p className="text-sm text-muted-foreground">
-                I’m not sure which service fits yet. Add a little detail or browse services.
+                I’m not sure which service fits yet. Add a little detail or
+                browse services.
               </p>
             )}
             {result.urgency !== 'NORMAL' && (
-              <div className={`flex gap-3 rounded-xl p-4 text-sm ${
-                result.urgency === 'EMERGENCY'
-                  ? 'bg-destructive/10 text-destructive'
-                  : 'bg-amber-50 text-amber-900'
-              }`}>
-                {result.urgency === 'EMERGENCY' && <ShieldAlert className="mt-0.5 size-5 shrink-0" />}
+              <div
+                className={`flex gap-3 rounded-xl p-4 text-sm ${
+                  result.urgency === 'EMERGENCY'
+                    ? 'bg-destructive/10 text-destructive'
+                    : 'bg-amber-50 text-amber-900'
+                }`}
+              >
+                {result.urgency === 'EMERGENCY' && (
+                  <ShieldAlert className="mt-0.5 size-5 shrink-0" />
+                )}
                 <p>
                   {result.safetyMessage ||
                     'This may need prompt attention. Confirm availability and timing directly with the professional.'}
                 </p>
                 {result.urgency === 'EMERGENCY' && (
-                  <a href="tel:112" className="shrink-0 font-semibold underline">
+                  <a
+                    href="tel:112"
+                    className="shrink-0 font-semibold underline"
+                  >
                     Call 112
                   </a>
                 )}
@@ -180,38 +231,62 @@ export default function AiIntakePage() {
               </div>
             )}
             {result.questions.map((question) => (
-              <p key={question} className="text-sm text-muted-foreground">{question}</p>
+              <p key={question} className="text-sm text-muted-foreground">
+                {question}
+              </p>
             ))}
             <div className="flex flex-col flex-wrap gap-3 pt-1 sm:flex-row">
               <Button asChild className="flex-1">
                 <Link
-                  href={result.profession
-                    ? `/workers?profession=${encodeURIComponent(result.profession.slug)}`
-                    : '/workers'}
+                  href={
+                    result.profession
+                      ? `/workers?profession=${encodeURIComponent(
+                          result.profession.slug,
+                        )}`
+                      : '/workers'
+                  }
                   onClick={() => {
                     try {
-                      sessionStorage.setItem('mistripe:ai-job-draft', result.summary);
+                      sessionStorage.setItem(
+                        'mistripe:ai-job-draft',
+                        result.summary,
+                      );
                       if (result.jobSpec) {
-                        sessionStorage.setItem('mistripe:ai-job-spec', JSON.stringify(result.jobSpec));
+                        sessionStorage.setItem(
+                          'mistripe:ai-job-spec',
+                          JSON.stringify(result.jobSpec),
+                        );
                       }
                     } catch {
                       // Search and booking still work if browser storage is unavailable.
                     }
                   }}
                 >
-                  {result.profession ? `See ${result.profession.name}s` : 'Browse all services'}
+                  {result.profession
+                    ? `See ${result.profession.name}s`
+                    : 'Browse all services'}
                   <ArrowRight className="size-4" />
                 </Link>
               </Button>
               {result.profession && (
                 <Button asChild variant="secondary" className="flex-1">
                   <Link
-                    href={`/requests/new?profession=${encodeURIComponent(result.profession.id)}&professionName=${encodeURIComponent(result.profession.name)}`}
+                    href={`/requests/new?profession=${encodeURIComponent(
+                      result.profession.id,
+                    )}&professionName=${encodeURIComponent(
+                      result.profession.name,
+                    )}`}
                     onClick={() => {
                       try {
-                        sessionStorage.setItem('mistripe:ai-job-draft', result.summary);
+                        sessionStorage.setItem(
+                          'mistripe:ai-job-draft',
+                          result.summary,
+                        );
                         if (result.jobSpec) {
-                          sessionStorage.setItem('mistripe:ai-job-spec', JSON.stringify(result.jobSpec));
+                          sessionStorage.setItem(
+                            'mistripe:ai-job-spec',
+                            JSON.stringify(result.jobSpec),
+                          );
                         }
                       } catch {
                         // Ignore storage failures.
@@ -222,7 +297,11 @@ export default function AiIntakePage() {
                   </Link>
                 </Button>
               )}
-              <Button type="button" variant="outline" onClick={() => setResult(null)}>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setResult(null)}
+              >
                 Edit description
               </Button>
               {result.profession && (
@@ -231,9 +310,15 @@ export default function AiIntakePage() {
                     href="/workers"
                     onClick={() => {
                       try {
-                        sessionStorage.setItem('mistripe:ai-job-draft', result.summary);
+                        sessionStorage.setItem(
+                          'mistripe:ai-job-draft',
+                          result.summary,
+                        );
                         if (result.jobSpec) {
-                          sessionStorage.setItem('mistripe:ai-job-spec', JSON.stringify(result.jobSpec));
+                          sessionStorage.setItem(
+                            'mistripe:ai-job-spec',
+                            JSON.stringify(result.jobSpec),
+                          );
                         }
                       } catch {
                         // Browse is still available without session storage.
@@ -246,7 +331,8 @@ export default function AiIntakePage() {
               )}
             </div>
             <p className="text-xs text-muted-foreground">
-              This is a suggestion, not a diagnosis. Review the professional’s details and confirm the job scope together.
+              This is a suggestion, not a diagnosis. Review the professional’s
+              details and confirm the job scope together.
             </p>
           </CardContent>
         </Card>
