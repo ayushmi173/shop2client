@@ -32,6 +32,8 @@ import {
   RefreshTokenSchema,
   OAuthExchangeSchema,
   OAuthProviderSchema,
+} from './dto';
+import type {
   SendOtpDto,
   VerifyOtpDto,
   RegisterDto,

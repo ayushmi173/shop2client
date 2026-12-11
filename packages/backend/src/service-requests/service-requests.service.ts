@@ -17,7 +17,7 @@ import {
   UserRole,
   NotificationType,
 } from '@prisma/client';
-import {
+import type {
   CreateServiceRequestDto,
   WorkerActionDto,
   CompleteRequestDto,
@@ -50,7 +50,11 @@ import {
   randomInt,
   timingSafeEqual,
 } from 'crypto';
-import { SafetyIncidentActionDto, SosAlertDto, WorkStageOtpDto } from './dto';
+import type {
+  SafetyIncidentActionDto,
+  SosAlertDto,
+  WorkStageOtpDto,
+} from './dto';
 import { createLogger } from '../common/logger/app-logger';
 import { Trace } from '../common/logger/trace.decorator';
 

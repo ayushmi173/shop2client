@@ -11,11 +11,13 @@ import { PrismaService } from '../prisma';
 import {
   SubscriptionPlanSchema,
   SubscriptionStatusSchema,
+  SUBSCRIPTION_TIER_PRIORITY,
+  DEFAULT_SUBSCRIPTION_PLANS,
+} from './dto/subscription.dto';
+import type {
   CreateOrderResponse,
   VerifyPaymentResponse,
   SubscriptionStatusDto,
-  SUBSCRIPTION_TIER_PRIORITY,
-  DEFAULT_SUBSCRIPTION_PLANS,
 } from './dto/subscription.dto';
 import { UserRole, SubscriptionStatus, SubscriptionTier } from '@prisma/client';
 import { createLogger } from '../common/logger/app-logger';

@@ -2,7 +2,7 @@ import { Injectable, BadRequestException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma';
 import { RedisService } from '../redis';
-import {
+import type {
   SendSmsDto,
   SendWhatsAppDto,
   SendPushDto,

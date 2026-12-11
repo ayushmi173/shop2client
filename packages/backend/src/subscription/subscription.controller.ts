@@ -21,9 +21,8 @@ import {
 } from '@nestjs/swagger';
 import { ConfigService } from '@nestjs/config';
 import { SubscriptionService } from './subscription.service';
-import {
-  CreateOrderSchema,
-  VerifyPaymentSchema,
+import { CreateOrderSchema, VerifyPaymentSchema } from './dto/subscription.dto';
+import type {
   CreateOrderDto,
   VerifyPaymentDto,
   CreateOrderResponse,

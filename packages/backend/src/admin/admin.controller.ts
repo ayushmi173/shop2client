@@ -18,10 +18,8 @@ import {
 } from '@nestjs/swagger';
 import { z } from 'zod';
 import { AdminService } from './admin.service';
-import {
-  WorkerVerificationActionSchema,
-  WorkerVerificationActionDto,
-} from './dto';
+import { WorkerVerificationActionSchema } from './dto';
+import type { WorkerVerificationActionDto } from './dto';
 import { ZodValidate } from '../common/pipes';
 import { Roles } from '../common/decorators';
 import { JwtAuthGuard, RolesGuard } from '../common/guards';

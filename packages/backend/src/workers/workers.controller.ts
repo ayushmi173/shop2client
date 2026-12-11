@@ -26,12 +26,14 @@ import {
   UpdateWorkerDocumentsSchema,
   UpdateAvailabilitySchema,
   AddProfessionSchema,
+  RecordWorkerCallSchema,
+} from './dto';
+import type {
   WorkerSearchDto,
   UpdateWorkerProfileDto,
   UpdateWorkerDocumentsDto,
   UpdateAvailabilityDto,
   AddProfessionDto,
-  RecordWorkerCallSchema,
   RecordWorkerCallDto,
 } from './dto';
 import { ZodValidate } from '../common/pipes';

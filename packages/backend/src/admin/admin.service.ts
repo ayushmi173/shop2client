@@ -13,7 +13,7 @@ import {
   ServicePaymentStatus,
   DisputeStatus,
 } from '@prisma/client';
-import { WorkerVerificationActionDto, PendingWorkerItem } from './dto';
+import type { WorkerVerificationActionDto, PendingWorkerItem } from './dto';
 import { NotificationsService } from '../notifications';
 import { createLogger } from '../common/logger/app-logger';
 import { Trace } from '../common/logger/trace.decorator';

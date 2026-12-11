@@ -14,7 +14,7 @@ import {
   SubscriptionTier,
   ServiceRequestStatus,
 } from '@prisma/client';
-import {
+import type {
   WorkerSearchDto,
   UpdateWorkerProfileDto,
   UpdateWorkerDocumentsDto,
