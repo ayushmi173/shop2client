@@ -13,6 +13,26 @@ import { NotificationProcessor } from './notification.processor';
     BullModule.forRootAsync({
       imports: [ConfigModule],
       useFactory: async (config: ConfigService) => {
+        const redisUrl =
+          config.get<string>('BULLMQ_REDIS_URL') ||
+          config.get<string>('REDIS_URL');
+        if (redisUrl) {
+          const parsed = new URL(redisUrl);
+          return {
+            connection: {
+              host: parsed.hostname,
+              port: Number(parsed.port) || 6379,
+              ...(parsed.username
+                ? { username: decodeURIComponent(parsed.username) }
+                : {}),
+              ...(parsed.password
+                ? { password: decodeURIComponent(parsed.password) }
+                : {}),
+              ...(parsed.protocol === 'rediss:' ? { tls: {} } : {}),
+            },
+          };
+        }
+
         const host =
           config.get<string>('BULLMQ_REDIS_HOST') ||
           config.get<string>('REDIS_HOST', 'localhost');
