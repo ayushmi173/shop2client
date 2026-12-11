@@ -23,7 +23,7 @@ export class NotificationChannelService {
   ) {
     this.smsProvider = this.config.get('SMS_PROVIDER', 'mock');
 
-    if (this.config.get('NODE_ENV') === 'production') {
+    if (!this.isMockAllowed()) {
       const missing: string[] = [];
       if (this.smsProvider === 'mock') missing.push('SMS_PROVIDER');
       if (this.smsProvider === 'msg91' && !this.config.get('MSG91_AUTH_KEY')) {
@@ -53,6 +53,13 @@ export class NotificationChannelService {
         );
       }
     }
+  }
+
+  private isMockAllowed(): boolean {
+    return (
+      this.config.get('NODE_ENV') !== 'production' ||
+      this.config.get('ALLOW_MOCK_NOTIFICATIONS') === 'true'
+    );
   }
 
   // ============================================
@@ -104,7 +111,7 @@ export class NotificationChannelService {
   }
 
   private async sendViaMockSms(dto: SendSmsDto): Promise<ChannelSendResult> {
-    if (this.config.get('NODE_ENV') === 'production') {
+    if (!this.isMockAllowed()) {
       this.logger.error('SMS provider is configured as mock in production');
       return {
         success: false,
@@ -256,7 +263,7 @@ export class NotificationChannelService {
     const phoneNumberId = this.config.get('WHATSAPP_PHONE_NUMBER_ID');
 
     if (!accessToken || !phoneNumberId) {
-      if (this.config.get('NODE_ENV') === 'production') {
+      if (!this.isMockAllowed()) {
         this.logger.error('WhatsApp provider is not configured in production');
         return {
           success: false,
@@ -384,7 +391,7 @@ export class NotificationChannelService {
     const expoAccessToken = this.config.get('EXPO_ACCESS_TOKEN');
 
     if (!expoAccessToken) {
-      if (this.config.get('NODE_ENV') === 'production') {
+      if (!this.isMockAllowed()) {
         this.logger.error('Push provider is not configured in production');
         return {
           success: false,

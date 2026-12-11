@@ -115,11 +115,12 @@ export class OtpService {
       expiresIn: this.otpExpiry * 60,
     };
 
-    // Return OTP in development mode or mock provider for testing
+    // Return OTP in development mode or when mock notifications are explicitly enabled
     if (
-      this.config.get('NODE_ENV') !== 'production' &&
-      (this.config.get('NODE_ENV') === 'development' ||
-        this.config.get('SMS_PROVIDER') === 'mock')
+      this.config.get('ALLOW_MOCK_NOTIFICATIONS') === 'true' ||
+      (this.config.get('NODE_ENV') !== 'production' &&
+        (this.config.get('NODE_ENV') === 'development' ||
+          this.config.get('SMS_PROVIDER') === 'mock'))
     ) {
       response.otp = otp;
       this.logger.debug(`OTP for ${phone} (${channel}): ${otp}`);
