@@ -1,6 +1,7 @@
 import { Queue } from 'bullmq';
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { getBullRedisConnection } from './redis-connection';
 
 export const NOTIFICATION_QUEUE_NAME = 'notification-queue';
 
@@ -57,22 +58,7 @@ export class NotificationQueue implements OnModuleInit, OnModuleDestroy {
   constructor(private readonly config: ConfigService) {}
 
   async onModuleInit() {
-    const host =
-      this.config.get<string>('BULLMQ_REDIS_HOST') ||
-      this.config.get<string>('REDIS_HOST', 'localhost');
-    const port = Number(
-      this.config.get('BULLMQ_REDIS_PORT') ??
-        this.config.get('REDIS_PORT', 6379),
-    );
-    const password =
-      this.config.get<string>('BULLMQ_REDIS_PASSWORD') ||
-      this.config.get<string>('REDIS_PASSWORD');
-
-    const connection = {
-      host,
-      port,
-      ...(password ? { password } : {}),
-    };
+    const connection = getBullRedisConnection(this.config);
 
     this.queue = new Queue(NOTIFICATION_QUEUE_NAME, {
       connection,
