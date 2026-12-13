@@ -18,11 +18,13 @@ jobs:
         uses: Codium-ai/pr-agent@main
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # Use OpenRouter for a free model instead of OpenAI.
-          # Add the secret: OPENAI_API_KEY=sk-or-v1-...
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           OPENAI_API_BASE: https://openrouter.ai/api/v1
           OPENAI_MODEL: deepseek/deepseek-chat-v3-0324:free
-          # Free models may not support reasoning effort; disable it.
           OPENAI_TEMPERATURE: "0.2"
+          # Run on every PR event including commit pushes (synchronize).
+          # PR-Agent skips synchronize by default to prevent spam; this
+          # env var forces it to run so /describe and /review execute on
+          # every new commit pushed to a PR branch.
+          PR_AGENT_SKIP_SYNCHRONIZE: "false"
           PR_AGENT_COMMANDS: /describe /review
