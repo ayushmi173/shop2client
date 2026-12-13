@@ -1,0 +1,30 @@
+
+[config]
+publish_output = true
+publish_output_progress = false
+verbosity_level = 2
+
+[github_app]
+pr_commands = [
+    "/describe",
+    "/review"
+]
+
+[pr_description]
+publish_description_as_comment = false
+generate_ai_title = true
+use_bullet_points = true
+include_file_summary = true
+
+[pr_reviewer]
+require_score_review = true
+require_tests_review = true
+require_estimate_effort_to_review = true
+num_code_suggestions = 5
+enable_review_labels_security = true
+enable_review_labels_effort = true
+
+[pr_code_suggestions]
+num_code_suggestions = 5
+commitable_code_suggestions = false
+]
