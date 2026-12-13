@@ -1,0 +1,28 @@
+name: PR-Agent
+
+on:
+  pull_request:
+    types: [opened, reopened, edited, synchronize]
+  pull_request_review_comment:
+    types: [created]
+
+jobs:
+  pr-agent:
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+      issues: write
+      contents: read
+    steps:
+      - name: PR-Agent
+        uses: Codium-ai/pr-agent@main
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Use OpenRouter for a free model instead of OpenAI.
+          # Add the secret: OPENAI_API_KEY=sk-or-v1-...
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_API_BASE: https://openrouter.ai/api/v1
+          OPENAI_MODEL: deepseek/deepseek-chat-v3-0324:free
+          # Free models may not support reasoning effort; disable it.
+          OPENAI_TEMPERATURE: "0.2"
+          PR_AGENT_COMMANDS: /describe /review
