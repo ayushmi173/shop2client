@@ -15,7 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { useFocusEffect } from 'expo-router';
 import { Card, Badge, Toggle } from '../../src/components/ui';
-import { PageLoader } from '../../src/components/ui/Spinner';
+import { DashboardSkeleton } from '../../src/components/ui/Skeleton';
 import { BrandHeader } from '../../src/components/layout/BrandHeader';
 import { JobRequestCard } from '../../src/components/workers';
 import { useAuthStore } from '../../src/stores/auth';
@@ -128,7 +128,7 @@ export default function DashboardScreen() {
   // Show a loader while the dashboard data is still being fetched so the user
   // never sees a screen full of zeros.
   if (isLoadingDashboard && !dashboardData) {
-    return <PageLoader text="Loading your dashboard…" />;
+    return <DashboardSkeleton />;
   }
 
   const onRefresh = async () => {

@@ -22,10 +22,17 @@ import {
   Input,
 } from '@/components/design/ui';
 import { api, API_BASE_URL } from '@/lib/api';
+import {
+  CountryCodeSelect,
+  formatE164,
+  splitPhoneWithCountry,
+} from '@/components/ui/country-code-select';
+import { initMsg91CustomWidget } from '@/lib/msg91';
 import { FacebookIcon, GoogleIcon } from '@/components/design/social-icons';
 import { useAuthStore } from '@/stores/auth';
 
 type Step = 'phone' | 'otp';
+type AuthMethod = 'otp' | 'password';
 type OAuthProvider = 'google' | 'facebook';
 
 function normalizePhone(value: string) {
@@ -49,14 +56,26 @@ function AuthPageInner() {
   const [mode, setMode] = useState<'login' | 'signup'>(
     searchParams.get('mode') === 'signup' ? 'signup' : 'login',
   );
+  const [authMethod, setAuthMethod] = useState<AuthMethod>('otp');
   const [step, setStep] = useState<Step>('phone');
-  const [phone, setPhone] = useState(() =>
-    phoneFieldValue(searchParams.get('phone')),
-  );
+  const initialPhone = splitPhoneWithCountry(searchParams.get('phone'));
+  const [country, setCountry] = useState(initialPhone.country);
+  const [phone, setPhone] = useState(initialPhone.digits);
+  const [email, setEmail] = useState('');
+  const [identifier, setIdentifier] = useState('');
+  const [password, setPassword] = useState('');
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
   const [otp, setOtp] = useState('');
+  const [otpLength, setOtpLength] = useState(4);
+  const [resendTimer, setResendTimer] = useState(0);
   const [devOtp, setDevOtp] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const msg91WidgetId =
+    process.env.NEXT_PUBLIC_MSG91_WIDGET_ID || '366c6d6f3157363735313536';
+  const msg91TokenAuth = process.env.NEXT_PUBLIC_MSG91_TOKEN_AUTH || '';
+  const useMsg91Custom = Boolean(msg91TokenAuth);
   const [providers, setProviders] = useState<Record<
     OAuthProvider,
     boolean
@@ -102,10 +121,106 @@ function AuthPageInner() {
       .catch(() => {
         // Social sign-in is optional; keep the OTP form usable if this fails.
       });
+    const submitPasswordAuth = async () => {
+      if (loading) return;
+      setError('');
+
+      if (isLogin) {
+        if (!identifier.trim() || !password) {
+          setError('Enter your mobile number or email and password.');
+          return;
+        }
+        setLoading(true);
+        try {
+          const response = await api.post<any>('/api/v1/auth/password/login', {
+            identifier: identifier.trim(),
+            password,
+          });
+          if (response.success && response.data) {
+            justAuthenticated.current = true;
+            setAuth(response.data.user, response.data.tokens);
+            router.push(returnUrl);
+          }
+        } catch (err: any) {
+          setError(
+            err?.error?.message || 'Invalid mobile number/email or password.',
+          );
+        } finally {
+          setLoading(false);
+        }
+        return;
+      }
+
+      const trimmedName = firstName.trim();
+      const trimmedEmail = email.trim();
+      const hasPhone = phone.replace(/\D/g, '').length >= 7;
+      const normalized = hasPhone
+        ? formatE164(country.dial, phone)
+        : undefined;
+
+      if (trimmedName.length < 2) {
+        setError('First name must be at least 2 characters.');
+        return;
+      }
+      if (normalized && !/^\+[1-9]\d{6,14}$/.test(normalized)) {
+        setError('Enter a valid mobile number, e.g. +91 98765 43210.');
+        return;
+      }
+      if (!normalized && !trimmedEmail) {
+        setError('Provide at least a mobile number or email address.');
+        return;
+      }
+      if (password.length < 6) {
+        setError('Password must be at least 6 characters.');
+        return;
+      }
+
+      setLoading(true);
+      try {
+        const response = await api.post<any>('/api/v1/auth/password/signup', {
+          firstName: trimmedName,
+          lastName: lastName.trim() || undefined,
+          phone: normalized,
+          email: trimmedEmail || undefined,
+          password,
+        });
+        if (response.success && response.data) {
+          justAuthenticated.current = true;
+          setAuth(response.data.user, response.data.tokens);
+          router.push(returnUrl);
+        }
+      } catch (err: any) {
+        setError(
+          err?.error?.message || 'Could not create account. Please try again.',
+        );
+      } finally {
+        setLoading(false);
+      }
+    };
+
     return () => {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (!useMsg91Custom) return;
+    initMsg91CustomWidget({
+      widgetId: msg91WidgetId,
+      tokenAuth: msg91TokenAuth,
+      captchaRenderId: 'msg91-captcha',
+    }).catch(() => {
+      // Errors are surfaced if user triggers OTP send before script is ready.
+    });
+  }, [msg91TokenAuth, msg91WidgetId, useMsg91Custom]);
+
+  useEffect(() => {
+    if (resendTimer <= 0) return;
+    const id = setInterval(() => {
+      setResendTimer((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(id);
+  }, [resendTimer]);
 
   const startOAuth = (provider: OAuthProvider) => {
     setError('');
@@ -130,29 +245,104 @@ function AuthPageInner() {
     // may not be the one the backend treats as latest.
     if (loading) return;
     setError('');
-    const normalized = normalizePhone(phone);
+    const normalized = formatE164(country.dial, phone);
     if (!/^\+[1-9]\d{6,14}$/.test(normalized)) {
-      setError('Enter a valid mobile number, e.g. +91 98765 43210.');
+      setError('Enter a valid mobile number.');
       return;
     }
 
     setLoading(true);
     try {
-      const response = await api.post<{ expiresIn: number; otp?: string }>(
-        '/api/v1/auth/otp/send',
-        {
-          phone: normalized,
-        },
-      );
-      if (response.success) {
+      if (useMsg91Custom) {
+        await initMsg91CustomWidget({
+          widgetId: msg91WidgetId,
+          tokenAuth: msg91TokenAuth,
+          captchaRenderId: 'msg91-captcha',
+        });
+        const identifierNoPlus = normalized.replace(/\D/g, '');
+        await new Promise<void>((resolve, reject) => {
+          if (typeof window.sendOtp !== 'function') {
+            reject(new Error('MSG91 OTP widget is not ready yet.'));
+            return;
+          }
+          window.sendOtp(
+            identifierNoPlus,
+            () => resolve(),
+            (err: any) =>
+              reject(
+                new Error(
+                  err?.message || 'Could not send the code. Please try again.',
+                ),
+              ),
+          );
+        });
+        const widgetData = window.getWidgetData?.();
+        const detectedLen = Number(
+          widgetData?.otpLength || widgetData?.otp_length || 4,
+        );
+        if (detectedLen >= 4 && detectedLen <= 8) {
+          setOtpLength(detectedLen);
+        }
         setPhone(normalized);
+        setOtp('');
         setStep('otp');
-        if (response.data?.otp) setDevOtp(response.data.otp);
+        setResendTimer(30);
+      } else {
+        const response = await api.post<{ expiresIn: number; otp?: string }>(
+          '/api/v1/auth/otp/send',
+          {
+            phone: normalized,
+            mode,
+          },
+        );
+        if (response.success) {
+          setOtpLength(6);
+          setPhone(normalized);
+          setStep('otp');
+          setResendTimer(30);
+          if (response.data?.otp) setDevOtp(response.data.otp);
+        }
       }
     } catch (err: any) {
       setError(
-        err?.error?.message || 'Could not send the code. Please try again.',
+        err?.message ||
+          err?.error?.message ||
+          'Could not send the code. Please try again.',
       );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const resendOtp = async () => {
+    if (loading || resendTimer > 0) return;
+    if (!useMsg91Custom) {
+      await sendOtp();
+      return;
+    }
+    setError('');
+    setLoading(true);
+    try {
+      await new Promise<void>((resolve, reject) => {
+        if (typeof window.retryOtp !== 'function') {
+          reject(new Error('MSG91 OTP widget is not ready yet.'));
+          return;
+        }
+        window.retryOtp(
+          null,
+          () => resolve(),
+          (err: any) =>
+            reject(
+              new Error(
+                err?.message || 'Could not resend OTP. Please try again.',
+              ),
+            ),
+        );
+      });
+      setOtp('');
+      setResendTimer(30);
+    } catch (err: any) {
+      setError(err?.message || 'Could not resend OTP. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -161,30 +351,146 @@ function AuthPageInner() {
   const verifyOtp = async () => {
     if (loading) return;
     setError('');
-    if (otp.replace(/\D/g, '').length !== 6) {
-      setError('Enter the 6-digit code.');
+    const cleanOtp = otp.replace(/\D/g, '');
+    if (cleanOtp.length !== otpLength) {
+      setError(`Enter the ${otpLength}-digit code.`);
       return;
     }
 
     setLoading(true);
     try {
-      const response = await api.post<any>('/api/v1/auth/otp/verify', {
-        phone,
-        otp: otp.replace(/\D/g, ''),
-      });
+      if (useMsg91Custom) {
+        const msg91Data = await new Promise<any>((resolve, reject) => {
+          if (typeof window.verifyOtp !== 'function') {
+            reject(new Error('MSG91 OTP widget is not ready yet.'));
+            return;
+          }
+          window.verifyOtp(
+            cleanOtp,
+            (data: any) => resolve(data),
+            (err: any) =>
+              reject(
+                new Error(
+                  err?.message ||
+                    'Invalid or expired OTP. Please check the code or resend.',
+                ),
+              ),
+          );
+        });
 
-      if (response.success && response.data) {
-        const { isNewUser, user, tokens } = response.data;
-        justAuthenticated.current = true;
-        setAuth(user, tokens);
-        if (isNewUser) {
-          router.push('/profile/complete');
-        } else {
-          router.push(returnUrl);
+        const accessToken =
+          typeof msg91Data === 'string'
+            ? msg91Data
+            : msg91Data?.message || msg91Data?.accessToken || msg91Data?.token;
+
+        if (!accessToken) {
+          setError('Verification succeeded without an access token.');
+          return;
+        }
+
+        const response = await api.post<any>('/api/v1/auth/otp/msg91/verify', {
+          accessToken,
+          phone,
+        });
+
+        if (response.success && response.data) {
+          const { isNewUser, user, tokens } = response.data;
+          justAuthenticated.current = true;
+          setAuth(user, tokens);
+          router.push(isNewUser ? '/profile/complete' : returnUrl);
+        }
+      } else {
+        const response = await api.post<any>('/api/v1/auth/otp/verify', {
+          phone,
+          otp: cleanOtp,
+        });
+
+        if (response.success && response.data) {
+          const { isNewUser, user, tokens } = response.data;
+          justAuthenticated.current = true;
+          setAuth(user, tokens);
+          router.push(isNewUser ? '/profile/complete' : returnUrl);
         }
       }
     } catch (err: any) {
-      setError(err?.error?.message || 'Invalid or expired code.');
+      setError(
+        err?.message || err?.error?.message || 'Invalid or expired code.',
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const submitPasswordAuth = async () => {
+    if (loading) return;
+    setError('');
+
+    if (isLogin) {
+      if (!identifier.trim() || !password) {
+        setError('Enter your mobile number or email and password.');
+        return;
+      }
+      setLoading(true);
+      try {
+        const response = await api.post<any>('/api/v1/auth/password/login', {
+          identifier: identifier.trim(),
+          password,
+        });
+        if (response.success && response.data) {
+          justAuthenticated.current = true;
+          setAuth(response.data.user, response.data.tokens);
+          router.push(returnUrl);
+        }
+      } catch (err: any) {
+        setError(
+          err?.error?.message || 'Invalid mobile number/email or password.',
+        );
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
+
+    const trimmedName = firstName.trim();
+    const trimmedEmail = email.trim();
+    const hasPhone = phone.replace(/\D/g, '').length >= 7;
+    const normalized = hasPhone ? formatE164(country.dial, phone) : undefined;
+
+    if (trimmedName.length < 2) {
+      setError('First name must be at least 2 characters.');
+      return;
+    }
+    if (normalized && !/^\+[1-9]\d{6,14}$/.test(normalized)) {
+      setError('Enter a valid mobile number, e.g. +91 98765 43210.');
+      return;
+    }
+    if (!normalized && !trimmedEmail) {
+      setError('Provide at least a mobile number or email address.');
+      return;
+    }
+    if (password.length < 6) {
+      setError('Password must be at least 6 characters.');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const response = await api.post<any>('/api/v1/auth/password/signup', {
+        firstName: trimmedName,
+        lastName: lastName.trim() || undefined,
+        phone: normalized,
+        email: trimmedEmail || undefined,
+        password,
+      });
+      if (response.success && response.data) {
+        justAuthenticated.current = true;
+        setAuth(response.data.user, response.data.tokens);
+        router.push(returnUrl);
+      }
+    } catch (err: any) {
+      setError(
+        err?.error?.message || 'Could not create account. Please try again.',
+      );
     } finally {
       setLoading(false);
     }
@@ -230,7 +536,7 @@ function AuthPageInner() {
       </section>
 
       <section className="flex flex-col items-center gap-4 sm:gap-6">
-        <Card className="w-full max-w-lg rounded-xl border shadow-sm">
+        <Card className="w-full max-w-lg overflow-visible rounded-xl border shadow-sm">
           <CardContent className="flex flex-col gap-5 p-5 sm:gap-6 sm:p-8">
             <div className="flex flex-col gap-2">
               <CardTitle className="text-2xl">
@@ -245,12 +551,43 @@ function AuthPageInner() {
                   ? isLogin
                     ? 'Sign in to your MistriPe account.'
                     : 'Start with your mobile number. We’ll verify it with a one-time code.'
-                  : `Enter the 6-digit code sent to ${phone}.`}
+                  : `Enter the ${otpLength}-digit code sent to ${phone}.`}
               </CardDescription>
             </div>
 
             {step === 'phone' ? (
               <div className="flex flex-col gap-5">
+                <div className="grid grid-cols-2 rounded-lg bg-muted p-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthMethod('otp');
+                      setError('');
+                    }}
+                    className={`rounded-md py-2 text-sm font-medium transition ${
+                      authMethod === 'otp'
+                        ? 'bg-background text-foreground shadow-sm'
+                        : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    OTP
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthMethod('password');
+                      setError('');
+                    }}
+                    className={`rounded-md py-2 text-sm font-medium transition ${
+                      authMethod === 'password'
+                        ? 'bg-background text-foreground shadow-sm'
+                        : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    Password
+                  </button>
+                </div>
+
                 {(providers?.google || providers?.facebook) && (
                   <div className="flex flex-col gap-3">
                     {providers?.google && (
@@ -295,41 +632,191 @@ function AuthPageInner() {
                   </div>
                 )}
 
-                <Field>
-                  <FieldLabel htmlFor="phone">Mobile number</FieldLabel>
-                  <Input
-                    id="phone"
-                    type="tel"
-                    value={phone}
-                    onChange={(event) => setPhone(event.target.value)}
-                    onKeyDown={(event) => event.key === 'Enter' && sendOtp()}
-                    placeholder="+91 98765 43210"
-                    className="h-11"
-                    autoComplete="tel"
-                  />
-                  <FieldDescription>
-                    We’ll send a one-time code to verify it’s you.
-                  </FieldDescription>
-                </Field>
+                {authMethod === 'otp' ? (
+                  <>
+                    <Field>
+                      <FieldLabel htmlFor="phone">Mobile number</FieldLabel>
+                      <div className="flex items-center gap-2">
+                        <CountryCodeSelect
+                          value={country}
+                          onChange={setCountry}
+                          disabled={loading}
+                        />
+                        <Input
+                          id="phone"
+                          type="tel"
+                          value={phone}
+                          onChange={(event) =>
+                            setPhone(event.target.value.replace(/\D/g, ''))
+                          }
+                          onKeyDown={(event) =>
+                            event.key === 'Enter' && sendOtp()
+                          }
+                          placeholder="98765 43210"
+                          className="h-11 flex-1"
+                          autoComplete="tel-national"
+                        />
+                      </div>
+                      <FieldDescription>
+                        We’ll send a one-time code to verify it’s you.
+                      </FieldDescription>
+                    </Field>
 
-                {error && <Alert variant="destructive">{error}</Alert>}
+                    {error && <Alert variant="destructive">{error}</Alert>}
 
-                <Button
-                  className="h-11 w-full font-semibold"
-                  onClick={sendOtp}
-                  disabled={loading}
-                >
-                  {loading ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    'Continue with OTP'
-                  )}
-                </Button>
+                    <Button
+                      className="h-11 w-full font-semibold"
+                      onClick={sendOtp}
+                      disabled={loading}
+                    >
+                      {loading ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        'Continue with OTP'
+                      )}
+                    </Button>
+                    <div id="msg91-captcha" />
 
-                <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
-                  <LockKeyhole className="h-4 w-4" />
-                  Password-free and secure.
-                </div>
+                    <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
+                      <LockKeyhole className="h-4 w-4" />
+                      Password-free and secure.
+                    </div>
+                  </>
+                ) : (
+                  <div className="flex flex-col gap-4">
+                    {!isLogin && (
+                      <div className="grid grid-cols-2 gap-3">
+                        <Field>
+                          <FieldLabel htmlFor="firstName">
+                            First name
+                          </FieldLabel>
+                          <Input
+                            id="firstName"
+                            value={firstName}
+                            onChange={(event) =>
+                              setFirstName(event.target.value)
+                            }
+                            placeholder="Aarav"
+                            className="h-11"
+                            autoComplete="given-name"
+                          />
+                        </Field>
+                        <Field>
+                          <FieldLabel htmlFor="lastName">Last name</FieldLabel>
+                          <Input
+                            id="lastName"
+                            value={lastName}
+                            onChange={(event) =>
+                              setLastName(event.target.value)
+                            }
+                            placeholder="Sharma"
+                            className="h-11"
+                            autoComplete="family-name"
+                          />
+                        </Field>
+                      </div>
+                    )}
+
+                    {isLogin ? (
+                      <Field>
+                        <FieldLabel htmlFor="identifier">
+                          Mobile number or Email
+                        </FieldLabel>
+                        <Input
+                          id="identifier"
+                          value={identifier}
+                          onChange={(event) =>
+                            setIdentifier(event.target.value)
+                          }
+                          onKeyDown={(event) =>
+                            event.key === 'Enter' && submitPasswordAuth()
+                          }
+                          placeholder="+91 98765 43210 or you@example.com"
+                          className="h-11"
+                          autoComplete="username"
+                        />
+                      </Field>
+                    ) : (
+                      <>
+                        <Field>
+                          <FieldLabel htmlFor="signupPhone">
+                            Mobile number
+                          </FieldLabel>
+                          <div className="flex items-center gap-2">
+                            <CountryCodeSelect
+                              value={country}
+                              onChange={setCountry}
+                              disabled={loading}
+                            />
+                            <Input
+                              id="signupPhone"
+                              type="tel"
+                              value={phone}
+                              onChange={(event) =>
+                                setPhone(event.target.value.replace(/\D/g, ''))
+                              }
+                              placeholder="98765 43210"
+                              className="h-11 flex-1"
+                              autoComplete="tel-national"
+                            />
+                          </div>
+                        </Field>
+                        <Field>
+                          <FieldLabel htmlFor="signupEmail">
+                            Email (optional if mobile entered)
+                          </FieldLabel>
+                          <Input
+                            id="signupEmail"
+                            type="email"
+                            value={email}
+                            onChange={(event) => setEmail(event.target.value)}
+                            placeholder="you@example.com"
+                            className="h-11"
+                            autoComplete="email"
+                          />
+                        </Field>
+                      </>
+                    )}
+
+                    <Field>
+                      <FieldLabel htmlFor="password">Password</FieldLabel>
+                      <Input
+                        id="password"
+                        type="password"
+                        value={password}
+                        onChange={(event) => setPassword(event.target.value)}
+                        onKeyDown={(event) =>
+                          event.key === 'Enter' && submitPasswordAuth()
+                        }
+                        placeholder={
+                          isLogin
+                            ? 'Enter your password'
+                            : 'At least 6 characters'
+                        }
+                        className="h-11"
+                        autoComplete={
+                          isLogin ? 'current-password' : 'new-password'
+                        }
+                      />
+                    </Field>
+
+                    {error && <Alert variant="destructive">{error}</Alert>}
+
+                    <Button
+                      className="h-11 w-full font-semibold"
+                      onClick={submitPasswordAuth}
+                      disabled={loading}
+                    >
+                      {loading ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : isLogin ? (
+                        'Sign in with Password'
+                      ) : (
+                        'Create Account'
+                      )}
+                    </Button>
+                  </div>
+                )}
               </div>
             ) : (
               <div className="flex flex-col gap-5">
@@ -339,11 +826,11 @@ function AuthPageInner() {
                     id="otp"
                     inputMode="numeric"
                     autoComplete="one-time-code"
-                    maxLength={6}
+                    maxLength={otpLength}
                     value={otp}
                     onChange={(event) => setOtp(event.target.value)}
                     onKeyDown={(event) => event.key === 'Enter' && verifyOtp()}
-                    placeholder="246810"
+                    placeholder={otpLength === 4 ? '1234' : '246810'}
                     className="h-11 text-center text-lg tracking-[0.4em]"
                   />
                   <FieldDescription>
@@ -378,10 +865,12 @@ function AuthPageInner() {
                 <Button
                   variant="link"
                   className="self-start px-0"
-                  onClick={sendOtp}
-                  disabled={loading}
+                  onClick={resendOtp}
+                  disabled={loading || resendTimer > 0}
                 >
-                  Resend code
+                  {resendTimer > 0
+                    ? `Resend code in ${resendTimer}s`
+                    : 'Resend code'}
                 </Button>
                 <Button
                   variant="ghost"

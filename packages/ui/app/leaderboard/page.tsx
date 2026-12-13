@@ -13,6 +13,7 @@ import {
   Users,
 } from 'lucide-react';
 import { VerifiedBadge } from '@/components/design/verified-badge';
+import { LeaderboardSkeleton } from '@/components/ui/skeletons';
 import { api } from '@/lib/api';
 import {
   Button,
@@ -207,7 +208,7 @@ export default function LeaderboardPage() {
   }, []);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setCityFilter(city.trim()), 300);
+    const timer = window.setTimeout(() => setCityFilter(city.trim()), 500);
     return () => window.clearTimeout(timer);
   }, [city]);
 
@@ -347,13 +348,8 @@ export default function LeaderboardPage() {
         </p>
       )}
       {loading ? (
-        <div className="mt-8 space-y-3" aria-label="Loading leaderboard">
-          {[1, 2, 3].map((item) => (
-            <div
-              key={item}
-              className="h-24 animate-pulse rounded-2xl bg-muted"
-            />
-          ))}
+        <div className="mt-8">
+          <LeaderboardSkeleton />
         </div>
       ) : data?.entries.length ? (
         <div className="mt-7">

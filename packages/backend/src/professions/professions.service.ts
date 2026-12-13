@@ -14,7 +14,7 @@ export class ProfessionsService {
   /**
    * Get all active professions
    */
-  @Trace()
+  @Trace('Listing every profession')
   async getAllProfessions() {
     const cacheKey = 'professions:all';
 
@@ -68,7 +68,7 @@ export class ProfessionsService {
   /**
    * Get professions grouped by category
    */
-  @Trace()
+  @Trace('Grouping the professions by category')
   async getProfessionsByCategory() {
     const professions = await this.getAllProfessions();
 
@@ -87,7 +87,7 @@ export class ProfessionsService {
   /**
    * Get profession by slug
    */
-  @Trace()
+  @Trace('Getting a profession by its slug')
   async getProfessionBySlug(slug: string) {
     const profession = await this.prisma.profession.findUnique({
       where: { slug },
@@ -114,7 +114,7 @@ export class ProfessionsService {
   /**
    * Get popular professions (most workers)
    */
-  @Trace()
+  @Trace('Listing the most popular professions')
   async getPopularProfessions(limit = 10) {
     const cacheKey = `professions:popular:${limit}`;
 

@@ -13,7 +13,7 @@ export class PushTokenService {
 
   constructor(private readonly prisma: PrismaService) {}
 
-  @Trace()
+  @Trace('Saving the push token of a device')
   async register(userId: string, token: string, platform: string) {
     // Upsert by unique token so a different user logging in on the same device
     // re-associates the token cleanly instead of hitting a P2002 unique violation.
@@ -28,7 +28,7 @@ export class PushTokenService {
     return record;
   }
 
-  @Trace()
+  @Trace('Revoking the push token of a device')
   async revoke(id: string, userId: string) {
     const existing = await this.prisma.pushToken.findUnique({
       where: { id },
@@ -49,7 +49,7 @@ export class PushTokenService {
     return revoked;
   }
 
-  @Trace()
+  @Trace('Listing the active push tokens')
   async getActiveTokens() {
     return this.prisma.pushToken.findMany({
       where: { isActive: true },

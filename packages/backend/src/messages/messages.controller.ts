@@ -1,12 +1,4 @@
-import {
-  Body,
-  Controller,
-  Get,
-  Param,
-  Post,
-  Query,
-  UseGuards,
-} from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiOperation,
@@ -15,13 +7,11 @@ import {
 } from '@nestjs/swagger';
 import { User } from '@prisma/client';
 import { MessagesService } from './messages.service';
-import { JwtAuthGuard } from '../common/guards';
 import { CurrentUser } from '../common/decorators';
 
 @ApiTags('messages')
 @ApiBearerAuth()
 @Controller('api/v1/messages')
-@UseGuards(JwtAuthGuard)
 export class MessagesController {
   constructor(private readonly messagesService: MessagesService) {}
 

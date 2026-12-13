@@ -27,7 +27,7 @@ export class NotificationsService {
    * Persist a notification. Never throws: a notification failure must not roll
    * back or fail the business action that triggered it.
    */
-  @Trace()
+  @Trace('Saving a notification for the user')
   async notify(input: CreateNotificationInput) {
     try {
       const notification = await this.prisma.notification.create({
@@ -54,7 +54,7 @@ export class NotificationsService {
     }
   }
 
-  @Trace()
+  @Trace('Listing the notifications of the user')
   async list(userId: string, page = 1, limit = 20, unreadOnly = false) {
     const where: Prisma.NotificationWhereInput = {
       userId,
@@ -72,13 +72,17 @@ export class NotificationsService {
       this.prisma.notification.count({ where: { userId, isRead: false } }),
     ]);
 
+    this.logger.debug(
+      `Found ${items.length} of ${total} notifications for user ${userId} (page ${page}, limit ${limit}, unreadOnly ${unreadOnly}, ${unread} unread)`,
+    );
+
     return {
       ...createPaginatedResponse(items, page, limit, total),
       unreadCount: unread,
     };
   }
 
-  @Trace()
+  @Trace('Counting the unread notifications of the user')
   async unreadCount(userId: string) {
     const count = await this.prisma.notification.count({
       where: { userId, isRead: false },
@@ -87,7 +91,7 @@ export class NotificationsService {
     return { count };
   }
 
-  @Trace()
+  @Trace('Marking one notification as read')
   async markRead(userId: string, id: string) {
     const result = await this.prisma.notification.updateMany({
       where: { id, userId },
@@ -98,12 +102,10 @@ export class NotificationsService {
       throw new NotFoundException('Notification not found');
     }
 
-    this.logger.debug(`Notification ${id} marked read by user ${userId}`);
-
     return { success: true };
   }
 
-  @Trace()
+  @Trace('Marking all notifications of the user as read')
   async markAllRead(userId: string) {
     const result = await this.prisma.notification.updateMany({
       where: { userId, isRead: false },

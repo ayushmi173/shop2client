@@ -8,6 +8,7 @@ import {
   ActivityIndicator,
   Alert,
   Linking,
+  Share,
 } from 'react-native';
 import { useLocalSearchParams, router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -19,10 +20,12 @@ import {
   Badge,
   Rating,
   Button,
+  ShimmerProfile,
   VerifiedBadge,
 } from '../../src/components/ui';
 import { useWorkerStore } from '../../src/stores/worker';
 import { useAuthStore } from '../../src/stores/auth';
+import { triggerHaptic } from '../../src/lib/haptics';
 import { api } from '../../src/lib/api';
 import { colors } from '../../src/theme/colors';
 import {
@@ -99,23 +102,27 @@ export default function WorkerDetailScreen() {
     const targetId = selectedWorker?.userId ?? selectedWorker?.id;
     if (!targetId) return;
 
+    const previous = isFavorite;
+    setIsFavorite(!previous);
+    triggerHaptic('light');
+
     try {
-      if (isFavorite) {
+      if (previous) {
         await api.delete(`/favorites/${targetId}`);
       } else {
         await api.post('/favorites', { workerId: targetId });
       }
-      setIsFavorite(!isFavorite);
-    } catch (error) {
+    } catch {
+      setIsFavorite(previous);
       Alert.alert('Error', 'Failed to update favorite');
     }
   };
 
   if (isLoadingDetail || !selectedWorker) {
     return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color={colors.primary[600]} />
-      </View>
+      <SafeAreaView style={styles.container} edges={['top']}>
+        <ShimmerProfile />
+      </SafeAreaView>
     );
   }
 
@@ -126,6 +133,20 @@ export default function WorkerDetailScreen() {
     worker.professions.find((p) => p.isPrimary) || worker.professions[0];
   const verified = worker.verificationStatus === 'VERIFIED';
   const rating = worker.averageRating || 0;
+
+  const handleShareProfile = async () => {
+    triggerHaptic('light');
+    try {
+      await Share.share({
+        title: `${fullName} on MistriPe`,
+        message: `Check out ${fullName} (${
+          primaryProfession?.name || 'Local Pro'
+        }) on MistriPe!`,
+      });
+    } catch {
+      // Ignore user cancel
+    }
+  };
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
@@ -145,17 +166,26 @@ export default function WorkerDetailScreen() {
           <Text style={styles.backText}>Search</Text>
         </Pressable>
         <Text style={styles.headerTitle}>Worker profile</Text>
-        <Pressable
-          style={styles.favoriteButton}
-          onPress={handleFavorite}
-          hitSlop={8}
-        >
-          <Ionicons
-            name={isFavorite ? 'heart' : 'heart-outline'}
-            size={22}
-            color={isFavorite ? colors.error[500] : colors.text.secondary}
-          />
-        </Pressable>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <Pressable onPress={() => void handleShareProfile()} hitSlop={8}>
+            <Ionicons
+              name="share-outline"
+              size={21}
+              color={colors.text.secondary}
+            />
+          </Pressable>
+          <Pressable
+            style={styles.favoriteButton}
+            onPress={handleFavorite}
+            hitSlop={8}
+          >
+            <Ionicons
+              name={isFavorite ? 'heart' : 'heart-outline'}
+              size={22}
+              color={isFavorite ? colors.error[500] : colors.text.secondary}
+            />
+          </Pressable>
+        </View>
       </View>
 
       <ScrollView
@@ -178,6 +208,24 @@ export default function WorkerDetailScreen() {
                 </Text>
                 {verified && <VerifiedBadge size={18} />}
               </View>
+              {(worker.completedJobs >= 5 ||
+                (rating >= 4.5 && worker.totalReviews >= 3)) && (
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    flexWrap: 'wrap',
+                    gap: 6,
+                    marginTop: 4,
+                  }}
+                >
+                  {worker.completedJobs >= 5 && (
+                    <Badge label="Repeat-hired" variant="success" />
+                  )}
+                  {rating >= 4.5 && worker.totalReviews >= 3 && (
+                    <Badge label="Top rated" variant="info" />
+                  )}
+                </View>
+              )}
               <Text style={styles.profession}>
                 {primaryProfession?.name || 'Service provider'}
                 {worker.experience
@@ -251,7 +299,7 @@ export default function WorkerDetailScreen() {
         {/* Trust chips */}
         <View style={styles.chipsRow}>
           {rating >= 4.5 && <Badge label="Top rated" variant="neutral" />}
-          {verified && <VerifiedBadge size={16} />}
+          {/* {verified && <VerifiedBadge size={16} />} */}
           {worker.completedJobs >= 10 && (
             <Badge label="On time" variant="neutral" />
           )}

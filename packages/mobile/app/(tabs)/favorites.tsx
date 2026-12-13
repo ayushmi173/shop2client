@@ -17,7 +17,7 @@ import {
   Rating,
   CallButton,
   Button,
-  Spinner,
+  ShimmerList,
   VerifiedBadge,
 } from '../../src/components/ui';
 import { BrandHeader } from '../../src/components/layout/BrandHeader';
@@ -220,9 +220,7 @@ export default function FavoritesScreen() {
           showsVerticalScrollIndicator={false}
           ListEmptyComponent={
             isLoading ? (
-              <View style={styles.loadingEmpty}>
-                <Spinner size="md" text="Loading your favorites…" />
-              </View>
+              <ShimmerList count={3} />
             ) : (
               <Card variant="outlined" style={styles.emptyCard}>
                 <Ionicons

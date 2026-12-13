@@ -57,7 +57,7 @@ export class WorkersService {
   // WORKER DISCOVERY
   // ============================================
 
-  @Trace()
+  @Trace('Recording a call event of a worker')
   async recordCallEvent(workerId: string, dto: RecordWorkerCallDto) {
     const request = await this.prisma.serviceRequest.findFirst({
       where: {
@@ -81,7 +81,7 @@ export class WorkersService {
     });
   }
 
-  @Trace()
+  @Trace('Getting the call statistics of a worker')
   async getCallStats(workerId: string) {
     const since = new Date();
     since.setDate(since.getDate() - 7);
@@ -94,7 +94,7 @@ export class WorkersService {
     return { totalCalls, callsLast7Days };
   }
 
-  @Trace()
+  @Trace('Building the worker leaderboard')
   async getLeaderboard(
     period: LeaderboardPeriod,
     professionSlug?: string,
@@ -254,7 +254,7 @@ export class WorkersService {
   /**
    * Search workers with geo-based filtering
    */
-  @Trace()
+  @Trace('Searching workers that match the filter')
   async searchWorkers(
     dto: WorkerSearchDto,
   ): Promise<PaginatedResponse<WorkerListItem>> {
@@ -541,7 +541,7 @@ export class WorkersService {
   /**
    * Get worker by ID
    */
-  @Trace()
+  @Trace('Getting the profile of a worker')
   async getWorkerById(
     workerId: string,
     includePrivateContact = false,
@@ -655,7 +655,7 @@ export class WorkersService {
    * Return a worker's phone number only for signed-in users so unauthenticated
    * crawlers cannot scrape worker numbers from public pages.
    */
-  @Trace()
+  @Trace('Getting the contact number of a worker')
   async getWorkerContact(workerId: string) {
     const worker = await this.prisma.workerProfile.findFirst({
       where: {
@@ -697,7 +697,7 @@ export class WorkersService {
     }
   }
 
-  @Trace()
+  @Trace('Getting the analytics of a worker')
   async getWorkerAnalytics(userId: string) {
     const profile = await this.prisma.workerProfile.findUnique({
       where: { userId },
@@ -783,7 +783,7 @@ export class WorkersService {
   /**
    * Get worker by user ID
    */
-  @Trace()
+  @Trace('Getting a worker profile by user ID')
   async getWorkerByUserId(
     userId: string,
   ): Promise<WorkerDetail & { leaderboardOptIn: boolean }> {
@@ -806,7 +806,7 @@ export class WorkersService {
   /**
    * Update worker profile
    */
-  @Trace()
+  @Trace('Updating the worker profile')
   async updateProfile(userId: string, dto: UpdateWorkerProfileDto) {
     const worker = await this.prisma.workerProfile.findUnique({
       where: { userId },
@@ -835,7 +835,7 @@ export class WorkersService {
   /**
    * Get the worker's own identity documents (Aadhaar, selfie)
    */
-  @Trace()
+  @Trace('Getting the documents of a worker')
   async getWorkerDocuments(userId: string) {
     const worker = await this.prisma.workerProfile.findUnique({
       where: { userId },
@@ -867,7 +867,7 @@ export class WorkersService {
   /**
    * Update worker identity documents (Aadhaar, selfie)
    */
-  @Trace()
+  @Trace('Updating the documents of a worker')
   async updateWorkerDocuments(userId: string, dto: UpdateWorkerDocumentsDto) {
     const worker = await this.prisma.workerProfile.findUnique({
       where: { userId },
@@ -977,7 +977,7 @@ export class WorkersService {
   /**
    * Update availability slots
    */
-  @Trace()
+  @Trace('Updating the availability of a worker')
   async updateAvailability(userId: string, dto: UpdateAvailabilityDto) {
     const worker = await this.prisma.workerProfile.findUnique({
       where: { userId },
@@ -1016,7 +1016,7 @@ export class WorkersService {
   /**
    * Add profession to worker
    */
-  @Trace()
+  @Trace('Adding a profession to a worker')
   async addProfession(userId: string, dto: AddProfessionDto) {
     const worker = await this.prisma.workerProfile.findUnique({
       where: { userId },
@@ -1083,7 +1083,7 @@ export class WorkersService {
   /**
    * Remove profession from worker
    */
-  @Trace()
+  @Trace('Removing a profession from a worker')
   async removeProfession(userId: string, professionId: string) {
     const worker = await this.prisma.workerProfile.findUnique({
       where: { userId },
@@ -1152,7 +1152,7 @@ export class WorkersService {
   /**
    * Update trust score for a worker
    */
-  @Trace()
+  @Trace('Recomputing the trust score of a worker')
   async updateTrustScore(workerId: string): Promise<number> {
     const worker = await this.prisma.workerProfile.findUnique({
       where: { id: workerId },
@@ -1184,7 +1184,7 @@ export class WorkersService {
    * service-request lifecycle only; ratings are derived from reviews by
    * recomputeRatingAggregates.
    */
-  @Trace()
+  @Trace('Updating the job counters of a worker')
   async updateWorkerStats(workerId: string) {
     const worker = await this.prisma.workerProfile.findUnique({
       where: { id: workerId },
@@ -1211,7 +1211,7 @@ export class WorkersService {
    * reviews that are actually visible. `userId` is the worker's user id, which
    * is what reviews store in `targetId`.
    */
-  @Trace()
+  @Trace('Recomputing the rating of a worker from the reviews')
   async recomputeRatingAggregates(userId: string) {
     const worker = await this.prisma.workerProfile.findUnique({
       where: { userId },
@@ -1252,7 +1252,7 @@ export class WorkersService {
   /**
    * Auto-generate tags for worker based on performance
    */
-  @Trace()
+  @Trace('Regenerating the tags of a worker')
   async updateWorkerTags(workerId: string) {
     const worker = await this.prisma.workerProfile.findUnique({
       where: { id: workerId },

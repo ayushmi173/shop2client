@@ -1,14 +1,22 @@
 'use client';
 
-import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import {
   ArrowRight,
   CheckCircle2,
   X,
   Loader2,
+  Lock,
   MapPin,
   Search,
   SearchX,
@@ -36,19 +44,30 @@ import {
 } from '@/components/design/ui';
 import { MobileTabBar } from '@/components/layout/mobile-tab-bar';
 import {
-  DiscoverWorkerRow,
   FavoriteButton,
-  FeaturedWorkerCard,
+  NearbyWorkerCard,
   ServiceTiles,
 } from '@/components/workers/discover-remix';
-import type { PickedLocation } from '@/components/workers/location-picker';
+import {
+  LocationPicker,
+  type PickedLocation,
+} from '@/components/workers/location-picker';
 import { reverseGeocode } from '@/lib/location-suggestions';
 import { VerifiedBadge } from '@/components/design/verified-badge';
+import {
+  WorkersSearchSkeleton,
+  WorkerListSkeleton,
+} from '@/components/ui/skeletons';
 import { api } from '@/lib/api';
 import { useDebouncedValue } from '@/lib/hooks/use-debounced-value';
+import { useAuthStore } from '@/stores/auth';
 import type { Profession, WorkerListItem } from '@/types';
 
 const PAGE_SIZE = 12;
+/** Guests can browse this many pros before the login gate stops the list. */
+const GUEST_VISIBLE_LIMIT = 20;
+/** Large screens show four columns, so they get more profiles before the gate. */
+const GUEST_VISIBLE_LIMIT_LARGE = 40;
 
 const CITIES = [
   'Mumbai',
@@ -229,59 +248,137 @@ function WorkerCard({ worker }: { worker: WorkerListItem }) {
 }
 
 function WorkersSearchPage() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const initialProfession = searchParams.get('profession') || '';
   const initialCity = searchParams.get('city') || '';
+  const allIndiaSelected = searchParams.get('location') === 'all';
   const initialService = searchParams.get('search') || '';
+  const initialRating = searchParams.get('minRating') || '';
 
   const [serviceQuery, setServiceQuery] = useState(initialService);
-  // Wait for a pause in typing before the search request runs.
-  const debouncedServiceQuery = useDebouncedValue(serviceQuery, 350);
+  // Keep filter controls responsive while coalescing API requests.
+  const debouncedServiceQuery = useDebouncedValue(serviceQuery, 500);
   const [professionSlug, setProfessionSlug] = useState(initialProfession);
+  const debouncedProfessionSlug = useDebouncedValue(professionSlug, 500);
   const [location, setLocation] = useState<PickedLocation>({
     city: initialCity,
     label: initialCity ? `${initialCity}, India` : 'All of India',
   });
-  const [minRating, setMinRating] = useState('');
+  const [locationReady, setLocationReady] = useState(
+    Boolean(initialCity || allIndiaSelected),
+  );
+  const [minRating, setMinRating] = useState(initialRating);
+  const debouncedMinRating = useDebouncedValue(minRating, 500);
+  const debouncedCity = useDebouncedValue(location.city, 500);
   const [isDetectingLocation, setIsDetectingLocation] = useState(false);
+  const [locationPickerOpen, setLocationPickerOpen] = useState(false);
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
+  const locationChoiceMade = useRef(false);
 
-  const updateCity = (nextCity: string) => {
+  const updateUrlParam = useCallback((key: string, value: string) => {
+    if ((searchParams.get(key) ?? '') === value) return;
+    const params = new URLSearchParams(searchParams.toString());
+    if (value) params.set(key, value);
+    else params.delete(key);
+    const query = params.toString();
+    router.replace(`/workers${query ? `?${query}` : ''}`, { scroll: false });
+  }, [router, searchParams]);
+
+  // Keep the shareable URL in sync after typing pauses, not on every keypress.
+  useEffect(() => {
+    updateUrlParam('search', debouncedServiceQuery.trim());
+  }, [debouncedServiceQuery, updateUrlParam]);
+
+  const clearAllFilters = () => {
+    setServiceQuery('');
+    setProfessionSlug('');
+    setMinRating('');
+    locationChoiceMade.current = true;
+    setLocation({ city: '', label: 'All of India' });
+
+    const params = new URLSearchParams(searchParams.toString());
+    ['search', 'profession', 'minRating', 'city'].forEach((key) =>
+      params.delete(key),
+    );
+    params.set('location', 'all');
+    const query = params.toString();
+    router.replace(`/workers${query ? `?${query}` : ''}`, { scroll: false });
+  };
+
+  const updateCity = useCallback((nextCity: string) => {
+    locationChoiceMade.current = true;
     setLocation({
       city: nextCity,
       label: nextCity ? `${nextCity}, India` : 'All of India',
     });
-  };
+    const params = new URLSearchParams(searchParams.toString());
+    if (nextCity) {
+      params.set('city', nextCity);
+      params.delete('location');
+    } else {
+      params.delete('city');
+      // Remember an explicit All of India choice so geolocation does not
+      // silently restore a city after the user clears it.
+      params.set('location', 'all');
+    }
+    const query = params.toString();
+    router.replace(`/workers${query ? `?${query}` : ''}`, { scroll: false });
+  }, [router, searchParams]);
+
+  // Keep the location chip in sync with the URL when returning to this page.
+  useEffect(() => {
+    if (initialCity) {
+      setLocation({ city: initialCity, label: `${initialCity}, India` });
+    } else if (allIndiaSelected) {
+      setLocation({ city: '', label: 'All of India' });
+    }
+  }, [initialCity, allIndiaSelected]);
 
   // Auto-detect user's location on mount via browser geolocation permission
   useEffect(() => {
-    if (initialCity) return; // respect explicit URL city param
-    if (typeof navigator === 'undefined' || !navigator.geolocation) return;
+    if (initialCity || allIndiaSelected) {
+      setLocationReady(true);
+      return;
+    }
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setLocationReady(true);
+      return;
+    }
 
     setIsDetectingLocation(true);
 
     navigator.geolocation.getCurrentPosition(
       async ({ coords }) => {
+        if (locationChoiceMade.current) {
+          setIsDetectingLocation(false);
+          setLocationReady(true);
+          return;
+        }
         try {
           const place = await reverseGeocode(coords.latitude, coords.longitude);
           if (place?.city) {
-            setLocation({
-              city: place.city,
-              label: place.city,
-            });
+            updateCity(place.city);
+          } else {
+            updateCity('');
           }
         } catch {
-          // silently fall back to 'All of India'
+          updateCity('');
         } finally {
           setIsDetectingLocation(false);
+          setLocationReady(true);
         }
       },
       () => {
+        // A dismissed or denied location prompt means stay on All of India
+        // instead of asking again on every visit.
+        if (!locationChoiceMade.current) updateCity('');
         setIsDetectingLocation(false);
+        setLocationReady(true);
       },
       { enableHighAccuracy: false, timeout: 10_000, maximumAge: 300_000 },
     );
-  }, [initialCity]);
+  }, [initialCity, allIndiaSelected, updateCity]);
 
   const { data: professions = [] } = useQuery({
     queryKey: ['professions'],
@@ -303,18 +400,19 @@ function WorkersSearchPage() {
     queryKey: [
       'workers',
       debouncedServiceQuery,
-      professionSlug,
-      location.city,
-      minRating,
+      debouncedProfessionSlug,
+      debouncedCity,
+      debouncedMinRating,
     ],
     initialPageParam: 1,
     queryFn: async ({ pageParam }) => {
       const params = new URLSearchParams();
       if (debouncedServiceQuery.trim())
         params.append('search', debouncedServiceQuery.trim());
-      if (professionSlug) params.append('professionSlug', professionSlug);
-      if (location.city) params.append('city', location.city);
-      if (minRating) params.append('minRating', minRating);
+      if (debouncedProfessionSlug)
+        params.append('professionSlug', debouncedProfessionSlug);
+      if (debouncedCity) params.append('city', debouncedCity);
+      if (debouncedMinRating) params.append('minRating', debouncedMinRating);
       params.append('sortBy', 'trustScore');
       params.append('page', String(pageParam));
       params.append('limit', String(PAGE_SIZE));
@@ -326,10 +424,35 @@ function WorkersSearchPage() {
     },
     getNextPageParam: (lastPage) =>
       lastPage.meta?.hasNextPage ? (lastPage.meta.page ?? 1) + 1 : undefined,
+    enabled: locationReady,
   });
 
   const workers = data?.pages.flatMap((page) => page.workers) ?? [];
   const total = data?.pages[0]?.meta?.totalItems ?? workers.length;
+  const filtersSettled =
+    serviceQuery === debouncedServiceQuery &&
+    professionSlug === debouncedProfessionSlug &&
+    location.city === debouncedCity &&
+    minRating === debouncedMinRating;
+
+  const { isAuthenticated, hydrated } = useAuthStore();
+  const [guestLimit, setGuestLimit] = useState(GUEST_VISIBLE_LIMIT);
+
+  // Large screens show more cards per row, so show more before the gate.
+  useEffect(() => {
+    const media = window.matchMedia('(min-width: 768px)');
+    const sync = () =>
+      setGuestLimit(
+        media.matches ? GUEST_VISIBLE_LIMIT_LARGE : GUEST_VISIBLE_LIMIT,
+      );
+    sync();
+    media.addEventListener('change', sync);
+    return () => media.removeEventListener('change', sync);
+  }, []);
+
+  const guestLocked =
+    hydrated && !isAuthenticated && workers.length >= guestLimit;
+  const visibleWorkers = guestLocked ? workers.slice(0, guestLimit) : workers;
   const ratedWorkers = workers.filter((worker) => worker.averageRating > 0);
   const averageRating = ratedWorkers.length
     ? ratedWorkers.reduce((sum, worker) => sum + worker.averageRating, 0) /
@@ -341,7 +464,7 @@ function WorkersSearchPage() {
   );
   useEffect(() => {
     const target = loadMoreRef.current;
-    if (!target || !hasNextPage || isFetchingNextPage) return;
+    if (!target || !hasNextPage || isFetchingNextPage || guestLocked) return;
 
     const observer = new IntersectionObserver(
       ([entry]) => {
@@ -351,7 +474,7 @@ function WorkersSearchPage() {
     );
     observer.observe(target);
     return () => observer.disconnect();
-  }, [fetchNextPage, hasNextPage, isFetchingNextPage]);
+  }, [fetchNextPage, hasNextPage, isFetchingNextPage, guestLocked]);
   const professionOptions = useMemo(
     () => [
       { value: '', label: 'All services' },
@@ -377,13 +500,17 @@ function WorkersSearchPage() {
     <div className="bg-background text-foreground">
       <main className="mx-auto w-full max-w-7xl px-4 pb-24 sm:px-8 sm:pb-12">
         <section className="pt-6 sm:pt-10">
-          <div className="mb-3 inline-flex max-w-full items-center gap-2 rounded-full border border-border bg-card px-3 py-1.5 text-sm text-muted-foreground">
+          <button
+            type="button"
+            onClick={() => setLocationPickerOpen(true)}
+            className="mb-3 inline-flex max-w-full items-center gap-2 rounded-full border border-border bg-card px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground"
+          >
             <MapPin className="size-4 shrink-0 text-primary" />
             <span className="max-w-[16rem] truncate">{location.label}</span>
             {isDetectingLocation && (
               <span className="size-3 shrink-0 animate-pulse rounded-full bg-primary" />
             )}
-          </div>
+          </button>
           <h1 className="text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">
             Good help is closer than you think.
           </h1>
@@ -420,6 +547,7 @@ function WorkersSearchPage() {
                   value={professionSlug}
                   onChange={(event) => {
                     setProfessionSlug(event.target.value);
+                    updateUrlParam('profession', event.target.value);
                   }}
                   options={professionOptions}
                   className="h-12 min-w-0 rounded-xl pl-2.5 pr-8 text-xs sm:pl-3 sm:pr-9 sm:text-sm"
@@ -448,6 +576,7 @@ function WorkersSearchPage() {
                   value={minRating}
                   onChange={(event) => {
                     setMinRating(event.target.value);
+                    updateUrlParam('minRating', event.target.value);
                   }}
                   options={RATINGS}
                   className="h-12 min-w-0 rounded-xl pl-2.5 pr-8 text-xs sm:pl-3 sm:pr-9 sm:text-sm"
@@ -463,7 +592,10 @@ function WorkersSearchPage() {
               {serviceQuery && (
                 <button
                   type="button"
-                  onClick={() => setServiceQuery('')}
+                  onClick={() => {
+                    setServiceQuery('');
+                    updateUrlParam('search', '');
+                  }}
                   className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary/15"
                 >
                   “{serviceQuery}” <X className="size-3" />
@@ -472,7 +604,10 @@ function WorkersSearchPage() {
               {professionSlug && (
                 <button
                   type="button"
-                  onClick={() => setProfessionSlug('')}
+                  onClick={() => {
+                    setProfessionSlug('');
+                    updateUrlParam('profession', '');
+                  }}
                   className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary/15"
                 >
                   {professions.find((item) => item.slug === professionSlug)
@@ -492,7 +627,10 @@ function WorkersSearchPage() {
               {minRating && (
                 <button
                   type="button"
-                  onClick={() => setMinRating('')}
+                  onClick={() => {
+                    setMinRating('');
+                    updateUrlParam('minRating', '');
+                  }}
                   className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary/15"
                 >
                   <Star className="size-3 fill-current" /> {minRating}+{' '}
@@ -502,10 +640,7 @@ function WorkersSearchPage() {
               <button
                 type="button"
                 onClick={() => {
-                  setServiceQuery('');
-                  setProfessionSlug('');
-                  updateCity('');
-                  setMinRating('');
+                  clearAllFilters();
                 }}
                 className="ml-auto text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
               >
@@ -520,6 +655,7 @@ function WorkersSearchPage() {
           activeSlug={professionSlug}
           onSelect={(slug) => {
             setProfessionSlug(slug);
+            updateUrlParam('profession', slug);
           }}
         />
 
@@ -531,8 +667,13 @@ function WorkersSearchPage() {
                   Trusted around you
                 </h2>
                 <span className="text-xs text-muted-foreground sm:text-sm">
-                  {isLoading
+                  {isLoading || !filtersSettled
                     ? 'Finding pros…'
+                    : guestLocked
+                    ? `${Math.min(
+                        visibleWorkers.length,
+                        GUEST_VISIBLE_LIMIT,
+                      )} of ${total} professionals`
                     : `${total} ${
                         total === 1 ? 'professional' : 'professionals'
                       } found`}
@@ -572,15 +713,11 @@ function WorkersSearchPage() {
                   Try again
                 </Button>
               </div>
-            ) : isLoading ? (
-              <div className="grid gap-5 md:grid-cols-2">
-                {Array.from({ length: 6 }).map((_, index) => (
-                  <div
-                    key={index}
-                    className="h-80 animate-pulse rounded-xl border border-border bg-muted"
-                  />
-                ))}
-              </div>
+            ) : isLoading || !locationReady || !filtersSettled ? (
+              <WorkerListSkeleton
+                count={6}
+                gridClassName="grid grid-cols-2 gap-3 sm:gap-4 lg:gap-5"
+              />
             ) : workers.length === 0 ? (
               <div className="rounded-xl border border-border bg-card p-10 text-center">
                 <SearchX className="mx-auto mb-3 h-6 w-6 text-muted-foreground" />
@@ -592,10 +729,7 @@ function WorkersSearchPage() {
                   variant="outline"
                   className="mt-4"
                   onClick={() => {
-                    setServiceQuery('');
-                    setProfessionSlug('');
-                    updateCity('');
-                    setMinRating('');
+                    clearAllFilters();
                   }}
                 >
                   Clear filters
@@ -603,48 +737,79 @@ function WorkersSearchPage() {
               </div>
             ) : (
               <>
-                <div className="md:hidden">
+                <div className="lg:hidden">
                   <div className="mb-4 flex items-end justify-between gap-3">
                     <div>
                       <h2 className="text-xl font-semibold tracking-tight">
-                        Trusted around you
+                        Top rated near you
                       </h2>
-                      <p className="mt-1 text-sm text-muted-foreground">
-                        Top-rated pros, ready when you are
-                      </p>
                     </div>
                     <Badge variant="outline" className="shrink-0 rounded-full">
-                      {total} nearby
+                      {total} pros
                     </Badge>
                   </div>
 
-                  {workers[0] && <FeaturedWorkerCard worker={workers[0]} />}
-
-                  {workers.length > 1 && (
-                    <div className="mt-6 flex items-center justify-between">
-                      <h3 className="font-semibold">More trusted pros</h3>
-                      <span className="text-xs text-muted-foreground">
-                        {workers.length - 1} nearby
-                      </span>
-                    </div>
-                  )}
-
-                  <div className="mt-3 flex flex-col gap-3">
-                    {workers.slice(1).map((worker) => (
-                      <DiscoverWorkerRow key={worker.id} worker={worker} />
+                  <div className="grid grid-cols-2 gap-3 sm:gap-4">
+                    {visibleWorkers.map((worker, index) => (
+                      <div
+                        key={worker.id}
+                        aria-disabled={index >= GUEST_VISIBLE_LIMIT}
+                        className={
+                          index >= GUEST_VISIBLE_LIMIT
+                            ? 'pointer-events-none select-none opacity-50'
+                            : ''
+                        }
+                      >
+                        <NearbyWorkerCard worker={worker} />
+                      </div>
                     ))}
                   </div>
                 </div>
 
-                <div className="hidden gap-5 md:grid md:grid-cols-2">
-                  {workers.map((worker) => (
-                    <WorkerCard key={worker.id} worker={worker} />
+                <div className="hidden gap-5 lg:grid lg:grid-cols-2">
+                  {visibleWorkers.map((worker, index) => (
+                    <div
+                      key={worker.id}
+                      aria-disabled={index >= GUEST_VISIBLE_LIMIT}
+                      className={
+                        index >= GUEST_VISIBLE_LIMIT
+                          ? 'pointer-events-none select-none opacity-50'
+                          : ''
+                      }
+                    >
+                      <WorkerCard worker={worker} />
+                    </div>
                   ))}
                 </div>
               </>
             )}
 
-            {hasNextPage && (
+            {guestLocked ? (
+              <div className="mt-8 rounded-2xl border border-border bg-card p-6 text-center shadow-sm">
+                <span className="mx-auto flex size-11 items-center justify-center rounded-full bg-primary/10">
+                  <Lock className="size-5 text-primary" />
+                </span>
+                <h3 className="mt-3 text-base font-semibold">
+                  Log in to see all pros
+                </h3>
+                <p className="mx-auto mt-1 max-w-sm text-sm text-muted-foreground">
+                  You have seen {visibleWorkers.length} of {total} pros near
+                  you. Log in to keep browsing.
+                </p>
+                <Link
+                  href="/auth?return=/workers"
+                  className="mx-auto mt-4 block w-full max-w-sm"
+                >
+                  <Button className="h-11 w-full rounded-xl">Log in</Button>
+                </Link>
+                <Link
+                  href="/auth?mode=signup&return=/workers"
+                  className="mt-3 inline-block text-sm font-medium text-primary hover:underline"
+                >
+                  New here? Create an account
+                </Link>
+              </div>
+            ) : hasNextPage ? (
               <div
                 ref={loadMoreRef}
                 className="mt-6 flex min-h-10 items-center justify-center"
@@ -663,7 +828,7 @@ function WorkersSearchPage() {
                   </Button>
                 )}
               </div>
-            )}
+            ) : null}
           </section>
 
           <aside className="hidden flex-col gap-5 xl:flex xl:col-span-3">
@@ -732,6 +897,12 @@ function WorkersSearchPage() {
           </Accordion>
         </section>
 
+        <LocationPicker
+          open={locationPickerOpen}
+          selectedCity={location.city}
+          onSelect={(picked) => updateCity(picked.city)}
+          onClose={() => setLocationPickerOpen(false)}
+        />
         <MobileTabBar className="sm:hidden" />
       </main>
     </div>
@@ -739,18 +910,7 @@ function WorkersSearchPage() {
 }
 
 function Fallback() {
-  return (
-    <div className="mx-auto w-full max-w-7xl px-4 py-10 sm:px-8">
-      <div className="h-9 w-64 animate-pulse rounded bg-muted" />
-      <div className="mt-3 h-5 w-80 animate-pulse rounded bg-muted" />
-      <div className="mt-8 h-40 animate-pulse rounded-xl bg-muted" />
-      <div className="mt-10 grid gap-5 sm:grid-cols-2">
-        {Array.from({ length: 6 }).map((_, index) => (
-          <div key={index} className="h-80 animate-pulse rounded-xl bg-muted" />
-        ))}
-      </div>
-    </div>
-  );
+  return <WorkersSearchSkeleton />;
 }
 
 export default function WorkersPage() {

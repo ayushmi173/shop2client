@@ -228,11 +228,17 @@ export default function WorkerDocumentsPage() {
 
         {error && <Alert variant="destructive">{error}</Alert>}
         {success && (
-          <Alert className="border-emerald-200 bg-emerald-50 text-emerald-800">
-            <span className="flex items-center gap-2">
-              <CheckCircle className="h-4 w-4" /> {success}
-            </span>
-          </Alert>
+          <div className="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-900">
+            <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white">
+              <CheckCircle className="h-5 w-5" />
+            </div>
+            <div className="flex flex-col gap-0.5">
+              <span className="text-sm font-semibold">
+                Submitted for verification
+              </span>
+              <span className="text-xs text-emerald-700">{success}</span>
+            </div>
+          </div>
         )}
 
         <Alert className="border-accent bg-accent text-accent-foreground">
@@ -258,8 +264,8 @@ export default function WorkerDocumentsPage() {
           <CardHeader className="p-0">
             <CardTitle className="text-lg">Aadhaar ID</CardTitle>
             <CardDescription>
-              Your Aadhaar number is masked after review. Save the details once
-              both sides are ready.
+              Your Aadhaar number is masked after review. Changes are saved when
+              you submit for verification.
             </CardDescription>
           </CardHeader>
           <AadhaarUpload
@@ -366,21 +372,29 @@ export default function WorkerDocumentsPage() {
           </span>
         </label>
 
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col items-start gap-2">
           <Button
-            className="h-12 w-full"
+            className={cn(
+              'h-10 w-full px-6 sm:w-auto sm:min-w-[220px]',
+              success && 'bg-emerald-600 hover:bg-emerald-700 text-white',
+            )}
             onClick={handleSubmit}
             disabled={!canSubmit || submitLoading}
           >
             {submitLoading ? (
               <Loader2 className="h-4 w-4 animate-spin" />
+            ) : success ? (
+              <span className="flex items-center gap-2">
+                <CheckCircle className="h-4 w-4" />
+                Submitted for verification
+              </span>
             ) : (
               'Submit for verification'
             )}
           </Button>
-          <p className={cn('text-center text-sm text-muted-foreground')}>
-            Upload your selfie, both Aadhaar sides, and save the Aadhaar details
-            to continue.
+          <p className="text-xs text-muted-foreground">
+            Upload your selfie and Aadhaar front side to submit for
+            verification.
           </p>
         </div>
       </div>

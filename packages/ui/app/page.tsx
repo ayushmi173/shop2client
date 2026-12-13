@@ -320,9 +320,15 @@ export default function HomePage() {
           <Link href="/how-it-works" className="hover:text-primary">
             How it works
           </Link>
-          <Link href="/become-a-pro" className="hover:text-primary">
-            Become a pro
-          </Link>
+          {user?.role === 'WORKER' ? (
+            <Link href="/worker/dashboard" className="hover:text-primary">
+              Worker dashboard
+            </Link>
+          ) : (
+            <Link href="/become-a-pro" className="hover:text-primary">
+              Become a pro
+            </Link>
+          )}
           <Link href="/support" className="hover:text-primary">
             Support
           </Link>
@@ -521,22 +527,33 @@ export default function HomePage() {
         </section>
 
         <section className="mt-12 grid gap-5 md:grid-cols-3">
-          {cards.map((card) => (
-            <Card
-              key={card.title}
-              className="flex h-full flex-col transition-colors hover:border-primary/40 hover:shadow-sm"
-            >
-              <CardHeader className="gap-3">
-                <CardTitle className="text-xl">{card.title}</CardTitle>
-                <CardDescription>{card.description}</CardDescription>
-              </CardHeader>
-              <CardContent className="mt-auto">
-                <Button asChild variant="outline" className="hover:bg-accent">
-                  <Link href={card.href}>{card.cta}</Link>
-                </Button>
-              </CardContent>
-            </Card>
-          ))}
+          {cards.map((card) => {
+            const isProCard =
+              card.href === '/become-a-pro' && user?.role === 'WORKER';
+            const resolvedHref = isProCard ? '/worker/dashboard' : card.href;
+            const resolvedTitle = isProCard ? 'Worker dashboard' : card.title;
+            const resolvedDescription = isProCard
+              ? 'Manage your incoming requests, quotes, and availability.'
+              : card.description;
+            const resolvedCta = isProCard ? 'Open dashboard' : card.cta;
+
+            return (
+              <Card
+                key={card.title}
+                className="flex h-full flex-col transition-colors hover:border-primary/40 hover:shadow-sm"
+              >
+                <CardHeader className="gap-3">
+                  <CardTitle className="text-xl">{resolvedTitle}</CardTitle>
+                  <CardDescription>{resolvedDescription}</CardDescription>
+                </CardHeader>
+                <CardContent className="mt-auto">
+                  <Button asChild variant="outline" className="hover:bg-accent">
+                    <Link href={resolvedHref}>{resolvedCta}</Link>
+                  </Button>
+                </CardContent>
+              </Card>
+            );
+          })}
         </section>
 
         <section className="mt-12 rounded-3xl bg-primary/5 px-6 py-8 sm:px-10">

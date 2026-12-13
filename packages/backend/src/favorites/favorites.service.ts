@@ -63,7 +63,7 @@ export class FavoritesService {
   /**
    * Add worker to favorites
    */
-  @Trace()
+  @Trace('Adding a worker to the favorites')
   async addFavorite(userId: string, dto: AddFavoriteDto) {
     const targetWorkerUserId = await this.resolveWorkerUserId(dto.workerId);
     if (!targetWorkerUserId) {
@@ -126,7 +126,7 @@ export class FavoritesService {
   /**
    * Remove worker from favorites
    */
-  @Trace()
+  @Trace('Removing a worker from the favorites')
   async removeFavorite(userId: string, workerId: string) {
     const resolved = (await this.resolveWorkerUserId(workerId)) ?? workerId;
     const favorite = await this.prisma.favorite.findFirst({
@@ -154,7 +154,7 @@ export class FavoritesService {
   /**
    * Update favorite note
    */
-  @Trace()
+  @Trace('Updating a favorite of the user')
   async updateFavorite(
     userId: string,
     workerId: string,
@@ -181,7 +181,7 @@ export class FavoritesService {
   /**
    * Get user's favorites
    */
-  @Trace()
+  @Trace('Listing the favorite workers of the user')
   async getFavorites(userId: string, page = 1, limit = 20) {
     const skip = (page - 1) * limit;
 
@@ -237,7 +237,7 @@ export class FavoritesService {
   /**
    * Check if worker is favorited
    */
-  @Trace()
+  @Trace('Checking if a worker is a favorite')
   async isFavorite(userId: string, workerId: string): Promise<boolean> {
     const resolved = (await this.resolveWorkerUserId(workerId)) ?? workerId;
     const favorite = await this.prisma.favorite.findUnique({
@@ -252,7 +252,7 @@ export class FavoritesService {
   /**
    * Sync favorites (for offline-first)
    */
-  @Trace()
+  @Trace('Syncing the favorites with the device list')
   async syncFavorites(userId: string, workerIds: string[]) {
     // Get current favorites
     const currentFavorites = await this.prisma.favorite.findMany({

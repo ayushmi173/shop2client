@@ -276,6 +276,7 @@ export interface ServiceRequestListItem {
     professions?: Array<{ name: string; isPrimary: boolean }>;
   };
   estimatedPrice?: number;
+  finalPrice?: number;
   priceConfirmedAt?: Date | null;
   paymentStatus: string;
   paymentMethod?: string | null;
@@ -299,6 +300,7 @@ export interface ServiceRequestListItem {
   arrivalNotifiedAt?: Date | null;
   trackingSharedWith?: string[];
   sitePhotos?: string[];
+  completionPhotos?: string[];
   startedAt?: Date | null;
   completedAt?: Date | null;
   statusHistory?: any[];

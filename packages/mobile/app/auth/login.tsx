@@ -15,6 +15,7 @@ import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { AuthButton } from '../../src/components/auth';
+import { isMsg91Enabled, sendMsg91Otp } from '../../src/lib/msg91';
 import { useAuthStore } from '../../src/stores/auth';
 import { useTranslation } from '../../src/hooks/useTranslation';
 import { BrandMark } from '../../src/components/layout/BrandMark';
@@ -47,17 +48,33 @@ export default function LoginScreen() {
 
     setIsLoading(true);
     try {
-      const result = await sendOTP(`+91${digits}`);
-      if (result.success) {
-        router.push({
-          pathname: '/auth/otp',
-          params: {
-            phone: digits,
-            ...(result.devOtp ? { devOtp: result.devOtp } : {}),
-          },
-        });
+      if (isMsg91Enabled()) {
+        const msg91 = await sendMsg91Otp(`91${digits}`);
+        if (msg91.success && msg91.reqId) {
+          router.push({
+            pathname: '/auth/otp',
+            params: {
+              phone: digits,
+              reqId: msg91.reqId,
+              otpLength: String(msg91.otpLength ?? 4),
+            },
+          });
+        } else {
+          Alert.alert(t('common.error'), msg91.message ?? t('common.tryAgain'));
+        }
       } else {
-        Alert.alert(t('common.error'), result.message ?? t('common.tryAgain'));
+        const result = await sendOTP(`+91${digits}`);
+        if (result.success) {
+          router.push({
+            pathname: '/auth/otp',
+            params: {
+              phone: digits,
+              ...(result.devOtp ? { devOtp: result.devOtp } : {}),
+            },
+          });
+        } else {
+          Alert.alert(t('common.error'), result.message ?? t('common.tryAgain'));
+        }
       }
     } catch (error) {
       console.error(error);

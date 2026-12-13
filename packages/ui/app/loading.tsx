@@ -1,5 +1,5 @@
-import { PageLoader } from '@/components/ui/spinner';
+import { PageSkeleton } from '@/components/ui/skeletons';
 
 export default function Loading() {
-  return <PageLoader />;
+  return <PageSkeleton />;
 }

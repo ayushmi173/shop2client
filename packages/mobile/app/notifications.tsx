@@ -12,6 +12,10 @@ import { router, useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { api } from '../src/lib/api';
+import {
+  MessageRowSkeleton,
+  ShimmerList,
+} from '../src/components/ui';
 import { useAuthStore } from '../src/stores/auth';
 import { colors } from '../src/theme/colors';
 import {
@@ -139,9 +143,7 @@ export default function NotificationsScreen() {
       </View>
 
       {isLoading ? (
-        <View style={styles.centered}>
-          <ActivityIndicator color={colors.primary[600]} />
-        </View>
+        <ShimmerList count={5} renderItem={() => <MessageRowSkeleton />} />
       ) : error && notifications.length === 0 ? (
         <View style={styles.centered}>
           <Text style={styles.errorText}>{error}</Text>

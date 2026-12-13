@@ -15,7 +15,9 @@
       "bundleIdentifier": "com.localconnect.app",
       "infoPlist": {
         "NSCameraUsageDescription": "MistriPe needs camera access for profile photo and document verification.",
-        "NSLocationWhenInUseUsageDescription": "MistriPe needs location to find workers near you."
+        "NSMicrophoneUsageDescription": "MistriPe needs the microphone to record voice messages.",
+        "NSLocationWhenInUseUsageDescription": "MistriPe needs location to find workers near you.",
+        "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
@@ -25,6 +27,7 @@
       "package": "com.localconnect.app",
       "permissions": [
         "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO",
         "android.permission.ACCESS_FINE_LOCATION",
         "android.permission.ACCESS_COARSE_LOCATION"
       ]
@@ -37,10 +40,26 @@
       "expo-router",
       "expo-web-browser",
       "expo-font",
-      "expo-status-bar"
+      "expo-status-bar",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "MistriPe needs the microphone to record voice messages."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "86cd0607-962c-403d-a2fa-db2b0af5c8d5"
+      }
     }
   }
 }

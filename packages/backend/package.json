@@ -108,7 +108,6 @@
       "**/*.(t|j)s"
     ],
     "coverageDirectory": "../coverage",
-    "testEnvironment": "node",
-    "type": "module"
+    "testEnvironment": "node"
   }
 }

@@ -7,20 +7,21 @@ import {
 import { Request, Response } from 'express';
 import { Observable, tap } from 'rxjs';
 import { createLogger } from '../logger/app-logger';
+import { logCore } from '../logger/log-core';
+import type { CorrelatedRequest } from '../middleware/request-context.middleware';
 
-/** Requests slower than this are logged as warnings. */
-const SLOW_REQUEST_MS = 1_000;
-
-type LoggedRequest = Request & {
-  requestId?: string;
-  user?: { id?: string; role?: string };
-};
+type LoggedRequest = Request &
+  CorrelatedRequest & {
+    user?: { id?: string; role?: string };
+  };
 
 /**
- * Logs one line when an API call starts, with the controller method that will
- * run it, and one line when it finishes with the status and duration.
- * Failed calls are logged by GlobalExceptionFilter with the stack trace, so
- * this interceptor only logs successful responses and avoids double logging.
+ * Logs one record when an API call starts, with the controller method that
+ * will run it, and one when it succeeds with the status and duration.
+ *
+ * Thrown errors are logged once by GlobalExceptionFilter with the stack trace,
+ * so this interceptor must not log them again. Error responses still carry the
+ * total duration because the filter reads `startedAt` from the request context.
  */
 @Injectable()
 export class LoggingInterceptor implements NestInterceptor {
@@ -34,7 +35,7 @@ export class LoggingInterceptor implements NestInterceptor {
     const http = context.switchToHttp();
     const request = http.getRequest<LoggedRequest>();
     const response = http.getResponse<Response>();
-    const startedAt = Date.now();
+    const startedAt = process.hrtime.bigint();
 
     const method = request.method;
     const path = (request.originalUrl ?? request.url ?? '').split('?')[0];
@@ -42,34 +43,53 @@ export class LoggingInterceptor implements NestInterceptor {
       context.getHandler()?.name ?? 'handler'
     }`;
 
-    this.logger.log(`▶ ${method} ${path} → ${handler}`);
+    if (!logCore.getConfig().logHttpRequests) {
+      return next.handle();
+    }
+
+    this.logger.info('Request started', {
+      event: 'http.request.start',
+      method,
+      path,
+      handler,
+      userId: request.user?.id,
+      role: request.user?.role,
+      requestId: request.requestId,
+      correlationId: request.correlationId,
+    });
 
     return next.handle().pipe(
       tap(() => {
-        const durationMs = Date.now() - startedAt;
+        const durationMs =
+          Number(process.hrtime.bigint() - startedAt) / 1_000_000;
+        const rounded = Math.round(durationMs * 100) / 100;
         const status = response.statusCode;
-        const line = this.formatLine(request, status, durationMs);
+        const slow = durationMs >= logCore.getConfig().slowRequestMs;
+        const userId = request.user?.id;
 
-        if (durationMs >= SLOW_REQUEST_MS) {
-          this.logger.warn(`${line} (slow)`);
+        const meta = {
+          event: 'http.request.complete',
+          method,
+          path,
+          handler,
+          status,
+          durationMs: rounded,
+          slow,
+          userId,
+          role: request.user?.role,
+          requestId: request.requestId,
+          correlationId: request.correlationId,
+        };
+
+        if (status >= 400) {
+          // A 4xx/5xx returned without throwing is unusual; surface it.
+          this.logger.warn('Request completed with error status', meta);
+        } else if (slow) {
+          this.logger.warn('Slow request', meta);
         } else {
-          this.logger.log(line);
+          this.logger.info('Request completed', meta);
         }
       }),
     );
-  }
-
-  private formatLine(
-    request: LoggedRequest,
-    status: number,
-    durationMs: number,
-  ): string {
-    const method = request.method;
-    const path = (request.originalUrl ?? request.url ?? '').split('?')[0];
-    const user = request.user?.id
-      ? `${request.user.id}${request.user.role ? `/${request.user.role}` : ''}`
-      : 'anonymous';
-
-    return `◀ ${method} ${path} ${status} ${durationMs}ms user=${user}`;
   }
 }

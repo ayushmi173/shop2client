@@ -277,7 +277,7 @@ Add to `.env` and `.env.example`:
 # ============================================
 # SMS Provider: msg91, twilio, mock
 SMS_PROVIDER=msg91
-MSG91_AUTH_KEY=
+MSG91_AUTHKEY=
 MSG91_SENDER_ID=MISTRI
 MSG91_TEMPLATE_ID_OTP=
 MSG91_TEMPLATE_ID_BOOKING=

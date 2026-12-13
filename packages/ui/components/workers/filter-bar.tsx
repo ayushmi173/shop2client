@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Select } from '@/components/design/ui';
 import { cn } from '@/lib/utils';
 import { useLocationSuggestions } from '@/lib/hooks/use-location-suggestions';
+import { useDebouncedValue } from '@/lib/hooks/use-debounced-value';
 import type { Profession } from '@/types';
 
 export interface FilterBarFilters {
@@ -56,7 +57,19 @@ export function FilterBar({
   className,
 }: FilterBarProps) {
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
+  const [searchDraft, setSearchDraft] = useState(filters.search);
+  const debouncedSearch = useDebouncedValue(searchDraft, 500);
   const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setSearchDraft(filters.search);
+  }, [filters.search]);
+
+  useEffect(() => {
+    if (debouncedSearch === searchDraft && debouncedSearch !== filters.search) {
+      onFiltersChange({ ...filters, search: debouncedSearch });
+    }
+  }, [debouncedSearch, searchDraft, filters, onFiltersChange]);
 
   const { apiSuggestions, staticSuggestions, isLoading } =
     useLocationSuggestions(filters.search, {
@@ -117,8 +130,8 @@ export function FilterBar({
             <Input
               type="search"
               placeholder="Search address or city..."
-              value={filters.search}
-              onChange={(e) => update({ search: e.target.value })}
+              value={searchDraft}
+              onChange={(e) => setSearchDraft(e.target.value)}
               onFocus={() => setSuggestionsOpen(true)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {

@@ -15,7 +15,12 @@ import {
 import { router, useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { Button, Card } from '../../src/components/ui';
+import {
+  Button,
+  Card,
+  RequestCardSkeleton,
+  ShimmerList,
+} from '../../src/components/ui';
 import { MobileTrackingModal } from '../../src/components/requests/MobileTrackingModal';
 import { MobileEstimateModal } from '../../src/components/requests/MobileEstimateModal';
 import { api } from '../../src/lib/api';
@@ -235,9 +240,7 @@ export default function CustomerRequestsScreen() {
         )}
 
         {isLoading ? (
-          <View style={styles.centered}>
-            <ActivityIndicator color={colors.primary[600]} />
-          </View>
+          <ShimmerList count={3} renderItem={() => <RequestCardSkeleton />} />
         ) : error ? (
           <Card style={styles.infoCard}>
             <Text style={styles.infoText}>{error}</Text>
@@ -266,6 +269,15 @@ export default function CustomerRequestsScreen() {
               onCancel={() => cancelBooking(request)}
               onSos={() => triggerSos(request)}
               onRebook={() => rebook(request)}
+              onRepeat={() =>
+                router.push({
+                  pathname: '/repeat-booking',
+                  params: {
+                    requestId: request.id,
+                    title: request.title ?? '',
+                  },
+                })
+              }
               onRefresh={loadRequests}
               onReview={() => {
                 setReviewTarget(request);
@@ -351,6 +363,7 @@ function RequestCard({
   onCancel,
   onSos,
   onRebook,
+  onRepeat,
   onRefresh,
   onReview,
   onTrack,
@@ -363,6 +376,7 @@ function RequestCard({
   onConfirmCompletion: () => void;
   onCancel: () => void;
   onSos: () => void;
+  onRepeat: () => void;
   onRebook: () => void;
   onRefresh: () => Promise<void>;
   onReview: () => void;
@@ -590,6 +604,13 @@ function RequestCard({
               size="sm"
               disabled={busy}
               onPress={onRebook}
+            />
+            <Button
+              title="Repeat"
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onPress={onRepeat}
             />
           </>
         )}

@@ -1,7 +1,10 @@
 import React from 'react';
 import {
   ActivityIndicator,
+  Alert,
+  Image,
   Linking,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -10,6 +13,13 @@ import {
   View,
 } from 'react-native';
 import { router } from 'expo-router';
+import * as ImagePicker from 'expo-image-picker';
+import {
+  RecordingPresets,
+  requestRecordingPermissionsAsync,
+  setAudioModeAsync,
+  useAudioRecorder,
+} from 'expo-audio';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { api } from '../src/lib/api';
@@ -33,7 +43,12 @@ interface IntakeResult {
   safetyMessage: string | null;
   provider: 'rules' | 'ollama';
   usedFallback: boolean;
+  transcript?: string | null;
+  photoSummary?: string | null;
+  photo?: string | null;
 }
+
+const MAX_AUDIO_SECONDS = 60;
 
 const EXAMPLES = [
   'Bathroom ka tap leak ho raha hai',
@@ -43,23 +58,134 @@ const EXAMPLES = [
 
 export default function AiIntakeScreen() {
   const setDraft = useAiIntakeStore((state) => state.setDraft);
+  const setSitePhoto = useAiIntakeStore((state) => state.setSitePhoto);
   const [text, setText] = React.useState('');
   const [result, setResult] = React.useState<IntakeResult | null>(null);
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState('');
+  const [photo, setPhoto] = React.useState<string | null>(null);
+  const [photoBusy, setPhotoBusy] = React.useState(false);
+  const [audio, setAudio] = React.useState<{
+    base64: string;
+    mime: string;
+  } | null>(null);
+  const [recording, setRecording] = React.useState(false);
+  const [recordSeconds, setRecordSeconds] = React.useState(0);
+  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+
+  React.useEffect(() => {
+    if (!recording) return;
+    const timer = setInterval(() => {
+      setRecordSeconds((seconds) => {
+        if (seconds + 1 >= MAX_AUDIO_SECONDS) {
+          void stopRecording();
+          return MAX_AUDIO_SECONDS;
+        }
+        return seconds + 1;
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recording]);
+
+  const pickPhoto = async () => {
+    if (photoBusy) return;
+    setPhotoBusy(true);
+    setError('');
+    try {
+      const permission = await ImagePicker.requestCameraPermissionsAsync();
+      const options: ImagePicker.ImagePickerOptions = {
+        mediaTypes: ['images'],
+        quality: 0.45,
+        base64: true,
+        allowsEditing: false,
+      };
+      const picked = permission.granted
+        ? await ImagePicker.launchCameraAsync(options)
+        : await ImagePicker.launchImageLibraryAsync(options);
+      const asset = picked.canceled ? null : picked.assets?.[0];
+      if (asset?.base64) {
+        setPhoto(
+          `data:${asset.mimeType || 'image/jpeg'};base64,${asset.base64}`,
+        );
+      }
+    } catch {
+      setError('Could not read that photo. Try another one.');
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
+  const stopRecording = async () => {
+    try {
+      await recorder.stop();
+      setRecording(false);
+      const uri = recorder.uri;
+      if (!uri) return;
+      const file = await fetch(uri);
+      const blob = await file.blob();
+      const base64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () =>
+          resolve(String(reader.result || '').split(',')[1] ?? '');
+        reader.onerror = () => reject(new Error('Could not read the audio'));
+        reader.readAsDataURL(blob);
+      });
+      if (base64) {
+        setAudio({
+          base64,
+          mime: Platform.OS === 'web' ? 'audio/webm' : 'audio/m4a',
+        });
+      }
+    } catch {
+      setRecording(false);
+      setError('Could not read the voice note. Try again.');
+    }
+  };
+
+  const startRecording = async () => {
+    setError('');
+    try {
+      const permission = await requestRecordingPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert(
+          'Permission needed',
+          'Allow the microphone to describe the problem by voice.',
+        );
+        return;
+      }
+      await setAudioModeAsync({
+        allowsRecording: true,
+        playsInSilentMode: true,
+      });
+      await recorder.prepareToRecordAsync();
+      setRecordSeconds(0);
+      setRecording(true);
+      recorder.record();
+    } catch {
+      setRecording(false);
+      setError('The microphone is not available. Type the problem instead.');
+    }
+  };
+
+  const canSubmit = text.trim().length >= 3 || Boolean(photo) || Boolean(audio);
 
   const interpret = async () => {
-    if (text.trim().length < 3 || loading) return;
+    if (!canSubmit || loading) return;
     setLoading(true);
     setError('');
     setResult(null);
     try {
-      const response = await api.post<IntakeResult>('/ai/intake', {
-        text: text.trim(),
+      const endpoint = photo || audio ? '/ai/intake/media' : '/ai/intake';
+      const response = await api.post<IntakeResult>(endpoint, {
+        ...(text.trim() ? { text: text.trim() } : {}),
+        ...(photo ? { photo } : {}),
+        ...(audio ? { audio: audio.base64, audioMime: audio.mime } : {}),
         language: 'auto',
       });
       if (!response.data) throw new Error('No suggestion was returned.');
       setResult(response.data);
+      setSitePhoto(photo);
     } catch (requestError: any) {
       setError(
         requestError?.error?.message ||
@@ -72,6 +198,7 @@ export default function AiIntakeScreen() {
 
   const findProfessionals = () => {
     setDraft(result?.summary ?? text.trim());
+    setSitePhoto(photo);
     if (!result?.professionSlug) {
       router.push({ pathname: '/workers', params: { aiDraft: '1' } });
       return;
@@ -87,94 +214,306 @@ export default function AiIntakeScreen() {
     router.push({ pathname: '/workers', params: { aiDraft: '1' } });
   };
 
+  const hasAttachment = Boolean(photo || audio || recording);
+
   return (
     <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
       <ScrollView
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
       >
-        <Pressable style={styles.back} onPress={() => router.back()}>
-          <Ionicons name="chevron-back" size={20} color={colors.primary[700]} />
-          <Text style={styles.backText}>Back</Text>
-        </Pressable>
-        <View style={styles.heroIcon}>
-          <Ionicons name="sparkles" size={25} color={colors.primary[700]} />
+        <View style={styles.topBar}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+            hitSlop={8}
+            style={styles.back}
+            onPress={() => router.back()}
+          >
+            <Ionicons
+              name="chevron-back"
+              size={20}
+              color={colors.text.primary}
+            />
+          </Pressable>
+          <Text style={styles.topBarTitle}>MistriPe AI</Text>
+          <View style={styles.topBarTag}>
+            <Ionicons name="sparkles" size={11} color={colors.primary[700]} />
+            <Text style={styles.topBarTagText}>Beta</Text>
+          </View>
         </View>
-        <Text style={styles.eyebrow}>MISTRIPE AI</Text>
-        <Text style={styles.title}>What needs fixing?</Text>
-        <Text style={styles.subtitle}>
-          Describe it in your own words. You can use Hindi, Hinglish, or
-          English.
-        </Text>
 
-        <TextInput
-          value={text}
-          onChangeText={setText}
-          multiline
-          maxLength={600}
-          placeholder="For example: bathroom ka tap leak ho raha hai…"
-          placeholderTextColor={colors.text.tertiary}
-          style={styles.input}
-          textAlignVertical="top"
-          accessibilityLabel="Describe the service problem"
-        />
-        <Text style={styles.counter}>{text.length}/600</Text>
+        <View style={styles.hero}>
+          <View style={styles.heroOrbLarge} />
+          <View style={styles.heroOrbSmall} />
+          <View style={styles.heroIcon}>
+            <Ionicons name="sparkles" size={22} color={colors.primary[700]} />
+          </View>
+          <Text style={styles.heroTitle}>What needs fixing?</Text>
+          <Text style={styles.heroSubtitle}>
+            Describe it in your own words. Hindi, Hinglish or English all work.
+          </Text>
+        </View>
 
-        <View style={styles.examples}>
+        <View style={styles.composer}>
+          <TextInput
+            value={text}
+            onChangeText={setText}
+            multiline
+            maxLength={600}
+            placeholder="For example: bathroom ka tap leak ho raha hai…"
+            placeholderTextColor={colors.text.tertiary}
+            style={styles.input}
+            textAlignVertical="top"
+            accessibilityLabel="Describe the service problem"
+          />
+
+          {photo && (
+            <View style={styles.photoWrap}>
+              <Image source={{ uri: photo }} style={styles.photoPreview} />
+              <View style={styles.photoText}>
+                <Text style={styles.photoTitle}>Photo added</Text>
+                <Text style={styles.photoHint} numberOfLines={2}>
+                  It goes with the booking so the pro knows what to expect.
+                </Text>
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Remove photo"
+                hitSlop={8}
+                onPress={() => setPhoto(null)}
+                style={styles.attachmentRemove}
+              >
+                <Ionicons
+                  name="close"
+                  size={14}
+                  color={colors.text.secondary}
+                />
+              </Pressable>
+            </View>
+          )}
+
+          {audio && !recording && (
+            <View style={styles.voiceRow}>
+              <Ionicons name="mic" size={14} color={colors.primary[700]} />
+              <Text style={styles.voiceText}>Voice note ready</Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Remove voice note"
+                hitSlop={8}
+                onPress={() => setAudio(null)}
+              >
+                <Text style={styles.voiceRemove}>Remove</Text>
+              </Pressable>
+            </View>
+          )}
+
+          {recording && (
+            <View style={styles.recordingRow}>
+              <View style={styles.recordingDot} />
+              <Text style={styles.recordingText}>
+                Listening… {recordSeconds}s / {MAX_AUDIO_SECONDS}s
+              </Text>
+            </View>
+          )}
+
+          <View style={styles.composerBar}>
+            <View style={styles.composerTools}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Add a photo"
+                disabled={photoBusy}
+                onPress={() => void pickPhoto()}
+                style={styles.toolButton}
+              >
+                {photoBusy ? (
+                  <ActivityIndicator size="small" color={colors.primary[700]} />
+                ) : (
+                  <Ionicons
+                    name="camera-outline"
+                    size={20}
+                    color={colors.primary[700]}
+                  />
+                )}
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={
+                  recording ? 'Stop recording' : 'Record a voice note'
+                }
+                onPress={() =>
+                  recording ? void stopRecording() : void startRecording()
+                }
+                style={[
+                  styles.toolButton,
+                  recording && styles.toolButtonRecording,
+                ]}
+              >
+                <Ionicons
+                  name={recording ? 'stop' : 'mic-outline'}
+                  size={20}
+                  color={recording ? colors.error[700] : colors.primary[700]}
+                />
+              </Pressable>
+            </View>
+            <View style={styles.composerRight}>
+              <Text style={styles.counter}>{text.length}/600</Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Find the right pro"
+                accessibilityState={{ disabled: !canSubmit || loading }}
+                disabled={!canSubmit || loading}
+                onPress={() => void interpret()}
+                style={[
+                  styles.sendButton,
+                  (!canSubmit || loading) && styles.sendButtonDisabled,
+                ]}
+              >
+                {loading ? (
+                  <ActivityIndicator size="small" color={colors.white} />
+                ) : (
+                  <Ionicons name="arrow-up" size={20} color={colors.white} />
+                )}
+              </Pressable>
+            </View>
+          </View>
+        </View>
+
+        <View style={styles.tryRow}>
+          <Ionicons
+            name="bulb-outline"
+            size={13}
+            color={colors.text.tertiary}
+          />
+          <Text style={styles.tryLabel}>Try one of these</Text>
+        </View>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={styles.examples}
+        >
           {EXAMPLES.map((example) => (
             <Pressable
               key={example}
               onPress={() => setText(example)}
               style={styles.example}
             >
-              <Text style={styles.exampleText}>{example}</Text>
+              <Text style={styles.exampleText} numberOfLines={1}>
+                {example}
+              </Text>
             </Pressable>
           ))}
+        </ScrollView>
+
+        <View style={styles.privacy}>
+          <Ionicons
+            name="lock-closed-outline"
+            size={12}
+            color={colors.text.tertiary}
+          />
+          <Text style={styles.privacyNote}>
+            Your description just suggests a service. It is not saved as an AI
+            chat.
+          </Text>
         </View>
 
-        <Button
-          title={loading ? 'Understanding…' : 'Help me find the right pro'}
-          onPress={() => void interpret()}
-          disabled={text.trim().length < 3 || loading}
-          loading={loading}
-          fullWidth
-        />
-        <Text style={styles.privacyNote}>
-          Your description is used to suggest a service. It is not saved as an
-          AI chat.
-        </Text>
-
-        {loading && (
-          <ActivityIndicator
-            style={styles.loader}
-            color={colors.primary[600]}
-          />
+        {!!error && (
+          <View style={styles.errorBox}>
+            <Ionicons
+              name="alert-circle-outline"
+              size={16}
+              color={colors.error[700]}
+            />
+            <Text style={styles.error}>{error}</Text>
+          </View>
         )}
-        {!!error && <Text style={styles.error}>{error}</Text>}
+
+        {!result && !loading && (
+          <View style={styles.hintCard}>
+            <View style={styles.hintRow}>
+              <View style={styles.hintIcon}>
+                <Ionicons
+                  name="chatbubble-ellipses-outline"
+                  size={16}
+                  color={colors.primary[600]}
+                />
+              </View>
+              <Text style={styles.hintText}>
+                Say what is broken and when you need it fixed.
+              </Text>
+            </View>
+            <View style={styles.hintDivider} />
+            <View style={styles.hintRow}>
+              <View style={styles.hintIcon}>
+                <Ionicons
+                  name="people-outline"
+                  size={16}
+                  color={colors.primary[600]}
+                />
+              </View>
+              <Text style={styles.hintText}>
+                We match you with local pros who do that work.
+              </Text>
+            </View>
+          </View>
+        )}
 
         {result && (
           <Card variant="outlined" style={styles.resultCard}>
             <View style={styles.resultHeader}>
-              <Text style={styles.resultEyebrow}>SUGGESTED MATCH</Text>
+              <View style={styles.resultTitleRow}>
+                <View style={styles.resultSpark}>
+                  <Ionicons
+                    name="sparkles"
+                    size={13}
+                    color={colors.primary[700]}
+                  />
+                </View>
+                <Text style={styles.resultEyebrow}>Suggested match</Text>
+              </View>
               <View style={styles.modePill}>
                 <Text style={styles.modeText}>
                   {result.provider === 'ollama' ? 'Local AI' : 'Smart match'}
                 </Text>
               </View>
             </View>
+
             <Text style={styles.summary}>{result.summary}</Text>
-            <Text style={styles.originalLabel}>You described</Text>
-            <Text style={styles.originalText}>{text}</Text>
-            {result.profession ? (
-              <View style={styles.professionRow}>
-                <Ionicons
-                  name="construct-outline"
-                  size={20}
-                  color={colors.primary[600]}
-                />
-                <Text style={styles.professionName}>
-                  {result.profession.name}
+
+            <View style={styles.quote}>
+              <Text style={styles.originalLabel}>You described</Text>
+              <Text style={styles.originalText}>
+                {result.transcript || text || 'The photo you added'}
+              </Text>
+              {!!result.transcript && (
+                <Text style={styles.sourceNote}>From your voice note</Text>
+              )}
+              {!!result.photoSummary && (
+                <Text style={styles.sourceNote}>
+                  Photo: {result.photoSummary}
                 </Text>
+              )}
+            </View>
+
+            {result.profession ? (
+              <View style={styles.professionTile}>
+                <View style={styles.professionIcon}>
+                  <Ionicons name="construct" size={20} color={colors.white} />
+                </View>
+                <View style={styles.professionBody}>
+                  <Text style={styles.professionCaption}>
+                    Recommended service
+                  </Text>
+                  <Text style={styles.professionName}>
+                    {result.profession.name}
+                  </Text>
+                </View>
+                {result.confidenceBand === 'HIGH' && (
+                  <View style={styles.confidencePill}>
+                    <Text style={styles.confidenceText}>Strong match</Text>
+                  </View>
+                )}
               </View>
             ) : (
               <Text style={styles.uncertain}>
@@ -182,6 +521,7 @@ export default function AiIntakeScreen() {
                 browse services.
               </Text>
             )}
+
             {result.urgency !== 'NORMAL' && (
               <View
                 style={[
@@ -215,11 +555,22 @@ export default function AiIntakeScreen() {
                 )}
               </View>
             )}
-            {result.questions.map((question) => (
-              <Text key={question} style={styles.question}>
-                {question}
-              </Text>
-            ))}
+
+            {result.questions.length > 0 && (
+              <View style={styles.questions}>
+                {result.questions.map((question) => (
+                  <View key={question} style={styles.questionRow}>
+                    <Ionicons
+                      name="help-circle-outline"
+                      size={15}
+                      color={colors.text.tertiary}
+                    />
+                    <Text style={styles.question}>{question}</Text>
+                  </View>
+                ))}
+              </View>
+            )}
+
             <Button
               title={
                 result.profession
@@ -230,20 +581,33 @@ export default function AiIntakeScreen() {
               fullWidth
               style={styles.findButton}
             />
-            <Pressable
-              style={styles.editButton}
-              onPress={() => setResult(null)}
-            >
-              <Text style={styles.editText}>Edit my description</Text>
-            </Pressable>
-            {!!result.profession && (
+
+            <View style={styles.resultLinks}>
               <Pressable
                 style={styles.editButton}
-                onPress={chooseAnotherService}
+                onPress={() => setResult(null)}
               >
-                <Text style={styles.editText}>Choose a different service</Text>
+                <Ionicons
+                  name="pencil-outline"
+                  size={14}
+                  color={colors.primary[600]}
+                />
+                <Text style={styles.editText}>Edit description</Text>
               </Pressable>
-            )}
+              {!!result.profession && (
+                <Pressable
+                  style={styles.editButton}
+                  onPress={chooseAnotherService}
+                >
+                  <Ionicons
+                    name="swap-horizontal-outline"
+                    size={14}
+                    color={colors.primary[600]}
+                  />
+                  <Text style={styles.editText}>Different service</Text>
+                </Pressable>
+              )}
+            </View>
           </Card>
         )}
       </ScrollView>
@@ -253,113 +617,376 @@ export default function AiIntakeScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background.secondary },
-  content: { padding: spacing.lg, paddingBottom: spacing['3xl'] },
-  back: {
+  content: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing['3xl'],
+  },
+
+  /* Top bar */
+  topBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    alignSelf: 'flex-start',
-    gap: spacing.xs,
+    gap: spacing.sm,
   },
-  backText: {
-    color: colors.primary[700],
-    fontSize: fontSize.sm,
-    fontWeight: fontWeight.semibold,
-  },
-  heroIcon: {
-    width: 52,
-    height: 52,
+  back: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: spacing.xl,
-    borderRadius: 26,
-    backgroundColor: colors.primary[50],
-  },
-  eyebrow: {
-    marginTop: spacing.md,
-    color: colors.primary[600],
-    fontSize: fontSize.xs,
-    fontWeight: fontWeight.bold,
-    letterSpacing: 1,
-  },
-  title: {
-    marginTop: spacing.xs,
-    color: colors.text.primary,
-    fontSize: fontSize['2xl'],
-    fontWeight: fontWeight.bold,
-  },
-  subtitle: {
-    marginTop: spacing.xs,
-    marginBottom: spacing.lg,
-    color: colors.text.secondary,
-    fontSize: fontSize.sm,
-    lineHeight: 21,
-  },
-  input: {
-    minHeight: 138,
-    padding: spacing.md,
+    backgroundColor: colors.white,
     borderWidth: 1,
     borderColor: colors.border.light,
-    borderRadius: borderRadius.xl,
+  },
+  topBarTitle: {
+    flex: 1,
+    color: colors.text.primary,
+    fontSize: fontSize.base,
+    fontWeight: fontWeight.semibold,
+  },
+  topBarTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 4,
+    borderRadius: borderRadius.full,
+    backgroundColor: colors.primary[50],
+  },
+  topBarTagText: {
+    color: colors.primary[700],
+    fontSize: fontSize.xs,
+    fontWeight: fontWeight.semibold,
+  },
+
+  /* Hero */
+  hero: {
+    marginTop: spacing.lg,
+    padding: spacing.lg,
+    borderRadius: borderRadius['2xl'],
+    backgroundColor: colors.primary[600],
+    overflow: 'hidden',
+  },
+  heroOrbLarge: {
+    position: 'absolute',
+    width: 160,
+    height: 160,
+    borderRadius: 80,
+    right: -50,
+    top: -60,
+    backgroundColor: colors.primary[500],
+    opacity: 0.55,
+  },
+  heroOrbSmall: {
+    position: 'absolute',
+    width: 90,
+    height: 90,
+    borderRadius: 45,
+    right: 40,
+    bottom: -48,
+    backgroundColor: colors.primary[700],
+    opacity: 0.6,
+  },
+  heroIcon: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 22,
     backgroundColor: colors.white,
+  },
+  heroTitle: {
+    marginTop: spacing.md,
+    color: colors.white,
+    fontSize: fontSize['2xl'],
+    fontWeight: fontWeight.bold,
+    letterSpacing: -0.3,
+  },
+  heroSubtitle: {
+    marginTop: spacing.xs,
+    color: colors.primary[100],
+    fontSize: fontSize.sm,
+    lineHeight: 20,
+  },
+
+  /* Composer */
+  composer: {
+    marginTop: spacing.lg,
+    padding: spacing.sm,
+    borderRadius: borderRadius['2xl'],
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: colors.border.light,
+    shadowColor: colors.secondary[900],
+    shadowOpacity: 0.06,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 2,
+  },
+  input: {
+    minHeight: 120,
+    paddingHorizontal: spacing.sm,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.sm,
     color: colors.text.primary,
     fontSize: fontSize.base,
     lineHeight: 23,
   },
+  composerBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    paddingTop: spacing.xs,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border.light,
+  },
+  composerTools: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    paddingLeft: spacing.xs,
+  },
+  toolButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.primary[50],
+  },
+  toolButtonRecording: {
+    backgroundColor: colors.error[50],
+  },
+  composerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingRight: spacing.xs,
+  },
   counter: {
-    alignSelf: 'flex-end',
-    marginTop: spacing.xs,
     color: colors.text.tertiary,
     fontSize: fontSize.xs,
   },
-  examples: { gap: spacing.sm, marginVertical: spacing.md },
-  example: {
+  sendButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.primary[600],
+  },
+  sendButtonDisabled: {
+    backgroundColor: colors.primary[200],
+  },
+  recordingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    marginBottom: spacing.sm,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+    borderRadius: borderRadius.lg,
+    backgroundColor: colors.error[50],
+  },
+  recordingDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: colors.error[500],
+  },
+  recordingText: {
+    color: colors.error[700],
+    fontSize: fontSize.xs,
+    fontWeight: fontWeight.semibold,
+  },
+  voiceRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
     alignSelf: 'flex-start',
+    marginBottom: spacing.sm,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 6,
+    borderRadius: borderRadius.full,
+    backgroundColor: colors.primary[50],
+  },
+  voiceText: {
+    color: colors.primary[700],
+    fontSize: fontSize.xs,
+    fontWeight: fontWeight.medium,
+  },
+  voiceRemove: {
+    marginLeft: spacing.xs,
+    color: colors.text.secondary,
+    fontSize: fontSize.xs,
+  },
+
+  /* Photo attachment */
+  photoWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    marginBottom: spacing.sm,
+    padding: spacing.sm,
+    borderRadius: borderRadius.lg,
+    backgroundColor: colors.background.secondary,
+  },
+  photoPreview: { width: 56, height: 56, borderRadius: borderRadius.md },
+  photoText: { flex: 1 },
+  photoTitle: {
+    color: colors.text.primary,
+    fontSize: fontSize.xs,
+    fontWeight: fontWeight.semibold,
+  },
+  photoHint: {
+    marginTop: 2,
+    color: colors.text.tertiary,
+    fontSize: fontSize.xs,
+    lineHeight: 16,
+  },
+  attachmentRemove: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.white,
+  },
+
+  /* Examples */
+  tryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: spacing.lg,
+    marginBottom: spacing.sm,
+  },
+  tryLabel: {
+    color: colors.text.tertiary,
+    fontSize: fontSize.xs,
+    fontWeight: fontWeight.semibold,
+    letterSpacing: 0.3,
+  },
+  examples: { gap: spacing.sm, paddingRight: spacing.lg },
+  example: {
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     borderWidth: 1,
     borderColor: colors.border.light,
     borderRadius: borderRadius.full,
     backgroundColor: colors.white,
+    maxWidth: 280,
   },
   exampleText: { color: colors.text.secondary, fontSize: fontSize.xs },
+
+  /* Privacy */
+  privacy: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 6,
+    marginTop: spacing.md,
+  },
   privacyNote: {
-    marginTop: spacing.sm,
+    flex: 1,
     color: colors.text.tertiary,
     fontSize: fontSize.xs,
-    lineHeight: 17,
-    textAlign: 'center',
+    lineHeight: 16,
   },
-  loader: { marginTop: spacing.lg },
-  error: {
+
+  /* Error */
+  errorBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.sm,
     marginTop: spacing.md,
+    padding: spacing.sm,
+    borderRadius: borderRadius.lg,
+    backgroundColor: colors.error[50],
+  },
+  error: {
+    flex: 1,
     color: colors.error[700],
     fontSize: fontSize.sm,
-    textAlign: 'center',
+    lineHeight: 19,
   },
+
+  /* How it helps */
+  hintCard: {
+    marginTop: spacing.lg,
+    padding: spacing.md,
+    borderRadius: borderRadius['2xl'],
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: colors.border.light,
+  },
+  hintRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  hintIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.primary[50],
+  },
+  hintText: {
+    flex: 1,
+    color: colors.text.secondary,
+    fontSize: fontSize.sm,
+    lineHeight: 19,
+  },
+  hintDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: colors.border.light,
+    marginVertical: spacing.sm,
+  },
+
+  /* Result */
   resultCard: {
-    marginTop: spacing.xl,
+    marginTop: spacing.lg,
     padding: spacing.md,
     backgroundColor: colors.white,
+    borderRadius: borderRadius['2xl'],
   },
   resultHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  resultTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  resultSpark: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.primary[50],
   },
   resultEyebrow: {
-    color: colors.text.tertiary,
+    color: colors.text.secondary,
     fontSize: fontSize.xs,
     fontWeight: fontWeight.bold,
-    letterSpacing: 0.8,
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
   },
   modePill: {
     paddingHorizontal: spacing.sm,
     paddingVertical: 4,
     borderRadius: borderRadius.full,
-    backgroundColor: colors.primary[50],
+    backgroundColor: colors.background.tertiary,
   },
   modeText: {
-    color: colors.primary[700],
+    color: colors.text.secondary,
     fontSize: fontSize.xs,
     fontWeight: fontWeight.semibold,
   },
@@ -369,28 +996,69 @@ const styles = StyleSheet.create({
     fontSize: fontSize.sm,
     lineHeight: 21,
   },
-  originalLabel: {
+  quote: {
     marginTop: spacing.md,
+    paddingLeft: spacing.md,
+    borderLeftWidth: 2,
+    borderLeftColor: colors.primary[200],
+  },
+  originalLabel: {
     color: colors.text.tertiary,
     fontSize: fontSize.xs,
     fontWeight: fontWeight.semibold,
   },
   originalText: {
-    marginTop: spacing.xs,
+    marginTop: 2,
     color: colors.text.secondary,
     fontSize: fontSize.sm,
     lineHeight: 20,
   },
-  professionRow: {
+  sourceNote: {
+    marginTop: spacing.xs,
+    color: colors.text.tertiary,
+    fontSize: fontSize.xs,
+  },
+  professionTile: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
+    gap: spacing.md,
     marginTop: spacing.md,
+    padding: spacing.md,
+    borderRadius: borderRadius.xl,
+    backgroundColor: colors.primary[50],
+    borderWidth: 1,
+    borderColor: colors.primary[100],
+  },
+  professionIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: borderRadius.lg,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.primary[600],
+  },
+  professionBody: { flex: 1 },
+  professionCaption: {
+    color: colors.primary[700],
+    fontSize: fontSize.xs,
+    fontWeight: fontWeight.medium,
   },
   professionName: {
-    color: colors.primary[700],
+    marginTop: 1,
+    color: colors.text.primary,
     fontSize: fontSize.lg,
     fontWeight: fontWeight.bold,
+  },
+  confidencePill: {
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 3,
+    borderRadius: borderRadius.full,
+    backgroundColor: colors.success[50],
+  },
+  confidenceText: {
+    color: colors.success[700],
+    fontSize: 10,
+    fontWeight: fontWeight.semibold,
   },
   uncertain: {
     marginTop: spacing.md,
@@ -404,7 +1072,7 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     marginTop: spacing.md,
     padding: spacing.sm,
-    borderRadius: borderRadius.md,
+    borderRadius: borderRadius.lg,
     backgroundColor: colors.warning[50],
   },
   emergency: { backgroundColor: colors.error[50] },
@@ -419,16 +1087,31 @@ const styles = StyleSheet.create({
     fontSize: fontSize.xs,
     fontWeight: fontWeight.bold,
   },
+  questions: { gap: spacing.sm, marginTop: spacing.md },
+  questionRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.xs,
+  },
   question: {
-    marginTop: spacing.md,
+    flex: 1,
     color: colors.text.secondary,
     fontSize: fontSize.sm,
+    lineHeight: 20,
   },
   findButton: { marginTop: spacing.lg },
+  resultLinks: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: spacing.md,
+    marginTop: spacing.sm,
+  },
   editButton: {
-    alignSelf: 'center',
-    marginTop: spacing.md,
-    padding: spacing.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingVertical: spacing.sm,
   },
   editText: {
     color: colors.primary[600],

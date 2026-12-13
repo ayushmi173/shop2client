@@ -105,7 +105,7 @@ export class ReviewsService {
   /**
    * Reviews for a worker, addressed by worker profile id or user id.
    */
-  @Trace()
+  @Trace('Listing the reviews of a worker')
   async getWorkerReviews(
     workerIdOrUserId: string,
     page = 1,
@@ -185,7 +185,7 @@ export class ReviewsService {
   /**
    * Reviews written by the signed-in customer.
    */
-  @Trace()
+  @Trace('Listing the reviews that the user wrote')
   async getAuthoredReviews(userId: string) {
     const reviews = await this.prisma.review.findMany({
       where: { authorId: userId, deletedAt: null },
@@ -217,7 +217,7 @@ export class ReviewsService {
    * Reviews received by the signed-in worker, including ones awaiting
    * moderation so the worker knows what is pending.
    */
-  @Trace()
+  @Trace('Listing the reviews that the worker received')
   async getReceivedReviews(workerUserId: string, page = 1, limit = 20) {
     const safeLimit = Math.min(Math.max(limit, 1), 50);
     const where = { targetId: workerUserId, deletedAt: null };
@@ -264,7 +264,7 @@ export class ReviewsService {
   /**
    * Moderation queue for admins.
    */
-  @Trace()
+  @Trace('Listing reviews for the admin')
   async listReviewsForAdmin(
     status?: string,
     page = 1,
@@ -376,7 +376,7 @@ export class ReviewsService {
   /**
    * Can the signed-in customer review this request?
    */
-  @Trace()
+  @Trace('Checking if the user can review this job')
   async getEligibility(serviceRequestId: string, userId: string) {
     const request = await this.prisma.serviceRequest.findUnique({
       where: { id: serviceRequestId },
@@ -420,7 +420,7 @@ export class ReviewsService {
   /**
    * Create a review for a completed service request.
    */
-  @Trace()
+  @Trace('Saving a new review')
   async createReview(userId: string, dto: CreateReviewDto) {
     const serviceRequest = await this.prisma.serviceRequest.findUnique({
       where: { id: dto.serviceRequestId },
@@ -521,7 +521,7 @@ export class ReviewsService {
   /**
    * Worker responds to a review they received.
    */
-  @Trace()
+  @Trace('Saving the worker answer to a review')
   async respondToReview(
     reviewId: string,
     workerUserId: string,
@@ -565,7 +565,7 @@ export class ReviewsService {
   /**
    * Mark a review helpful (one row per user, so counts cannot be inflated).
    */
-  @Trace()
+  @Trace('Marking a review as helpful')
   async markHelpful(reviewId: string, userId: string) {
     const review = await this.prisma.review.findUnique({
       where: { id: reviewId },
@@ -594,7 +594,7 @@ export class ReviewsService {
   /**
    * Report a review. Two distinct reporters flag it for moderation.
    */
-  @Trace()
+  @Trace('Reporting a review to the admin')
   async reportReview(reviewId: string, userId: string, reason?: string) {
     const review = await this.prisma.review.findUnique({
       where: { id: reviewId },
@@ -643,7 +643,7 @@ export class ReviewsService {
   /**
    * Admin moderation decision.
    */
-  @Trace()
+  @Trace('Saving the moderation decision of a review')
   async moderateReview(
     reviewId: string,
     adminId: string,
@@ -707,7 +707,7 @@ export class ReviewsService {
   // FEATURED & AI REVIEW DIGEST
   // ============================================
 
-  @Trace()
+  @Trace('Listing the featured reviews')
   async getFeaturedReviews(limit = 3) {
     const cacheKey = `reviews:featured:${limit}`;
     const cached = await this.redis.getJson<any[]>(cacheKey);
@@ -745,7 +745,7 @@ export class ReviewsService {
     return featured;
   }
 
-  @Trace()
+  @Trace('Building the review summary of a worker')
   async getWorkerReviewDigest(workerIdOrUserId: string) {
     const worker = await this.resolveWorker(workerIdOrUserId);
     const cacheKey = `reviews:digest:${worker.id}`;

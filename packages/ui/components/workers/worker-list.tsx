@@ -2,7 +2,8 @@
 
 import { useEffect, useRef } from 'react';
 import { SearchX } from 'lucide-react';
-import { Button, Card, CardContent } from '@/components/design/ui';
+import { Button } from '@/components/design/ui';
+import { WorkerCardSkeleton } from '@/components/ui/skeletons';
 import { WorkerCard } from './worker-card';
 import type { WorkerListItem } from '@/types';
 
@@ -15,35 +16,6 @@ export interface WorkerListProps {
   onClearFilters?: () => void;
   onContact?: (worker: WorkerListItem) => void;
   className?: string;
-}
-
-function WorkerCardSkeleton() {
-  return (
-    <Card>
-      <CardContent className="flex h-full flex-col gap-3">
-        <div className="flex items-start gap-3">
-          <div className="size-12 shrink-0 animate-pulse rounded-full bg-muted" />
-          <div className="flex-1 space-y-2 pt-1">
-            <div className="h-4 w-2/3 animate-pulse rounded bg-muted" />
-            <div className="h-3 w-1/2 animate-pulse rounded bg-muted" />
-            <div className="h-3 w-1/3 animate-pulse rounded bg-muted" />
-          </div>
-        </div>
-        <div className="flex gap-2">
-          <div className="h-5 w-20 animate-pulse rounded-full bg-muted" />
-          <div className="h-5 w-24 animate-pulse rounded-full bg-muted" />
-        </div>
-        <div className="space-y-2">
-          <div className="h-3 w-full animate-pulse rounded bg-muted" />
-          <div className="h-3 w-4/5 animate-pulse rounded bg-muted" />
-        </div>
-        <div className="mt-auto flex items-center justify-between border-t border-border pt-3">
-          <div className="h-5 w-20 animate-pulse rounded bg-muted" />
-          <div className="h-7 w-24 animate-pulse rounded-lg bg-muted" />
-        </div>
-      </CardContent>
-    </Card>
-  );
 }
 
 export function WorkerList({

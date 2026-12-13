@@ -98,6 +98,9 @@ export async function optimizeImageBuffer(
   kind: ImageKind,
 ): Promise<OptimizedImage> {
   const profile = PROFILES[kind];
+  logger.debug(
+    `Re-encoding a ${kind} image (${buffer.length} bytes, target ${profile.format} ${profile.maxWidth}x${profile.maxHeight})`,
+  );
 
   const resize = () => {
     const pipeline = sharp(buffer, {
@@ -120,11 +123,17 @@ export async function optimizeImageBuffer(
   const optimized = await resize();
 
   if (optimized.length < buffer.length) {
+    logger.debug(
+      `Compressed the ${kind} image from ${buffer.length} to ${optimized.length} bytes`,
+    );
     return profile.format === 'webp'
       ? { buffer: optimized, mimeType: 'image/webp', extension: '.webp' }
       : { buffer: optimized, mimeType: 'image/jpeg', extension: '.jpg' };
   }
 
+  logger.debug(
+    `The compressed ${kind} image was larger, so the original ${buffer.length} bytes are kept`,
+  );
   const metadata = await sharp(buffer)
     .metadata()
     .catch(() => null);
@@ -152,7 +161,7 @@ export async function optimizeUploadedFile(
   }
 
   logger.debug(
-    `optimized ${kind} file: ${raw.length} -> ${optimized.buffer.length} bytes`,
+    `Saved the ${kind} file as ${targetPath} (${raw.length} -> ${optimized.buffer.length} bytes)`,
   );
 
   return { path: targetPath, size: optimized.buffer.length };
@@ -198,7 +207,7 @@ export async function optimizeDataUrlImage(
     const optimized = await optimizeImageBuffer(buffer, kind);
 
     logger.debug(
-      `optimized ${kind}: ${buffer.length} -> ${optimized.buffer.length} bytes (${match[1]})`,
+      `Re-encoded the ${kind} image from ${match[1]} to ${optimized.mimeType}: ${buffer.length} -> ${optimized.buffer.length} bytes`,
     );
 
     return `data:${optimized.mimeType};base64,${optimized.buffer.toString(

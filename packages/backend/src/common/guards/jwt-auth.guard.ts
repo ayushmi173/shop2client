@@ -14,6 +14,15 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
   }
 
   canActivate(context: ExecutionContext) {
+    const request = context.switchToHttp().getRequest<{ user?: unknown }>();
+
+    // The guard runs twice: once for every route from APP_GUARD, and again
+    // where @UseGuards lists it. The global run is first and sets request.user,
+    // so the second run must not repeat the token check and the user lookup.
+    if (request.user) {
+      return true;
+    }
+
     const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [
       context.getHandler(),
       context.getClass(),

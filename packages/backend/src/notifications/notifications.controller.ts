@@ -7,7 +7,6 @@ import {
   Param,
   Query,
   Sse,
-  UseGuards,
 } from '@nestjs/common';
 import { Observable } from 'rxjs';
 import {
@@ -19,13 +18,11 @@ import {
 import { User } from '@prisma/client';
 import { NotificationsService } from './notifications.service';
 import { RealtimeEventsService } from './realtime-events.service';
-import { JwtAuthGuard } from '../common/guards';
 import { CurrentUser } from '../common/decorators';
 
 @ApiTags('notifications')
 @ApiBearerAuth()
 @Controller('api/v1/notifications')
-@UseGuards(JwtAuthGuard)
 export class NotificationsController {
   constructor(
     private readonly notificationsService: NotificationsService,

@@ -29,6 +29,7 @@ interface WorkerState {
   isLoadingWorkers: boolean;
   hasMore: boolean;
   page: number;
+  totalWorkers: number;
   filters: WorkerFilters;
 
   // Selected worker detail
@@ -70,6 +71,7 @@ export const useWorkerStore = create<WorkerState>((set, get) => ({
   isLoadingWorkers: false,
   hasMore: true,
   page: 1,
+  totalWorkers: 0,
   filters: {},
 
   selectedWorker: null,
@@ -125,6 +127,9 @@ export const useWorkerStore = create<WorkerState>((set, get) => ({
           workers: reset ? newWorkers : [...get().workers, ...newWorkers],
           page: currentPage + 1,
           hasMore: newWorkers.length === 10,
+          totalWorkers:
+            response.meta?.totalItems ??
+            (reset ? newWorkers.length : get().totalWorkers),
         });
       }
     } catch (error) {

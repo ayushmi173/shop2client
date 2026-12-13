@@ -3,7 +3,6 @@ import {
   Get,
   Post,
   Body,
-  UseGuards,
   HttpCode,
   HttpStatus,
   Headers,
@@ -31,7 +30,6 @@ import type {
 } from './dto/subscription.dto';
 import { ZodValidate } from '../common/pipes';
 import { Public, CurrentUser, Roles } from '../common/decorators';
-import { JwtAuthGuard, RolesGuard } from '../common/guards';
 import { UserRole } from '@prisma/client';
 
 @ApiTags('subscription')
@@ -63,7 +61,6 @@ export class SubscriptionController {
   // ============================================
 
   @Post('create-order')
-  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.WORKER)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Create a Razorpay order for subscription' })
@@ -92,7 +89,6 @@ export class SubscriptionController {
   // ============================================
 
   @Post('verify')
-  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.WORKER)
   @ApiBearerAuth()
   @ApiOperation({
@@ -121,7 +117,6 @@ export class SubscriptionController {
   // ============================================
 
   @Get('status')
-  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.WORKER)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get current subscription status' })
@@ -141,7 +136,6 @@ export class SubscriptionController {
   // ============================================
 
   @Post('cancel')
-  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.WORKER)
   @ApiBearerAuth()
   @HttpCode(HttpStatus.OK)

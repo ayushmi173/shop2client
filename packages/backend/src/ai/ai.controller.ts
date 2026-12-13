@@ -5,6 +5,8 @@ import { Public } from '../common/decorators';
 import { ZodValidate } from '../common/pipes';
 import {
   AiIntakeDto,
+  AiIntakeMediaDto,
+  AiIntakeMediaSchema,
   AiIntakeSchema,
   AiJobSpecDto,
   AiJobSpecSchema,
@@ -27,6 +29,22 @@ export class AiController {
     return {
       success: true,
       data: await this.aiService.intake(dto),
+    };
+  }
+
+  @Public()
+  @Post('intake/media')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @ApiOperation({
+    summary:
+      'Interpret a photo, a voice note or typed text into a service request',
+  })
+  async intakeMedia(
+    @Body(ZodValidate(AiIntakeMediaSchema)) dto: AiIntakeMediaDto,
+  ) {
+    return {
+      success: true,
+      data: await this.aiService.intakeMedia(dto),
     };
   }
 

@@ -203,6 +203,7 @@ model User {
   disputesRaised    Dispute[]        @relation("DisputesRaised")
   disputesAgainst   Dispute[]        @relation("DisputesAgainst")
   disputesResolved  Dispute[]        @relation("DisputesResolved")
+  recurringBookings RecurringBooking[]
 
   @@index([phone])
   @@index([email])
@@ -310,6 +311,7 @@ model Profession {
   // Relations
   workerProfessions WorkerProfession[]
   serviceRequests   ServiceRequest[]
+  recurringBookings RecurringBooking[]
 
   @@index([slug])
   @@index([categoryGroup])
@@ -851,6 +853,42 @@ model AuditLog {
 // ============================================
 // NOTIFICATIONS
 // ============================================
+
+// A repeat job the customer wants at a fixed interval (for example, every 90
+// days). The scheduler either reminds the customer or books the job again.
+model RecurringBooking {
+  id               String                 @id @default(uuid())
+  userId           String
+  workerId         String?
+  professionId     String
+  sourceRequestId  String?
+
+  title            String
+  description      String
+  intervalDays     Int                    @default(90)
+  autoBook         Boolean                @default(false)
+  paymentMethod    String?                @default("LATER")
+  verificationMode SafetyVerificationMode @default(VERIFIED)
+  serviceAddress   String?
+  serviceLatitude  Float?
+  serviceLongitude Float?
+
+  nextRunAt        DateTime
+  lastRunAt        DateTime?
+  lastRequestId    String?
+  runsCount        Int                    @default(0)
+  isActive         Boolean                @default(true)
+
+  createdAt        DateTime               @default(now())
+  updatedAt        DateTime               @updatedAt
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profession Profession @relation(fields: [professionId], references: [id])
+
+  @@index([userId])
+  @@index([isActive, nextRunAt])
+  @@map("recurring_bookings")
+}
 
 model Notification {
   id          String            @id @default(uuid())

@@ -3,11 +3,11 @@ import {
   Post,
   Get,
   Put,
+  Patch,
   Delete,
   Body,
   HttpCode,
   HttpStatus,
-  UseGuards,
   Param,
   Query,
   Res,
@@ -20,32 +20,38 @@ import {
   ApiResponse,
   ApiBearerAuth,
 } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { Response } from 'express';
 import { z } from 'zod';
 import { AuthService, OAuthService } from './services';
 import {
   SendOtpSchema,
   VerifyOtpSchema,
+  VerifyMsg91WidgetSchema,
   RegisterSchema,
   RegisterWorkerSchema,
   UpdateProfileSchema,
   RefreshTokenSchema,
   OAuthExchangeSchema,
   OAuthProviderSchema,
+  PasswordSignupSchema,
+  PasswordLoginSchema,
 } from './dto';
 import type {
   SendOtpDto,
   VerifyOtpDto,
+  VerifyMsg91WidgetDto,
   RegisterDto,
   RegisterWorkerDto,
   UpdateProfileDto,
   RefreshTokenDto,
   OAuthExchangeDto,
   OAuthProvider,
+  PasswordSignupDto,
+  PasswordLoginDto,
 } from './dto';
 import { ZodValidate } from '../common/pipes';
 import { Public, CurrentUser } from '../common/decorators';
-import { JwtAuthGuard } from '../common/guards';
 import { User } from '@prisma/client';
 
 @ApiTags('auth')
@@ -58,15 +64,59 @@ export class AuthController {
 
   @Public()
   @Post('otp/send')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Send OTP to phone number' })
   @ApiResponse({ status: 200, description: 'OTP sent successfully' })
   @ApiResponse({ status: 429, description: 'Too many requests' })
   async sendOtp(@Body(ZodValidate(SendOtpSchema)) dto: SendOtpDto) {
-    const result = await this.authService.requestOtp(dto.phone, dto.channel);
+    const result = await this.authService.requestOtp(
+      dto.phone,
+      dto.channel,
+      dto.mode,
+    );
     return {
       success: true,
       message: 'OTP sent successfully',
+      data: result,
+    };
+  }
+
+  @Public()
+  @Post('password/signup')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: 'Sign up with mobile/email and password' })
+  @ApiResponse({ status: 201, description: 'Registration successful' })
+  @ApiResponse({
+    status: 409,
+    description: 'Mobile number or email already registered',
+  })
+  async passwordSignup(
+    @Body(ZodValidate(PasswordSignupSchema)) dto: PasswordSignupDto,
+  ) {
+    const result = await this.authService.passwordSignup(dto);
+    return {
+      success: true,
+      message: 'Registration successful',
+      data: result,
+    };
+  }
+
+  @Public()
+  @Post('password/login')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Log in with mobile/email and password' })
+  @ApiResponse({ status: 200, description: 'Login successful' })
+  @ApiResponse({ status: 401, description: 'Invalid credentials' })
+  async passwordLogin(
+    @Body(ZodValidate(PasswordLoginSchema)) dto: PasswordLoginDto,
+  ) {
+    const result = await this.authService.passwordLogin(dto);
+    return {
+      success: true,
+      message: 'Login successful',
       data: result,
     };
   }
@@ -79,6 +129,28 @@ export class AuthController {
   @ApiResponse({ status: 400, description: 'Invalid or expired OTP' })
   async verifyOtp(@Body(ZodValidate(VerifyOtpSchema)) dto: VerifyOtpDto) {
     const result = await this.authService.verifyOtpAndLogin(dto);
+    return {
+      success: true,
+      message: result.isNewUser
+        ? 'Registration successful'
+        : 'Login successful',
+      data: result,
+    };
+  }
+
+  @Public()
+  @Post('otp/msg91/verify')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Verify MSG91 widget access token and login/register',
+  })
+  @ApiResponse({ status: 200, description: 'OTP verified successfully' })
+  @ApiResponse({ status: 401, description: 'Invalid or expired access token' })
+  async verifyMsg91Widget(
+    @Body(ZodValidate(VerifyMsg91WidgetSchema)) dto: VerifyMsg91WidgetDto,
+  ) {
+    const result = await this.authService.verifyMsg91WidgetToken(dto);
     return {
       success: true,
       message: result.isNewUser
@@ -213,7 +285,6 @@ export class AuthController {
   }
 
   @Post('register/complete')
-  @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Complete user registration' })
   @ApiResponse({ status: 200, description: 'Registration completed' })
@@ -230,7 +301,6 @@ export class AuthController {
   }
 
   @Post('register/worker')
-  @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Register as a worker' })
   @ApiResponse({ status: 200, description: 'Worker registration completed' })
@@ -264,7 +334,6 @@ export class AuthController {
   }
 
   @Post('logout')
-  @UseGuards(JwtAuthGuard)
   @HttpCode(HttpStatus.OK)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Logout user' })
@@ -281,7 +350,6 @@ export class AuthController {
   }
 
   @Get('me')
-  @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get current user' })
   @ApiResponse({ status: 200, description: 'Current user data' })
@@ -294,7 +362,6 @@ export class AuthController {
   }
 
   @Put('me')
-  @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Update current user profile' })
   @ApiResponse({ status: 200, description: 'Profile updated' })
@@ -311,7 +378,6 @@ export class AuthController {
   }
 
   @Get('addresses')
-  @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'List saved addresses for current user' })
   async getAddresses(@CurrentUser() user: User) {
@@ -320,7 +386,6 @@ export class AuthController {
   }
 
   @Post('addresses')
-  @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Save a labeled address (Home, Office, etc.)' })
   async addAddress(
@@ -348,8 +413,15 @@ export class AuthController {
     return { success: true, message: 'Address saved', data };
   }
 
+  @Patch('addresses/:id/default')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Set a saved address as default' })
+  async setDefaultAddress(@CurrentUser() user: User, @Param('id') id: string) {
+    const data = await this.authService.setDefaultSavedAddress(user.id, id);
+    return { success: true, message: 'Default address updated', data };
+  }
+
   @Delete('addresses/:id')
-  @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Delete a saved address' })
   async deleteAddress(@CurrentUser() user: User, @Param('id') id: string) {

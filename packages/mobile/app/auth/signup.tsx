@@ -15,9 +15,11 @@ import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { AuthButton } from '../../src/components/auth';
+import { isMsg91Enabled, sendMsg91Otp } from '../../src/lib/msg91';
 import { useAuthStore } from '../../src/stores/auth';
 import { useTranslation } from '../../src/hooks/useTranslation';
 import { BrandMark } from '../../src/components/layout/BrandMark';
+import { CountryPicker, COUNTRIES, type Country } from '../../src/components/CountryPicker';
 import { colors } from '../../src/theme/colors';
 import {
   spacing,
@@ -29,6 +31,7 @@ import {
 export default function SignUpScreen() {
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
+  const [country, setCountry] = useState<Country>(COUNTRIES[0]);
   const [email, setEmail] = useState('');
   const [agreed, setAgreed] = useState(false);
   const [focusedField, setFocusedField] = useState<string | null>(null);
@@ -52,19 +55,37 @@ export default function SignUpScreen() {
 
     setIsLoading(true);
     try {
-      const result = await sendOTP(`+91${digits}`);
-      if (result.success) {
-        router.push({
-          pathname: '/auth/otp',
-          params: {
-            phone: digits,
-            name: fullName.trim(),
-            email: email.trim(),
-            ...(result.devOtp ? { devOtp: result.devOtp } : {}),
-          },
-        });
+      if (isMsg91Enabled()) {
+        const msg91 = await sendMsg91Otp(`${country.dial.replace('+','')}${digits}`);
+        if (msg91.success && msg91.reqId) {
+          router.push({
+            pathname: '/auth/otp',
+            params: {
+              phone: digits,
+              name: fullName.trim(),
+              email: email.trim(),
+              reqId: msg91.reqId,
+              otpLength: String(msg91.otpLength ?? 4),
+            },
+          });
+        } else {
+          Alert.alert(t('common.error'), msg91.message ?? t('common.tryAgain'));
+        }
       } else {
-        Alert.alert(t('common.error'), result.message ?? t('common.tryAgain'));
+        const result = await sendOTP(`${country.dial}${digits}`);
+        if (result.success) {
+          router.push({
+            pathname: '/auth/otp',
+            params: {
+              phone: digits,
+              name: fullName.trim(),
+              email: email.trim(),
+              ...(result.devOtp ? { devOtp: result.devOtp } : {}),
+            },
+          });
+        } else {
+          Alert.alert(t('common.error'), result.message ?? t('common.tryAgain'));
+        }
       }
     } catch (error) {
       console.error(error);
@@ -147,7 +168,7 @@ export default function SignUpScreen() {
               focusedField === 'phone' && styles.inputFocused,
             ]}
           >
-            <Text style={styles.prefix}>+91</Text>
+            <CountryPicker value={country} onChange={setCountry} />
             <TextInput
               style={styles.groupInput}
               placeholder={t('auth.placeholderPhone')}

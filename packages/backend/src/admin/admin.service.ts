@@ -33,7 +33,7 @@ export class AdminService {
    * settlement, open disputes, unresolved SOS incidents and notification
    * delivery failures.
    */
-  @Trace()
+  @Trace('Summarizing the payments, disputes, SOS alerts and failed messages')
   async getOperationsSummary() {
     const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
 
@@ -101,7 +101,7 @@ export class AdminService {
   }
 
   /** Failed or stuck online payments for the operations queue. */
-  @Trace()
+  @Trace('Listing payments for the admin')
   async listPayments(status?: string, page = 1, limit = 20) {
     const safePage = Number.isFinite(page) ? Math.max(1, Math.floor(page)) : 1;
     const safeLimit = Number.isFinite(limit)
@@ -158,7 +158,7 @@ export class AdminService {
     };
   }
 
-  @Trace()
+  @Trace('Listing the workers that wait for verification')
   async listPendingWorkers(page = 1, limit = 20, search?: string) {
     const safePage = Number.isFinite(page) ? Math.max(1, Math.floor(page)) : 1;
     const safeLimit = Number.isFinite(limit)
@@ -272,7 +272,7 @@ export class AdminService {
     };
   }
 
-  @Trace()
+  @Trace('Listing all workers for the admin')
   async listAllWorkers(page = 1, limit = 20, status?: string, search?: string) {
     const safePage = Number.isFinite(page) ? Math.max(1, Math.floor(page)) : 1;
     const safeLimit = Number.isFinite(limit)
@@ -395,7 +395,7 @@ export class AdminService {
   /**
    * Full worker profile for admin review, including uploaded identity images.
    */
-  @Trace()
+  @Trace('Getting the full worker record for the admin')
   async getWorkerDetail(workerId: string) {
     const worker = await this.prisma.workerProfile.findUnique({
       where: { id: workerId },
@@ -494,7 +494,7 @@ export class AdminService {
     };
   }
 
-  @Trace()
+  @Trace('Saving the verification decision of a worker')
   async verifyWorker(
     workerId: string,
     adminId: string,
@@ -636,7 +636,7 @@ export class AdminService {
     }
   }
 
-  @Trace()
+  @Trace('Blocking a user account')
   async blockUser(userId: string, adminId: string, reason: string) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
@@ -684,7 +684,7 @@ export class AdminService {
     return { userId, isBlocked: true, blockedReason: reason };
   }
 
-  @Trace()
+  @Trace('Unblocking a user account')
   async unblockUser(userId: string, adminId: string) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },

@@ -13,7 +13,7 @@ export class NotificationPreferenceService {
 
   constructor(private readonly prisma: PrismaService) {}
 
-  @Trace()
+  @Trace('Getting the notification preferences of the user')
   async getOrCreate(userId: string) {
     const preference = await this.prisma.notificationPreference.findUnique({
       where: { userId },
@@ -35,7 +35,7 @@ export class NotificationPreferenceService {
     });
   }
 
-  @Trace()
+  @Trace('Updating the notification preferences of the user')
   async update(
     userId: string,
     dto: {
@@ -77,31 +77,31 @@ export class NotificationPreferenceService {
     return updated;
   }
 
-  @Trace()
+  @Trace('Checking if the user allows SMS messages')
   async checkSmsAllowed(userId: string) {
     const preference = await this.getOrCreate(userId);
     return preference.sms;
   }
 
-  @Trace()
+  @Trace('Checking if the user allows WhatsApp messages')
   async checkWhatsAppAllowed(userId: string) {
     const preference = await this.getOrCreate(userId);
     return preference.whatsapp;
   }
 
-  @Trace()
+  @Trace('Checking if the user allows push notifications')
   async checkPushAllowed(userId: string) {
     const preference = await this.getOrCreate(userId);
     return preference.push;
   }
 
-  @Trace()
+  @Trace('Checking if the user allows in-app notifications')
   async checkInAppAllowed(userId: string) {
     const preference = await this.getOrCreate(userId);
     return preference.inApp;
   }
 
-  @Trace()
+  @Trace('Deleting the notification preferences of the user')
   async delete(userId: string) {
     const deleted = await this.prisma.notificationPreference.delete({
       where: { userId },
@@ -113,7 +113,7 @@ export class NotificationPreferenceService {
     return { success: true };
   }
 
-  @Trace()
+  @Trace('Deleting the notification preferences of all users')
   async deleteAll(userId: string) {
     await this.prisma.notificationPreference.deleteMany({
       where: { userId },

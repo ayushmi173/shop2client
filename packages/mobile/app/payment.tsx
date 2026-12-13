@@ -13,7 +13,7 @@ import {
   fontWeight,
   borderRadius,
 } from '../src/theme/spacing';
-import { api } from '../src/lib/api';
+import { api, API_BASE_URL } from '../src/lib/api';
 
 export default function PaymentScreen() {
   const params = useLocalSearchParams<{
@@ -187,11 +187,6 @@ export default function PaymentScreen() {
   );
 }
 
-// The mobile API client and checkout page both use the versioned API prefix.
-// Keep it here as well so checkout requests do not accidentally hit the
-// backend root (`/subscription/checkout` instead of `/api/v1/subscription/checkout`).
-const API_BASE_URL =
-  process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
 
 const styles = StyleSheet.create({
   container: {

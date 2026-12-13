@@ -1,16 +1,24 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowLeft,
   ArrowRight,
+  Camera,
   Loader2,
+  Mic,
+  Pause,
+  Play,
   ShieldAlert,
   Sparkles,
+  Square,
+  Trash2,
   Wrench,
+  X,
 } from 'lucide-react';
 import { api } from '@/lib/api';
+import { compressImageFile } from '@/lib/image-compress';
 import {
   Button,
   Card,
@@ -44,7 +52,23 @@ interface IntakeResult {
   safetyMessage: string | null;
   provider: 'rules' | 'ollama';
   usedFallback: boolean;
+  transcript?: string | null;
+  photoSummary?: string | null;
+  photo?: string | null;
 }
+
+const MAX_AUDIO_SECONDS = 60;
+
+const WAVEFORM_BARS = [
+  35, 65, 45, 85, 55, 95, 70, 40, 80, 60, 90, 50, 75, 45, 85, 65, 50, 75, 40,
+  60, 80, 55, 70, 45,
+];
+
+const formatDuration = (seconds: number) => {
+  const mins = Math.floor(seconds / 60);
+  const secs = Math.floor(seconds % 60);
+  return `${mins}:${secs.toString().padStart(2, '0')}`;
+};
 
 const EXAMPLES = [
   'Bathroom ka tap leak ho raha hai',
@@ -57,16 +81,129 @@ export default function AiIntakePage() {
   const [result, setResult] = useState<IntakeResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [photo, setPhoto] = useState<string | null>(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [audio, setAudio] = useState<{
+    base64: string;
+    mime: string;
+    duration: number;
+  } | null>(null);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [playTime, setPlayTime] = useState(0);
+  const [recording, setRecording] = useState(false);
+  const [recordSeconds, setRecordSeconds] = useState(0);
+  const recordSecondsRef = useRef(0);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+
+  const stopStream = () => {
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    streamRef.current = null;
+  };
+
+  useEffect(() => () => stopStream(), []);
+
+  useEffect(() => {
+    if (!recording) return;
+    const timer = setInterval(() => {
+      setRecordSeconds((seconds) => {
+        const next = seconds + 1;
+        recordSecondsRef.current = next;
+        if (next >= MAX_AUDIO_SECONDS) {
+          recorderRef.current?.stop();
+          return MAX_AUDIO_SECONDS;
+        }
+        return next;
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [recording]);
+
+  const pickPhoto = async (file: File | undefined) => {
+    if (!file || photoBusy) return;
+    setError('');
+    setPhotoBusy(true);
+    try {
+      setPhoto(await compressImageFile(file, 'site'));
+    } catch {
+      setError('Could not read that photo. Try another one.');
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
+  const startRecording = async () => {
+    setError('');
+    if (
+      typeof navigator === 'undefined' ||
+      !navigator.mediaDevices?.getUserMedia ||
+      typeof MediaRecorder === 'undefined'
+    ) {
+      setError('This browser cannot record audio. Type the problem instead.');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current = stream;
+      const mime = MediaRecorder.isTypeSupported('audio/webm')
+        ? 'audio/webm'
+        : 'audio/mp4';
+      const recorder = new MediaRecorder(stream, { mimeType: mime });
+      chunksRef.current = [];
+      recorder.ondataavailable = (event) => {
+        if (event.data.size > 0) chunksRef.current.push(event.data);
+      };
+      recorder.onstop = () => {
+        const blob = new Blob(chunksRef.current, { type: mime });
+        stopStream();
+        setRecording(false);
+        if (blob.size === 0) return;
+        const duration = Math.max(1, recordSecondsRef.current);
+        const reader = new FileReader();
+        reader.onload = () => {
+          const dataUrl = String(reader.result || '');
+          const base64 = dataUrl.split(',')[1] ?? '';
+          if (base64) {
+            setIsPlaying(false);
+            setPlayTime(0);
+            setAudio({ base64, mime, duration });
+          }
+        };
+        reader.readAsDataURL(blob);
+      };
+      recorderRef.current = recorder;
+      recordSecondsRef.current = 0;
+      setRecordSeconds(0);
+      setRecording(true);
+      recorder.start();
+    } catch {
+      stopStream();
+      setRecording(false);
+      setError('The microphone is blocked. Allow it or type the problem.');
+    }
+  };
+
+  const stopRecording = () => {
+    recorderRef.current?.stop();
+  };
+
+  const canSubmit = text.trim().length >= 3 || Boolean(photo) || Boolean(audio);
 
   const interpret = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (text.trim().length < 3 || loading) return;
+    if (!canSubmit || loading) return;
     setLoading(true);
     setError('');
     setResult(null);
     try {
-      const response = await api.post<IntakeResult>('/api/v1/ai/intake', {
-        text: text.trim(),
+      const endpoint =
+        photo || audio ? '/api/v1/ai/intake/media' : '/api/v1/ai/intake';
+      const response = await api.post<IntakeResult>(endpoint, {
+        ...(text.trim() ? { text: text.trim() } : {}),
+        ...(photo ? { photo } : {}),
+        ...(audio ? { audio: audio.base64, audioMime: audio.mime } : {}),
         language: 'auto',
       });
       if (!response.data) throw new Error('No suggestion was returned.');
@@ -133,9 +270,176 @@ export default function AiIntakePage() {
             </button>
           ))}
         </div>
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <label
+            className={`inline-flex cursor-pointer items-center gap-2 rounded-full border px-3 py-2 text-xs font-medium transition ${
+              photoBusy
+                ? 'border-border text-muted-foreground'
+                : 'border-border bg-card hover:border-primary/40'
+            }`}
+          >
+            <Camera className="size-4" />
+            {photoBusy
+              ? 'Adding photo…'
+              : photo
+              ? 'Change photo'
+              : 'Add a photo'}
+            <input
+              type="file"
+              accept="image/*"
+              capture="environment"
+              disabled={loading || photoBusy}
+              className="sr-only"
+              onChange={(event) => void pickPhoto(event.target.files?.[0])}
+            />
+          </label>
+
+          {recording ? (
+            <button
+              type="button"
+              onClick={stopRecording}
+              className="inline-flex items-center gap-2 rounded-full border border-destructive/40 bg-destructive/10 px-3.5 py-2 text-xs font-medium text-destructive transition hover:bg-destructive/15"
+            >
+              <span className="size-2 animate-pulse rounded-full bg-destructive" />
+              <Square className="size-3.5 fill-current" />
+              <span>Stop · {formatDuration(recordSeconds)}</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => void startRecording()}
+              className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-2 text-xs font-medium transition hover:border-primary/40 disabled:opacity-50"
+            >
+              <Mic className="size-4" />
+              {audio ? 'Record again' : 'Speak instead'}
+            </button>
+          )}
+        </div>
+
+        {audio && !recording && (
+          <div className="mt-3 rounded-xl border border-primary/25 bg-gradient-to-r from-primary/5 via-card to-card p-3.5 shadow-sm">
+            <audio
+              ref={audioRef}
+              src={`data:${audio.mime};base64,${audio.base64}`}
+              onTimeUpdate={(e) => setPlayTime(e.currentTarget.currentTime)}
+              onEnded={() => {
+                setIsPlaying(false);
+                setPlayTime(0);
+              }}
+              className="hidden"
+            />
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                aria-label={isPlaying ? 'Pause voice note' : 'Play voice note'}
+                onClick={() => {
+                  const el = audioRef.current;
+                  if (!el) return;
+                  if (isPlaying) {
+                    el.pause();
+                    setIsPlaying(false);
+                  } else {
+                    void el.play();
+                    setIsPlaying(true);
+                  }
+                }}
+                className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-sm transition hover:bg-primary/90 active:scale-95"
+              >
+                {isPlaying ? (
+                  <Pause className="size-4 fill-current" />
+                ) : (
+                  <Play className="ml-0.5 size-4 fill-current" />
+                )}
+              </button>
+
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-semibold text-foreground">
+                      Voice note
+                    </span>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">
+                      <span className="size-1.5 rounded-full bg-primary" />
+                      Ready
+                    </span>
+                  </div>
+                  <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                    {isPlaying || playTime > 0
+                      ? `${formatDuration(playTime)} / ${formatDuration(audio.duration)}`
+                      : formatDuration(audio.duration)}
+                  </span>
+                </div>
+
+                <div
+                  className="mt-2 flex h-5 items-center gap-1"
+                  aria-hidden="true"
+                >
+                  {WAVEFORM_BARS.map((height, idx) => {
+                    const progress =
+                      audio.duration > 0 ? playTime / audio.duration : 0;
+                    const barRatio = idx / WAVEFORM_BARS.length;
+                    const active = isPlaying
+                      ? barRatio <= progress
+                      : playTime > 0 && barRatio <= progress;
+                    return (
+                      <span
+                        key={idx}
+                        style={{ height: `${height}%` }}
+                        className={`flex-1 rounded-full transition-colors duration-150 ${
+                          active ? 'bg-primary' : 'bg-primary/25'
+                        }`}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                aria-label="Remove the voice note"
+                onClick={() => {
+                  audioRef.current?.pause();
+                  setIsPlaying(false);
+                  setPlayTime(0);
+                  setAudio(null);
+                }}
+                className="flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-destructive/10 hover:text-destructive"
+              >
+                <Trash2 className="size-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {photo && (
+          <div className="mt-3 flex items-start gap-3 rounded-xl border border-border/60 bg-card p-3">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={photo}
+              alt="The problem you reported"
+              className="size-20 rounded-lg object-cover"
+            />
+            <div className="min-w-0 text-xs text-muted-foreground">
+              <p className="font-medium text-foreground">Photo added</p>
+              <p className="mt-1">
+                It goes with the booking so the professional knows what to
+                expect.
+              </p>
+              <button
+                type="button"
+                onClick={() => setPhoto(null)}
+                className="mt-1 font-medium text-primary hover:underline"
+              >
+                Remove photo
+              </button>
+            </div>
+          </div>
+        )}
+
         <Button
           type="submit"
-          disabled={text.trim().length < 3 || loading}
+          disabled={!canSubmit || loading}
           className="mt-5 w-full sm:w-auto"
         >
           {loading ? (
@@ -176,7 +480,19 @@ export default function AiIntakePage() {
               <p className="text-xs font-medium text-muted-foreground">
                 You described
               </p>
-              <p className="mt-1 text-sm">{text}</p>
+              <p className="mt-1 text-sm">
+                {result.transcript || text || 'The photo below'}
+              </p>
+              {result.transcript && (
+                <p className="mt-1 text-xs text-muted-foreground">
+                  From your voice note
+                </p>
+              )}
+              {result.photoSummary && (
+                <p className="mt-2 text-xs text-muted-foreground">
+                  Photo: {result.photoSummary}
+                </p>
+              )}
             </div>
             {result.profession ? (
               <div className="flex items-center gap-2 text-lg font-semibold">
@@ -257,6 +573,9 @@ export default function AiIntakePage() {
                           JSON.stringify(result.jobSpec),
                         );
                       }
+                      if (photo) {
+                        sessionStorage.setItem('mistripe:ai-site-photo', photo);
+                      }
                     } catch {
                       // Search and booking still work if browser storage is unavailable.
                     }
@@ -286,6 +605,12 @@ export default function AiIntakePage() {
                           sessionStorage.setItem(
                             'mistripe:ai-job-spec',
                             JSON.stringify(result.jobSpec),
+                          );
+                        }
+                        if (photo) {
+                          sessionStorage.setItem(
+                            'mistripe:ai-site-photo',
+                            photo,
                           );
                         }
                       } catch {

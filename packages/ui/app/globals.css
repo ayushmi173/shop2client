@@ -412,14 +412,27 @@
 }
 
 .animate-shimmer {
-  background: linear-gradient(
+  background-color: hsl(var(--muted));
+  background-image: linear-gradient(
     90deg,
-    hsl(var(--muted)) 25%,
-    hsl(var(--muted-foreground) / 0.1) 50%,
-    hsl(var(--muted)) 75%
+    hsl(var(--muted)) 20%,
+    hsl(var(--muted-foreground) / 0.08) 40%,
+    hsl(var(--muted-foreground) / 0.14) 50%,
+    hsl(var(--muted-foreground) / 0.08) 60%,
+    hsl(var(--muted)) 80%
   );
-  background-size: 200% 100%;
-  animation: shimmer 1.5s infinite;
+  background-size: 220% 100%;
+  background-repeat: no-repeat;
+  animation: shimmer 1.6s ease-in-out infinite;
+}
+
+/* Shimmer should never motion-sicken users who prefer reduced motion. */
+@media (prefers-reduced-motion: reduce) {
+  .animate-shimmer {
+    animation: none;
+    background-image: none;
+    background-color: hsl(var(--muted));
+  }
 }
 
 /* Animation Delays */

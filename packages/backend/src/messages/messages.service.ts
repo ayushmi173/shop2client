@@ -34,7 +34,7 @@ export class MessagesService {
    * Opens (or creates) the thread between the signed-in customer and a worker.
    * `workerId` accepts either the worker profile id used in URLs or the user id.
    */
-  @Trace()
+  @Trace('Starting a conversation between the user and the worker')
   async startConversation(
     userId: string,
     workerId: string,
@@ -97,6 +97,7 @@ export class MessagesService {
           deletedAt: null,
           status: {
             in: [
+              ServiceRequestStatus.PENDING,
               ServiceRequestStatus.ACCEPTED,
               ServiceRequestStatus.IN_PROGRESS,
               ServiceRequestStatus.COMPLETED,
@@ -150,7 +151,7 @@ export class MessagesService {
     return this.getConversation(userId, conversation.id);
   }
 
-  @Trace()
+  @Trace('Listing the conversations of the user')
   async listConversations(userId: string) {
     const conversations = await this.prisma.conversation.findMany({
       where: {
@@ -206,7 +207,7 @@ export class MessagesService {
     });
   }
 
-  @Trace()
+  @Trace('Getting one conversation with its messages')
   async getConversation(userId: string, conversationId: string) {
     const conversation = await this.prisma.conversation.findUnique({
       where: { id: conversationId },
@@ -265,7 +266,7 @@ export class MessagesService {
     };
   }
 
-  @Trace()
+  @Trace('Listing the messages of a conversation')
   async listMessages(
     userId: string,
     conversationId: string,
@@ -305,7 +306,7 @@ export class MessagesService {
     };
   }
 
-  @Trace()
+  @Trace('Sending a message in a conversation')
   async sendMessage(userId: string, conversationId: string, rawBody: string) {
     const body = (rawBody ?? '').trim();
     if (!body) throw new BadRequestException('Message cannot be empty');
@@ -341,7 +342,7 @@ export class MessagesService {
           userId: recipientId,
           type: 'NEW_MESSAGE',
           title: `New message from ${sender?.firstName ?? 'someone'}`,
-          message: body,
+          message: body.startsWith('[voice:') ? '🎤 Voice message' : body,
           data: { conversationId },
         },
       });
@@ -370,7 +371,7 @@ export class MessagesService {
     };
   }
 
-  @Trace()
+  @Trace('Marking a conversation as read')
   async markRead(userId: string, conversationId: string) {
     await this.assertMember(userId, conversationId);
     const result = await this.prisma.message.updateMany({

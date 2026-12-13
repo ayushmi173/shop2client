@@ -1,20 +1,30 @@
 import { NestFactory } from '@nestjs/core';
 import { ConfigService } from '@nestjs/config';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
-import { Logger, ValidationPipe } from '@nestjs/common';
+import { ValidationPipe } from '@nestjs/common';
+import { timingSafeEqual } from 'crypto';
 import helmet from 'helmet';
 import { json, urlencoded, static as expressStatic } from 'express';
 import { join } from 'path';
 import { existsSync, mkdirSync } from 'fs';
 import { AppModule } from './app.module';
+import {
+  createLogger,
+  createNestLogger,
+  logCore,
+} from './common/logger';
 
 async function bootstrap() {
-  const logger = new Logger('Bootstrap');
+  const logger = createLogger('Bootstrap');
 
   const app = await NestFactory.create(AppModule, {
     bodyParser: false,
-    logger: ['error', 'warn', 'log', 'debug', 'verbose'],
+    // Route Nest's own framework logs through the same structured output.
+    logger: createNestLogger(),
   });
+
+  // ConfigModule has loaded the env files by now, so pick up LOG_* overrides.
+  logCore.refresh();
 
   // Worker registration sends the selfie and Aadhaar images inline as base64
   // data URLs, which is far beyond the default 100kb body limit.
@@ -34,12 +44,13 @@ async function bootstrap() {
   const configService = app.get(ConfigService);
 
   const uploadsRoot = join(process.cwd(), 'uploads');
-  if (!existsSync(uploadsRoot)) {
-    mkdirSync(uploadsRoot, { recursive: true });
+  const publicAvatarsDir = join(uploadsRoot, 'avatars');
+  if (!existsSync(publicAvatarsDir)) {
+    mkdirSync(publicAvatarsDir, { recursive: true });
   }
   app.use(
-    '/uploads',
-    expressStatic(uploadsRoot, {
+    '/uploads/avatars',
+    expressStatic(publicAvatarsDir, {
       fallthrough: false,
       setHeaders: (res) => {
         res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -60,11 +71,21 @@ async function bootstrap() {
   ].filter(Boolean) as string[];
 
   app.enableCors({
-    origin:
-      isProduction && configuredOrigins.length > 0 ? configuredOrigins : true,
+    origin: isProduction
+      ? configuredOrigins.length > 0
+        ? configuredOrigins
+        : false
+      : true,
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
+    allowedHeaders: [
+      'Content-Type',
+      'Authorization',
+      'X-Requested-With',
+      'X-Request-Id',
+      'X-Correlation-Id',
+    ],
+    exposedHeaders: ['X-Request-Id', 'X-Correlation-Id'],
   });
 
   // Security - configured to work with CORS
@@ -87,8 +108,35 @@ async function bootstrap() {
     }),
   );
 
-  // Swagger API documentation
-  if (configService.get('NODE_ENV') !== 'production') {
+  // Swagger API documentation (disabled in production unless SWAGGER_ACCESS_KEY is set)
+  const swaggerKey = configService.get<string>('SWAGGER_ACCESS_KEY')?.trim();
+  const isProd = configService.get('NODE_ENV') === 'production';
+
+  if (!isProd || swaggerKey) {
+    if (swaggerKey) {
+      app.use('/api/docs', (req: any, res: any, next: () => void) => {
+        const provided = String(
+          req.headers['x-swagger-key'] ||
+            req.headers['x-api-key'] ||
+            req.query?.key ||
+            '',
+        );
+        const a = Buffer.from(provided);
+        const b = Buffer.from(swaggerKey);
+        if (a.length !== b.length || !timingSafeEqual(a, b)) {
+          res.status(401).json({
+            success: false,
+            error: {
+              code: 'UNAUTHORIZED',
+              message: 'Valid SWAGGER_ACCESS_KEY is required',
+            },
+          });
+          return;
+        }
+        next();
+      });
+    }
+
     const swaggerConfig = new DocumentBuilder()
       .setTitle('MistriPe API')
       .setDescription('Smart Contact Dictionary & Service Marketplace API')
@@ -116,34 +164,49 @@ async function bootstrap() {
   const port = configService.get('BACKEND_PORT', 3001);
   await app.listen(port);
 
-  logger.log(`🚀 MistriPe API running on http://localhost:${port}`);
+  const logging = logCore.getConfig();
+  logger.log(`🚀 MistriPe API running on http://localhost:${port}`, {
+    event: 'app.started',
+    port,
+    environment: logging.environment,
+    version: logging.version,
+    logLevel: logging.level,
+    logFormat: logging.format,
+    slowRequestMs: logging.slowRequestMs,
+    slowQueryMs: logging.slowQueryMs,
+  });
   logger.log(`📚 API Documentation: http://localhost:${port}/api/docs`);
   logger.log(`🌍 Environment: ${configService.get('NODE_ENV', 'development')}`);
 }
 
 // Last-resort logging so a crash or stray rejection is never silent.
 process.on('unhandledRejection', (reason) => {
-  const logger = new Logger('Process');
-  logger.error(
-    `Unhandled promise rejection: ${
-      reason instanceof Error ? reason.message : String(reason)
-    }`,
-    reason instanceof Error ? reason.stack : undefined,
-  );
+  const logger = createLogger('Process');
+  if (reason instanceof Error) {
+    logger.fatal('Unhandled promise rejection', {
+      event: 'process.unhandledRejection',
+    }, reason);
+    return;
+  }
+  logger.fatal('Unhandled promise rejection', {
+    event: 'process.unhandledRejection',
+    reason: String(reason),
+  });
 });
 
 process.on('uncaughtException', (error) => {
-  const logger = new Logger('Process');
-  logger.error(`Uncaught exception: ${error.message}`, error.stack);
+  const logger = createLogger('Process');
+  logger.fatal('Uncaught exception', {
+    event: 'process.uncaughtException',
+  }, error);
 });
 
 bootstrap().catch((error) => {
-  const logger = new Logger('Bootstrap');
-  logger.error(
-    `Failed to start application: ${
-      error instanceof Error ? error.message : String(error)
-    }`,
-    error instanceof Error ? error.stack : undefined,
-  );
-  process.exit(1);
+  const logger = createLogger('Bootstrap');
+  logger.fatal('Failed to start application', {
+    event: 'app.start.failed',
+  }, error);
+  // Ensure the record is flushed before the process exits.
+  process.exitCode = 1;
+  setTimeout(() => process.exit(1), 50);
 });

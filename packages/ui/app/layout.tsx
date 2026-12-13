@@ -4,6 +4,7 @@ import './globals.css';
 import { Header } from '@/components/layout/header';
 import { Footer } from '@/components/layout/footer';
 import { Providers } from './providers';
+import { MistripeAiWidget } from '@/components/ai/mistripe-ai-widget';
 
 const inter = Inter({
   subsets: ['latin'],
@@ -96,6 +97,11 @@ export const metadata: Metadata = {
     ],
   },
   manifest: '/site.webmanifest',
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'default',
+    title: 'MistriPe',
+  },
   category: 'services',
   alternates: {
     canonical: 'https://mistripe.com',
@@ -133,6 +139,7 @@ export default function RootLayout({
             </main>
             <Footer />
           </div>
+          <MistripeAiWidget />
         </Providers>
       </body>
     </html>

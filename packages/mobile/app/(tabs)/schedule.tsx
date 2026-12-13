@@ -12,7 +12,10 @@ import { useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Button, Card } from '../../src/components/ui';
-import { PageLoader } from '../../src/components/ui/Spinner';
+import {
+  RequestCardSkeleton,
+  ShimmerList,
+} from '../../src/components/ui/Skeleton';
 import { JobRequestCard } from '../../src/components/workers';
 import { api } from '../../src/lib/api';
 import { useWorkerStore } from '../../src/stores/worker';
@@ -130,7 +133,7 @@ export default function WorkerScheduleScreen() {
   };
 
   if (isLoadingDashboard && !dashboardData) {
-    return <PageLoader text="Loading your schedule…" />;
+    return <ShimmerList count={3} renderItem={() => <RequestCardSkeleton />} />;
   }
 
   const jobs = [...(dashboardData?.activeJobs ?? [])].sort((a, b) => {

@@ -14,6 +14,7 @@ import {
   MapPin,
   Navigation,
   Phone,
+  Repeat,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
@@ -54,6 +55,7 @@ import { cn } from '@/lib/utils';
 
 const pendingRequestsCount = (requests: ServiceRequest[]) =>
   requests.filter((r) => r.status === 'PENDING' && !r.worker).length;
+const REQUEST_PAGE_SIZE = 20;
 
 const quotesWaitingCount = (
   requests: ServiceRequest[],
@@ -62,6 +64,18 @@ const quotesWaitingCount = (
   requests
     .filter((r) => r.status === 'PENDING' && !r.worker)
     .reduce((acc, r) => acc + (quotesByRequest[r.id] ?? []).length, 0);
+
+interface RepeatPlan {
+  id: string;
+  title: string;
+  intervalDays: number;
+  autoBook: boolean;
+  isActive: boolean;
+  nextRunAt: string;
+  lastRunAt?: string | null;
+  runsCount: number;
+  profession?: { id: string; name: string; slug: string };
+}
 
 interface ServiceRequest {
   id: string;
@@ -86,6 +100,7 @@ interface ServiceRequest {
   trackingSharedWith?: string[];
   estimatedPrice?: number;
   finalPrice?: number;
+  completedAt?: string | null;
   labourCharges?: number;
   materialCharges?: number;
   visitingCharges?: number;
@@ -94,6 +109,7 @@ interface ServiceRequest {
   estimateApprovedByWorker?: boolean;
   estimateApprovedByCustomer?: boolean;
   sitePhotos?: string[];
+  completionPhotos?: string[];
   priceConfirmedAt?: string | null;
   paymentStatus?: 'UNPAID' | 'PAID';
   paymentMethod?: 'ONLINE' | 'CASH' | 'LATER' | null;
@@ -115,6 +131,13 @@ interface ServiceRequest {
     phone?: string;
     professions?: Array<{ name: string; isPrimary: boolean }>;
   };
+}
+
+interface RequestPagination {
+  page: number;
+  totalPages: number;
+  totalItems: number;
+  hasNextPage: boolean;
 }
 
 type BadgeVariant =
@@ -141,12 +164,17 @@ export default function RequestsPage() {
   const router = useRouter();
   const {
     user,
+    appMode,
     isAuthenticated,
     isLoading: authLoading,
     hydrated,
   } = useAuthStore();
   const [requests, setRequests] = useState<ServiceRequest[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [requestLoadError, setRequestLoadError] = useState('');
+  const [requestPagination, setRequestPagination] =
+    useState<RequestPagination | null>(null);
   const [filter, setFilter] = useState<string>('all');
 
   // Review dialog
@@ -175,6 +203,12 @@ export default function RequestsPage() {
   const [disputeReason, setDisputeReason] = useState('Work not completed');
   const [disputeDescription, setDisputeDescription] = useState('');
   const [dialogBusy, setDialogBusy] = useState(false);
+  const [repeatTarget, setRepeatTarget] = useState<ServiceRequest | null>(null);
+  const [repeatInterval, setRepeatInterval] = useState('90');
+  const [repeatAutoBook, setRepeatAutoBook] = useState(false);
+  const [repeatPlans, setRepeatPlans] = useState<RepeatPlan[]>([]);
+  const [repeatError, setRepeatError] = useState('');
+  const [repeatBusy, setRepeatBusy] = useState(false);
   const [quotesByRequest, setQuotesByRequest] = useState<Record<string, any[]>>(
     {},
   );
@@ -214,10 +248,7 @@ export default function RequestsPage() {
         `/api/v1/service-requests/${requestId}/quotes/${quoteId}/accept`,
       );
       setOpenQuotesId(null);
-      const res = await api.get<ServiceRequest[]>(
-        '/api/v1/service-requests/my-requests',
-      );
-      if (Array.isArray(res.data)) setRequests(res.data);
+      await fetchRequests();
     } catch (err: any) {
       setActionError(err?.error?.message || 'Could not accept this quote.');
     } finally {
@@ -442,6 +473,66 @@ export default function RequestsPage() {
     }
   };
 
+  const loadRepeatPlans = async () => {
+    try {
+      const response = await api.get<RepeatPlan[]>('/api/v1/recurring');
+      if (response.success && response.data) {
+        setRepeatPlans(response.data);
+      }
+    } catch {
+      // The page still works when the repeat list cannot load.
+    }
+  };
+
+  const saveRepeatPlan = async () => {
+    if (!repeatTarget || repeatBusy) return;
+    setRepeatBusy(true);
+    setRepeatError('');
+    try {
+      const response = await api.post('/api/v1/recurring', {
+        requestId: repeatTarget.id,
+        intervalDays: Number(repeatInterval),
+        autoBook: repeatAutoBook,
+      });
+      if (response.success) {
+        setRepeatTarget(null);
+        setReviewSuccess(
+          repeatAutoBook
+            ? 'Repeat job saved. We will book it for you on time.'
+            : 'Repeat job saved. We will remind you on time.',
+        );
+        await loadRepeatPlans();
+      }
+    } catch (err: any) {
+      setRepeatError(err?.error?.message || 'Could not save the repeat job');
+    } finally {
+      setRepeatBusy(false);
+    }
+  };
+
+  const updateRepeatPlan = async (
+    plan: RepeatPlan,
+    patch: { autoBook?: boolean; isActive?: boolean; intervalDays?: number },
+  ) => {
+    setRepeatError('');
+    try {
+      await api.patch(`/api/v1/recurring/${plan.id}`, patch);
+      await loadRepeatPlans();
+    } catch (err: any) {
+      setRepeatError(err?.error?.message || 'Could not change the repeat job');
+    }
+  };
+
+  const deleteRepeatPlan = async (plan: RepeatPlan) => {
+    setRepeatError('');
+    try {
+      await api.delete(`/api/v1/recurring/${plan.id}`);
+      await loadRepeatPlans();
+    } catch (err: any) {
+      setRepeatError(err?.error?.message || 'Could not stop the repeat job');
+    }
+  };
+
   const openReschedule = (request: ServiceRequest) => {
     const timeWindows = [
       '09:00-12:00',
@@ -601,7 +692,7 @@ export default function RequestsPage() {
       return;
     }
 
-    if (isAuthenticated && user?.role === 'WORKER') {
+    if (isAuthenticated && user?.role === 'WORKER' && appMode === 'WORKER') {
       router.replace('/worker/dashboard');
       return;
     }
@@ -613,17 +704,37 @@ export default function RequestsPage() {
 
     if (isAuthenticated) {
       fetchRequests();
+      void loadRepeatPlans();
     }
   }, [user?.role, isAuthenticated, authLoading, hydrated, router]);
 
-  const fetchRequests = async () => {
+  const fetchRequests = async (page = 1, append = false) => {
+    setRequestLoadError('');
+    if (append) setIsLoadingMore(true);
     try {
       const response = await api.get<ServiceRequest[]>(
-        '/api/v1/service-requests/my-requests',
+        `/api/v1/service-requests/my-requests?page=${page}&limit=${REQUEST_PAGE_SIZE}`,
       );
       if (response.success && response.data) {
         const list = response.data || [];
-        setRequests(list);
+        setRequests((current) =>
+          append
+            ? [
+                ...current,
+                ...list.filter(
+                  (item) => !current.some((existing) => existing.id === item.id),
+                ),
+              ]
+            : list,
+        );
+        setRequestPagination(
+          response.meta ?? {
+            page,
+            totalPages: page,
+            totalItems: list.length,
+            hasNextPage: false,
+          },
+        );
         loadEligibility(list);
         // Load the quote counts up front so the banner shows the real number
         // before the customer taps "Compare quotes".
@@ -648,8 +759,15 @@ export default function RequestsPage() {
       }
     } catch (error) {
       console.error('Failed to fetch requests:', error);
+      if (append) {
+        setRequestLoadError('Could not load older bookings. Please try again.');
+      }
     } finally {
-      setIsLoading(false);
+      if (append) {
+        setIsLoadingMore(false);
+      } else {
+        setIsLoading(false);
+      }
     }
   };
 
@@ -737,6 +855,11 @@ export default function RequestsPage() {
           {actionError}
         </Alert>
       )}
+      {requestLoadError && (
+        <Alert variant="destructive" className="mt-5 rounded-xl">
+          {requestLoadError}
+        </Alert>
+      )}
 
       {/* Stat cards */}
       <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
@@ -817,7 +940,7 @@ export default function RequestsPage() {
                   : 'text-muted-foreground hover:text-foreground',
               )}
             >
-              {f}
+              {f === 'completed' ? 'History' : f}
             </button>
           ))}
         </div>
@@ -825,6 +948,78 @@ export default function RequestsPage() {
           {filteredRequests.length} shown
         </span>
       </div>
+
+      {repeatPlans.length > 0 && (
+        <Card className="mt-6 rounded-2xl border-border/60 p-0 shadow-sm">
+          <CardContent className="p-5">
+            <div className="flex items-center justify-between gap-3">
+              <h3 className="flex items-center gap-2 text-sm font-semibold">
+                <Repeat className="size-4 text-primary" />
+                Repeat jobs
+              </h3>
+              <span className="text-xs text-muted-foreground">
+                {repeatPlans.filter((plan) => plan.isActive).length} active
+              </span>
+            </div>
+            <div className="mt-3 space-y-2">
+              {repeatPlans.map((plan) => (
+                <div
+                  key={plan.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/60 bg-muted/25 p-3"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium">{plan.title}</p>
+                    <p className="text-xs text-muted-foreground">
+                      Every {plan.intervalDays} days ·{' '}
+                      {plan.isActive
+                        ? `next on ${new Date(
+                            plan.nextRunAt,
+                          ).toLocaleDateString()}`
+                        : 'paused'}{' '}
+                      ·{' '}
+                      {plan.autoBook ? 'books automatically' : 'reminder only'}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() =>
+                        void updateRepeatPlan(plan, {
+                          autoBook: !plan.autoBook,
+                        })
+                      }
+                    >
+                      {plan.autoBook ? 'Ask me first' : 'Book for me'}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() =>
+                        void updateRepeatPlan(plan, {
+                          isActive: !plan.isActive,
+                        })
+                      }
+                    >
+                      {plan.isActive ? 'Pause' : 'Resume'}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => void deleteRepeatPlan(plan)}
+                    >
+                      Stop
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+            {repeatError && (
+              <p className="mt-3 text-xs text-destructive">{repeatError}</p>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       {/* Hero banner for pending quotes */}
       {pendingRequestsCount(requests) > 0 && (
@@ -886,16 +1081,26 @@ export default function RequestsPage() {
             <div className="mb-4 flex size-16 items-center justify-center rounded-2xl bg-primary/10">
               <ClipboardList className="size-8 text-primary" />
             </div>
-            <h2 className="text-xl font-semibold">No bookings yet</h2>
+            <h2 className="text-xl font-semibold">
+              {requestPagination?.hasNextPage
+                ? 'No matching bookings on this page'
+                : filter === 'completed'
+                  ? 'No completed bookings yet'
+                  : 'No bookings yet'}
+            </h2>
             <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-              Find a verified pro near you and send your first request.
+              {requestPagination?.hasNextPage
+                ? 'There may be matching bookings on an older page. Load older bookings to continue.'
+                : 'Find a verified pro near you and send your first request.'}
             </p>
-            <Button
-              className="mt-6 h-11 rounded-xl px-5"
-              onClick={() => router.push('/workers')}
-            >
-              Find a professional
-            </Button>
+            {!requestPagination?.hasNextPage && (
+              <Button
+                className="mt-6 h-11 rounded-xl px-5"
+                onClick={() => router.push('/workers')}
+              >
+                Find a professional
+              </Button>
+            )}
           </CardContent>
         </Card>
       ) : (
@@ -923,7 +1128,11 @@ export default function RequestsPage() {
                       {status.label}
                     </Badge>
                     <span className="text-xs text-muted-foreground">
-                      {new Date(request.createdAt).toLocaleDateString(
+                      {new Date(
+                        request.status === 'COMPLETED' && request.completedAt
+                          ? request.completedAt
+                          : request.createdAt,
+                      ).toLocaleDateString(
                         undefined,
                         {
                           day: 'numeric',
@@ -963,13 +1172,21 @@ export default function RequestsPage() {
                         {request.description}
                       </p>
                     </div>
-                    {request.estimatedPrice != null && (
+                    {(request.status === 'COMPLETED'
+                      ? request.finalPrice ?? request.estimatedPrice
+                      : request.estimatedPrice) != null && (
                       <div className="shrink-0 rounded-xl bg-primary/[0.06] px-3 py-2 text-right ring-1 ring-primary/10">
                         <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-                          Estimate
+                          {request.status === 'COMPLETED' &&
+                          request.finalPrice != null
+                            ? 'Final bill'
+                            : 'Estimate'}
                         </p>
                         <p className="mt-0.5 text-base font-semibold text-primary">
-                          ₹{request.estimatedPrice}
+                          ₹
+                          {request.status === 'COMPLETED'
+                            ? request.finalPrice ?? request.estimatedPrice
+                            : request.estimatedPrice}
                         </p>
                       </div>
                     )}
@@ -1007,6 +1224,13 @@ export default function RequestsPage() {
                       label="Site photos"
                     />
                   )}
+                  {request.completionPhotos &&
+                    request.completionPhotos.length > 0 && (
+                      <PhotoGallery
+                        photos={request.completionPhotos}
+                        label="Completion photos"
+                      />
+                    )}
 
                   {(request.status === 'ACCEPTED' ||
                     request.status === 'IN_PROGRESS' ||
@@ -1290,6 +1514,22 @@ export default function RequestsPage() {
                         Book again
                       </Button>
                     )}
+                    {request.status === 'COMPLETED' && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setRepeatError('');
+                          setRepeatInterval('90');
+                          setRepeatAutoBook(false);
+                          setRepeatTarget(request);
+                        }}
+                        disabled={busy}
+                      >
+                        <Repeat className="size-4" />
+                        Repeat
+                      </Button>
+                    )}
                     {['PENDING', 'ACCEPTED'].includes(request.status) && (
                       <Button
                         size="sm"
@@ -1488,6 +1728,121 @@ export default function RequestsPage() {
           })}
         </div>
       )}
+      {requestPagination?.hasNextPage && (
+        <div className="mt-5 flex flex-col items-center gap-2">
+          <p className="text-xs text-muted-foreground">
+            Showing {requests.length} of {requestPagination.totalItems} bookings
+          </p>
+          <Button
+            variant="outline"
+            disabled={isLoadingMore}
+            onClick={() =>
+              void fetchRequests(requestPagination.page + 1, true)
+            }
+          >
+            {isLoadingMore ? (
+              <>
+                <Loader2 className="size-4 animate-spin" />
+                Loading…
+              </>
+            ) : (
+              'Load older bookings'
+            )}
+          </Button>
+        </div>
+      )}
+
+      {/* Repeat job dialog */}
+      <Dialog
+        open={Boolean(repeatTarget)}
+        onOpenChange={(open) => {
+          if (!open && !repeatBusy) setRepeatTarget(null);
+        }}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Repeat this job</DialogTitle>
+            <DialogDescription>
+              {repeatTarget?.title || 'This job'} — we can remind you, or book
+              the same professional again.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogBody className="space-y-4">
+            <div className="space-y-2">
+              <label htmlFor="repeat-interval" className="text-sm font-medium">
+                How often?
+              </label>
+              <select
+                id="repeat-interval"
+                value={repeatInterval}
+                onChange={(event) => setRepeatInterval(event.target.value)}
+                className="h-11 w-full rounded-xl border border-border bg-card px-3 text-sm"
+              >
+                <option value="30">Every month</option>
+                <option value="60">Every 2 months</option>
+                <option value="90">Every 3 months</option>
+                <option value="180">Every 6 months</option>
+                <option value="365">Every year</option>
+              </select>
+            </div>
+            <div className="space-y-2">
+              <span className="text-sm font-medium">What should we do?</span>
+              <div className="grid gap-2">
+                <button
+                  type="button"
+                  onClick={() => setRepeatAutoBook(false)}
+                  className={cn(
+                    'rounded-xl border p-3 text-left transition',
+                    !repeatAutoBook
+                      ? 'border-primary bg-primary/[0.06]'
+                      : 'border-border/60',
+                  )}
+                >
+                  <p className="text-sm font-medium">Remind me first</p>
+                  <p className="text-xs text-muted-foreground">
+                    You get a notification. You book in one tap.
+                  </p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRepeatAutoBook(true)}
+                  className={cn(
+                    'rounded-xl border p-3 text-left transition',
+                    repeatAutoBook
+                      ? 'border-primary bg-primary/[0.06]'
+                      : 'border-border/60',
+                  )}
+                >
+                  <p className="text-sm font-medium">Book it for me</p>
+                  <p className="text-xs text-muted-foreground">
+                    A new request goes to the same professional.
+                  </p>
+                </button>
+              </div>
+            </div>
+            {repeatError && (
+              <p className="text-sm text-destructive">{repeatError}</p>
+            )}
+          </DialogBody>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setRepeatTarget(null)}
+              disabled={repeatBusy}
+            >
+              Cancel
+            </Button>
+            <Button onClick={() => void saveRepeatPlan()} disabled={repeatBusy}>
+              {repeatBusy ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <Repeat className="size-4" />
+              )}
+              Save repeat job
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Review dialog */}
       <Dialog

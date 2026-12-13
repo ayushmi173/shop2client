@@ -1,486 +1,258 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useRef, useState } from 'react';
 import {
-  View,
-  Text,
-  StyleSheet,
-  Dimensions,
-  FlatList,
   Animated,
+  FlatList,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
   Platform,
   Pressable,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
 } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { AuthButton } from '../src/components/auth';
+import { BrandMark } from '../src/components/layout/BrandMark';
+import { Button } from '../src/components/ui';
 import { colors } from '../src/theme/colors';
 import {
-  spacing,
+  borderRadius,
   fontSize,
   fontWeight,
-  borderRadius,
+  spacing,
 } from '../src/theme/spacing';
-
-const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
-// Expo web is often opened in a desktop browser while representing a phone
-// layout. Keep onboarding at a comfortable mobile width instead of stretching
-// each slide across the entire desktop viewport.
-const CONTENT_WIDTH =
-  Platform.OS === 'web' ? Math.min(SCREEN_WIDTH, 480) : SCREEN_WIDTH;
-
-interface OnboardingSlide {
-  id: string;
-  icon: keyof typeof Ionicons.glyphMap;
-  title: string;
-  subtitle: string;
-  accentColor: string;
-  shapes: {
-    type: 'circle' | 'square' | 'triangle';
-    color: string;
-    position: { top?: number; left?: number; right?: number; bottom?: number };
-  }[];
-}
-
-const SLIDES: OnboardingSlide[] = [
-  {
-    id: '1',
-    icon: 'people',
-    title: 'Find Local Workers',
-    subtitle:
-      'Connect with trusted service professionals in your neighborhood. Quality help is just a tap away.',
-    accentColor: colors.primary[500],
-    shapes: [
-      {
-        type: 'circle',
-        color: colors.primary[200],
-        position: { top: 20, left: 30 },
-      },
-      {
-        type: 'square',
-        color: colors.warning[200],
-        position: { top: 80, right: 40 },
-      },
-      {
-        type: 'triangle',
-        color: colors.error[200],
-        position: { bottom: 40, left: 50 },
-      },
-    ],
-  },
-  {
-    id: '2',
-    icon: 'calendar',
-    title: 'Easy Booking',
-    subtitle:
-      'Schedule appointments with real-time availability. No more waiting for callbacks.',
-    accentColor: '#10B981',
-    shapes: [
-      { type: 'circle', color: '#D1FAE5', position: { top: 30, right: 40 } },
-      {
-        type: 'square',
-        color: colors.primary[200],
-        position: { bottom: 60, left: 30 },
-      },
-      {
-        type: 'triangle',
-        color: colors.warning[200],
-        position: { top: 90, left: 60 },
-      },
-    ],
-  },
-  {
-    id: '3',
-    icon: 'shield-checkmark',
-    title: 'Verified & Trusted',
-    subtitle: 'Every worker is background-verified and rated by the community.',
-    accentColor: colors.warning[500],
-    shapes: [
-      {
-        type: 'circle',
-        color: colors.warning[200],
-        position: { top: 40, left: 40 },
-      },
-      {
-        type: 'square',
-        color: colors.primary[200],
-        position: { top: 100, right: 30 },
-      },
-      {
-        type: 'triangle',
-        color: '#D1FAE5',
-        position: { bottom: 30, right: 60 },
-      },
-    ],
-  },
-];
 
 const ONBOARDING_KEY = 'hasSeenOnboarding';
 
-// Floating Shape Component
-const FloatingShape = ({
-  type,
-  color,
-  position,
-  delay = 0,
+const SLIDES = [
+  {
+    id: 'discover',
+    icon: 'people-outline' as const,
+    accent: colors.primary[600],
+    eyebrow: 'LOCAL HELP, MADE SIMPLE',
+    title: 'Find the right pro nearby',
+    description:
+      'Browse local professionals, compare their experience and reviews, and choose someone who feels right.',
+    feature: 'Trusted professionals near you',
+    featureIcon: 'location-outline' as const,
+  },
+  {
+    id: 'book',
+    icon: 'calendar-clear-outline' as const,
+    accent: colors.success[600],
+    eyebrow: 'BOOK ON YOUR SCHEDULE',
+    title: 'A smoother way to get it done',
+    description:
+      'Share what you need, agree on the details, and keep your booking information together in one place.',
+    feature: 'Clear booking updates',
+    featureIcon: 'checkmark-circle-outline' as const,
+  },
+  {
+    id: 'trust',
+    icon: 'shield-checkmark-outline' as const,
+    accent: colors.warning[600],
+    eyebrow: 'CONFIDENCE AT EVERY STEP',
+    title: 'Choose with confidence',
+    description:
+      'See verification and customer feedback before you connect with a professional.',
+    feature: 'Profiles with ratings and reviews',
+    featureIcon: 'star-outline' as const,
+  },
+];
+
+function OnboardingSlide({
+  item,
+  width,
 }: {
-  type: 'circle' | 'square' | 'triangle';
-  color: string;
-  position: any;
-  delay?: number;
-}) => {
-  const floatAnim = useRef(new Animated.Value(0)).current;
-  const rotateAnim = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    const timeout = setTimeout(() => {
-      Animated.loop(
-        Animated.parallel([
-          Animated.sequence([
-            Animated.timing(floatAnim, {
-              toValue: -8,
-              duration: 2000,
-              useNativeDriver: true,
-            }),
-            Animated.timing(floatAnim, {
-              toValue: 0,
-              duration: 2000,
-              useNativeDriver: true,
-            }),
-          ]),
-          Animated.timing(rotateAnim, {
-            toValue: 1,
-            duration: 6000,
-            useNativeDriver: true,
-          }),
-        ]),
-      ).start();
-    }, delay);
-    return () => clearTimeout(timeout);
-  }, []);
-
-  const rotate = rotateAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: ['0deg', '360deg'],
-  });
-
-  const shapeStyle = () => {
-    switch (type) {
-      case 'circle':
-        return {
-          width: 24,
-          height: 24,
-          borderRadius: 12,
-          backgroundColor: color,
-        };
-      case 'square':
-        return {
-          width: 20,
-          height: 20,
-          backgroundColor: 'transparent',
-          borderWidth: 3,
-          borderColor: color,
-        };
-      case 'triangle':
-        return {
-          width: 0,
-          height: 0,
-          borderLeftWidth: 12,
-          borderRightWidth: 12,
-          borderBottomWidth: 20,
-          borderLeftColor: 'transparent',
-          borderRightColor: 'transparent',
-          borderBottomColor: color,
-          backgroundColor: 'transparent',
-        };
-      default:
-        return {};
-    }
-  };
-
+  item: (typeof SLIDES)[number];
+  width: number;
+}) {
   return (
-    <Animated.View
-      style={[
-        styles.floatingShape,
-        position,
-        shapeStyle(),
-        {
-          transform: [
-            { translateY: floatAnim },
-            ...(type === 'square' ? [{ rotate }] : []),
-          ],
-        },
-      ]}
-    />
-  );
-};
-
-// Illustration Component
-const OnboardingIllustration = ({
-  icon,
-  accentColor,
-  shapes,
-  scrollX,
-  index,
-}: {
-  icon: keyof typeof Ionicons.glyphMap;
-  accentColor: string;
-  shapes: OnboardingSlide['shapes'];
-  scrollX: Animated.Value;
-  index: number;
-}) => {
-  const inputRange = [
-    (index - 1) * CONTENT_WIDTH,
-    index * CONTENT_WIDTH,
-    (index + 1) * CONTENT_WIDTH,
-  ];
-
-  const scale = scrollX.interpolate({
-    inputRange,
-    outputRange: [0.6, 1, 0.6],
-    extrapolate: 'clamp',
-  });
-
-  const opacity = scrollX.interpolate({
-    inputRange,
-    outputRange: [0.3, 1, 0.3],
-    extrapolate: 'clamp',
-  });
-
-  return (
-    <Animated.View
-      style={[
-        styles.illustrationContainer,
-        { transform: [{ scale }], opacity },
-      ]}
-    >
-      {/* Floating shapes */}
-      {shapes.map((shape, i) => (
-        <FloatingShape
-          key={i}
-          type={shape.type}
-          color={shape.color}
-          position={shape.position}
-          delay={i * 200}
-        />
-      ))}
-
-      {/* Main illustration circle */}
-      <View
-        style={[styles.mainCircle, { backgroundColor: `${accentColor}15` }]}
-      >
+    <View style={[styles.slide, { width }]}>
+      <View style={styles.visual}>
         <View
-          style={[styles.innerCircle, { backgroundColor: `${accentColor}25` }]}
-        >
-          <View
-            style={[styles.iconContainer, { backgroundColor: accentColor }]}
-          >
-            <Ionicons name={icon} size={48} color={colors.white} />
+          style={[
+            styles.visualGlow,
+            { backgroundColor: `${item.accent}12` },
+          ]}
+        />
+        <View style={styles.visualTopLine}>
+          <View style={styles.visualBrandDot}>
+            <BrandMark />
+          </View>
+          <Text style={styles.visualBrand}>MistriPe</Text>
+          <View style={styles.visualStatus}>
+            <View style={[styles.statusDot, { backgroundColor: item.accent }]} />
+            <Text style={styles.visualStatusText}>Made for your home</Text>
           </View>
         </View>
+
+        <View style={styles.visualCenter}>
+          <View style={[styles.iconHalo, { backgroundColor: `${item.accent}12` }]}>
+            <View style={[styles.iconCircle, { backgroundColor: item.accent }]}>
+              <Ionicons name={item.icon} size={48} color={colors.white} />
+            </View>
+          </View>
+          <View style={styles.featureCard}>
+            <View
+              style={[
+                styles.featureIcon,
+                { backgroundColor: `${item.accent}14` },
+              ]}
+            >
+              <Ionicons
+                name={item.featureIcon}
+                size={18}
+                color={item.accent}
+              />
+            </View>
+            <Text style={styles.featureText}>{item.feature}</Text>
+            <Ionicons
+              name="checkmark-circle"
+              size={18}
+              color={colors.success[600]}
+            />
+          </View>
+        </View>
+
+        <View style={styles.visualBottomLine}>
+          <Ionicons name="shield-checkmark" size={15} color={colors.primary[600]} />
+          <Text style={styles.visualBottomText}>
+            Local services you can feel good about
+          </Text>
+        </View>
       </View>
 
-      {/* Person silhouettes */}
-      <View style={styles.personsContainer}>
-        <View style={[styles.person, styles.personLeft]}>
-          <View style={[styles.personHead, { backgroundColor: '#FFD4A3' }]} />
-          <View style={[styles.personBody, { backgroundColor: accentColor }]} />
-        </View>
-        <View style={[styles.person, styles.personRight]}>
-          <View style={[styles.personHead, { backgroundColor: '#C4A77D' }]} />
-          <View
-            style={[
-              styles.personBody,
-              { backgroundColor: colors.secondary[400] },
-            ]}
-          />
-        </View>
-      </View>
-    </Animated.View>
-  );
-};
-
-// Slide Component
-const OnboardingSlideComponent = ({
-  item,
-  index,
-  scrollX,
-}: {
-  item: OnboardingSlide;
-  index: number;
-  scrollX: Animated.Value;
-}) => {
-  const inputRange = [
-    (index - 1) * CONTENT_WIDTH,
-    index * CONTENT_WIDTH,
-    (index + 1) * CONTENT_WIDTH,
-  ];
-
-  const translateY = scrollX.interpolate({
-    inputRange,
-    outputRange: [50, 0, 50],
-    extrapolate: 'clamp',
-  });
-
-  const opacity = scrollX.interpolate({
-    inputRange,
-    outputRange: [0, 1, 0],
-    extrapolate: 'clamp',
-  });
-
-  return (
-    <View style={styles.slide}>
-      <OnboardingIllustration
-        icon={item.icon}
-        accentColor={item.accentColor}
-        shapes={item.shapes}
-        scrollX={scrollX}
-        index={index}
-      />
-
-      <Animated.View
-        style={[styles.textContainer, { transform: [{ translateY }], opacity }]}
-      >
+      <View style={styles.copy}>
+        <Text style={styles.eyebrow}>{item.eyebrow}</Text>
         <Text style={styles.title}>{item.title}</Text>
-        <Text style={styles.subtitle}>{item.subtitle}</Text>
-      </Animated.View>
+        <Text style={styles.description}>{item.description}</Text>
+      </View>
     </View>
   );
-};
-
-// Pagination Dot Component
-const PaginationDot = ({
-  index,
-  scrollX,
-}: {
-  index: number;
-  scrollX: Animated.Value;
-}) => {
-  const inputRange = [
-    (index - 1) * CONTENT_WIDTH,
-    index * CONTENT_WIDTH,
-    (index + 1) * CONTENT_WIDTH,
-  ];
-
-  const width = scrollX.interpolate({
-    inputRange,
-    outputRange: [8, 24, 8],
-    extrapolate: 'clamp',
-  });
-
-  const backgroundColor = scrollX.interpolate({
-    inputRange,
-    outputRange: [
-      colors.secondary[300],
-      colors.primary[600],
-      colors.secondary[300],
-    ],
-    extrapolate: 'clamp',
-  });
-
-  return <Animated.View style={[styles.dot, { width, backgroundColor }]} />;
-};
+}
 
 export default function OnboardingScreen() {
+  const { width: windowWidth } = useWindowDimensions();
+  const width =
+    Platform.OS === 'web' ? Math.min(windowWidth, 480) : windowWidth;
+  const listRef = useRef<FlatList>(null);
   const [currentIndex, setCurrentIndex] = useState(0);
-  const scrollX = useRef(new Animated.Value(0)).current;
-  const flatListRef = useRef<FlatList>(null);
+  const isLastSlide = currentIndex === SLIDES.length - 1;
 
-  const viewabilityConfig = useRef({
-    viewAreaCoveragePercentThreshold: 50,
-  }).current;
-
-  const onViewableItemsChanged = useRef<any>(
-    ({ viewableItems }: { viewableItems: Array<{ index: number | null }> }) => {
-      if (viewableItems[0]) {
-        setCurrentIndex(viewableItems[0].index ?? 0);
-      }
-    },
-  ).current;
-
-  const handleNext = () => {
-    if (currentIndex < SLIDES.length - 1) {
-      flatListRef.current?.scrollToIndex({
-        index: currentIndex + 1,
-        animated: true,
-      });
-    } else {
-      completeOnboarding();
-    }
-  };
-
-  const handleSkip = () => {
-    completeOnboarding();
-  };
-
-  const completeOnboarding = async () => {
+  const finishOnboarding = async () => {
     try {
       await AsyncStorage.setItem(ONBOARDING_KEY, 'true');
-    } catch {}
+    } catch {
+      // Continue even if local storage is unavailable.
+    }
     router.replace('/auth/signup');
   };
 
-  const isLastSlide = currentIndex === SLIDES.length - 1;
+  const goNext = () => {
+    if (isLastSlide) {
+      void finishOnboarding();
+      return;
+    }
+    listRef.current?.scrollToIndex({
+      index: currentIndex + 1,
+      animated: true,
+    });
+  };
+
+  const handleScrollEnd = (
+    event: NativeSyntheticEvent<NativeScrollEvent>,
+  ) => {
+    setCurrentIndex(
+      Math.round(event.nativeEvent.contentOffset.x / Math.max(1, width)),
+    );
+  };
 
   return (
-    <SafeAreaView style={styles.container}>
-      {/* Skip button */}
-      {!isLastSlide && (
-        <Pressable style={styles.skipButton} onPress={handleSkip}>
-          <Text style={styles.skipText}>Skip</Text>
-        </Pressable>
-      )}
-
-      {/* Slides */}
-      <Animated.FlatList
-        ref={flatListRef}
-        data={SLIDES}
-        keyExtractor={(item) => item.id}
-        horizontal
-        pagingEnabled
-        showsHorizontalScrollIndicator={false}
-        bounces={false}
-        onScroll={Animated.event(
-          [{ nativeEvent: { contentOffset: { x: scrollX } } }],
-          {
-            useNativeDriver: true,
-          },
-        )}
-        scrollEventThrottle={16}
-        viewabilityConfig={viewabilityConfig}
-        onViewableItemsChanged={onViewableItemsChanged}
-        renderItem={({ item, index }) => (
-          <OnboardingSlideComponent
-            item={item}
-            index={index}
-            scrollX={scrollX}
-          />
-        )}
-      />
-
-      {/* Bottom section */}
-      <View style={styles.bottomSection}>
-        {/* Pagination */}
-        <View style={styles.pagination}>
-          {SLIDES.map((_, index) => (
-            <PaginationDot key={index} index={index} scrollX={scrollX} />
-          ))}
+    <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+      <View style={[styles.screen, { width }]}>
+        <View style={styles.header}>
+          <View style={styles.brand}>
+            <BrandMark />
+            <Text style={styles.brandName}>MistriPe</Text>
+          </View>
+          {!isLastSlide && (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => void finishOnboarding()}
+              hitSlop={10}
+              style={styles.skipButton}
+            >
+              <Text style={styles.skipText}>Skip</Text>
+            </Pressable>
+          )}
         </View>
 
-        {/* CTA Button */}
-        <AuthButton
-          title={isLastSlide ? 'Get Started' : 'Next'}
-          onPress={handleNext}
-          icon={isLastSlide ? 'arrow-forward' : 'chevron-forward'}
-          iconPosition="right"
+        <Animated.FlatList
+          ref={listRef}
+          data={SLIDES}
+          keyExtractor={(item) => item.id}
+          horizontal
+          pagingEnabled
+          bounces={false}
+          showsHorizontalScrollIndicator={false}
+          onMomentumScrollEnd={handleScrollEnd}
+          getItemLayout={(_, index) => ({
+            length: width,
+            offset: width * index,
+            index,
+          })}
+          renderItem={({ item }) => (
+            <OnboardingSlide item={item} width={width} />
+          )}
         />
 
-        {/* Login link */}
-        <View style={styles.loginPrompt}>
-          <Text style={styles.loginText}>Already have an account? </Text>
-          <Pressable onPress={() => router.push('/auth/login')}>
-            <Text style={styles.loginLink}>Login</Text>
-          </Pressable>
+        <View style={styles.footer}>
+          <View style={styles.progress}>
+            <Text style={styles.progressCount}>
+              {String(currentIndex + 1).padStart(2, '0')}
+            </Text>
+            <View style={styles.progressTrack}>
+              <View
+                style={[
+                  styles.progressFill,
+                  { width: `${((currentIndex + 1) / SLIDES.length) * 100}%` },
+                ]}
+              />
+            </View>
+            <Text style={styles.progressTotal}>
+              {String(SLIDES.length).padStart(2, '0')}
+            </Text>
+          </View>
+
+          <Button
+            title={isLastSlide ? 'Get started' : 'Continue'}
+            onPress={goNext}
+            size="lg"
+            fullWidth
+            rightIcon={
+              <Ionicons
+                name="arrow-forward"
+                size={18}
+                color={colors.white}
+              />
+            }
+            style={styles.continueButton}
+          />
+
+          <View style={styles.loginPrompt}>
+            <Text style={styles.loginText}>Already have an account?</Text>
+            <Pressable
+              accessibilityRole="link"
+              onPress={() => router.push('/auth/login')}
+              hitSlop={8}
+            >
+              <Text style={styles.loginLink}>Log in</Text>
+            </Pressable>
+          </View>
         </View>
       </View>
     </SafeAreaView>
@@ -488,155 +260,247 @@ export default function OnboardingScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
+  safeArea: {
     flex: 1,
-    backgroundColor: colors.white,
-    width: '100%',
+    backgroundColor: colors.background.primary,
+  },
+  screen: {
+    flex: 1,
     maxWidth: 480,
     alignSelf: 'center',
+    backgroundColor: colors.background.primary,
     ...Platform.select({
       web: {
         minHeight: '100vh',
-        boxShadow: '0 0 32px rgba(15, 23, 42, 0.08)',
       },
     }),
   },
+  header: {
+    height: 56,
+    paddingHorizontal: spacing.lg,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  brand: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  brandName: {
+    color: colors.text.primary,
+    fontSize: fontSize.lg,
+    fontWeight: fontWeight.bold,
+    letterSpacing: -0.4,
+  },
   skipButton: {
-    position: 'absolute',
-    top: Platform.OS === 'ios' ? 60 : 20,
-    right: spacing.xl,
-    zIndex: 10,
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.md,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
   },
   skipText: {
-    fontSize: fontSize.base,
-    color: colors.text.secondary,
+    color: colors.text.tertiary,
+    fontSize: fontSize.sm,
     fontWeight: fontWeight.medium,
   },
   slide: {
-    width: CONTENT_WIDTH,
+    flex: 1,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+  },
+  visual: {
+    flex: 1,
+    minHeight: 270,
+    maxHeight: 390,
+    borderRadius: borderRadius['2xl'],
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: colors.border.light,
+    padding: spacing.lg,
+    overflow: 'hidden',
+    justifyContent: 'space-between',
+  },
+  visualGlow: {
+    position: 'absolute',
+    width: 230,
+    height: 230,
+    borderRadius: 115,
+    top: 46,
+    alignSelf: 'center',
+  },
+  visualTopLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  visualBrandDot: {
+    width: 26,
+    height: 26,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  visualBrand: {
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.semibold,
+    color: colors.text.primary,
+  },
+  visualStatus: {
+    marginLeft: 'auto',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 6,
+    borderRadius: borderRadius.full,
+    backgroundColor: colors.background.secondary,
+  },
+  statusDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  visualStatusText: {
+    color: colors.text.secondary,
+    fontSize: 10,
+    fontWeight: fontWeight.medium,
+  },
+  visualCenter: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingTop: SCREEN_HEIGHT * 0.02,
+    gap: spacing.lg,
   },
-  illustrationContainer: {
-    width: 280,
-    height: 280,
-    alignItems: 'center',
-    justifyContent: 'center',
-    position: 'relative',
-  },
-  floatingShape: {
-    position: 'absolute',
-  },
-  mainCircle: {
-    width: 180,
-    height: 180,
-    borderRadius: 90,
+  iconHalo: {
+    width: 150,
+    height: 150,
+    borderRadius: 75,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  innerCircle: {
-    width: 140,
-    height: 140,
-    borderRadius: 70,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  iconContainer: {
-    width: 100,
-    height: 100,
-    borderRadius: 50,
+  iconCircle: {
+    width: 104,
+    height: 104,
+    borderRadius: 30,
     alignItems: 'center',
     justifyContent: 'center',
     ...Platform.select({
       ios: {
-        shadowColor: '#000',
+        shadowColor: colors.text.primary,
         shadowOffset: { width: 0, height: 8 },
-        shadowOpacity: 0.15,
-        shadowRadius: 20,
+        shadowOpacity: 0.14,
+        shadowRadius: 16,
       },
-      android: {
-        elevation: 8,
-      },
-      web: {
-        boxShadow: '0 8px 24px rgba(0,0,0,0.15)',
-      },
+      android: { elevation: 6 },
+      web: { boxShadow: '0 12px 24px rgba(15, 23, 42, 0.14)' },
     }),
   },
-  personsContainer: {
-    position: 'absolute',
-    bottom: 20,
+  featureCard: {
+    maxWidth: '100%',
     flexDirection: 'row',
-    gap: 60,
-  },
-  person: {
     alignItems: 'center',
+    gap: spacing.sm,
+    padding: spacing.sm,
+    paddingRight: spacing.md,
+    borderRadius: borderRadius.lg,
+    borderWidth: 1,
+    borderColor: colors.border.light,
+    backgroundColor: colors.white,
   },
-  personLeft: {},
-  personRight: {},
-  personHead: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    marginBottom: 2,
-  },
-  personBody: {
-    width: 28,
-    height: 36,
-    borderTopLeftRadius: 14,
-    borderTopRightRadius: 14,
-    borderBottomLeftRadius: 4,
-    borderBottomRightRadius: 4,
-  },
-  textContainer: {
+  featureIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: borderRadius.md,
     alignItems: 'center',
-    paddingHorizontal: spacing.xl,
-    marginTop: spacing.xl,
+    justifyContent: 'center',
+  },
+  featureText: {
+    flexShrink: 1,
+    color: colors.text.primary,
+    fontSize: fontSize.xs,
+    fontWeight: fontWeight.medium,
+  },
+  visualBottomLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs,
+    paddingTop: spacing.sm,
+  },
+  visualBottomText: {
+    color: colors.text.tertiary,
+    fontSize: 10,
+  },
+  copy: {
+    paddingTop: spacing.xl,
+    paddingBottom: spacing.lg,
+  },
+  eyebrow: {
+    color: colors.primary[600],
+    fontSize: 10,
+    fontWeight: fontWeight.bold,
+    letterSpacing: 1.1,
   },
   title: {
-    fontSize: 28,
-    fontWeight: fontWeight.bold,
+    marginTop: spacing.sm,
     color: colors.text.primary,
-    textAlign: 'center',
-    marginBottom: spacing.md,
+    fontSize: 28,
+    lineHeight: 34,
+    fontWeight: fontWeight.bold,
+    letterSpacing: -0.7,
   },
-  subtitle: {
-    fontSize: fontSize.base,
+  description: {
+    marginTop: spacing.sm,
     color: colors.text.secondary,
-    textAlign: 'center',
+    fontSize: fontSize.base,
     lineHeight: 24,
-    maxWidth: 320,
   },
-  bottomSection: {
-    paddingHorizontal: spacing.xl,
-    paddingBottom: Platform.OS === 'ios' ? spacing.xl : spacing['2xl'],
-    gap: spacing.lg,
+  footer: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.md,
+    gap: spacing.md,
   },
-  pagination: {
+  progress: {
     flexDirection: 'row',
-    justifyContent: 'center',
     alignItems: 'center',
     gap: spacing.sm,
   },
-  dot: {
-    height: 8,
-    borderRadius: 4,
+  progressCount: {
+    color: colors.text.primary,
+    fontSize: fontSize.xs,
+    fontWeight: fontWeight.semibold,
+  },
+  progressTrack: {
+    flex: 1,
+    height: 4,
+    borderRadius: 2,
+    overflow: 'hidden',
+    backgroundColor: colors.border.light,
+  },
+  progressFill: {
+    height: '100%',
+    borderRadius: 2,
+    backgroundColor: colors.primary[600],
+  },
+  progressTotal: {
+    color: colors.text.tertiary,
+    fontSize: fontSize.xs,
+  },
+  continueButton: {
+    borderRadius: borderRadius.xl,
   },
   loginPrompt: {
     flexDirection: 'row',
-    justifyContent: 'center',
     alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
   },
   loginText: {
-    fontSize: fontSize.base,
-    color: colors.text.secondary,
+    color: colors.text.tertiary,
+    fontSize: fontSize.sm,
   },
   loginLink: {
-    fontSize: fontSize.base,
     color: colors.primary[600],
+    fontSize: fontSize.sm,
     fontWeight: fontWeight.semibold,
   },
 });

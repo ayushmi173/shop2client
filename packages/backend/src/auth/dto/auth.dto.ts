@@ -17,11 +17,17 @@ export const PhoneSchema = z.string().regex(phoneRegex, {
 export const SendOtpSchema = z.object({
   phone: PhoneSchema,
   channel: z.enum(['sms', 'whatsapp']).default('sms'),
+  mode: z.enum(['login', 'signup']).optional(),
 });
 
 export const VerifyOtpSchema = z.object({
   phone: PhoneSchema,
   otp: z.string().length(6, 'OTP must be 6 digits'),
+});
+
+export const VerifyMsg91WidgetSchema = z.object({
+  accessToken: z.string().min(1, 'MSG91 access token is required'),
+  phone: z.string().optional(),
 });
 
 // ============================================
@@ -112,12 +118,53 @@ export const OAuthExchangeSchema = z.object({
 export type OAuthProvider = z.infer<typeof OAuthProviderSchema>;
 export type OAuthExchangeDto = z.infer<typeof OAuthExchangeSchema>;
 
+export const PasswordSignupSchema = z
+  .object({
+    firstName: z
+      .string()
+      .trim()
+      .min(2, 'First name must be at least 2 characters')
+      .max(50),
+    lastName: z.string().trim().max(50).optional(),
+    phone: PhoneSchema.optional()
+      .or(z.literal(''))
+      .transform((value) => value || undefined),
+    email: z
+      .string()
+      .trim()
+      .email('Enter a valid email address')
+      .optional()
+      .or(z.literal(''))
+      .transform((value) => (value ? value.toLowerCase() : undefined)),
+    password: z
+      .string()
+      .min(6, 'Password must be at least 6 characters')
+      .max(128, 'Password is too long'),
+    role: z.enum(['USER', 'WORKER']).default('USER'),
+  })
+  .refine((data) => Boolean(data.phone || data.email), {
+    message: 'Please provide a mobile number or email address',
+    path: ['phone'],
+  });
+
+export const PasswordLoginSchema = z.object({
+  identifier: z
+    .string()
+    .trim()
+    .min(3, 'Enter your mobile number or email address'),
+  password: z.string().min(1, 'Password is required').max(128),
+});
+
+export type PasswordSignupDto = z.infer<typeof PasswordSignupSchema>;
+export type PasswordLoginDto = z.infer<typeof PasswordLoginSchema>;
+
 // ============================================
 // Type Exports
 // ============================================
 
 export type SendOtpDto = z.infer<typeof SendOtpSchema>;
 export type VerifyOtpDto = z.infer<typeof VerifyOtpSchema>;
+export type VerifyMsg91WidgetDto = z.infer<typeof VerifyMsg91WidgetSchema>;
 export type RegisterDto = z.infer<typeof RegisterSchema>;
 export type RegisterWorkerDto = z.infer<typeof RegisterWorkerSchema>;
 export type RefreshTokenDto = z.infer<typeof RefreshTokenSchema>;

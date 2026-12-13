@@ -4,10 +4,18 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
+import * as bcrypt from 'bcryptjs';
+import {
+  createCipheriv,
+  createDecipheriv,
+  createHash,
+  randomBytes,
+} from 'crypto';
 import { PrismaService } from '../../prisma';
 import { RedisService } from '../../redis';
 import { OtpService } from './otp.service';
@@ -18,6 +26,9 @@ import {
   AuthResponse,
   AuthTokens,
   VerifyOtpDto,
+  VerifyMsg91WidgetDto,
+  PasswordSignupDto,
+  PasswordLoginDto,
 } from '../dto';
 import { User, UserRole, VerificationStatus } from '@prisma/client';
 import { v4 as uuidv4 } from 'uuid';
@@ -28,6 +39,8 @@ import {
 } from '../../common/images/image-optimizer';
 import type { OAuthProfile } from './oauth.service';
 import { createLogger } from '../../common/logger/app-logger';
+import { loggedFetch } from '../../common/logger/external-request';
+import { logStep, logSuccess } from '../../common/logger/trace-context';
 import { Trace } from '../../common/logger/trace.decorator';
 
 @Injectable()
@@ -53,22 +66,332 @@ export class AuthService {
   /**
    * Request OTP for login/registration
    */
-  @Trace()
-  async requestOtp(phone: string, channel: 'sms' | 'whatsapp' = 'sms') {
+  @Trace('Requesting a login OTP for a phone number')
+  async requestOtp(
+    phone: string,
+    channel: 'sms' | 'whatsapp' = 'sms',
+    mode?: 'login' | 'signup',
+  ) {
+    if (mode === 'signup') {
+      const existing = await this.prisma.user.findUnique({
+        where: { phone },
+        select: { id: true, deletedAt: true },
+      });
+      if (existing && !existing.deletedAt) {
+        throw new ConflictException({
+          code: ErrorCodes.CONFLICT,
+          message:
+            'This mobile number is already registered. Please log in instead.',
+        });
+      }
+    }
     return this.otpService.sendOtp(phone, channel);
+  }
+
+  private getPasswordEncryptionKey(): Buffer {
+    const rawKey =
+      this.config.get<string>('PASSWORD_ENCRYPTION_KEY') ||
+      this.config.get<string>('JWT_SECRET_KEY') ||
+      this.config.get<string>('JWT_SECRET');
+    if (!rawKey) {
+      if (this.config.get<string>('NODE_ENV') === 'production') {
+        throw new Error(
+          'PASSWORD_ENCRYPTION_KEY or JWT_SECRET_KEY must be set in production',
+        );
+      }
+      return createHash('sha256')
+        .update('mistripe-password-encryption-key')
+        .digest();
+    }
+    return createHash('sha256').update(rawKey).digest();
+  }
+
+  /**
+   * Hashes the plaintext password with bcrypt and encrypts the resulting hash
+   * using AES-256-GCM so stored values follow an encrypted key format.
+   */
+  private async hashAndEncryptPassword(plainPassword: string): Promise<string> {
+    const bcryptHash = await bcrypt.hash(plainPassword, 12);
+    const iv = randomBytes(12);
+    const cipher = createCipheriv(
+      'aes-256-gcm',
+      this.getPasswordEncryptionKey(),
+      iv,
+    );
+    const encrypted = Buffer.concat([
+      cipher.update(bcryptHash, 'utf8'),
+      cipher.final(),
+    ]);
+    const tag = cipher.getAuthTag();
+    return `enc:v1:${iv.toString('hex')}:${tag.toString(
+      'hex',
+    )}:${encrypted.toString('hex')}`;
+  }
+
+  private async verifyStoredPassword(
+    plainPassword: string,
+    stored: string,
+  ): Promise<boolean> {
+    let hashToVerify = stored;
+    if (stored.startsWith('enc:v1:')) {
+      const parts = stored.split(':');
+      if (parts.length !== 5) return false;
+      const [, , ivHex, tagHex, cipherHex] = parts;
+      try {
+        const decipher = createDecipheriv(
+          'aes-256-gcm',
+          this.getPasswordEncryptionKey(),
+          Buffer.from(ivHex, 'hex'),
+        );
+        decipher.setAuthTag(Buffer.from(tagHex, 'hex'));
+        const decrypted = Buffer.concat([
+          decipher.update(Buffer.from(cipherHex, 'hex')),
+          decipher.final(),
+        ]);
+        hashToVerify = decrypted.toString('utf8');
+      } catch {
+        return false;
+      }
+    }
+    return bcrypt.compare(plainPassword, hashToVerify);
+  }
+
+  private normalizeIdentifierPhone(raw: string): string | null {
+    const trimmed = raw.trim();
+    if (trimmed.includes('@')) return null;
+    const digits = trimmed.replace(/\D/g, '');
+    if (digits.length === 10) return `+91${digits}`;
+    if (digits.length >= 7 && digits.length <= 15) {
+      return trimmed.startsWith('+') ? `+${digits}` : `+${digits}`;
+    }
+    return null;
+  }
+
+  private assertAccountActive(user: User) {
+    if (user.deletedAt || !user.isActive) {
+      throw new UnauthorizedException({
+        code: ErrorCodes.USER_BLOCKED,
+        message: 'This account is no longer active',
+      });
+    }
+    if (user.isBlocked) {
+      throw new UnauthorizedException({
+        code: ErrorCodes.USER_BLOCKED,
+        message: user.blockedReason || 'Your account has been blocked',
+      });
+    }
+  }
+
+  /**
+   * Sign up with mobile/email + password. Rejects already-registered phone or email.
+   */
+  @Trace('Signing up with mobile number or email and password')
+  async passwordSignup(dto: PasswordSignupDto): Promise<AuthResponse> {
+    if (dto.phone) {
+      const existingPhone = await this.prisma.user.findUnique({
+        where: { phone: dto.phone },
+        select: { id: true },
+      });
+      if (existingPhone) {
+        throw new ConflictException({
+          code: ErrorCodes.CONFLICT,
+          message:
+            'This mobile number is already registered. Please log in instead.',
+        });
+      }
+    }
+
+    if (dto.email) {
+      const existingEmail = await this.prisma.user.findUnique({
+        where: { email: dto.email },
+        select: { id: true },
+      });
+      if (existingEmail) {
+        throw new ConflictException({
+          code: ErrorCodes.CONFLICT,
+          message:
+            'This email address is already registered. Please log in instead.',
+        });
+      }
+    }
+
+    const passwordHash = await this.hashAndEncryptPassword(dto.password);
+    const user = await this.prisma.user.create({
+      data: {
+        firstName: dto.firstName,
+        lastName: dto.lastName || null,
+        phone: dto.phone ?? null,
+        email: dto.email ?? null,
+        passwordHash,
+        role: dto.role === 'WORKER' ? UserRole.WORKER : UserRole.USER,
+        lastLoginAt: new Date(),
+      },
+    });
+
+    const tokens = await this.generateTokens(user);
+    this.logger.log(
+      `Password signup success user=${user.id} role=${user.role}`,
+    );
+
+    return {
+      user: this.sanitizeUser(user),
+      tokens,
+      isNewUser: true,
+    };
+  }
+
+  /**
+   * Log in with mobile number or email + password.
+   */
+  @Trace('Logging in with mobile number or email and password')
+  async passwordLogin(dto: PasswordLoginDto): Promise<AuthResponse> {
+    const trimmed = dto.identifier.trim();
+    const isEmail = trimmed.includes('@');
+    const normalizedPhone = isEmail
+      ? null
+      : this.normalizeIdentifierPhone(trimmed);
+
+    const user = isEmail
+      ? await this.prisma.user.findUnique({
+          where: { email: trimmed.toLowerCase() },
+        })
+      : normalizedPhone
+      ? await this.prisma.user.findUnique({
+          where: { phone: normalizedPhone },
+        })
+      : null;
+
+    if (!user || !user.passwordHash) {
+      this.logger.warn(
+        `Password login failed: no account with a password for ${
+          isEmail ? 'the given email' : 'the given phone number'
+        }`,
+      );
+      throw new UnauthorizedException({
+        code: ErrorCodes.UNAUTHORIZED,
+        message: 'Invalid mobile number/email or password',
+      });
+    }
+
+    const valid = await this.verifyStoredPassword(
+      dto.password,
+      user.passwordHash,
+    );
+    if (!valid) {
+      this.logger.warn(
+        `Password login failed for user ${user.id}: wrong password`,
+      );
+      throw new UnauthorizedException({
+        code: ErrorCodes.UNAUTHORIZED,
+        message: 'Invalid mobile number/email or password',
+      });
+    }
+
+    this.assertAccountActive(user);
+
+    const updated = await this.prisma.user.update({
+      where: { id: user.id },
+      data: { lastLoginAt: new Date() },
+    });
+
+    const tokens = await this.generateTokens(updated);
+    this.logger.log(
+      `Password login success user=${updated.id} role=${updated.role}`,
+    );
+
+    return {
+      user: this.sanitizeUser(updated),
+      tokens,
+      isNewUser: false,
+    };
   }
 
   /**
    * Verify OTP and login/register user
    */
-  @Trace()
+  @Trace('Checking the OTP and logging the user in')
   async verifyOtpAndLogin(dto: VerifyOtpDto): Promise<AuthResponse> {
     // Verify OTP
     await this.otpService.verifyOtp(dto.phone, dto.otp);
+    return this.loginOrRegisterVerifiedPhone(dto.phone);
+  }
 
+  /**
+   * Verify MSG91 OTP widget access-token on the server and issue app tokens.
+   */
+  @Trace('Checking the MSG91 widget token and logging the user in')
+  async verifyMsg91WidgetToken(
+    dto: VerifyMsg91WidgetDto,
+  ): Promise<AuthResponse> {
+    const authkey = this.config.get<string>('MSG91_AUTHKEY');
+    logStep('validate_msg91_config', { configured: Boolean(authkey) });
+
+    if (!authkey) {
+      throw new ServiceUnavailableException({
+        code: 'MSG91_NOT_CONFIGURED',
+        message: 'MSG91_AUTHKEY is not configured on the server',
+      });
+    }
+
+    logStep('verify_msg91_access_token', {
+      phoneProvided: Boolean(dto.phone),
+    });
+    const response = await loggedFetch({
+      provider: 'msg91',
+      operation: 'widget.verifyAccessToken',
+      url: 'https://control.msg91.com/api/v5/widget/verifyAccessToken',
+      init: {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          authkey,
+          'access-token': dto.accessToken,
+        }),
+      },
+      logger: this.logger,
+      context: AuthService.name,
+    });
+
+    const data = (await response.json().catch(() => ({}))) as {
+      type?: string;
+      message?: string;
+    };
+
+    logStep('parse_msg91_response', {
+      status: response.status,
+      success: response.ok && data?.type === 'success',
+    });
+
+    if (!response.ok || data?.type !== 'success') {
+      throw new UnauthorizedException({
+        code: 'MSG91_VERIFICATION_FAILED',
+        message: data?.message || 'OTP verification failed',
+      });
+    }
+
+    const rawPhone = dto.phone?.trim() || data?.message?.trim() || '';
+    const digits = rawPhone.replace(/\D/g, '');
+    if (digits.length < 10) {
+      throw new BadRequestException({
+        code: 'INVALID_PHONE',
+        message: 'Verified phone number is required',
+      });
+    }
+
+    const normalizedPhone =
+      digits.length === 10 ? `+91${digits}` : `+${digits}`;
+
+    logStep('resolve_verified_phone', { phoneDigits: digits.length });
+    return this.loginOrRegisterVerifiedPhone(normalizedPhone);
+  }
+
+  private async loginOrRegisterVerifiedPhone(
+    phone: string,
+  ): Promise<AuthResponse> {
+    logStep('lookup_user_by_phone');
     // Find or create user
     let user = await this.prisma.user.findUnique({
-      where: { phone: dto.phone },
+      where: { phone },
     });
 
     const isNewUser = !user;
@@ -77,12 +400,13 @@ export class AuthService {
       // Create new user with temporary data
       user = await this.prisma.user.create({
         data: {
-          phone: dto.phone,
+          phone,
           phoneVerified: true,
           firstName: '',
           role: UserRole.USER,
         },
       });
+      logStep('create_user', { userId: user.id, role: user.role });
     } else {
       if (user.deletedAt || !user.isActive) {
         throw new UnauthorizedException({
@@ -106,13 +430,17 @@ export class AuthService {
           lastLoginAt: new Date(),
         },
       });
+      logStep('update_user_login', { userId: user.id, role: user.role });
     }
 
     // Generate tokens
+    logStep('generate_tokens', { userId: user.id, role: user.role });
     const tokens = await this.generateTokens(user);
 
-    this.logger.log(
-      `OTP login success user=${user.id} role=${user.role} newUser=${isNewUser}`,
+    logSuccess(
+      'Verified phone login completed',
+      { userId: user.id, role: user.role, isNewUser },
+      'info',
     );
 
     return {
@@ -125,7 +453,7 @@ export class AuthService {
   /**
    * Complete user registration
    */
-  @Trace()
+  @Trace('Finishing the user profile after signup')
   async completeRegistration(
     userId: string,
     dto: RegisterDto,
@@ -172,7 +500,7 @@ export class AuthService {
   /**
    * Register as worker
    */
-  @Trace()
+  @Trace('Registering the user as a worker')
   async registerWorker(
     userId: string,
     dto: RegisterWorkerDto,
@@ -350,7 +678,7 @@ export class AuthService {
    * short-lived one-time code, and tokens are minted only when the browser
    * exchanges that code.
    */
-  @Trace()
+  @Trace('Finding the account for a social login')
   async findOrCreateOAuthUser(
     profile: OAuthProfile,
   ): Promise<{ user: User; isNewUser: boolean }> {
@@ -483,7 +811,7 @@ export class AuthService {
    * Build the standard auth payload (user + fresh token pair) for a user that
    * has already been resolved, e.g. from an OAuth exchange.
    */
-  @Trace()
+  @Trace('Building the login response with new tokens')
   async getAuthResponseForUser(
     user: User,
     isNewUser: boolean,
@@ -499,7 +827,7 @@ export class AuthService {
   /**
    * Update the current user's profile (name, email, avatar).
    */
-  @Trace()
+  @Trace('Updating the profile of the signed-in user')
   async updateProfile(userId: string, dto: UpdateProfileDto) {
     let user: User;
     try {
@@ -540,7 +868,7 @@ export class AuthService {
   /**
    * Refresh access token
    */
-  @Trace()
+  @Trace('Exchanging a refresh token for a new token pair')
   async refreshTokens(refreshToken: string): Promise<AuthTokens> {
     // Find refresh token in database
     const tokenRecord = await this.prisma.refreshToken.findUnique({
@@ -591,7 +919,7 @@ export class AuthService {
   /**
    * Logout user
    */
-  @Trace()
+  @Trace('Logging the user out and revoking tokens')
   async logout(userId: string, refreshToken?: string): Promise<void> {
     if (refreshToken) {
       // Revoke specific token
@@ -620,14 +948,13 @@ export class AuthService {
   /**
    * Get user by ID
    */
-  @Trace()
+  @Trace('Getting the user record from the ID')
   async getUserById(userId: string): Promise<User | null> {
     // Try cache first
     const cached = await this.redis.getJson<User>(`user:${userId}`);
-    if (cached) {
-      return cached;
-    }
+    if (cached) return cached;
 
+    this.logger.debug(`User ${userId} is not cached, reading the database`);
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       include: {
@@ -642,10 +969,16 @@ export class AuthService {
       },
     });
 
-    if (user) {
-      // Cache for 5 minutes
-      await this.redis.setJson(`user:${userId}`, user, 300);
+    if (!user) {
+      this.logger.warn(`No user found for ID ${userId}`);
+      return null;
     }
+
+    // Cache for 5 minutes
+    await this.redis.setJson(`user:${userId}`, user, 300);
+    this.logger.debug(
+      `Read user ${userId} from the database (role ${user.role}) and cached it for 5 minutes`,
+    );
 
     return user;
   }
@@ -653,19 +986,24 @@ export class AuthService {
   /**
    * Validate user for JWT strategy
    */
-  @Trace()
+  @Trace('Checking the JWT user and loading the account')
   async validateUser(payload: {
     sub: string;
     phone?: string | null;
   }): Promise<User | null> {
-    return this.getUserById(payload.sub);
+    const user = await this.getUserById(payload.sub);
+    if (!user) {
+      this.logger.warn(`JWT check failed: user ${payload.sub} does not exist`);
+      return null;
+    }
+    return user;
   }
 
   /**
    * Drop the cached user record. The JWT strategy reads the user through that
    * cache, so leaving it stale serves the old role/name for up to 5 minutes.
    */
-  @Trace()
+  @Trace('Clearing the cached user record')
   async invalidateUserCache(userId: string) {
     await this.redis.del(`user:${userId}`);
   }
@@ -793,7 +1131,12 @@ export class AuthService {
     if (!label || !address) {
       throw new BadRequestException('Both label and address are required');
     }
-    if (body.isDefault) {
+    const existingCount = await this.prisma.savedAddress.count({
+      where: { userId },
+    });
+    const shouldBeDefault = Boolean(body.isDefault) || existingCount === 0;
+
+    if (shouldBeDefault) {
       await this.prisma.savedAddress.updateMany({
         where: { userId, isDefault: true },
         data: { isDefault: false },
@@ -812,9 +1155,29 @@ export class AuthService {
           typeof body.longitude === 'number' && Number.isFinite(body.longitude)
             ? body.longitude
             : null,
-        isDefault: Boolean(body.isDefault),
+        isDefault: shouldBeDefault,
       },
     });
+  }
+
+  async setDefaultSavedAddress(userId: string, addressId: string) {
+    const existing = await this.prisma.savedAddress.findFirst({
+      where: { id: addressId, userId },
+    });
+    if (!existing) {
+      throw new NotFoundException('Saved address not found');
+    }
+    const [, updated] = await this.prisma.$transaction([
+      this.prisma.savedAddress.updateMany({
+        where: { userId, isDefault: true },
+        data: { isDefault: false },
+      }),
+      this.prisma.savedAddress.update({
+        where: { id: addressId },
+        data: { isDefault: true },
+      }),
+    ]);
+    return updated;
   }
 
   async deleteSavedAddress(userId: string, addressId: string) {
@@ -825,5 +1188,17 @@ export class AuthService {
       throw new NotFoundException('Saved address not found');
     }
     await this.prisma.savedAddress.delete({ where: { id: addressId } });
+    if (existing.isDefault) {
+      const next = await this.prisma.savedAddress.findFirst({
+        where: { userId },
+        orderBy: { createdAt: 'desc' },
+      });
+      if (next) {
+        await this.prisma.savedAddress.update({
+          where: { id: next.id },
+          data: { isDefault: true },
+        });
+      }
+    }
   }
 }

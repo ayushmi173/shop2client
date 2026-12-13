@@ -20,6 +20,11 @@ import {
 } from '../../src/components/ui';
 import { BrandHeader } from '../../src/components/layout/BrandHeader';
 import { api } from '../../src/lib/api';
+import { triggerHaptic } from '../../src/lib/haptics';
+import {
+  LocationUnavailableError,
+  detectCurrentLocation,
+} from '../../src/lib/location';
 import { useAuthStore } from '../../src/stores/auth';
 import { colors } from '../../src/theme/colors';
 import {
@@ -95,7 +100,12 @@ export default function ProfileScreen() {
   >([]);
   const [addrLabel, setAddrLabel] = React.useState('Home');
   const [addrText, setAddrText] = React.useState('');
+  const [addrCoords, setAddrCoords] = React.useState<{
+    latitude: number;
+    longitude: number;
+  } | null>(null);
   const [addrBusy, setAddrBusy] = React.useState(false);
+  const [addrLocating, setAddrLocating] = React.useState(false);
 
   const loadAddresses = React.useCallback(async () => {
     if (!isAuthenticated) return;
@@ -118,13 +128,42 @@ export default function ProfileScreen() {
       await api.post('/auth/addresses', {
         label: addrLabel.trim(),
         address: addrText.trim(),
+        ...(addrCoords ?? {}),
       });
       setAddrText('');
+      setAddrCoords(null);
       await loadAddresses();
     } catch {
       Alert.alert('Could not save', 'Please try again.');
     } finally {
       setAddrBusy(false);
+    }
+  };
+
+  /** Fill the address field with the device's current location and pin it. */
+  const handleUseCurrentLocation = async () => {
+    if (addrLocating) return;
+    setAddrLocating(true);
+    try {
+      const detected = await detectCurrentLocation();
+      setAddrText(
+        detected.address ||
+          detected.label ||
+          `${detected.latitude.toFixed(5)}, ${detected.longitude.toFixed(5)}`,
+      );
+      setAddrCoords({
+        latitude: detected.latitude,
+        longitude: detected.longitude,
+      });
+    } catch (error) {
+      Alert.alert(
+        'Location unavailable',
+        error instanceof LocationUnavailableError
+          ? error.message
+          : "We couldn't get your current location. Please try again.",
+      );
+    } finally {
+      setAddrLocating(false);
     }
   };
 
@@ -414,6 +453,7 @@ export default function ProfileScreen() {
                     : 'Return to your worker requests and schedule.'
                 }
                 onPress={() => {
+                  triggerHaptic('medium');
                   const nextMode = isWorker ? 'USER' : 'WORKER';
                   void setAppMode(nextMode).then(() =>
                     router.replace(
@@ -458,7 +498,17 @@ export default function ProfileScreen() {
             {savedAddresses.map((item) => (
               <View key={item.id} style={styles.savedAddrRow}>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.savedAddrLabel}>{item.label}</Text>
+                  <View style={styles.savedAddrTitleRow}>
+                    {typeof item.latitude === 'number' &&
+                    typeof item.longitude === 'number' ? (
+                      <Ionicons
+                        name="location"
+                        size={12}
+                        color={colors.primary[600]}
+                      />
+                    ) : null}
+                    <Text style={styles.savedAddrLabel}>{item.label}</Text>
+                  </View>
                   <Text style={styles.savedAddrText}>{item.address}</Text>
                 </View>
                 <Pressable
@@ -496,11 +546,32 @@ export default function ProfileScreen() {
             </View>
             <TextInput
               value={addrText}
-              onChangeText={setAddrText}
+              onChangeText={(text) => {
+                setAddrText(text);
+                if (addrCoords) setAddrCoords(null);
+              }}
               placeholder="Flat, street, area, city"
               placeholderTextColor={colors.text.tertiary}
               style={styles.addrInput}
             />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Use current location"
+              onPress={() => void handleUseCurrentLocation()}
+              disabled={addrLocating}
+              style={styles.currentLocationButton}
+            >
+              <Ionicons
+                name={addrCoords ? 'checkmark-circle' : 'locate-outline'}
+                size={16}
+                color={colors.primary[600]}
+              />
+              <Text style={styles.currentLocationText}>
+                {addrLocating
+                  ? 'Finding your location…'
+                  : 'Use current location'}
+              </Text>
+            </Pressable>
             <Button
               title="Save address"
               size="sm"
@@ -822,6 +893,11 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border.light,
   },
+  savedAddrTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
   savedAddrLabel: {
     fontSize: fontSize.xs,
     fontWeight: fontWeight.semibold,
@@ -859,6 +935,20 @@ const styles = StyleSheet.create({
   presetChipTextActive: {
     color: colors.primary[700],
     fontWeight: fontWeight.semibold,
+  },
+  currentLocationButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 6,
+    paddingVertical: spacing.xs,
+    marginTop: -spacing.xs,
+    marginBottom: spacing.sm,
+  },
+  currentLocationText: {
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.medium,
+    color: colors.primary[600],
   },
   addrInput: {
     borderWidth: 1,

@@ -14,6 +14,7 @@ import {
   fontSize,
   fontWeight,
 } from '../../theme/spacing';
+import { useApiProcessing } from '../../lib/api';
 
 type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger';
 type ButtonSize = 'sm' | 'md' | 'lg';
@@ -25,6 +26,7 @@ interface ButtonProps {
   size?: ButtonSize;
   loading?: boolean;
   disabled?: boolean;
+  disableOnApiProcessing?: boolean;
   fullWidth?: boolean;
   leftIcon?: React.ReactNode;
   rightIcon?: React.ReactNode;
@@ -39,13 +41,16 @@ export function Button({
   size = 'md',
   loading = false,
   disabled = false,
+  disableOnApiProcessing = true,
   fullWidth = false,
   leftIcon,
   rightIcon,
   style,
   textStyle,
 }: ButtonProps) {
-  const isDisabled = disabled || loading;
+  const isApiProcessing = useApiProcessing();
+  const isDisabled =
+    disabled || loading || (disableOnApiProcessing && isApiProcessing);
 
   const buttonStyles = [
     styles.base,

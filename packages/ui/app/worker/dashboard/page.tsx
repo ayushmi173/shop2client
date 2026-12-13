@@ -26,6 +26,7 @@ import {
   Sparkles,
   Crown,
   Eye,
+  Search,
   Zap,
 } from 'lucide-react';
 import { Button, Field, FieldLabel, Input } from '@/components/design/ui';
@@ -39,6 +40,7 @@ import { Badge } from '@/components/design/ui';
 import { VerifiedBadge } from '@/components/design/verified-badge';
 import { DigitalEstimateModal } from '@/components/estimates/digital-estimate-modal';
 import { PhotoGallery } from '@/components/ui/photo-gallery';
+import { DashboardSkeleton } from '@/components/ui/skeletons';
 import {
   Dialog,
   DialogBody,
@@ -50,6 +52,7 @@ import {
 } from '@/components/ui/dialog';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/stores/auth';
+import { useLanguageStore } from '@/stores/language';
 
 interface WorkerStats {
   pendingRequests: number;
@@ -347,6 +350,7 @@ export default function WorkerDashboardPage() {
   };
 
   const [respondTarget, setRespondTarget] = useState<string | null>(null);
+  const { language } = useLanguageStore();
   const [respondText, setRespondText] = useState('');
   const [respondError, setRespondError] = useState('');
   const [respondLoading, setRespondLoading] = useState(false);
@@ -640,13 +644,7 @@ export default function WorkerDashboardPage() {
   };
 
   if (authLoading || isLoading) {
-    return (
-      <div className="container py-8">
-        <div className="flex items-center justify-center min-h-[400px]">
-          <Loader2 className="w-8 h-8 animate-spin text-primary" />
-        </div>
-      </div>
-    );
+    return <DashboardSkeleton />;
   }
 
   if (!profile) {
@@ -729,6 +727,13 @@ export default function WorkerDashboardPage() {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+          <Button
+            variant="outline"
+            onClick={() => router.push('/workers')}
+          >
+            <Search className="mr-1.5 h-4 w-4" />
+            Browse Workers
+          </Button>
           <Button
             variant="outline"
             onClick={() => router.push('/worker/subscription')}
@@ -1411,11 +1416,39 @@ export default function WorkerDashboardPage() {
                       ) : review.status === 'APPROVED' ? (
                         respondTarget === review.id ? (
                           <div className="mt-3 space-y-2">
+                            <div className="flex flex-wrap gap-1.5">
+                              {(language === 'hi'
+                                ? [
+                                    'आपकी समीक्षा के लिए बहुत धन्यवाद!',
+                                    'आपके साथ काम करके अच्छा लगा।',
+                                    'आपकी प्रतिक्रिया के लिए धन्यवाद।',
+                                  ]
+                                : [
+                                    'Thank you for your kind review!',
+                                    'Glad I could help!',
+                                    'Appreciate your feedback.',
+                                  ]
+                              ).map((chip) => (
+                                <button
+                                  key={chip}
+                                  type="button"
+                                  onClick={() => setRespondText(chip)}
+                                  className="rounded-full border border-border bg-muted/60 px-2.5 py-1 text-xs text-foreground transition-colors hover:bg-muted"
+                                >
+                                  {chip}
+                                </button>
+                              ))}
+                            </div>
                             <textarea
+                              lang={language === 'hi' ? 'hi' : 'en'}
                               value={respondText}
                               onChange={(e) => setRespondText(e.target.value)}
                               maxLength={500}
-                              placeholder="Thank the customer or share a note..."
+                              placeholder={
+                                language === 'hi'
+                                  ? 'ग्राहक को हिंदी या अंग्रेज़ी में धन्यवाद या जवाब लिखें...'
+                                  : 'Thank the customer or share a note...'
+                              }
                               className="min-h-[80px] w-full rounded-lg border border-input bg-background p-3 text-sm"
                             />
                             {respondError && (
@@ -1434,7 +1467,7 @@ export default function WorkerDashboardPage() {
                                 }}
                                 disabled={respondLoading}
                               >
-                                Cancel
+                                {language === 'hi' ? 'रद्द करें' : 'Cancel'}
                               </Button>
                               <Button
                                 size="sm"
@@ -1443,6 +1476,8 @@ export default function WorkerDashboardPage() {
                               >
                                 {respondLoading ? (
                                   <Loader2 className="size-4 animate-spin" />
+                                ) : language === 'hi' ? (
+                                  'जवाब भेजें'
                                 ) : (
                                   'Post reply'
                                 )}

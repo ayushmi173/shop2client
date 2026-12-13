@@ -48,7 +48,6 @@ export function AadhaarUpload({
   const [activeUpload, setActiveUpload] = useState<'front' | 'back' | null>(
     null,
   );
-  const [saved, setSaved] = useState(Boolean(initialFront));
 
   // Existing documents load asynchronously after this component mounts, so
   // adopt them once they arrive. Without this the upload boxes stay empty even
@@ -56,7 +55,6 @@ export function AadhaarUpload({
   useEffect(() => {
     if (initialFront && initialFront !== frontImage) {
       setFrontImage(initialFront);
-      setSaved(true);
     }
   }, [initialFront]);
 
@@ -84,28 +82,6 @@ export function AadhaarUpload({
     });
   };
 
-  // Editing a previously saved draft invalidates what the parent form holds,
-  // so the user must press Save again before submitting.
-  const markDirty = () => {
-    if (!saved) return;
-    setSaved(false);
-    onUpload({
-      frontImage: '',
-      backImage: undefined,
-      aadhaarNumber: undefined,
-    });
-  };
-
-  const handleSave = () => {
-    if (!frontImage) {
-      setError('Upload the front side of your Aadhaar card before saving.');
-      return;
-    }
-    setError(null);
-    persistToParent(frontImage, backImage, aadhaarNumber);
-    setSaved(true);
-  };
-
   const frontInputRef = useRef<HTMLInputElement>(null);
   const backInputRef = useRef<HTMLInputElement>(null);
 
@@ -124,7 +100,7 @@ export function AadhaarUpload({
     const formatted = formatAadhaar(e.target.value);
     setAadhaarNumber(formatted);
     setError(null);
-    markDirty();
+    persistToParent(frontImage, backImage, formatted);
   };
 
   const handleFileSelect = async (
@@ -159,7 +135,7 @@ export function AadhaarUpload({
 
       setFrontImage(nextFront);
       setBackImage(nextBack);
-      markDirty();
+      persistToParent(nextFront, nextBack, aadhaarNumber);
     } catch (err) {
       setError('Failed to process image. Please try again.');
     } finally {
@@ -178,9 +154,7 @@ export function AadhaarUpload({
     if (side === 'back' && backInputRef.current)
       backInputRef.current.value = '';
 
-    // Removing an image must invalidate the document state so the parent form
-    // cannot continue without a valid Aadhaar front image.
-    setSaved(false);
+    // Removing an image updates the parent form state immediately.
     onUpload({
       frontImage: nextFront || '',
       backImage: nextBack || undefined,
@@ -355,26 +329,12 @@ export function AadhaarUpload({
         </p>
       </div>
 
-      {/* Explicit save: uploading a file must not submit the form on its own. */}
-      <div className="flex flex-col gap-2">
-        <Button
-          type="button"
-          onClick={handleSave}
-          disabled={!frontImage}
-          className="min-h-11 w-full"
-        >
-          <CheckCircle className="w-4 h-4 mr-2" />
-          Save Aadhaar Details
-        </Button>
-        <p
-          className={cn(
-            'text-xs',
-            saved ? 'text-green-600' : 'text-muted-foreground',
-          )}
-        >
-          {saved ? 'Aadhaar details saved' : 'Not saved yet'}
-        </p>
-      </div>
+      {frontImage && (
+        <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-700">
+          <CheckCircle className="h-4 w-4 shrink-0 text-emerald-600" />
+          <span>Aadhaar details ready for verification</span>
+        </div>
+      )}
 
       {/* Error message */}
       {error && (

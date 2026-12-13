@@ -8,7 +8,6 @@ import {
   Req,
   Res,
   Headers,
-  UseGuards,
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
@@ -66,12 +65,10 @@ import type {
 } from './dto';
 import { ZodValidate } from '../common/pipes';
 import { CurrentUser, Public, Roles } from '../common/decorators';
-import { JwtAuthGuard, RolesGuard } from '../common/guards';
 import { User, UserRole } from '@prisma/client';
 
 @ApiTags('service-requests')
 @Controller('api/v1/service-requests')
-@UseGuards(JwtAuthGuard, RolesGuard)
 @ApiBearerAuth()
 export class ServiceRequestsController {
   constructor(
