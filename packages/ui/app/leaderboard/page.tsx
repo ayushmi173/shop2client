@@ -208,7 +208,7 @@ export default function LeaderboardPage() {
   }, []);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setCityFilter(city.trim()), 300);
+    const timer = window.setTimeout(() => setCityFilter(city.trim()), 500);
     return () => window.clearTimeout(timer);
   }, [city]);
 

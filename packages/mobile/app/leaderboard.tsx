@@ -65,7 +65,7 @@ export default function LeaderboardScreen() {
   const [error, setError] = React.useState('');
 
   React.useEffect(() => {
-    const timer = setTimeout(() => setCityFilter(city.trim()), 300);
+    const timer = setTimeout(() => setCityFilter(city.trim()), 500);
     return () => clearTimeout(timer);
   }, [city]);
 

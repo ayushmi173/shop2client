@@ -241,19 +241,19 @@ export async function buildQuotationPdf(
     const k = 0.5522847498 * r;
     cmds.push(
       `${fillRgb} rg ` +
-        `${(cx + r).toFixed(2)} ${cy.toFixed(2)} m ` +
-        `${(cx + r).toFixed(2)} ${(cy + k).toFixed(2)} ${(cx + k).toFixed(
-          2,
-        )} ${(cy + r).toFixed(2)} ${cx.toFixed(2)} ${(cy + r).toFixed(2)} c ` +
-        `${(cx - k).toFixed(2)} ${(cy + r).toFixed(2)} ${(cx - r).toFixed(
-          2,
-        )} ${(cy + k).toFixed(2)} ${(cx - r).toFixed(2)} ${cy.toFixed(2)} c ` +
-        `${(cx - r).toFixed(2)} ${(cy - k).toFixed(2)} ${(cx - k).toFixed(
-          2,
-        )} ${(cy - r).toFixed(2)} ${cx.toFixed(2)} ${(cy - r).toFixed(2)} c ` +
-        `${(cx + k).toFixed(2)} ${(cy - r).toFixed(2)} ${(cx + r).toFixed(
-          2,
-        )} ${(cy - k).toFixed(2)} ${(cx + r).toFixed(2)} ${cy.toFixed(2)} c f`,
+      `${(cx + r).toFixed(2)} ${cy.toFixed(2)} m ` +
+      `${(cx + r).toFixed(2)} ${(cy + k).toFixed(2)} ${(cx + k).toFixed(
+        2,
+      )} ${(cy + r).toFixed(2)} ${cx.toFixed(2)} ${(cy + r).toFixed(2)} c ` +
+      `${(cx - k).toFixed(2)} ${(cy + r).toFixed(2)} ${(cx - r).toFixed(
+        2,
+      )} ${(cy + k).toFixed(2)} ${(cx - r).toFixed(2)} ${cy.toFixed(2)} c ` +
+      `${(cx - r).toFixed(2)} ${(cy - k).toFixed(2)} ${(cx - k).toFixed(
+        2,
+      )} ${(cy - r).toFixed(2)} ${cx.toFixed(2)} ${(cy - r).toFixed(2)} c ` +
+      `${(cx + k).toFixed(2)} ${(cy - r).toFixed(2)} ${(cx + r).toFixed(
+        2,
+      )} ${(cy - k).toFixed(2)} ${(cx + r).toFixed(2)} ${cy.toFixed(2)} c f`,
     );
   };
 
@@ -282,19 +282,19 @@ export async function buildQuotationPdf(
     const k = 0.5522847498 * r;
     cmds.push(
       `${strokeRgb} RG ${lineWidth} w ` +
-        `${(cx + r).toFixed(2)} ${cy.toFixed(2)} m ` +
-        `${(cx + r).toFixed(2)} ${(cy + k).toFixed(2)} ${(cx + k).toFixed(
-          2,
-        )} ${(cy + r).toFixed(2)} ${cx.toFixed(2)} ${(cy + r).toFixed(2)} c ` +
-        `${(cx - k).toFixed(2)} ${(cy + r).toFixed(2)} ${(cx - r).toFixed(
-          2,
-        )} ${(cy + k).toFixed(2)} ${(cx - r).toFixed(2)} ${cy.toFixed(2)} c ` +
-        `${(cx - r).toFixed(2)} ${(cy - k).toFixed(2)} ${(cx - k).toFixed(
-          2,
-        )} ${(cy - r).toFixed(2)} ${cx.toFixed(2)} ${(cy - r).toFixed(2)} c ` +
-        `${(cx + k).toFixed(2)} ${(cy - r).toFixed(2)} ${(cx + r).toFixed(
-          2,
-        )} ${(cy - k).toFixed(2)} ${(cx + r).toFixed(2)} ${cy.toFixed(2)} c S`,
+      `${(cx + r).toFixed(2)} ${cy.toFixed(2)} m ` +
+      `${(cx + r).toFixed(2)} ${(cy + k).toFixed(2)} ${(cx + k).toFixed(
+        2,
+      )} ${(cy + r).toFixed(2)} ${cx.toFixed(2)} ${(cy + r).toFixed(2)} c ` +
+      `${(cx - k).toFixed(2)} ${(cy + r).toFixed(2)} ${(cx - r).toFixed(
+        2,
+      )} ${(cy + k).toFixed(2)} ${(cx - r).toFixed(2)} ${cy.toFixed(2)} c ` +
+      `${(cx - r).toFixed(2)} ${(cy - k).toFixed(2)} ${(cx - k).toFixed(
+        2,
+      )} ${(cy - r).toFixed(2)} ${cx.toFixed(2)} ${(cy - r).toFixed(2)} c ` +
+      `${(cx + k).toFixed(2)} ${(cy - r).toFixed(2)} ${(cx + r).toFixed(
+        2,
+      )} ${(cy - k).toFixed(2)} ${(cx + r).toFixed(2)} ${cy.toFixed(2)} c S`,
     );
   };
 
@@ -321,46 +321,46 @@ export async function buildQuotationPdf(
   const scy = spY + 12 * spS;
   cmds.push(
     `0.29 0.25 0.85 RG 1.8 w 1 J 1 j ` +
-      `${scx.toFixed(2)} ${(scy + 11 * spS).toFixed(2)} m ` +
-      `${(scx + 2.5 * spS).toFixed(2)} ${(scy + 2.5 * spS).toFixed(2)} ${(
-        scx +
-        2.5 * spS
-      ).toFixed(2)} ${(scy + 2.5 * spS).toFixed(2)} ${(scx + 11 * spS).toFixed(
-        2,
-      )} ${scy.toFixed(2)} c ` +
-      `${(scx + 2.5 * spS).toFixed(2)} ${(scy - 2.5 * spS).toFixed(2)} ${(
-        scx +
-        2.5 * spS
-      ).toFixed(2)} ${(scy - 2.5 * spS).toFixed(2)} ${scx.toFixed(2)} ${(
-        scy -
-        11 * spS
-      ).toFixed(2)} c ` +
-      `${(scx - 2.5 * spS).toFixed(2)} ${(scy - 2.5 * spS).toFixed(2)} ${(
-        scx -
-        2.5 * spS
-      ).toFixed(2)} ${(scy - 2.5 * spS).toFixed(2)} ${(scx - 11 * spS).toFixed(
-        2,
-      )} ${scy.toFixed(2)} c ` +
-      `${(scx - 2.5 * spS).toFixed(2)} ${(scy + 2.5 * spS).toFixed(2)} ${(
-        scx -
-        2.5 * spS
-      ).toFixed(2)} ${(scy + 2.5 * spS).toFixed(2)} ${scx.toFixed(2)} ${(
-        scy +
-        11 * spS
-      ).toFixed(2)} c S`,
+    `${scx.toFixed(2)} ${(scy + 11 * spS).toFixed(2)} m ` +
+    `${(scx + 2.5 * spS).toFixed(2)} ${(scy + 2.5 * spS).toFixed(2)} ${(
+      scx +
+      2.5 * spS
+    ).toFixed(2)} ${(scy + 2.5 * spS).toFixed(2)} ${(scx + 11 * spS).toFixed(
+      2,
+    )} ${scy.toFixed(2)} c ` +
+    `${(scx + 2.5 * spS).toFixed(2)} ${(scy - 2.5 * spS).toFixed(2)} ${(
+      scx +
+      2.5 * spS
+    ).toFixed(2)} ${(scy - 2.5 * spS).toFixed(2)} ${scx.toFixed(2)} ${(
+      scy -
+      11 * spS
+    ).toFixed(2)} c ` +
+    `${(scx - 2.5 * spS).toFixed(2)} ${(scy - 2.5 * spS).toFixed(2)} ${(
+      scx -
+      2.5 * spS
+    ).toFixed(2)} ${(scy - 2.5 * spS).toFixed(2)} ${(scx - 11 * spS).toFixed(
+      2,
+    )} ${scy.toFixed(2)} c ` +
+    `${(scx - 2.5 * spS).toFixed(2)} ${(scy + 2.5 * spS).toFixed(2)} ${(
+      scx -
+      2.5 * spS
+    ).toFixed(2)} ${(scy + 2.5 * spS).toFixed(2)} ${scx.toFixed(2)} ${(
+      scy +
+      11 * spS
+    ).toFixed(2)} c S`,
   );
   // Top-right mini sparkle (+ cross)
   const mx = spX + 23 * spS;
   const my = spY + 21 * spS;
   cmds.push(
     `0.29 0.25 0.85 RG 1.5 w 1 J ` +
-      `${mx.toFixed(2)} ${(my - 3 * spS).toFixed(2)} m ${mx.toFixed(2)} ${(
-        my +
-        3 * spS
-      ).toFixed(2)} l ` +
-      `${(mx - 3 * spS).toFixed(2)} ${my.toFixed(2)} m ${(mx + 3 * spS).toFixed(
-        2,
-      )} ${my.toFixed(2)} l S`,
+    `${mx.toFixed(2)} ${(my - 3 * spS).toFixed(2)} m ${mx.toFixed(2)} ${(
+      my +
+      3 * spS
+    ).toFixed(2)} l ` +
+    `${(mx - 3 * spS).toFixed(2)} ${my.toFixed(2)} m ${(mx + 3 * spS).toFixed(
+      2,
+    )} ${my.toFixed(2)} l S`,
   );
   // Bottom-left mini dot
   circle(spX + 3.5 * spS, spY + 3.5 * spS, 1.5 * spS, '0.29 0.25 0.85');
@@ -500,7 +500,7 @@ export async function buildQuotationPdf(
   const proDisplayName = data.workerName || 'Assigned Pro';
   text(rx + 12, y - 38, proDisplayName, { font: 'F2', size: 10.5 });
   if (data.workerVerified) {
-    const nameWidth = approxTextWidth(proDisplayName, 10.5, true);
+    const nameWidth = approxTextWidth(proDisplayName + " ", 10.5, true);
     const badgeSize = 12;
     const badgeX = Math.min(rx + 16 + nameWidth, rx + colW - 22);
     const badgeY = y - 40.5;
@@ -583,31 +583,31 @@ export async function buildQuotationPdf(
     desc: string;
     value: number;
   }> = [
-    {
-      no: '01',
-      label: 'Labour Charges',
-      desc: 'Professional workmanship & service time',
-      value: data.labourCharges,
-    },
-    {
-      no: '02',
-      label: 'Material Charges',
-      desc: 'Parts, fittings & consumables',
-      value: data.materialCharges,
-    },
-    {
-      no: '03',
-      label: 'Visiting Charges',
-      desc: 'Site inspection & travel fee',
-      value: data.visitingCharges,
-    },
-    {
-      no: '04',
-      label: 'Additional Work',
-      desc: 'Extra scope approved digitally',
-      value: data.additionalCharges,
-    },
-  ];
+      {
+        no: '01',
+        label: 'Labour Charges',
+        desc: 'Professional workmanship & service time',
+        value: data.labourCharges,
+      },
+      {
+        no: '02',
+        label: 'Material Charges',
+        desc: 'Parts, fittings & consumables',
+        value: data.materialCharges,
+      },
+      {
+        no: '03',
+        label: 'Visiting Charges',
+        desc: 'Site inspection & travel fee',
+        value: data.visitingCharges,
+      },
+      {
+        no: '04',
+        label: 'Additional Work',
+        desc: 'Extra scope approved digitally',
+        value: data.additionalCharges,
+      },
+    ];
 
   rows.forEach((row, idx) => {
     const rowY = y - 28;
@@ -683,8 +683,7 @@ export async function buildQuotationPdf(
     text(
       M + 12,
       y - 36,
-      `Status: ${data.paymentStatus || 'UNPAID'}${
-        data.paymentMethod ? `  |  Method: ${data.paymentMethod}` : ''
+      `Status: ${data.paymentStatus || 'UNPAID'}${data.paymentMethod ? `  |  Method: ${data.paymentMethod}` : ''
       }`,
       { font: 'F2', size: 9.5 },
     );
@@ -709,8 +708,7 @@ export async function buildQuotationPdf(
   text(
     M + 26,
     y - 36,
-    `Worker: ${
-      data.estimateApprovedByWorker ? 'Signed & Approved' : 'Pending'
+    `Worker: ${data.estimateApprovedByWorker ? 'Signed & Approved' : 'Pending'
     }`,
     { font: 'F1', size: 9 },
   );
@@ -724,10 +722,9 @@ export async function buildQuotationPdf(
   text(
     M + 26,
     y - 55,
-    `Customer: ${
-      data.estimateApprovedByCustomer
-        ? 'Digitally Approved'
-        : 'Awaiting Approval'
+    `Customer: ${data.estimateApprovedByCustomer
+      ? 'Digitally Approved'
+      : 'Awaiting Approval'
     }`,
     { font: 'F1', size: 9 },
   );
@@ -931,9 +928,8 @@ export async function buildQuotationPdf(
   for (let i = 1; i <= objParts.length; i++) {
     xref += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
   }
-  xref += `trailer\n<< /Size ${
-    objParts.length + 1
-  } /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
+  xref += `trailer\n<< /Size ${objParts.length + 1
+    } /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
   chunks.push(Buffer.from(xref, 'utf8'));
 
   return Buffer.concat(chunks);
