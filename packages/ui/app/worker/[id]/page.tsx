@@ -13,6 +13,7 @@ import {
   MapPin,
   MessageSquare,
   Phone,
+  Share2,
   Star,
 } from 'lucide-react';
 import {
@@ -28,6 +29,7 @@ import {
   Separator,
 } from '@/components/design/ui';
 import { VerifiedBadge } from '@/components/design/verified-badge';
+import { WorkerProfileSkeleton } from '@/components/ui/skeletons';
 import { FavoriteButton } from '@/components/workers/discover-remix';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/stores/auth';
@@ -62,6 +64,33 @@ export default function WorkerDetailPage() {
   );
   const [selectedSlot, setSelectedSlot] = useState<string | null>(null);
   const [customTime, setCustomTime] = useState('');
+  const [copiedShare, setCopiedShare] = useState(false);
+
+  const shareProfile = async (workerName: string, professionName?: string) => {
+    const url = typeof window !== 'undefined' ? window.location.href : '';
+    if (!url) return;
+    if (typeof navigator !== 'undefined' && navigator.share) {
+      try {
+        await navigator.share({
+          title: `${workerName} on MistriPe`,
+          text: professionName
+            ? `Check out ${workerName} (${professionName}) on MistriPe`
+            : `Check out ${workerName} on MistriPe`,
+          url,
+        });
+        return;
+      } catch {
+        // User cancelled or native share unsupported; fall back to clipboard.
+      }
+    }
+    try {
+      await navigator.clipboard?.writeText(url);
+      setCopiedShare(true);
+      setTimeout(() => setCopiedShare(false), 2500);
+    } catch {
+      // Ignore clipboard failures
+    }
+  };
 
   const {
     data: worker,
@@ -103,15 +132,7 @@ export default function WorkerDetailPage() {
   });
 
   if (isLoading) {
-    return (
-      <div className="mx-auto w-full max-w-7xl px-4 py-10 sm:px-8">
-        <div className="h-4 w-48 animate-pulse rounded bg-muted" />
-        <div className="mt-6 grid gap-8 lg:grid-cols-5">
-          <div className="h-96 animate-pulse rounded-xl bg-muted lg:col-span-3" />
-          <div className="h-96 animate-pulse rounded-xl bg-muted lg:col-span-2" />
-        </div>
-      </div>
-    );
+    return <WorkerProfileSkeleton />;
   }
 
   if (error || !worker) {
@@ -244,7 +265,21 @@ export default function WorkerDetailPage() {
                         <Badge variant="outline">Verification pending</Badge>
                       )}
                     </div>
-                    <FavoriteButton workerId={worker.userId} name={name} />
+                    <div className="flex items-center gap-1.5">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        aria-label={`Share ${name}'s profile`}
+                        onClick={() => void shareProfile(name, primary?.name)}
+                      >
+                        <Share2 className="h-4 w-4" />
+                        <span className="ml-1 text-xs">
+                          {copiedShare ? 'Copied!' : 'Share'}
+                        </span>
+                      </Button>
+                      <FavoriteButton workerId={worker.userId} name={name} />
+                    </div>
                   </div>
                   <p className="text-muted-foreground">
                     {primary?.name ?? 'Local professional'}
@@ -254,6 +289,12 @@ export default function WorkerDetailPage() {
                     {location?.city ? ` · ${location.city}` : ''}
                   </p>
                   <div className="flex flex-wrap gap-2">
+                    {worker.completedJobs >= 5 && (
+                      <Badge variant="success">Repeat-hired</Badge>
+                    )}
+                    {worker.averageRating >= 4.5 && worker.totalReviews >= 3 && (
+                      <Badge variant="secondary">Top rated</Badge>
+                    )}
                     {worker.tags.slice(0, 3).map((tag) => (
                       <Badge key={tag} variant="secondary">
                         {tag}

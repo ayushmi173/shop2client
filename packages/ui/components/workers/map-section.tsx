@@ -23,7 +23,7 @@ export interface MapSectionProps {
 
 function MapSectionSkeleton() {
   return (
-    <div className="h-full min-h-[280px] rounded-2xl bg-muted animate-pulse flex items-center justify-center">
+    <div className="flex h-full min-h-[280px] items-center justify-center rounded-2xl bg-muted animate-shimmer">
       <span className="text-sm text-muted-foreground">Loading map…</span>
     </div>
   );

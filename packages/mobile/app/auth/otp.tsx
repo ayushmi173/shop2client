@@ -15,6 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { OTPIllustration, AuthButton } from '../../src/components/auth';
 import { BrandMark } from '../../src/components/layout/BrandMark';
 import { api } from '../../src/lib/api';
+import { retryMsg91Otp, verifyMsg91Otp } from '../../src/lib/msg91';
 import { useAuthStore } from '../../src/stores/auth';
 import { colors } from '../../src/theme/colors';
 import {
@@ -24,16 +25,23 @@ import {
   borderRadius,
 } from '../../src/theme/spacing';
 
-const OTP_LENGTH = 6;
-
 export default function OTPScreen() {
   const params = useLocalSearchParams<{
     phone?: string;
     name?: string;
     email?: string;
     devOtp?: string;
+    reqId?: string;
+    otpLength?: string;
   }>();
-  const [otp, setOtp] = useState<string[]>(new Array(OTP_LENGTH).fill(''));
+  const parsedLen = Number(params.otpLength);
+  const otpLength =
+    Number.isFinite(parsedLen) && parsedLen >= 4 && parsedLen <= 8
+      ? parsedLen
+      : params.reqId
+        ? 4
+        : 6;
+  const [otp, setOtp] = useState<string[]>(() => new Array(otpLength).fill(''));
   const [isLoading, setIsLoading] = useState(false);
   const [resendTimer, setResendTimer] = useState(30);
   const [focusedIndex, setFocusedIndex] = useState(0);
@@ -45,7 +53,7 @@ export default function OTPScreen() {
   // React Native 0.88 exposes different web/native TextInput instance types;
   // the shared ref only needs the imperative focus method.
   const inputRefs = useRef<any[]>([]);
-  const { verifyOTP, sendOTP } = useAuthStore();
+  const { verifyOTP, verifyMsg91Token, sendOTP } = useAuthStore();
 
   useEffect(() => {
     // Focus first input on mount
@@ -63,13 +71,13 @@ export default function OTPScreen() {
     if (error) setError('');
     if (value.length > 1) {
       // Handle paste
-      const pastedOtp = value.slice(0, OTP_LENGTH).split('');
+      const pastedOtp = value.slice(0, otpLength).split('');
       const newOtp = [...otp];
       pastedOtp.forEach((char, i) => {
-        if (i < OTP_LENGTH) newOtp[i] = char;
+        if (i < otpLength) newOtp[i] = char;
       });
       setOtp(newOtp);
-      inputRefs.current[Math.min(pastedOtp.length, OTP_LENGTH - 1)]?.focus();
+      inputRefs.current[Math.min(pastedOtp.length, otpLength - 1)]?.focus();
       return;
     }
 
@@ -78,7 +86,7 @@ export default function OTPScreen() {
     setOtp(newOtp);
 
     // Auto-focus next input
-    if (value && index < OTP_LENGTH - 1) {
+    if (value && index < otpLength - 1) {
       inputRefs.current[index + 1]?.focus();
     }
   };
@@ -91,8 +99,8 @@ export default function OTPScreen() {
 
   const handleVerify = async () => {
     const otpCode = otp.join('');
-    if (otpCode.length !== OTP_LENGTH) {
-      setError(`Please enter the ${OTP_LENGTH}-digit verification code.`);
+    if (otpCode.length !== otpLength) {
+      setError(`Please enter the ${otpLength}-digit verification code.`);
       return;
     }
 
@@ -100,7 +108,22 @@ export default function OTPScreen() {
     setIsLoading(true);
     try {
       const phone = params.phone ? `+91${params.phone.replace(/\D/g, '')}` : '';
-      const result = await verifyOTP(phone, otpCode);
+      let result: { success: boolean; message?: string };
+
+      if (params.reqId) {
+        const msg91Res = await verifyMsg91Otp(params.reqId, otpCode);
+        if (!msg91Res.success || !msg91Res.accessToken) {
+          setError(
+            msg91Res.message ||
+              'Invalid or expired OTP. Please check the code and try again.',
+          );
+          return;
+        }
+        result = await verifyMsg91Token(msg91Res.accessToken, phone);
+      } else {
+        result = await verifyOTP(phone, otpCode);
+      }
+
       if (result.success) {
         if (params.name?.trim()) {
           const parts = params.name.trim().split(/\s+/);
@@ -143,14 +166,26 @@ export default function OTPScreen() {
     if (resendTimer > 0) return;
 
     try {
-      const phone = params.phone ? `+91${params.phone.replace(/\D/g, '')}` : '';
-      const result = await sendOTP(phone);
-      if (result.success) {
-        setDevOtp(result.devOtp ?? '');
-        setResendTimer(30);
-        setOtp(new Array(OTP_LENGTH).fill(''));
-        setError('');
-        inputRefs.current[0]?.focus();
+      if (params.reqId) {
+        const retryRes = await retryMsg91Otp(params.reqId);
+        if (retryRes.success) {
+          setResendTimer(30);
+          setOtp(new Array(otpLength).fill(''));
+          setError('');
+          inputRefs.current[0]?.focus();
+        } else {
+          setError(retryRes.message || 'Could not resend OTP.');
+        }
+      } else {
+        const phone = params.phone ? `+91${params.phone.replace(/\D/g, '')}` : '';
+        const result = await sendOTP(phone);
+        if (result.success) {
+          setDevOtp(result.devOtp ?? '');
+          setResendTimer(30);
+          setOtp(new Array(otpLength).fill(''));
+          setError('');
+          inputRefs.current[0]?.focus();
+        }
       }
     } catch (error) {
       console.error(error);
@@ -158,10 +193,10 @@ export default function OTPScreen() {
   };
 
   const fillDevOtp = () => {
-    if (devOtp.length !== OTP_LENGTH) return;
+    if (devOtp.length !== otpLength) return;
     setError('');
-    setOtp(devOtp.split(''));
-    inputRefs.current[OTP_LENGTH - 1]?.focus();
+    setOtp(devOtp.padEnd(otpLength, ' ').slice(0, otpLength).split(''));
+    inputRefs.current[otpLength - 1]?.focus();
   };
 
   const maskedPhone = params.phone
@@ -214,7 +249,7 @@ export default function OTPScreen() {
             </View>
             <Text style={styles.title}>Verify your number</Text>
             <Text style={styles.subtitle}>
-              Enter the {OTP_LENGTH}-digit code sent to{'\n'}
+              Enter the {otpLength}-digit code sent to{'\n'}
               <Text style={styles.phoneNumber}>{maskedPhone}</Text>
             </Text>
 
@@ -245,7 +280,7 @@ export default function OTPScreen() {
                   onKeyPress={(e) => handleKeyPress(e, index)}
                   onFocus={() => setFocusedIndex(index)}
                   keyboardType="number-pad"
-                  maxLength={index === 0 ? OTP_LENGTH : 1}
+                  maxLength={index === 0 ? otpLength : 1}
                   selectTextOnFocus
                   accessibilityLabel={`OTP digit ${index + 1}`}
                 />

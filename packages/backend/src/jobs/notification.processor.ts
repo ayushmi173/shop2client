@@ -11,6 +11,10 @@ import { NotificationChannelService } from '../notifications';
 import { NotificationPreferenceService } from '../notification-preferences/notification-preferences.service';
 import { ConfigService } from '@nestjs/config';
 import { createLogger } from '../common/logger/app-logger';
+import {
+  runWithBackgroundContext,
+} from '../common/context/request-context';
+import { maskPhoneNumber } from '../common/logger/log-redact';
 
 @Processor('notification-queue')
 export class NotificationProcessor extends WorkerHost {
@@ -26,20 +30,93 @@ export class NotificationProcessor extends WorkerHost {
 
   @OnWorkerEvent('active')
   onActive(job: Job) {
-    this.logger.log(`Processing job ${job.id} (${job.name})`);
+    this.logger.debug('Notification job picked up', {
+      event: 'job.active',
+      jobId: job.id,
+      jobName: job.name,
+      attemptsMade: job.attemptsMade,
+    });
   }
 
   @OnWorkerEvent('completed')
   onCompleted(job: Job) {
-    this.logger.log(`Completed job ${job.id} (${job.name})`);
+    this.logger.debug('Notification job finished', {
+      event: 'job.completed',
+      jobId: job.id,
+      jobName: job.name,
+      attemptsMade: job.attemptsMade,
+    });
   }
 
   @OnWorkerEvent('failed')
   onFailed(job: Job, error: Error) {
-    this.logger.error(`Failed job ${job.id} (${job.name}): ${error.message}`);
+    // The detailed failure (duration, correlation id, retry decision) is
+    // logged by `process`; this event only records the final BullMQ outcome.
+    this.logger.debug('Notification job attempt failed', {
+      event: 'job.failed',
+      jobId: job.id,
+      jobName: job.name,
+      attemptsMade: job.attemptsMade,
+      errorName: error?.name,
+    });
   }
 
+  /**
+   * Runs every job inside a background context so its logs, database queries
+   * and outbound calls share the correlation id of the HTTP request that
+   * enqueued it.
+   */
   async process(job: Job): Promise<any> {
+    const correlationId = (job.data as { correlationId?: string })
+      ?.correlationId;
+    const maxAttempts = job.opts?.attempts ?? 1;
+    const attempt = (job.attemptsMade ?? 0) + 1;
+
+    return runWithBackgroundContext(
+      {
+        jobId: job.id ? String(job.id) : undefined,
+        jobName: job.name,
+        attempt,
+        correlationId,
+      },
+      async () => {
+        const startedAt = process.hrtime.bigint();
+        this.logger.info('Notification job started', {
+          event: 'job.started',
+          jobId: job.id,
+          jobName: job.name,
+          attempt,
+          maxAttempts,
+        });
+
+        try {
+          const result = await this.dispatch(job);
+          this.logger.info('Notification job succeeded', {
+            event: 'job.succeeded',
+            jobId: job.id,
+            jobName: job.name,
+            attempt,
+            maxAttempts,
+            durationMs: roundDuration(startedAt),
+          });
+          return result;
+        } catch (error) {
+          this.logger.error('Notification job failed', error, {
+            event: 'job.errored',
+            jobId: job.id,
+            jobName: job.name,
+            attempt,
+            maxAttempts,
+            willRetry: attempt < maxAttempts,
+            durationMs: roundDuration(startedAt),
+          });
+          throw error;
+        }
+      },
+    );
+  }
+
+  private dispatch(job: Job): Promise<any> {
     switch (job.name) {
       case NotificationJobType.SEND_BOOKING_NOTIFICATION:
         return this.handleSendBookingNotification(
@@ -54,8 +131,12 @@ export class NotificationProcessor extends WorkerHost {
       case NotificationJobType.SEND_PUSH_NOTIFICATION:
         return this.handleSendPush(job as Job<SendPushData>);
       default:
-        this.logger.warn(`Unknown job type: ${job.name}`);
-        return { success: false, error: 'Unknown job type' };
+        this.logger.warn('Unknown notification job type', {
+          event: 'job.unknown',
+          jobId: job.id,
+          jobName: job.name,
+        });
+        return Promise.resolve({ success: false, error: 'Unknown job type' });
     }
   }
 
@@ -76,9 +157,12 @@ export class NotificationProcessor extends WorkerHost {
       userId,
     } = job.data;
 
-    this.logger.log(
-      `Sending booking notification for request ${requestNumber}`,
-    );
+    this.logger.info('Sending booking notification', {
+      event: 'job.booking.notify',
+      requestId,
+      requestNumber,
+      workerId: job.data.workerId,
+    });
 
     const [workerPrefs, userPrefs] = await Promise.all([
       this.preferences.getOrCreate(job.data.workerId),
@@ -134,7 +218,11 @@ export class NotificationProcessor extends WorkerHost {
     const { userPhone, workerPhone, status, title, message, userId, workerId } =
       job.data;
 
-    this.logger.log(`Sending booking update: ${status}`);
+    this.logger.info('Sending booking update', {
+      event: 'job.booking.update',
+      status,
+      requestId: job.data.requestId,
+    });
 
     const [userPrefs, workerPrefs] = await Promise.all([
       this.preferences.getOrCreate(userId),
@@ -189,7 +277,11 @@ export class NotificationProcessor extends WorkerHost {
   async handleSendOTPSMS(job: Job<SendOTPData>) {
     const { phone, otp, expiryMinutes } = job.data;
 
-    this.logger.log(`Sending OTP SMS to ${phone}`);
+    // Never log the OTP itself; masked phone is enough to debug delivery.
+    this.logger.info('Sending OTP SMS', {
+      event: 'job.otp.sms',
+      phone: maskPhoneNumber(phone),
+    });
 
     return this.notificationChannel.sendSms({
       phone,
@@ -205,7 +297,10 @@ export class NotificationProcessor extends WorkerHost {
   async handleSendOTPWhatsApp(job: Job<SendOTPData>) {
     const { phone, otp, expiryMinutes } = job.data;
 
-    this.logger.log(`Sending OTP WhatsApp to ${phone}`);
+    this.logger.info('Sending OTP WhatsApp', {
+      event: 'job.otp.whatsapp',
+      phone: maskPhoneNumber(phone),
+    });
 
     return this.notificationChannel.sendWhatsApp({
       phone,
@@ -227,7 +322,10 @@ export class NotificationProcessor extends WorkerHost {
       return { success: true, skipped: true };
     }
 
-    this.logger.log(`Sending push to user ${userId}`);
+    this.logger.info('Sending push notification', {
+      event: 'job.push',
+      userId,
+    });
 
     return this.notificationChannel.sendPush({
       userId,
@@ -236,4 +334,8 @@ export class NotificationProcessor extends WorkerHost {
       data,
     });
   }
+}
+
+function roundDuration(startedAt: bigint): number {
+  return Math.round((Number(process.hrtime.bigint() - startedAt) / 1_000_000) * 100) / 100;
 }

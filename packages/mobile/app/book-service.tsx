@@ -48,6 +48,7 @@ export default function BookServiceScreen() {
     time?: string;
   }>();
   const aiDraft = useAiIntakeStore((state) => state.draft);
+  const aiSitePhoto = useAiIntakeStore((state) => state.sitePhoto);
   const clearAiDraft = useAiIntakeStore((state) => state.clearDraft);
   const [selectedTime, setSelectedTime] = React.useState(() => {
     const time = new Date();
@@ -126,6 +127,13 @@ export default function BookServiceScreen() {
   const [isLoadingWorker, setIsLoadingWorker] = React.useState(false);
   const [booking, setBooking] = React.useState(false);
   const [sitePhotos, setSitePhotos] = React.useState<string[]>([]);
+
+  // A photo from the AI intake screen goes straight into this booking.
+  React.useEffect(() => {
+    if (params.aiDraft === '1' && aiSitePhoto) {
+      setSitePhotos((prev) => (prev.length > 0 ? prev : [aiSitePhoto]));
+    }
+  }, [params.aiDraft, aiSitePhoto]);
 
   const pickSitePhotos = async () => {
     if (sitePhotos.length >= 4) return;

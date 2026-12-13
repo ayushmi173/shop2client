@@ -5,7 +5,6 @@ import {
   Body,
   Param,
   Query,
-  UseGuards,
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
@@ -36,7 +35,6 @@ function parsePosInt(raw: string | undefined, fallback: number): number {
 }
 import { ZodValidate } from '../common/pipes';
 import { CurrentUser, Roles, Public } from '../common/decorators';
-import { JwtAuthGuard, RolesGuard } from '../common/guards';
 import { User, UserRole } from '@prisma/client';
 
 @ApiTags('reviews')
@@ -122,7 +120,6 @@ export class ReviewsController {
   // ============================================
 
   @Post()
-  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.USER, UserRole.WORKER)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Create a review for a completed service request' })
@@ -140,7 +137,6 @@ export class ReviewsController {
   }
 
   @Get('mine')
-  @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Reviews written by the current user' })
   async getMyReviews(@CurrentUser() user: User) {
@@ -149,7 +145,6 @@ export class ReviewsController {
   }
 
   @Get('eligibility/:serviceRequestId')
-  @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({
     summary: 'Whether the current user may review a service request',
@@ -170,7 +165,6 @@ export class ReviewsController {
   // ============================================
 
   @Get('received')
-  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.WORKER)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Reviews received by the current worker' })
@@ -188,7 +182,6 @@ export class ReviewsController {
   }
 
   @Post(':id/respond')
-  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.WORKER)
   @HttpCode(HttpStatus.OK)
   @ApiBearerAuth()
@@ -212,7 +205,6 @@ export class ReviewsController {
   // ============================================
 
   @Post(':id/helpful')
-  @UseGuards(JwtAuthGuard)
   @HttpCode(HttpStatus.OK)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Mark review as helpful' })
@@ -226,7 +218,6 @@ export class ReviewsController {
   }
 
   @Post(':id/report')
-  @UseGuards(JwtAuthGuard)
   @HttpCode(HttpStatus.OK)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Report a review' })

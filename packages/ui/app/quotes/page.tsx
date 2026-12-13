@@ -142,6 +142,7 @@ export default function QuotesPage() {
     isLoading: authLoading,
     hydrated,
     user,
+    appMode,
   } = useAuthStore();
   const [feed, setFeed] = useState<Feed | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -174,14 +175,14 @@ export default function QuotesPage() {
       router.replace('/auth?return=/quotes');
       return;
     }
-    if (isAuthenticated && user?.role === 'WORKER') {
+    if (isAuthenticated && user?.role === 'WORKER' && appMode === 'WORKER') {
       router.replace('/worker/dashboard');
       return;
     }
     if (isAuthenticated) {
       void loadFeed();
     }
-  }, [authLoading, hydrated, isAuthenticated, user?.role, router, loadFeed]);
+  }, [authLoading, hydrated, isAuthenticated, user?.role, appMode, router, loadFeed]);
 
   // New bids arrive while the page is open, so poll in the background.
   useEffect(() => {

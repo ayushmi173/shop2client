@@ -78,10 +78,12 @@ export default function ProfilePage() {
       address: string;
       latitude?: number | null;
       longitude?: number | null;
+      isDefault?: boolean;
     }>
   >([]);
   const [newAddrLabel, setNewAddrLabel] = useState('Home');
   const [newAddrText, setNewAddrText] = useState('');
+  const [newAddrDefault, setNewAddrDefault] = useState(false);
   const [newAddrCoords, setNewAddrCoords] = useState<{
     latitude: number;
     longitude: number;
@@ -129,10 +131,22 @@ export default function ProfilePage() {
       await api.post('/api/v1/auth/addresses', {
         label: newAddrLabel.trim(),
         address: newAddrText.trim(),
+        isDefault: newAddrDefault,
         ...(newAddrCoords ?? {}),
       });
       setNewAddrText('');
       setNewAddrCoords(null);
+      setNewAddrDefault(false);
+      await loadAddresses();
+    } finally {
+      setAddrBusy(false);
+    }
+  };
+
+  const handleSetDefaultAddress = async (id: string) => {
+    setAddrBusy(true);
+    try {
+      await api.patch(`/api/v1/auth/addresses/${id}/default`, {});
       await loadAddresses();
     } finally {
       setAddrBusy(false);
@@ -449,22 +463,44 @@ export default function ProfilePage() {
                         className="flex items-start justify-between gap-3 rounded-xl border border-border bg-muted/30 px-3.5 py-2.5"
                       >
                         <div className="min-w-0">
-                          <span className="inline-flex items-center rounded-md bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">
-                            {item.label}
-                          </span>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="inline-flex items-center rounded-md bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">
+                              {item.label}
+                            </span>
+                            {item.isDefault && (
+                              <span className="inline-flex items-center rounded-md bg-emerald-500/10 px-2 py-0.5 text-xs font-semibold text-emerald-700">
+                                Default
+                              </span>
+                            )}
+                          </div>
                           <p className="mt-1 text-sm text-foreground">
                             {item.address}
                           </p>
                         </div>
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label={`Remove ${item.label}`}
-                          disabled={addrBusy}
-                          onClick={() => void handleDeleteAddress(item.id)}
-                        >
-                          <Trash2 className="size-4 text-muted-foreground hover:text-destructive" />
-                        </Button>
+                        <div className="flex shrink-0 items-center gap-1">
+                          {!item.isDefault && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={addrBusy}
+                              onClick={() =>
+                                void handleSetDefaultAddress(item.id)
+                              }
+                            >
+                              Set default
+                            </Button>
+                          )}
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={`Remove ${item.label}`}
+                            disabled={addrBusy}
+                            onClick={() => void handleDeleteAddress(item.id)}
+                          >
+                            <Trash2 className="size-4 text-muted-foreground hover:text-destructive" />
+                          </Button>
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -502,15 +538,26 @@ export default function ProfilePage() {
                     />
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={handleCaptureLocation}
-                    >
-                      <Navigation className="mr-1.5 size-3.5" />
-                      {newAddrCoords ? 'GPS attached' : 'Attach GPS'}
-                    </Button>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={handleCaptureLocation}
+                      >
+                        <Navigation className="mr-1.5 size-3.5" />
+                        {newAddrCoords ? 'GPS attached' : 'Attach GPS'}
+                      </Button>
+                      <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+                        <input
+                          type="checkbox"
+                          className="size-4 rounded border-input accent-primary"
+                          checked={newAddrDefault}
+                          onChange={(e) => setNewAddrDefault(e.target.checked)}
+                        />
+                        Set as default
+                      </label>
+                    </div>
                     <Button
                       type="button"
                       size="sm"

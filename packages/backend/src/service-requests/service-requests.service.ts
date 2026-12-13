@@ -56,6 +56,8 @@ import type {
   WorkStageOtpDto,
 } from './dto';
 import { createLogger } from '../common/logger/app-logger';
+import { runExternalCall } from '../common/logger/external-request';
+import { logStep, logSuccess } from '../common/logger/trace-context';
 import { Trace } from '../common/logger/trace.decorator';
 
 /** Share of the quoted price charged when a customer cancels mid-job. */
@@ -119,7 +121,7 @@ export class ServiceRequestsService {
   /**
    * Create a new service request
    */
-  @Trace()
+  @Trace('Creating a new service request')
   async createRequest(userId: string, dto: CreateServiceRequestDto) {
     if (dto.workerId === userId) {
       throw new BadRequestException('You cannot book your own worker profile');
@@ -296,7 +298,7 @@ export class ServiceRequestsService {
   /**
    * Get user's service requests
    */
-  @Trace()
+  @Trace('Listing the service requests of the user')
   async getUserRequests(userId: string, query: ServiceRequestQueryDto) {
     const { page, limit, status, professionId, fromDate, toDate } = query;
     const skip = (page - 1) * limit;
@@ -365,7 +367,7 @@ export class ServiceRequestsService {
   /**
    * Get worker's service requests
    */
-  @Trace()
+  @Trace('Listing the service requests of the worker')
   async getWorkerRequests(workerId: string, query: ServiceRequestQueryDto) {
     const { page, limit, status, professionId, fromDate, toDate } = query;
     const skip = (page - 1) * limit;
@@ -439,7 +441,7 @@ export class ServiceRequestsService {
    * claimed by any professional yet. Exact customer contact/address stays hidden
    * until the worker accepts the job.
    */
-  @Trace()
+  @Trace('Listing the open leads for the worker')
   async getOpenLeads(workerUserId: string, page = 1, limit = 20) {
     const safePage = Math.max(1, page);
     const safeLimit = Math.min(50, Math.max(1, limit));
@@ -563,7 +565,7 @@ export class ServiceRequestsService {
   /**
    * Get service request by ID
    */
-  @Trace()
+  @Trace('Getting one service request')
   async getRequestById(
     requestId: string,
     userId: string,
@@ -645,7 +647,7 @@ export class ServiceRequestsService {
   /**
    * Worker accepts request
    */
-  @Trace()
+  @Trace('Accepting a service request')
   async acceptRequest(
     requestId: string,
     workerId: string,
@@ -734,7 +736,7 @@ export class ServiceRequestsService {
   /**
    * Worker rejects request
    */
-  @Trace()
+  @Trace('Rejecting a service request')
   async rejectRequest(requestId: string, workerId: string, note?: string) {
     const request = await this.getRequestForWorkerAction(requestId, workerId);
 
@@ -787,7 +789,7 @@ export class ServiceRequestsService {
   /**
    * Customer accepts the price quoted when the worker accepted the request.
    */
-  @Trace()
+  @Trace('Confirming the quoted price')
   async confirmPrice(requestId: string, userId: string) {
     const request = await this.prisma.serviceRequest.findUnique({
       where: { id: requestId },
@@ -848,7 +850,7 @@ export class ServiceRequestsService {
    * Customer confirms the job was actually done (the other half of completion
    * proof). This is what disputes and any future guarantee hang off.
    */
-  @Trace()
+  @Trace('Confirming that the work is complete')
   async confirmCompletion(requestId: string, userId: string) {
     const request = await this.prisma.serviceRequest.findUnique({
       where: { id: requestId },
@@ -916,7 +918,7 @@ export class ServiceRequestsService {
   /**
    * Book the same worker again with the same details, one tap.
    */
-  @Trace()
+  @Trace('Booking the same worker again')
   async rebook(requestId: string, userId: string) {
     const request = await this.prisma.serviceRequest.findUnique({
       where: { id: requestId },
@@ -1023,7 +1025,7 @@ export class ServiceRequestsService {
    * Worker updates the quote for an accepted job. The customer must confirm the
    * new amount before work can start, so the previous confirmation is cleared.
    */
-  @Trace()
+  @Trace('Sending a price quote for the request')
   async quoteRequest(
     requestId: string,
     workerId: string,
@@ -1077,7 +1079,7 @@ export class ServiceRequestsService {
    * Either participant can propose a new date/time while the booking is pending
    * or accepted. Both sides see the change in the status history.
    */
-  @Trace()
+  @Trace('Changing the date of the request')
   async rescheduleRequest(
     requestId: string,
     userId: string,
@@ -1157,7 +1159,7 @@ export class ServiceRequestsService {
    * Raise a dispute about a booking. The other participant is notified and an
    * admin can review it and issue a refund through the payment ledger.
    */
-  @Trace()
+  @Trace('Opening a dispute for the request')
   async createDispute(
     requestId: string,
     userId: string,
@@ -1240,7 +1242,7 @@ export class ServiceRequestsService {
     return dispute;
   }
 
-  @Trace()
+  @Trace('Listing the disputes of the user, or every dispute for an admin')
   async listDisputes(userId: string, userRole: UserRole) {
     const where: Prisma.DisputeWhereInput =
       userRole === UserRole.ADMIN
@@ -1269,7 +1271,7 @@ export class ServiceRequestsService {
     return { success: true, data: disputes };
   }
 
-  @Trace()
+  @Trace('Resolving a dispute')
   async resolveDispute(
     disputeId: string,
     adminId: string,
@@ -1384,7 +1386,7 @@ export class ServiceRequestsService {
     return { success: true, data: updated, refund };
   }
 
-  @Trace()
+  @Trace('Checking in the worker and starting the job')
   async startWork(requestId: string, workerId: string, dto: WorkStageOtpDto) {
     const request = await this.getRequestForWorkerAction(requestId, workerId);
 
@@ -1487,7 +1489,7 @@ export class ServiceRequestsService {
   /**
    * Worker completes work
    */
-  @Trace()
+  @Trace('Checking out the worker and saving the completion proof')
   async completeWork(
     requestId: string,
     workerId: string,
@@ -1603,7 +1605,7 @@ export class ServiceRequestsService {
    * payments must go through Razorpay and are recorded by verifyPayment or the
    * webhook, never by a client-supplied reference.
    */
-  @Trace()
+  @Trace('Recording a cash or UPI payment for the job')
   async recordPayment(
     requestId: string,
     userId: string,
@@ -1677,12 +1679,13 @@ export class ServiceRequestsService {
    * worker has quoted one, otherwise the worker's hourly rate for the booked
    * duration. A client can never choose the amount.
    */
-  @Trace()
+  @Trace('Creating a payment order for the job')
   async createPaymentOrder(
     requestId: string,
     userId: string,
     durationHours = 2,
   ) {
+    logStep('load_service_request', { serviceRequestId: requestId, userId });
     const request = await this.prisma.serviceRequest.findUnique({
       where: { id: requestId },
     });
@@ -1708,21 +1711,60 @@ export class ServiceRequestsService {
       );
     }
 
-    const amount = await this.resolvePaymentAmount(request, durationHours);
-
-    const order = await this.razorpay.orders.create({
-      amount: Math.round(amount * 100),
-      currency: 'INR',
-      receipt: `req_${request.requestNumber}`,
-      notes: {
-        requestId: request.id,
-        requestNumber: request.requestNumber,
-        userId,
-      },
+    logStep('validate_payment_eligibility', {
+      serviceRequestId: request.id,
+      status: request.status,
+      paymentStatus: request.paymentStatus,
     });
+    const amount = await this.resolvePaymentAmount(request, durationHours);
+    logStep('resolve_payment_amount', {
+      serviceRequestId: request.id,
+      amount,
+      currency: 'INR',
+      durationHours,
+    });
+
+    logStep('create_razorpay_order', {
+      serviceRequestId: request.id,
+      requestNumber: request.requestNumber,
+      amount,
+    });
+    const order = await runExternalCall(
+      {
+        provider: 'razorpay',
+        operation: 'orders.create',
+        logger: this.logger,
+        context: ServiceRequestsService.name,
+        meta: {
+          serviceRequestId: request.id,
+          requestNumber: request.requestNumber,
+        },
+      },
+      () =>
+        this.razorpay.orders.create({
+          amount: Math.round(amount * 100),
+          currency: 'INR',
+          receipt: `req_${request.requestNumber}`,
+          notes: {
+            requestId: request.id,
+            requestNumber: request.requestNumber,
+            userId,
+          },
+        }),
+      (created) => ({
+        orderId: created.id,
+        amount: created.amount,
+        currency: created.currency,
+        status: created.status,
+      }),
+    );
 
     // Only one open order per booking; older abandoned orders are cancelled in
     // our ledger (Razorpay orders simply expire).
+    logStep('persist_payment_order', {
+      serviceRequestId: request.id,
+      orderId: order.id,
+    });
     await this.prisma.servicePayment.updateMany({
       where: {
         requestId: request.id,
@@ -1741,8 +1783,16 @@ export class ServiceRequestsService {
       },
     });
 
-    this.logger.log(
-      `Payment order ${order.id} created for request ${request.requestNumber} (₹${amount})`,
+    logSuccess(
+      'Payment order created',
+      {
+        serviceRequestId: request.id,
+        requestNumber: request.requestNumber,
+        orderId: order.id,
+        amount: Number(order.amount),
+        currency: order.currency,
+      },
+      'info',
     );
 
     return {
@@ -1759,7 +1809,7 @@ export class ServiceRequestsService {
    * Verify a Razorpay payment for a booking, then mark the request as paid.
    * The signature is checked with the key secret, so a client cannot fake it.
    */
-  @Trace()
+  @Trace('Checking the Razorpay payment of the job')
   async verifyPayment(
     requestId: string,
     userId: string,
@@ -1767,6 +1817,11 @@ export class ServiceRequestsService {
     razorpayPaymentId: string,
     razorpaySignature: string,
   ) {
+    logStep('load_service_request', {
+      serviceRequestId: requestId,
+      userId,
+      orderId,
+    });
     const request = await this.prisma.serviceRequest.findUnique({
       where: { id: requestId },
     });
@@ -1779,6 +1834,10 @@ export class ServiceRequestsService {
       throw new ForbiddenException('This request is not yours');
     }
 
+    logStep('load_payment_record', {
+      serviceRequestId: requestId,
+      orderId,
+    });
     const paymentRecord = await this.prisma.servicePayment.findUnique({
       where: { orderId },
     });
@@ -1795,6 +1854,11 @@ export class ServiceRequestsService {
       paymentRecord.status === ServicePaymentStatus.RELEASED ||
       request.paymentStatus === PaymentStatus.PAID
     ) {
+      logStep('payment_already_processed', {
+        serviceRequestId: requestId,
+        orderId,
+        paymentStatus: paymentRecord.status,
+      });
       return this.mapToDetail(request, userId);
     }
 
@@ -1809,6 +1873,10 @@ export class ServiceRequestsService {
       );
     }
 
+    logStep('verify_payment_signature', {
+      serviceRequestId: requestId,
+      orderId,
+    });
     const expected = createHmac('sha256', secret)
       .update(`${orderId}|${razorpayPaymentId}`)
       .digest('hex');
@@ -1822,8 +1890,32 @@ export class ServiceRequestsService {
       throw new BadRequestException('Invalid payment signature');
     }
 
-    const payment = await this.razorpay.payments.fetch(razorpayPaymentId);
+    logStep('fetch_provider_payment', {
+      serviceRequestId: requestId,
+      orderId,
+      razorpayPaymentId,
+    });
+    const payment = await runExternalCall(
+      {
+        provider: 'razorpay',
+        operation: 'payments.fetch',
+        logger: this.logger,
+        context: ServiceRequestsService.name,
+        meta: { serviceRequestId: requestId, orderId },
+      },
+      () => this.razorpay.payments.fetch(razorpayPaymentId),
+      (fetched) => ({
+        paymentStatus: fetched.status,
+        amount: fetched.amount,
+        method: fetched.method,
+      }),
+    );
 
+    logStep('validate_provider_payment', {
+      serviceRequestId: requestId,
+      paymentStatus: payment.status,
+      amount: payment.amount,
+    });
     if (payment.order_id !== orderId) {
       throw new BadRequestException('Payment does not belong to this order');
     }
@@ -1838,6 +1930,11 @@ export class ServiceRequestsService {
       );
     }
 
+    logStep('mark_payment_paid', {
+      serviceRequestId: requestId,
+      orderId,
+      razorpayPaymentId,
+    });
     await this.markPaymentPaid(
       paymentRecord.orderId,
       razorpayPaymentId,
@@ -1845,10 +1942,23 @@ export class ServiceRequestsService {
       razorpaySignature,
     );
 
+    logStep('reload_service_request', { serviceRequestId: requestId });
     const updated = await this.prisma.serviceRequest.findUniqueOrThrow({
       where: { id: requestId },
       include: { profession: true },
     });
+
+    logSuccess(
+      'Booking payment verified',
+      {
+        serviceRequestId: requestId,
+        orderId,
+        razorpayPaymentId,
+        amount: payment.amount,
+        method: payment.method,
+      },
+      'info',
+    );
 
     return this.mapToDetail(updated, userId);
   }
@@ -1857,11 +1967,12 @@ export class ServiceRequestsService {
    * Public Razorpay webhook for booking payments. This is the source of truth
    * when the app is closed before the checkout callback returns.
    */
-  @Trace()
+  @Trace('Handling the payment webhook of the job')
   async handlePaymentWebhook(
     body: string | Record<string, unknown>,
     signature: string,
   ): Promise<{ success: boolean }> {
+    logStep('validate_webhook_config');
     const secret = this.config.get<string>('RAZORPAY_WEBHOOK_SECRET');
     if (!secret) {
       if (this.config.get('NODE_ENV') === 'production') {
@@ -1875,6 +1986,7 @@ export class ServiceRequestsService {
       return { success: true };
     }
 
+    logStep('verify_webhook_signature');
     const rawBody = typeof body === 'string' ? body : JSON.stringify(body);
     const expected = createHmac('sha256', secret).update(rawBody).digest('hex');
     const received = Buffer.from(signature ?? '');
@@ -1894,7 +2006,7 @@ export class ServiceRequestsService {
     }
 
     const event = payload?.event;
-    this.logger.log(`Razorpay booking webhook event: ${event}`);
+    logStep('handle_webhook_event', { providerEvent: event });
 
     switch (event) {
       case 'payment.captured':
@@ -1903,12 +2015,18 @@ export class ServiceRequestsService {
         const orderId =
           paymentEntity?.order_id ?? payload?.payload?.order?.entity?.id;
         if (orderId) {
+          logStep('mark_webhook_payment_paid', {
+            orderId,
+            razorpayPaymentId: paymentEntity?.id,
+          });
           await this.markPaymentPaid(
             orderId,
             paymentEntity?.id,
             paymentEntity?.method,
             undefined,
           );
+        } else {
+          logStep('webhook_missing_order_id', { providerEvent: event });
         }
         break;
       }
@@ -1956,8 +2074,12 @@ export class ServiceRequestsService {
    * Refund the latest captured online payment for a booking. Used by customer
    * cancellations and dispute resolutions.
    */
-  @Trace()
+  @Trace('Refunding the online payment of the job')
   async refundBookingPayment(requestId: string, amountRupees?: number) {
+    logStep('load_refundable_payment', {
+      serviceRequestId: requestId,
+      amountRupees,
+    });
     const paymentRecord = await this.prisma.servicePayment.findFirst({
       where: {
         requestId,
@@ -1970,41 +2092,65 @@ export class ServiceRequestsService {
     });
 
     if (!paymentRecord?.providerPaymentId) {
+      logStep('no_refundable_payment', { serviceRequestId: requestId });
       return null;
     }
 
+    logStep('create_provider_refund', {
+      serviceRequestId: requestId,
+      providerPaymentId: paymentRecord.providerPaymentId,
+    });
     try {
-      const refund = await this.razorpay.payments.refund(
-        paymentRecord.providerPaymentId,
+      const refund = await runExternalCall(
         {
-          ...(amountRupees !== undefined && {
-            amount: Math.round(amountRupees * 100),
-          }),
-          notes: { requestId },
+          provider: 'razorpay',
+          operation: 'payments.refund',
+          logger: this.logger,
+          context: ServiceRequestsService.name,
+          meta: { serviceRequestId: requestId },
         },
+        () =>
+          this.razorpay.payments.refund(paymentRecord.providerPaymentId!, {
+            ...(amountRupees !== undefined && {
+              amount: Math.round(amountRupees * 100),
+            }),
+            notes: { requestId },
+          }),
+        (created) => ({
+          refundId: created.id,
+          amount: created.amount,
+          status: created.status,
+        }),
       );
 
+      logStep('mark_payment_refunded', {
+        serviceRequestId: requestId,
+        refundId: refund.id,
+      });
       await this.markPaymentRefunded(
         paymentRecord.providerPaymentId,
         refund.id,
         Number(refund.amount) || undefined,
       );
 
-      this.logger.log(
-        `Refund ${refund.id} issued for request ${requestId} (₹${
-          Number(refund.amount) / 100
-        })`,
+      logSuccess(
+        'Booking payment refunded',
+        {
+          serviceRequestId: requestId,
+          refundId: refund.id,
+          amount: Number(refund.amount) / 100,
+        },
+        'info',
       );
 
       return { id: refund.id, amount: Number(refund.amount) / 100 };
     } catch (error) {
-      this.logger.error(
-        `Failed to refund payment for request ${requestId}`,
-        error instanceof Error ? error.stack : String(error),
-      );
-      throw new BadRequestException(
+      // Keep the public error contract while preserving the provider cause.
+      const wrapped = new BadRequestException(
         'The refund could not be completed. Please contact support.',
       );
+      (wrapped as { cause?: unknown }).cause = error;
+      throw wrapped;
     }
   }
 
@@ -2213,7 +2359,7 @@ export class ServiceRequestsService {
    * job. This is a ledger release; actual bank settlement is performed by the
    * configured Razorpay Route account.
    */
-  @Trace()
+  @Trace('Releasing the payment to the worker')
   async settleBookingPayment(requestId: string) {
     const paymentRecord = await this.prisma.servicePayment.findFirst({
       where: { requestId, status: ServicePaymentStatus.PAID },
@@ -2270,7 +2416,7 @@ export class ServiceRequestsService {
    * SOS remains available independently from OTP verification mode. It creates
    * a durable incident record and notifies every currently active admin.
    */
-  @Trace()
+  @Trace('Creating an SOS incident and alerting the admins')
   async createSosIncident(requestId: string, userId: string, dto: SosAlertDto) {
     const request = await this.prisma.serviceRequest.findUnique({
       where: { id: requestId },
@@ -2377,7 +2523,7 @@ export class ServiceRequestsService {
     };
   }
 
-  @Trace()
+  @Trace('Listing the safety incidents for the admin')
   async listSafetyIncidents(
     page = 1,
     limit = 20,
@@ -2527,7 +2673,7 @@ export class ServiceRequestsService {
     };
   }
 
-  @Trace()
+  @Trace('Acknowledging or resolving a safety incident')
   async updateSafetyIncident(
     incidentId: string,
     adminId: string,
@@ -2572,7 +2718,7 @@ export class ServiceRequestsService {
   /**
    * Cancel request (by user or worker)
    */
-  @Trace()
+  @Trace('Cancelling a service request')
   async cancelRequest(
     requestId: string,
     userId: string,

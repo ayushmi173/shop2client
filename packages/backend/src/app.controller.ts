@@ -4,6 +4,8 @@ import { AppService } from './app.service';
 import { PrismaService } from './prisma';
 import { RedisService } from './redis';
 import { Public } from './common/decorators';
+import { logCore } from './common/logger';
+import { getRequestContext } from './common/context/request-context';
 
 @Controller()
 export class AppController {
@@ -17,6 +19,48 @@ export class AppController {
   @Get()
   getHello(): string {
     return this.appService.getHello();
+  }
+
+  /**
+   * Operational diagnostics for debugging a live incident without shell
+   * access. Deliberately contains no credentials, connection strings or
+   * request payloads.
+   */
+  @Public()
+  @Get('api/v1/diagnostics')
+  diagnostics() {
+    const context = getRequestContext();
+    const config = logCore.getConfig();
+    const memory = process.memoryUsage();
+
+    return {
+      success: true,
+      timestamp: new Date().toISOString(),
+      requestId: context?.requestId,
+      correlationId: context?.correlationId,
+      app: {
+        name: config.service,
+        version: config.version,
+        environment: config.environment,
+        nodeVersion: process.version,
+        pid: process.pid,
+        uptimeSeconds: Math.round(process.uptime()),
+      },
+      logging: {
+        level: config.level,
+        format: config.format,
+        slowRequestMs: config.slowRequestMs,
+        slowQueryMs: config.slowQueryMs,
+        logQueries: config.logQueries,
+        logQueryParams: config.logQueryParams,
+        logHttpRequests: config.logHttpRequests,
+      },
+      memory: {
+        rssMb: Math.round(memory.rss / 1024 / 1024),
+        heapUsedMb: Math.round(memory.heapUsed / 1024 / 1024),
+        heapTotalMb: Math.round(memory.heapTotal / 1024 / 1024),
+      },
+    };
   }
 
   /**
@@ -70,7 +114,7 @@ export class AppController {
         !isProduction ||
         (smsProvider !== 'mock' &&
           Boolean(
-            this.config.get('MSG91_AUTH_KEY') ||
+            this.config.get('MSG91_AUTHKEY') ||
               (this.config.get('TWILIO_ACCOUNT_SID') &&
                 this.config.get('TWILIO_AUTH_TOKEN') &&
                 this.config.get('TWILIO_PHONE_NUMBER')),

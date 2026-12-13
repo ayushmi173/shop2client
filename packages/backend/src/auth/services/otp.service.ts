@@ -10,6 +10,7 @@ import { RedisService } from '../../redis';
 import { ErrorCodes } from '../../common';
 import { NotificationChannelService } from '../../notifications';
 import { createLogger } from '../../common/logger/app-logger';
+import { maskPhoneNumber } from '../../common/logger/log-redact';
 import { Trace } from '../../common/logger/trace.decorator';
 
 @Injectable()
@@ -41,7 +42,7 @@ export class OtpService {
   /**
    * Send OTP to phone number
    */
-  @Trace()
+  @Trace('Sending a login OTP to a phone number')
   async sendOtp(
     phone: string,
     channel: 'sms' | 'whatsapp' = 'sms',
@@ -101,11 +102,12 @@ export class OtpService {
           });
 
     if (!delivery.success) {
-      this.logger.error(
-        `OTP delivery failed for ${phone} via ${channel}: ${
-          delivery.error ?? 'unknown error'
-        }`,
-      );
+      this.logger.error('OTP delivery failed', {
+        event: 'auth.otp.delivery.failed',
+        channel,
+        phone: maskPhoneNumber(phone),
+        reason: delivery.error ?? 'unknown error',
+      });
       throw new ServiceUnavailableException(
         'We could not send the verification code. Please try again in a moment.',
       );
@@ -123,7 +125,13 @@ export class OtpService {
           this.config.get('SMS_PROVIDER') === 'mock'))
     ) {
       response.otp = otp;
-      this.logger.debug(`OTP for ${phone} (${channel}): ${otp}`);
+      // The OTP is returned in the response for local testing, but it must
+      // never be written to logs.
+      this.logger.warn('OTP exposed in API response (non-production)', {
+        event: 'auth.otp.exposed',
+        channel,
+        phone: maskPhoneNumber(phone),
+      });
     }
 
     return response;
@@ -132,7 +140,7 @@ export class OtpService {
   /**
    * Verify OTP
    */
-  @Trace()
+  @Trace('Checking the OTP of a phone number')
   async verifyOtp(phone: string, otp: string): Promise<boolean> {
     // Find the latest OTP for this phone
     const otpRecord = await this.prisma.otpVerification.findFirst({

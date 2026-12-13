@@ -13,6 +13,7 @@ import { useAuthStore } from '../src/stores/auth';
 import { useLanguageStore } from '../src/stores/language';
 import { colors } from '../src/theme/colors';
 import { registerForPush } from '../src/lib/notifications';
+import { NetworkBanner } from '../src/components/ui/NetworkBanner';
 
 // Prevent splash screen from auto-hiding (only on native)
 if (Platform.OS !== 'web') {
@@ -127,6 +128,7 @@ export default function RootLayout() {
   return (
     <>
       <StatusBar style="dark" />
+      <NetworkBanner />
       <Stack
         screenOptions={{
           headerStyle: {
@@ -179,6 +181,10 @@ export default function RootLayout() {
             headerBackTitle: 'Back',
             presentation: 'card',
           }}
+        />
+        <Stack.Screen
+          name="repeat-booking"
+          options={{ headerShown: false, presentation: 'card' }}
         />
         <Stack.Screen
           name="subscription-success"

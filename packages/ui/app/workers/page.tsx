@@ -41,9 +41,16 @@ import {
   FeaturedWorkerCard,
   ServiceTiles,
 } from '@/components/workers/discover-remix';
-import type { PickedLocation } from '@/components/workers/location-picker';
+import {
+  LocationPicker,
+  type PickedLocation,
+} from '@/components/workers/location-picker';
 import { reverseGeocode } from '@/lib/location-suggestions';
 import { VerifiedBadge } from '@/components/design/verified-badge';
+import {
+  WorkersSearchSkeleton,
+  WorkerListSkeleton,
+} from '@/components/ui/skeletons';
 import { api } from '@/lib/api';
 import { useDebouncedValue } from '@/lib/hooks/use-debounced-value';
 import type { Profession, WorkerListItem } from '@/types';
@@ -244,6 +251,7 @@ function WorkersSearchPage() {
   });
   const [minRating, setMinRating] = useState('');
   const [isDetectingLocation, setIsDetectingLocation] = useState(false);
+  const [locationPickerOpen, setLocationPickerOpen] = useState(false);
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
 
   const updateCity = (nextCity: string) => {
@@ -377,13 +385,17 @@ function WorkersSearchPage() {
     <div className="bg-background text-foreground">
       <main className="mx-auto w-full max-w-7xl px-4 pb-24 sm:px-8 sm:pb-12">
         <section className="pt-6 sm:pt-10">
-          <div className="mb-3 inline-flex max-w-full items-center gap-2 rounded-full border border-border bg-card px-3 py-1.5 text-sm text-muted-foreground">
+          <button
+            type="button"
+            onClick={() => setLocationPickerOpen(true)}
+            className="mb-3 inline-flex max-w-full items-center gap-2 rounded-full border border-border bg-card px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground"
+          >
             <MapPin className="size-4 shrink-0 text-primary" />
             <span className="max-w-[16rem] truncate">{location.label}</span>
             {isDetectingLocation && (
               <span className="size-3 shrink-0 animate-pulse rounded-full bg-primary" />
             )}
-          </div>
+          </button>
           <h1 className="text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">
             Good help is closer than you think.
           </h1>
@@ -573,14 +585,10 @@ function WorkersSearchPage() {
                 </Button>
               </div>
             ) : isLoading ? (
-              <div className="grid gap-5 md:grid-cols-2">
-                {Array.from({ length: 6 }).map((_, index) => (
-                  <div
-                    key={index}
-                    className="h-80 animate-pulse rounded-xl border border-border bg-muted"
-                  />
-                ))}
-              </div>
+              <WorkerListSkeleton
+                count={6}
+                gridClassName="grid gap-5 md:grid-cols-2"
+              />
             ) : workers.length === 0 ? (
               <div className="rounded-xl border border-border bg-card p-10 text-center">
                 <SearchX className="mx-auto mb-3 h-6 w-6 text-muted-foreground" />
@@ -732,6 +740,12 @@ function WorkersSearchPage() {
           </Accordion>
         </section>
 
+        <LocationPicker
+          open={locationPickerOpen}
+          selectedCity={location.city}
+          onSelect={(picked) => updateCity(picked.city)}
+          onClose={() => setLocationPickerOpen(false)}
+        />
         <MobileTabBar className="sm:hidden" />
       </main>
     </div>
@@ -739,18 +753,7 @@ function WorkersSearchPage() {
 }
 
 function Fallback() {
-  return (
-    <div className="mx-auto w-full max-w-7xl px-4 py-10 sm:px-8">
-      <div className="h-9 w-64 animate-pulse rounded bg-muted" />
-      <div className="mt-3 h-5 w-80 animate-pulse rounded bg-muted" />
-      <div className="mt-8 h-40 animate-pulse rounded-xl bg-muted" />
-      <div className="mt-10 grid gap-5 sm:grid-cols-2">
-        {Array.from({ length: 6 }).map((_, index) => (
-          <div key={index} className="h-80 animate-pulse rounded-xl bg-muted" />
-        ))}
-      </div>
-    </div>
-  );
+  return <WorkersSearchSkeleton />;
 }
 
 export default function WorkersPage() {

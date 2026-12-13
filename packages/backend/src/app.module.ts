@@ -1,3 +1,6 @@
+import * as fs from 'fs';
+import * as path from 'path';
+import * as dotenv from 'dotenv';
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD, APP_FILTER, APP_INTERCEPTOR } from '@nestjs/core';
@@ -24,19 +27,48 @@ import { SubscriptionModule } from './subscription';
 import { NotificationPreferencesModule } from './notification-preferences/notification-preferences.module';
 import { PushTokensModule } from './push-tokens/push-tokens.module';
 import { AiModule } from './ai';
+import { RecurringModule } from './recurring';
 
 // Common
 import { JwtAuthGuard, RolesGuard } from './common/guards';
 import { GlobalExceptionFilter } from './common/filters';
 import { LoggingInterceptor } from './common/interceptors';
 import { RequestContextMiddleware } from './common/middleware';
+import { LoggerModule } from './common/logger';
+
+function resolveNodeEnv(): string {
+  if (process.env.NODE_ENV) return process.env.NODE_ENV;
+  for (const envFile of [
+    '.env.local',
+    '.env',
+    '../../.env.local',
+    '../../.env',
+  ]) {
+    const fullPath = path.resolve(process.cwd(), envFile);
+    if (!fs.existsSync(fullPath)) continue;
+    const parsed = dotenv.parse(fs.readFileSync(fullPath));
+    if (parsed.NODE_ENV) return parsed.NODE_ENV;
+  }
+  return 'development';
+}
+
+const nodeEnv = resolveNodeEnv();
 
 @Module({
   imports: [
-    // Configuration
+    // Configuration (mirrors Next.js env precedence by NODE_ENV)
     ConfigModule.forRoot({
       isGlobal: true,
-      envFilePath: ['.env.local', '.env', '../../.env'],
+      envFilePath: [
+        `.env.${nodeEnv}.local`,
+        `.env.${nodeEnv}`,
+        `../../.env.${nodeEnv}.local`,
+        `../../.env.${nodeEnv}`,
+        '.env.local',
+        '.env',
+        '../../.env.local',
+        '../../.env',
+      ],
     }),
 
     // Rate limiting
@@ -48,6 +80,7 @@ import { RequestContextMiddleware } from './common/middleware';
     ]),
 
     // Core modules
+    LoggerModule,
     PrismaModule,
     RedisModule,
     UploadsModule,
@@ -66,6 +99,7 @@ import { RequestContextMiddleware } from './common/middleware';
     AiModule,
     NotificationPreferencesModule,
     AdminModule,
+    RecurringModule,
   ],
   controllers: [AppController],
   providers: [

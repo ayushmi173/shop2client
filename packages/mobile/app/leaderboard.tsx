@@ -14,6 +14,10 @@ import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { api } from '../src/lib/api';
+import {
+  MessageRowSkeleton,
+  ShimmerList,
+} from '../src/components/ui';
 import { colors } from '../src/theme/colors';
 import {
   borderRadius,
@@ -210,10 +214,7 @@ export default function LeaderboardScreen() {
         )}
         {!!error && <Text style={styles.error}>{error}</Text>}
         {loading && !board ? (
-          <ActivityIndicator
-            style={styles.loader}
-            color={colors.primary[600]}
-          />
+          <ShimmerList count={5} renderItem={() => <MessageRowSkeleton />} />
         ) : board?.entries.length ? (
           <View style={styles.list}>
             {board.entries.map((entry) => (

@@ -14,8 +14,13 @@ import {
 import { router, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { Avatar } from '../src/components/ui';
+import {
+  Avatar,
+  MessageRowSkeleton,
+  ShimmerList,
+} from '../src/components/ui';
 import { api } from '../src/lib/api';
+import { useTranslation } from '../src/hooks/useTranslation';
 import { colors } from '../src/theme/colors';
 import {
   spacing,
@@ -43,6 +48,7 @@ export default function MessageAaravScreen() {
   const [conversationId, setConversationId] = React.useState(
     params.conversationId || '',
   );
+  const { language } = useTranslation();
   const [messages, setMessages] = React.useState<ConversationMessage[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState('');
@@ -159,7 +165,7 @@ export default function MessageAaravScreen() {
           style={styles.messagesScroll}
         >
           {loading ? (
-            <ActivityIndicator color={colors.primary[600]} />
+            <ShimmerList count={4} renderItem={() => <MessageRowSkeleton />} />
           ) : error ? (
             <Text style={styles.emptyText}>{error}</Text>
           ) : messages.length ? (
@@ -221,10 +227,62 @@ export default function MessageAaravScreen() {
           </Text>
         </View>
 
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{
+            paddingHorizontal: spacing.md,
+            paddingVertical: spacing.xs,
+            gap: spacing.xs,
+          }}
+        >
+          {(language === 'hi'
+            ? [
+                'मैं रास्ते में हूँ',
+                'आप कब तक आ सकते हैं?',
+                'कृपया समस्या की फोटो भेजें',
+                'पहुँचने पर कॉल करें',
+              ]
+            : [
+                'When can you arrive?',
+                'What is the estimated charge?',
+                'On my way',
+                'Please share a photo',
+              ]
+          ).map((chip) => (
+            <Pressable
+              key={chip}
+              onPress={() => setMessageText(chip)}
+              style={{
+                borderRadius: 999,
+                borderWidth: 1,
+                borderColor: colors.border.light,
+                backgroundColor: colors.white,
+                paddingHorizontal: spacing.sm,
+                paddingVertical: 6,
+              }}
+            >
+              <Text
+                style={{
+                  fontSize: fontSize.xs,
+                  color: colors.text.secondary,
+                  fontWeight: fontWeight.medium,
+                }}
+              >
+                {chip}
+              </Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+
         <View style={styles.inputBar}>
           <TextInput
             style={[styles.messageInput, { maxHeight: 80 }]}
-            placeholder={`Message ${workerName.split(' ')[0]}…`}
+            placeholder={
+              language === 'hi'
+                ? `${workerName.split(' ')[0]} को संदेश लिखें…`
+                : `Message ${workerName.split(' ')[0]}…`
+            }
             placeholderTextColor={colors.text.tertiary}
             value={messageText}
             onChangeText={setMessageText}

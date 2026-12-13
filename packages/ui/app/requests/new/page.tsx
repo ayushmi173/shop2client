@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useMemo, useState, Suspense } from 'react';
+import { useEffect, useMemo, useRef, useState, Suspense } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
@@ -13,6 +14,7 @@ import {
   Check,
   Loader2,
   Clock3,
+  Info,
   LockKeyhole,
   MapPin,
   Minus,
@@ -68,6 +70,73 @@ function toIsoDate(date: Date) {
   const month = String(date.getMonth() + 1).padStart(2, '0');
   const day = String(date.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
+}
+
+function InfoTooltipButton({ text, label }: { text: string; label: string }) {
+  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
+
+  const updatePos = () => {
+    const rect = btnRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    setPos({
+      top: rect.top - 8,
+      left: Math.max(120, Math.min(rect.left + rect.width / 2, window.innerWidth - 120)),
+    });
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    updatePos();
+    const close = () => setOpen(false);
+    window.addEventListener('scroll', close, true);
+    window.addEventListener('resize', close);
+    return () => {
+      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('resize', close);
+    };
+  }, [open]);
+
+  return (
+    <span
+      className="relative inline-flex items-center"
+      onMouseEnter={() => {
+        updatePos();
+        setOpen(true);
+      }}
+      onMouseLeave={() => setOpen(false)}
+    >
+      <button
+        ref={btnRef}
+        type="button"
+        aria-label={label}
+        aria-expanded={open}
+        onClick={(e) => {
+          e.stopPropagation();
+          updatePos();
+          setOpen((prev) => !prev);
+        }}
+        onBlur={() => setOpen(false)}
+        className="inline-flex size-5 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+      >
+        <Info className="size-3.5" />
+      </button>
+      {open &&
+        pos &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <span
+            role="tooltip"
+            style={{ top: pos.top, left: pos.left }}
+            className="pointer-events-none fixed z-50 w-56 -translate-x-1/2 -translate-y-full rounded-lg bg-foreground px-2.5 py-1.5 text-[11px] font-normal leading-4 text-background shadow-lg"
+          >
+            {text}
+          </span>,
+          document.body,
+        )}
+    </span>
+  );
 }
 
 function NewRequestPage() {
@@ -148,6 +217,19 @@ function NewRequestPage() {
 
   const [sitePhotos, setSitePhotos] = useState<string[]>([]);
   const [photoUploading, setPhotoUploading] = useState(false);
+
+  // A photo from the AI intake page goes straight into this booking.
+  useEffect(() => {
+    try {
+      const aiPhoto = sessionStorage.getItem('mistripe:ai-site-photo');
+      if (aiPhoto) {
+        setSitePhotos((prev) => (prev.length > 0 ? prev : [aiPhoto]));
+        sessionStorage.removeItem('mistripe:ai-site-photo');
+      }
+    } catch {
+      // Booking remains usable without the photo.
+    }
+  }, []);
 
   const handleSitePhotos = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
@@ -342,13 +424,19 @@ function NewRequestPage() {
         );
         setLocating(false);
       },
-      () => {
-        setError(
-          'Could not access your location. Please enter your address manually.',
-        );
+      (geoError) => {
+        if (geoError.code === geoError.PERMISSION_DENIED) {
+          setError(
+            'Location permission was denied (or requires HTTPS/localhost). Allow location in your browser or enter your address manually.',
+          );
+        } else {
+          setError(
+            'Could not determine your location automatically. Please enter your address manually.',
+          );
+        }
         setLocating(false);
       },
-      { enableHighAccuracy: true, timeout: 10000 },
+      { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 },
     );
   };
 
@@ -1149,50 +1237,66 @@ function NewRequestPage() {
 
               <Separator />
               <div>
-                <div className="flex items-end justify-between gap-3">
+                <div className="flex items-start justify-between gap-3">
                   <div>
                     <h3 className="text-sm font-semibold">Service safety</h3>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      OTPs help both sides verify the start and finish of the
-                      job.
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      Choose how job start and finish are verified.
                     </p>
                   </div>
-                  <CheckCircle className="size-5 text-primary" />
+                  <CheckCircle className="size-5 shrink-0 text-primary" />
                 </div>
-                <div className="mt-3 grid grid-cols-1 gap-3">
+                <div className="mt-3 grid grid-cols-1 gap-2.5">
                   {[
                     {
                       id: 'VERIFIED' as const,
                       title: 'Verified mode',
-                      description: 'Check-in and check-out OTPs required',
+                      subtitle: 'OTPs on start & finish',
+                      tooltip:
+                        'Check-in and check-out OTPs are required when the worker arrives and finishes.',
                     },
                     {
                       id: 'QUICK' as const,
                       title: 'Quick mode',
-                      description: 'Skip OTPs; timestamps are still recorded',
+                      subtitle: 'No OTPs · start & finish times saved',
+                      tooltip:
+                        'Skips OTP codes; arrival and completion times are still recorded.',
                     },
                   ].map((option) => {
                     const selected = verificationMode === option.id;
                     return (
-                      <button
+                      <div
                         key={option.id}
-                        type="button"
+                        role="button"
+                        tabIndex={0}
                         aria-pressed={selected}
                         onClick={() => setVerificationMode(option.id)}
-                        className={`flex min-h-[62px] items-center gap-3 rounded-xl border px-3.5 py-3 text-left transition-colors ${
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setVerificationMode(option.id);
+                          }
+                        }}
+                        className={`flex min-h-[56px] cursor-pointer items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors ${
                           selected
                             ? 'border-primary bg-primary/5 ring-1 ring-primary/20'
                             : 'border-border bg-background hover:border-primary/40 hover:bg-muted/30'
                         }`}
                       >
-                        <span className="min-w-0 flex-1">
-                          <span className="block text-sm font-medium">
-                            {option.title}
-                          </span>
-                          <span className="mt-0.5 block text-xs text-muted-foreground">
-                            {option.description}
-                          </span>
-                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-sm font-medium">
+                              {option.title}
+                            </span>
+                            <InfoTooltipButton
+                              label={`About ${option.title}`}
+                              text={option.tooltip}
+                            />
+                          </div>
+                          <p className="mt-0.5 text-xs text-muted-foreground">
+                            {option.subtitle}
+                          </p>
+                        </div>
                         <span
                           className={`flex size-5 shrink-0 items-center justify-center rounded-full border ${
                             selected
@@ -1202,7 +1306,7 @@ function NewRequestPage() {
                         >
                           {selected && <Check className="size-3.5" />}
                         </span>
-                      </button>
+                      </div>
                     );
                   })}
                 </div>
@@ -1246,28 +1350,40 @@ function NewRequestPage() {
               <p className="text-center text-xs text-muted-foreground">
                 Speak directly — no booking payment needed
               </p>
+
+              <Separator />
+
+              <div className="space-y-2 rounded-xl bg-muted/40 p-3 text-xs text-muted-foreground">
+                <div className="flex items-start gap-2">
+                  <LockKeyhole className="mt-0.5 h-3.5 w-3.5 shrink-0 text-foreground/70" />
+                  <span>
+                    {paymentMethod === 'ONLINE'
+                      ? 'Secure payment by Razorpay. Your booking is saved even if you close the payment window.'
+                      : 'Payment is arranged directly with the professional.'}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2">
+                  {user ? (
+                    <span>
+                      Booking as{' '}
+                      <strong className="font-medium text-foreground">
+                        {user.firstName}
+                      </strong>
+                      {user.phone ? ` · ${user.phone}` : ''}
+                    </span>
+                  ) : (
+                    <span />
+                  )}
+                  <Link
+                    href="/support"
+                    className="font-medium text-primary hover:underline"
+                  >
+                    Need help?
+                  </Link>
+                </div>
+              </div>
             </CardContent>
           </Card>
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <LockKeyhole className="h-4 w-4 shrink-0" />
-            <span>
-              {paymentMethod === 'ONLINE'
-                ? 'Secure payment by Razorpay. Your booking is saved even if you close the payment window.'
-                : 'Payment is arranged directly with the professional'}
-            </span>
-          </div>
-          <p className="text-sm text-muted-foreground">
-            Need help?{' '}
-            <Link href="/support" className="font-medium text-primary">
-              Contact support
-            </Link>
-          </p>
-          {user && (
-            <p className="text-xs text-muted-foreground">
-              Booking as {user.firstName}
-              {user.phone ? ` · ${user.phone}` : ''}
-            </p>
-          )}
         </aside>
       </div>
 

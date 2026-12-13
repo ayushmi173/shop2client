@@ -7,7 +7,6 @@ import {
   Body,
   Param,
   Query,
-  UseGuards,
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
@@ -37,12 +36,10 @@ function safePositiveInt(raw: string | undefined, fallback: number): number {
 }
 import { ZodValidate } from '../common/pipes';
 import { CurrentUser, Roles } from '../common/decorators';
-import { JwtAuthGuard, RolesGuard } from '../common/guards';
 import { User, UserRole } from '@prisma/client';
 
 @ApiTags('favorites')
 @Controller('api/v1/favorites')
-@UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(UserRole.USER, UserRole.WORKER)
 @ApiBearerAuth()
 export class FavoritesController {

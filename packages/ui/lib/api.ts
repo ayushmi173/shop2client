@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from 'react';
+
 export function getApiBaseUrl(): string {
   if (typeof window === 'undefined') {
     return (
@@ -45,6 +47,24 @@ class ApiClient {
   private accessToken: string | null = null;
   private isRefreshing = false;
   private refreshPromise: Promise<string | null> | null = null;
+  private inFlightRequests = new Map<string, Promise<ApiResponse<any>>>();
+  private activeRequests = 0;
+  private listeners = new Set<() => void>();
+
+  private notifyListeners() {
+    this.listeners.forEach((listener) => listener());
+  }
+
+  isProcessing = (): boolean => {
+    return this.activeRequests > 0;
+  };
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
 
   constructor(_baseUrl?: string) {}
 
@@ -129,6 +149,13 @@ class ApiClient {
     options: RequestInit = {},
     retryCount = 0,
   ): Promise<ApiResponse<T>> {
+    if (retryCount === 0) {
+      this.activeRequests += 1;
+      if (this.activeRequests === 1) {
+        this.notifyListeners();
+      }
+    }
+
     const url = `${this.baseUrl}${endpoint}`;
     let token = this.getAccessToken();
     let refreshAttempted = false;
@@ -141,8 +168,10 @@ class ApiClient {
       if (refreshed) token = refreshed;
     }
 
+    const isFormData =
+      typeof FormData !== 'undefined' && options.body instanceof FormData;
     const headers: HeadersInit = {
-      'Content-Type': 'application/json',
+      ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
       ...options.headers,
     };
 
@@ -202,38 +231,88 @@ class ApiClient {
           message: error.message || 'Network error occurred',
         },
       };
+    } finally {
+      if (retryCount === 0) {
+        this.activeRequests = Math.max(0, this.activeRequests - 1);
+        if (this.activeRequests === 0) {
+          this.notifyListeners();
+        }
+      }
     }
   }
 
+  private dedupeRequest<T>(
+    key: string,
+    fn: () => Promise<ApiResponse<T>>,
+  ): Promise<ApiResponse<T>> {
+    const existing = this.inFlightRequests.get(key);
+    if (existing) return existing as Promise<ApiResponse<T>>;
+
+    const promise = fn().finally(() => {
+      this.inFlightRequests.delete(key);
+    });
+    this.inFlightRequests.set(key, promise);
+    return promise;
+  }
+
   async get<T>(endpoint: string): Promise<ApiResponse<T>> {
-    return this.request<T>(endpoint, { method: 'GET' });
+    return this.dedupeRequest<T>(`GET:${endpoint}`, () =>
+      this.request<T>(endpoint, { method: 'GET' }),
+    );
+  }
+
+  async upload<T>(
+    endpoint: string,
+    formData: FormData,
+  ): Promise<ApiResponse<T>> {
+    return this.dedupeRequest<T>(`UPLOAD:${endpoint}`, () =>
+      this.request<T>(endpoint, { method: 'POST', body: formData }),
+    );
   }
 
   async post<T>(endpoint: string, body?: any): Promise<ApiResponse<T>> {
-    return this.request<T>(endpoint, {
-      method: 'POST',
-      body: body ? JSON.stringify(body) : undefined,
-    });
+    const serialized = body !== undefined ? JSON.stringify(body) : '';
+    return this.dedupeRequest<T>(`POST:${endpoint}:${serialized}`, () =>
+      this.request<T>(endpoint, {
+        method: 'POST',
+        body: body ? serialized : undefined,
+      }),
+    );
   }
 
   async put<T>(endpoint: string, body?: any): Promise<ApiResponse<T>> {
-    return this.request<T>(endpoint, {
-      method: 'PUT',
-      body: body ? JSON.stringify(body) : undefined,
-    });
+    const serialized = body !== undefined ? JSON.stringify(body) : '';
+    return this.dedupeRequest<T>(`PUT:${endpoint}:${serialized}`, () =>
+      this.request<T>(endpoint, {
+        method: 'PUT',
+        body: body ? serialized : undefined,
+      }),
+    );
   }
 
   async patch<T>(endpoint: string, body?: any): Promise<ApiResponse<T>> {
-    return this.request<T>(endpoint, {
-      method: 'PATCH',
-      body: body ? JSON.stringify(body) : undefined,
-    });
+    const serialized = body !== undefined ? JSON.stringify(body) : '';
+    return this.dedupeRequest<T>(`PATCH:${endpoint}:${serialized}`, () =>
+      this.request<T>(endpoint, {
+        method: 'PATCH',
+        body: body ? serialized : undefined,
+      }),
+    );
   }
 
   async delete<T>(endpoint: string): Promise<ApiResponse<T>> {
-    return this.request<T>(endpoint, { method: 'DELETE' });
+    return this.dedupeRequest<T>(`DELETE:${endpoint}`, () =>
+      this.request<T>(endpoint, { method: 'DELETE' }),
+    );
   }
 }
 
 export const api = new ApiClient(API_BASE_URL);
+export function useApiProcessing(): boolean {
+  return useSyncExternalStore(
+    api.subscribe,
+    api.isProcessing,
+    () => false,
+  );
+}
 export type { ApiResponse };

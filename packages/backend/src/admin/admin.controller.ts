@@ -5,7 +5,6 @@ import {
   Body,
   Param,
   Query,
-  UseGuards,
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
@@ -22,7 +21,6 @@ import { WorkerVerificationActionSchema } from './dto';
 import type { WorkerVerificationActionDto } from './dto';
 import { ZodValidate } from '../common/pipes';
 import { Roles } from '../common/decorators';
-import { JwtAuthGuard, RolesGuard } from '../common/guards';
 import { UserRole, User } from '@prisma/client';
 import { CurrentUser } from '../common/decorators';
 import {
@@ -43,7 +41,6 @@ function parsePositiveInt(raw: string | undefined, fallback: number): number {
 
 @ApiTags('admin')
 @Controller('api/v1/admin')
-@UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(UserRole.ADMIN)
 @ApiBearerAuth()
 export class AdminController {

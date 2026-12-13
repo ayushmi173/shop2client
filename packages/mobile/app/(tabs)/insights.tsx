@@ -13,6 +13,7 @@ import { useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { api } from '../../src/lib/api';
+import { Skeleton } from '../../src/components/ui';
 import { useWorkerStore } from '../../src/stores/worker';
 import { colors } from '../../src/theme/colors';
 import {
@@ -173,8 +174,8 @@ export default function WorkerInsightsScreen() {
         </View>
 
         {loading && (
-          <View style={styles.loading}>
-            <ActivityIndicator size="small" color={colors.primary[600]} />
+          <View style={{ gap: spacing.sm, marginTop: spacing.sm }}>
+            <Skeleton width="100%" height={72} />
           </View>
         )}
       </ScrollView>

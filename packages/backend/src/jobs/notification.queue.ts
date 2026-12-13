@@ -1,7 +1,9 @@
-import { Queue } from 'bullmq';
+import { Queue, type JobsOptions } from 'bullmq';
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { getBullRedisConnection } from './redis-connection';
+import { createLogger } from '../common/logger/app-logger';
+import { getCorrelationId } from '../common/context/request-context';
 
 export const NOTIFICATION_QUEUE_NAME = 'notification-queue';
 
@@ -13,7 +15,12 @@ export enum NotificationJobType {
   SEND_PUSH_NOTIFICATION = 'send-push-notification',
 }
 
-export interface SendBookingNotificationData {
+interface CorrelatedJobData {
+  /** Propagated from the HTTP request so job logs join the same trace. */
+  correlationId?: string;
+}
+
+export interface SendBookingNotificationData extends CorrelatedJobData {
   requestId: string;
   userId: string;
   workerId: string;
@@ -26,7 +33,7 @@ export interface SendBookingNotificationData {
   requestNumber: string;
 }
 
-export interface SendBookingUpdateData {
+export interface SendBookingUpdateData extends CorrelatedJobData {
   requestId: string;
   userId: string;
   workerId: string;
@@ -37,14 +44,14 @@ export interface SendBookingUpdateData {
   message: string;
 }
 
-export interface SendOTPData {
+export interface SendOTPData extends CorrelatedJobData {
   phone: string;
   otp: string;
   channel: 'sms' | 'whatsapp';
   expiryMinutes: number;
 }
 
-export interface SendPushData {
+export interface SendPushData extends CorrelatedJobData {
   userId: string;
   title: string;
   body: string;
@@ -53,6 +60,7 @@ export interface SendPushData {
 
 @Injectable()
 export class NotificationQueue implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = createLogger(NotificationQueue.name);
   private queue: Queue;
 
   constructor(private readonly config: ConfigService) {}
@@ -72,11 +80,20 @@ export class NotificationQueue implements OnModuleInit, OnModuleDestroy {
         removeOnFail: 50,
       },
     });
+
+    this.logger.log('Notification queue initialised', {
+      event: 'queue.init',
+      queue: NOTIFICATION_QUEUE_NAME,
+    });
   }
 
   async onModuleDestroy() {
     if (this.queue) {
       await this.queue.close();
+      this.logger.log('Notification queue closed', {
+        event: 'queue.closed',
+        queue: NOTIFICATION_QUEUE_NAME,
+      });
     }
   }
 
@@ -84,34 +101,47 @@ export class NotificationQueue implements OnModuleInit, OnModuleDestroy {
     return this.queue;
   }
 
-  async addBookingNotification(data: SendBookingNotificationData) {
-    await this.queue.add(NotificationJobType.SEND_BOOKING_NOTIFICATION, data, {
+  private async enqueue<T extends CorrelatedJobData>(
+    name: NotificationJobType,
+    data: T,
+    options?: JobsOptions,
+  ) {
+    const payload: T = { ...data, correlationId: getCorrelationId() };
+    const job = await this.queue.add(name, payload, {
       attempts: 3,
       backoff: { type: 'exponential', delay: 1000 },
+      ...options,
     });
+
+    this.logger.debug('Notification job enqueued', {
+      event: 'queue.enqueued',
+      queue: NOTIFICATION_QUEUE_NAME,
+      jobId: job.id,
+      jobName: name,
+      correlationId: payload.correlationId,
+    });
+
+    return job;
+  }
+
+  async addBookingNotification(data: SendBookingNotificationData) {
+    return this.enqueue(NotificationJobType.SEND_BOOKING_NOTIFICATION, data);
   }
 
   async addBookingUpdate(data: SendBookingUpdateData) {
-    await this.queue.add(NotificationJobType.SEND_BOOKING_UPDATE, data, {
-      attempts: 3,
-      backoff: { type: 'exponential', delay: 1000 },
-    });
+    return this.enqueue(NotificationJobType.SEND_BOOKING_UPDATE, data);
   }
 
   async addOTP(data: SendOTPData) {
-    await this.queue.add(
+    return this.enqueue(
       data.channel === 'whatsapp'
         ? NotificationJobType.SEND_OTP_WHATSAPP
         : NotificationJobType.SEND_OTP_SMS,
       data,
-      { attempts: 3, backoff: { type: 'exponential', delay: 1000 } },
     );
   }
 
   async addPush(data: SendPushData) {
-    await this.queue.add(NotificationJobType.SEND_PUSH_NOTIFICATION, data, {
-      attempts: 3,
-      backoff: { type: 'exponential', delay: 1000 },
-    });
+    return this.enqueue(NotificationJobType.SEND_PUSH_NOTIFICATION, data);
   }
 }

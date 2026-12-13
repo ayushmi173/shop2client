@@ -9,6 +9,8 @@ import type {
   ChannelSendResult,
 } from './dto';
 import { createLogger } from '../common/logger/app-logger';
+import { loggedFetch } from '../common/logger/external-request';
+import { maskPhoneNumber } from '../common/logger/log-redact';
 import { Trace } from '../common/logger/trace.decorator';
 
 @Injectable()
@@ -26,8 +28,8 @@ export class NotificationChannelService {
     if (!this.isMockAllowed()) {
       const missing: string[] = [];
       if (this.smsProvider === 'mock') missing.push('SMS_PROVIDER');
-      if (this.smsProvider === 'msg91' && !this.config.get('MSG91_AUTH_KEY')) {
-        missing.push('MSG91_AUTH_KEY');
+      if (this.smsProvider === 'msg91' && !this.config.get('MSG91_AUTHKEY')) {
+        missing.push('MSG91_AUTHKEY');
       }
       if (this.smsProvider === 'twilio') {
         if (!this.config.get('TWILIO_ACCOUNT_SID'))
@@ -66,7 +68,7 @@ export class NotificationChannelService {
   // SMS
   // ============================================
 
-  @Trace()
+  @Trace('Sending an SMS message')
   async sendSms(dto: SendSmsDto): Promise<ChannelSendResult> {
     const rateLimitKey = `sms:ratelimit:${dto.phone}`;
     const { allowed, resetIn } = await this.redis.checkRateLimit(
@@ -120,23 +122,28 @@ export class NotificationChannelService {
         error: 'SMS provider is not configured',
       };
     }
-    this.logger.log(
-      `[MOCK SMS] To: ${dto.phone} | Type: ${dto.type} | Message: ${dto.message}`,
-    );
+    // Never log the message body: OTP and booking notifications contain PII.
+    this.logger.info('Mock SMS suppressed (non-production)', {
+      event: 'notification.sms.mock',
+      channel: 'SMS',
+      type: dto.type,
+      phone: maskPhoneNumber(dto.phone),
+    });
     return { success: true, channel: 'SMS', provider: 'mock' };
   }
 
   private async sendViaMsg91(dto: SendSmsDto): Promise<ChannelSendResult> {
-    const authKey = this.config.get('MSG91_AUTH_KEY');
+    const authKey = this.config.get('MSG91_AUTHKEY');
     const senderId = this.config.get('MSG91_SENDER_ID', 'MISTRI');
 
     if (!authKey) {
-      this.logger.warn('MSG91_AUTH_KEY not configured, falling back to mock');
+      this.logger.warn('MSG91_AUTHKEY not configured, falling back to mock');
       return this.sendViaMockSms(dto);
     }
 
     try {
-      const response = await fetch(
+      const response = await this.fetchWithLogging(
+        'msg91',
         'https://api.msg91.com/api/v5/sms/send?country=91',
         {
           method: 'POST',
@@ -170,7 +177,11 @@ export class NotificationChannelService {
         error: data.message || 'MSG91 API error',
       };
     } catch (error) {
-      this.logger.error('MSG91 SMS failed:', error);
+      this.logger.error('MSG91 SMS failed', error, {
+        event: 'notification.sms.failed',
+        provider: 'msg91',
+        phone: maskPhoneNumber(dto.phone),
+      });
       return {
         success: false,
         channel: 'SMS',
@@ -193,7 +204,8 @@ export class NotificationChannelService {
     }
 
     try {
-      const response = await fetch(
+      const response = await this.fetchWithLogging(
+        'twilio',
         `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Messages.json`,
         {
           method: 'POST',
@@ -229,7 +241,11 @@ export class NotificationChannelService {
         error: data.message || 'Twilio API error',
       };
     } catch (error) {
-      this.logger.error('Twilio SMS failed:', error);
+      this.logger.error('Twilio SMS failed', error, {
+        event: 'notification.sms.failed',
+        provider: 'twilio',
+        phone: maskPhoneNumber(dto.phone),
+      });
       return {
         success: false,
         channel: 'SMS',
@@ -243,7 +259,7 @@ export class NotificationChannelService {
   // WhatsApp (Meta Cloud API)
   // ============================================
 
-  @Trace()
+  @Trace('Sending a WhatsApp message')
   async sendWhatsApp(dto: SendWhatsAppDto): Promise<ChannelSendResult> {
     const rateLimitKey = `whatsapp:ratelimit:${dto.phone}`;
     const { allowed, resetIn } = await this.redis.checkRateLimit(
@@ -272,11 +288,13 @@ export class NotificationChannelService {
           error: 'WhatsApp provider is not configured',
         };
       }
-      this.logger.log(
-        `[MOCK WHATSAPP] To: ${dto.phone} | Template: ${
-          dto.templateName
-        } | Params: ${dto.params.join(', ')}`,
-      );
+      this.logger.info('Mock WhatsApp suppressed (non-production)', {
+        event: 'notification.whatsapp.mock',
+        channel: 'WHATSAPP',
+        type: dto.type,
+        templateName: dto.templateName,
+        phone: maskPhoneNumber(dto.phone),
+      });
       await this.logOutboundMessage({
         phone: dto.phone,
         channel: 'WHATSAPP',
@@ -288,7 +306,8 @@ export class NotificationChannelService {
     }
 
     try {
-      const response = await fetch(
+      const response = await this.fetchWithLogging(
+        'meta-whatsapp',
         `https://graph.facebook.com/v18.0/${phoneNumberId}/messages`,
         {
           method: 'POST',
@@ -351,7 +370,11 @@ export class NotificationChannelService {
         error: data.error?.message || 'WhatsApp API error',
       };
     } catch (error) {
-      this.logger.error('WhatsApp failed:', error);
+      this.logger.error('WhatsApp failed', error, {
+        event: 'notification.whatsapp.failed',
+        provider: 'meta',
+        phone: maskPhoneNumber(dto.phone),
+      });
       await this.logOutboundMessage({
         phone: dto.phone,
         channel: 'WHATSAPP',
@@ -373,7 +396,7 @@ export class NotificationChannelService {
   // Push Notifications (Expo / FCM)
   // ============================================
 
-  @Trace()
+  @Trace('Sending a push notification to the user devices')
   async sendPush(dto: SendPushDto): Promise<ChannelSendResult> {
     const tokens = await this.prisma.pushToken.findMany({
       where: { userId: dto.userId, isActive: true },
@@ -400,9 +423,12 @@ export class NotificationChannelService {
           error: 'Push provider is not configured',
         };
       }
-      this.logger.log(
-        `[MOCK PUSH] User: ${dto.userId} | Title: ${dto.title} | Body: ${dto.body}`,
-      );
+      this.logger.info('Mock push suppressed (non-production)', {
+        event: 'notification.push.mock',
+        channel: 'PUSH',
+        userId: dto.userId,
+        deviceCount: tokens.length,
+      });
       await this.logOutboundMessage({
         userId: dto.userId,
         channel: 'PUSH',
@@ -421,14 +447,18 @@ export class NotificationChannelService {
     }));
 
     try {
-      const response = await fetch('https://exp.host/--/api/v2/push/send', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${expoAccessToken}`,
+      const response = await this.fetchWithLogging(
+        'expo',
+        'https://exp.host/--/api/v2/push/send',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${expoAccessToken}`,
+          },
+          body: JSON.stringify(messages),
         },
-        body: JSON.stringify(messages),
-      });
+      );
 
       const payload = await response.json();
       const tickets: any[] = Array.isArray(payload)
@@ -473,7 +503,11 @@ export class NotificationChannelService {
       });
       return { success: true, channel: 'PUSH', provider: 'expo' };
     } catch (error) {
-      this.logger.error('Expo push failed:', error);
+      this.logger.error('Expo push failed', error, {
+        event: 'notification.push.failed',
+        provider: 'expo',
+        userId: dto.userId,
+      });
       return {
         success: false,
         channel: 'PUSH',
@@ -511,8 +545,32 @@ export class NotificationChannelService {
         },
       });
     } catch (error) {
-      this.logger.error('Failed to log outbound message:', error);
+      this.logger.error('Failed to log outbound message', error, {
+        event: 'notification.outbound.persist.failed',
+        channel: data.channel,
+        type: data.type,
+        provider: data.provider,
+      });
       // Never throw - logging failure must not break notification flow
     }
+  }
+
+  /**
+   * Wraps outbound HTTP with provider, status and latency logging. Request and
+   * response bodies are never logged, so tokens and message text stay private.
+   */
+  private async fetchWithLogging(
+    provider: string,
+    url: string,
+    init: RequestInit,
+  ): Promise<Response> {
+    return loggedFetch({
+      provider,
+      operation: 'delivery',
+      url,
+      init,
+      logger: this.logger,
+      context: NotificationChannelService.name,
+    });
   }
 }

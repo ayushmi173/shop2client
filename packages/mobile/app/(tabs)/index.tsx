@@ -11,8 +11,8 @@ import {
 import { Redirect, router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Button, Card, VerifiedBadge } from '../../src/components/ui';
-import { PageLoader } from '../../src/components/ui/Spinner';
+import { AiFab, Button, Card, VerifiedBadge } from '../../src/components/ui';
+import { ShimmerList } from '../../src/components/ui/Skeleton';
 import { useAuthStore } from '../../src/stores/auth';
 import { useWorkerStore } from '../../src/stores/worker';
 import { colors } from '../../src/theme/colors';
@@ -444,7 +444,7 @@ export default function HomeScreen() {
         </View>
 
         {isLoadingWorkers && workers.length === 0 ? (
-          <PageLoader text="Finding pros near you…" />
+          <ShimmerList count={3} />
         ) : featured ? (
           <>
             <FeaturedWorkerCard worker={featured} />
@@ -481,6 +481,7 @@ export default function HomeScreen() {
           </Card>
         )}
       </ScrollView>
+      <AiFab />
     </SafeAreaView>
   );
 }
@@ -491,7 +492,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background.primary,
   },
   scrollContent: {
-    paddingBottom: spacing['3xl'],
+    // Leaves room for the floating AI button so it never hides the last row.
+    paddingBottom: 96,
   },
   brandRow: {
     flexDirection: 'row',

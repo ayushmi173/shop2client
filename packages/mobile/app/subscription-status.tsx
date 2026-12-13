@@ -11,8 +11,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { Button } from '../src/components/ui';
-import { PageLoader } from '../src/components/ui/Spinner';
+import { Button, ShimmerProfile } from '../src/components/ui';
 import { colors } from '../src/theme/colors';
 import {
   spacing,
@@ -88,9 +87,7 @@ export default function SubscriptionStatusScreen() {
   if (loading) {
     return (
       <SafeAreaView style={styles.container} edges={['top']}>
-        <View style={styles.centered}>
-          <PageLoader text="Loading subscription status…" />
-        </View>
+        <ShimmerProfile />
       </SafeAreaView>
     );
   }

@@ -8,7 +8,7 @@ import {
 } from '@/lib/location-suggestions';
 import { useDebouncedValue } from './use-debounced-value';
 
-const DEBOUNCE_MS = 350;
+const DEBOUNCE_MS = 1000;
 
 export interface UseLocationSuggestionsResult {
   /** Real-time suggestions from API (addresses & places) */

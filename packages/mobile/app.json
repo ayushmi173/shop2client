@@ -9,13 +9,16 @@
     "splash": {
       "backgroundColor": "#4F46E5"
     },
-    "assetBundlePatterns": ["**/*"],
+    "assetBundlePatterns": [
+      "**/*"
+    ],
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.localconnect.app",
       "infoPlist": {
         "NSCameraUsageDescription": "MistriPe needs camera access for profile photo and document verification.",
-        "NSLocationWhenInUseUsageDescription": "MistriPe needs location to find workers near you."
+        "NSLocationWhenInUseUsageDescription": "MistriPe needs location to find workers near you.",
+        "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
@@ -41,6 +44,16 @@
     ],
     "experiments": {
       "typedRoutes": true
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "86cd0607-962c-403d-a2fa-db2b0af5c8d5"
+      }
     }
   }
 }

@@ -19,6 +19,10 @@ interface AuthState {
     phone: string,
     otp: string,
   ) => Promise<{ success: boolean; isNewUser?: boolean; message?: string }>;
+  verifyMsg91Token: (
+    accessToken: string,
+    phone?: string,
+  ) => Promise<{ success: boolean; isNewUser?: boolean; message?: string }>;
   updateProfile: (data: {
     firstName: string;
     lastName?: string;
@@ -162,6 +166,41 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           error?.error?.message ||
           error?.message ||
           'Could not verify the code. Please try again.',
+      };
+    }
+  },
+
+  verifyMsg91Token: async (accessToken: string, phone?: string) => {
+    try {
+      const response = await api.post<AuthResponse>('/auth/otp/msg91/verify', {
+        accessToken,
+        ...(phone ? { phone } : {}),
+      });
+
+      if (response.success && response.data) {
+        const { user, tokens, isNewUser } = response.data;
+
+        await api.setAccessToken(tokens.accessToken, tokens.refreshToken);
+        await safeSetItem(USER_KEY, JSON.stringify(user));
+
+        const appMode = user.role === 'WORKER' ? 'WORKER' : 'USER';
+        await safeSetItem(APP_MODE_KEY, appMode);
+        set({ user, appMode, isAuthenticated: true });
+
+        return { success: true, isNewUser };
+      }
+
+      return {
+        success: false,
+        message: 'Invalid or expired OTP. Please try again.',
+      };
+    } catch (error: any) {
+      return {
+        success: false,
+        message:
+          error?.error?.message ||
+          error?.message ||
+          'MSG91 verification failed',
       };
     }
   },

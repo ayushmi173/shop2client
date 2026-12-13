@@ -221,6 +221,11 @@ OTP remains available for every account.
 | `/api/v1/service-requests` | POST            | Create service request      |
 | `/api/v1/reviews`          | POST            | Submit a review             |
 | `/api/v1/favorites`        | GET/POST/DELETE | Manage favorites            |
+| `/api/v1/health`           | GET             | Dependency health probe     |
+| `/api/v1/diagnostics`      | GET             | Runtime/logging diagnostics |
+
+Structured logging, correlation ids and incident-debugging queries are
+documented in [`packages/backend/LOGGING.md`](packages/backend/LOGGING.md).
 
 ## 🔐 Authentication
 

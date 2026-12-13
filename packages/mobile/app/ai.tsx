@@ -1,7 +1,10 @@
 import React from 'react';
 import {
   ActivityIndicator,
+  Alert,
+  Image,
   Linking,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -10,6 +13,13 @@ import {
   View,
 } from 'react-native';
 import { router } from 'expo-router';
+import * as ImagePicker from 'expo-image-picker';
+import {
+  RecordingPresets,
+  requestRecordingPermissionsAsync,
+  setAudioModeAsync,
+  useAudioRecorder,
+} from 'expo-audio';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { api } from '../src/lib/api';
@@ -33,7 +43,12 @@ interface IntakeResult {
   safetyMessage: string | null;
   provider: 'rules' | 'ollama';
   usedFallback: boolean;
+  transcript?: string | null;
+  photoSummary?: string | null;
+  photo?: string | null;
 }
+
+const MAX_AUDIO_SECONDS = 60;
 
 const EXAMPLES = [
   'Bathroom ka tap leak ho raha hai',
@@ -43,23 +58,134 @@ const EXAMPLES = [
 
 export default function AiIntakeScreen() {
   const setDraft = useAiIntakeStore((state) => state.setDraft);
+  const setSitePhoto = useAiIntakeStore((state) => state.setSitePhoto);
   const [text, setText] = React.useState('');
   const [result, setResult] = React.useState<IntakeResult | null>(null);
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState('');
+  const [photo, setPhoto] = React.useState<string | null>(null);
+  const [photoBusy, setPhotoBusy] = React.useState(false);
+  const [audio, setAudio] = React.useState<{
+    base64: string;
+    mime: string;
+  } | null>(null);
+  const [recording, setRecording] = React.useState(false);
+  const [recordSeconds, setRecordSeconds] = React.useState(0);
+  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+
+  React.useEffect(() => {
+    if (!recording) return;
+    const timer = setInterval(() => {
+      setRecordSeconds((seconds) => {
+        if (seconds + 1 >= MAX_AUDIO_SECONDS) {
+          void stopRecording();
+          return MAX_AUDIO_SECONDS;
+        }
+        return seconds + 1;
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recording]);
+
+  const pickPhoto = async () => {
+    if (photoBusy) return;
+    setPhotoBusy(true);
+    setError('');
+    try {
+      const permission = await ImagePicker.requestCameraPermissionsAsync();
+      const options: ImagePicker.ImagePickerOptions = {
+        mediaTypes: ['images'],
+        quality: 0.45,
+        base64: true,
+        allowsEditing: false,
+      };
+      const picked = permission.granted
+        ? await ImagePicker.launchCameraAsync(options)
+        : await ImagePicker.launchImageLibraryAsync(options);
+      const asset = picked.canceled ? null : picked.assets?.[0];
+      if (asset?.base64) {
+        setPhoto(
+          `data:${asset.mimeType || 'image/jpeg'};base64,${asset.base64}`,
+        );
+      }
+    } catch {
+      setError('Could not read that photo. Try another one.');
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
+  const stopRecording = async () => {
+    try {
+      await recorder.stop();
+      setRecording(false);
+      const uri = recorder.uri;
+      if (!uri) return;
+      const file = await fetch(uri);
+      const blob = await file.blob();
+      const base64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () =>
+          resolve(String(reader.result || '').split(',')[1] ?? '');
+        reader.onerror = () => reject(new Error('Could not read the audio'));
+        reader.readAsDataURL(blob);
+      });
+      if (base64) {
+        setAudio({
+          base64,
+          mime: Platform.OS === 'web' ? 'audio/webm' : 'audio/m4a',
+        });
+      }
+    } catch {
+      setRecording(false);
+      setError('Could not read the voice note. Try again.');
+    }
+  };
+
+  const startRecording = async () => {
+    setError('');
+    try {
+      const permission = await requestRecordingPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert(
+          'Permission needed',
+          'Allow the microphone to describe the problem by voice.',
+        );
+        return;
+      }
+      await setAudioModeAsync({
+        allowsRecording: true,
+        playsInSilentMode: true,
+      });
+      await recorder.prepareToRecordAsync();
+      setRecordSeconds(0);
+      setRecording(true);
+      recorder.record();
+    } catch {
+      setRecording(false);
+      setError('The microphone is not available. Type the problem instead.');
+    }
+  };
+
+  const canSubmit = text.trim().length >= 3 || Boolean(photo) || Boolean(audio);
 
   const interpret = async () => {
-    if (text.trim().length < 3 || loading) return;
+    if (!canSubmit || loading) return;
     setLoading(true);
     setError('');
     setResult(null);
     try {
-      const response = await api.post<IntakeResult>('/ai/intake', {
-        text: text.trim(),
+      const endpoint = photo || audio ? '/ai/intake/media' : '/ai/intake';
+      const response = await api.post<IntakeResult>(endpoint, {
+        ...(text.trim() ? { text: text.trim() } : {}),
+        ...(photo ? { photo } : {}),
+        ...(audio ? { audio: audio.base64, audioMime: audio.mime } : {}),
         language: 'auto',
       });
       if (!response.data) throw new Error('No suggestion was returned.');
       setResult(response.data);
+      setSitePhoto(photo);
     } catch (requestError: any) {
       setError(
         requestError?.error?.message ||
@@ -72,6 +198,7 @@ export default function AiIntakeScreen() {
 
   const findProfessionals = () => {
     setDraft(result?.summary ?? text.trim());
+    setSitePhoto(photo);
     if (!result?.professionSlug) {
       router.push({ pathname: '/workers', params: { aiDraft: '1' } });
       return;
@@ -132,10 +259,70 @@ export default function AiIntakeScreen() {
           ))}
         </View>
 
+        <View style={styles.mediaRow}>
+          <Pressable style={styles.mediaChip} onPress={() => void pickPhoto()}>
+            <Ionicons
+              name="camera-outline"
+              size={18}
+              color={colors.primary[700]}
+            />
+            <Text style={styles.mediaChipText}>
+              {photoBusy ? 'Adding…' : photo ? 'Change photo' : 'Photo'}
+            </Text>
+          </Pressable>
+          {recording ? (
+            <Pressable
+              style={[styles.mediaChip, styles.recordingChip]}
+              onPress={() => void stopRecording()}
+            >
+              <Ionicons name="stop" size={18} color={colors.error[700]} />
+              <Text style={[styles.mediaChipText, styles.recordingText]}>
+                Stop · {recordSeconds}s
+              </Text>
+            </Pressable>
+          ) : (
+            <Pressable
+              style={styles.mediaChip}
+              onPress={() => void startRecording()}
+            >
+              <Ionicons
+                name="mic-outline"
+                size={18}
+                color={colors.primary[700]}
+              />
+              <Text style={styles.mediaChipText}>
+                {audio ? 'Speak again' : 'Speak'}
+              </Text>
+            </Pressable>
+          )}
+          {audio && !recording && (
+            <Pressable style={styles.mediaChip} onPress={() => setAudio(null)}>
+              <Ionicons name="close" size={16} color={colors.text.tertiary} />
+              <Text style={styles.mediaChipText}>Remove voice</Text>
+            </Pressable>
+          )}
+        </View>
+
+        {photo && (
+          <View style={styles.photoWrap}>
+            <Image source={{ uri: photo }} style={styles.photoPreview} />
+            <View style={styles.photoText}>
+              <Text style={styles.photoTitle}>Photo added</Text>
+              <Text style={styles.photoHint}>
+                It goes with the booking so the professional knows what to
+                expect.
+              </Text>
+              <Pressable onPress={() => setPhoto(null)}>
+                <Text style={styles.photoRemove}>Remove photo</Text>
+              </Pressable>
+            </View>
+          </View>
+        )}
+
         <Button
           title={loading ? 'Understanding…' : 'Help me find the right pro'}
           onPress={() => void interpret()}
-          disabled={text.trim().length < 3 || loading}
+          disabled={!canSubmit || loading}
           loading={loading}
           fullWidth
         />
@@ -164,7 +351,17 @@ export default function AiIntakeScreen() {
             </View>
             <Text style={styles.summary}>{result.summary}</Text>
             <Text style={styles.originalLabel}>You described</Text>
-            <Text style={styles.originalText}>{text}</Text>
+            <Text style={styles.originalText}>
+              {result.transcript || text || 'The photo below'}
+            </Text>
+            {!!result.transcript && (
+              <Text style={styles.sourceNote}>From your voice note</Text>
+            )}
+            {!!result.photoSummary && (
+              <Text style={styles.sourceNote}>
+                Photo: {result.photoSummary}
+              </Text>
+            )}
             {result.profession ? (
               <View style={styles.professionRow}>
                 <Ionicons
@@ -307,6 +504,63 @@ const styles = StyleSheet.create({
   },
   counter: {
     alignSelf: 'flex-end',
+    marginTop: spacing.xs,
+    color: colors.text.tertiary,
+    fontSize: fontSize.xs,
+  },
+  mediaRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+    marginTop: spacing.md,
+  },
+  mediaChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderWidth: 1,
+    borderColor: colors.border.light,
+    borderRadius: borderRadius.full,
+    backgroundColor: colors.white,
+  },
+  mediaChipText: { color: colors.text.secondary, fontSize: fontSize.xs },
+  recordingChip: {
+    borderColor: colors.error[500],
+    backgroundColor: colors.error[50],
+  },
+  recordingText: { color: colors.error[700] },
+  photoWrap: {
+    flexDirection: 'row',
+    gap: spacing.md,
+    marginTop: spacing.md,
+    padding: spacing.sm,
+    borderWidth: 1,
+    borderColor: colors.border.light,
+    borderRadius: borderRadius.xl,
+    backgroundColor: colors.white,
+  },
+  photoPreview: { width: 80, height: 80, borderRadius: borderRadius.md },
+  photoText: { flex: 1, justifyContent: 'center' },
+  photoTitle: {
+    color: colors.text.primary,
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.semibold,
+  },
+  photoHint: {
+    marginTop: 2,
+    color: colors.text.tertiary,
+    fontSize: fontSize.xs,
+    lineHeight: 16,
+  },
+  photoRemove: {
+    marginTop: 6,
+    color: colors.primary[600],
+    fontSize: fontSize.xs,
+    fontWeight: fontWeight.semibold,
+  },
+  sourceNote: {
     marginTop: spacing.xs,
     color: colors.text.tertiary,
     fontSize: fontSize.xs,

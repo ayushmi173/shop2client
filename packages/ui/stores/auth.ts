@@ -6,12 +6,14 @@ import { API_BASE_URL, api } from '@/lib/api';
 interface AuthState {
   user: User | null;
   tokens: AuthTokens | null;
+  appMode: 'USER' | 'WORKER';
   isLoading: boolean;
   isAuthenticated: boolean;
   hydrated: boolean;
 
   // Actions
   setAuth: (user: User, tokens: AuthTokens) => void;
+  setAppMode: (mode: 'USER' | 'WORKER') => void;
   setTokens: (tokens: AuthTokens) => void;
   clearAuth: () => void;
   logout: () => Promise<void>;
@@ -24,6 +26,7 @@ export const useAuthStore = create<AuthState>()(
     (set, get) => ({
       user: null,
       tokens: null,
+      appMode: 'USER',
       isLoading: false,
       isAuthenticated: false,
       hydrated: false,
@@ -33,8 +36,17 @@ export const useAuthStore = create<AuthState>()(
         set({
           user,
           tokens,
+          appMode: user.role === 'WORKER' ? 'WORKER' : 'USER',
           isAuthenticated: true,
           isLoading: false,
+        });
+      },
+
+      setAppMode: (mode) => {
+        const { user } = get();
+        set({
+          appMode:
+            mode === 'WORKER' && user?.role === 'WORKER' ? 'WORKER' : 'USER',
         });
       },
 
@@ -53,6 +65,7 @@ export const useAuthStore = create<AuthState>()(
         set({
           user: null,
           tokens: null,
+          appMode: 'USER',
           isAuthenticated: false,
           isLoading: false,
         });
@@ -111,6 +124,7 @@ export const useAuthStore = create<AuthState>()(
       partialize: (state) => ({
         user: state.user,
         tokens: state.tokens,
+        appMode: state.appMode,
         isAuthenticated: state.isAuthenticated,
       }),
       onRehydrateStorage: () => (state) => {

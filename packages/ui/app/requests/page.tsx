@@ -14,6 +14,7 @@ import {
   MapPin,
   Navigation,
   Phone,
+  Repeat,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
@@ -62,6 +63,18 @@ const quotesWaitingCount = (
   requests
     .filter((r) => r.status === 'PENDING' && !r.worker)
     .reduce((acc, r) => acc + (quotesByRequest[r.id] ?? []).length, 0);
+
+interface RepeatPlan {
+  id: string;
+  title: string;
+  intervalDays: number;
+  autoBook: boolean;
+  isActive: boolean;
+  nextRunAt: string;
+  lastRunAt?: string | null;
+  runsCount: number;
+  profession?: { id: string; name: string; slug: string };
+}
 
 interface ServiceRequest {
   id: string;
@@ -141,6 +154,7 @@ export default function RequestsPage() {
   const router = useRouter();
   const {
     user,
+    appMode,
     isAuthenticated,
     isLoading: authLoading,
     hydrated,
@@ -175,6 +189,12 @@ export default function RequestsPage() {
   const [disputeReason, setDisputeReason] = useState('Work not completed');
   const [disputeDescription, setDisputeDescription] = useState('');
   const [dialogBusy, setDialogBusy] = useState(false);
+  const [repeatTarget, setRepeatTarget] = useState<ServiceRequest | null>(null);
+  const [repeatInterval, setRepeatInterval] = useState('90');
+  const [repeatAutoBook, setRepeatAutoBook] = useState(false);
+  const [repeatPlans, setRepeatPlans] = useState<RepeatPlan[]>([]);
+  const [repeatError, setRepeatError] = useState('');
+  const [repeatBusy, setRepeatBusy] = useState(false);
   const [quotesByRequest, setQuotesByRequest] = useState<Record<string, any[]>>(
     {},
   );
@@ -442,6 +462,66 @@ export default function RequestsPage() {
     }
   };
 
+  const loadRepeatPlans = async () => {
+    try {
+      const response = await api.get<RepeatPlan[]>('/api/v1/recurring');
+      if (response.success && response.data) {
+        setRepeatPlans(response.data);
+      }
+    } catch {
+      // The page still works when the repeat list cannot load.
+    }
+  };
+
+  const saveRepeatPlan = async () => {
+    if (!repeatTarget || repeatBusy) return;
+    setRepeatBusy(true);
+    setRepeatError('');
+    try {
+      const response = await api.post('/api/v1/recurring', {
+        requestId: repeatTarget.id,
+        intervalDays: Number(repeatInterval),
+        autoBook: repeatAutoBook,
+      });
+      if (response.success) {
+        setRepeatTarget(null);
+        setReviewSuccess(
+          repeatAutoBook
+            ? 'Repeat job saved. We will book it for you on time.'
+            : 'Repeat job saved. We will remind you on time.',
+        );
+        await loadRepeatPlans();
+      }
+    } catch (err: any) {
+      setRepeatError(err?.error?.message || 'Could not save the repeat job');
+    } finally {
+      setRepeatBusy(false);
+    }
+  };
+
+  const updateRepeatPlan = async (
+    plan: RepeatPlan,
+    patch: { autoBook?: boolean; isActive?: boolean; intervalDays?: number },
+  ) => {
+    setRepeatError('');
+    try {
+      await api.patch(`/api/v1/recurring/${plan.id}`, patch);
+      await loadRepeatPlans();
+    } catch (err: any) {
+      setRepeatError(err?.error?.message || 'Could not change the repeat job');
+    }
+  };
+
+  const deleteRepeatPlan = async (plan: RepeatPlan) => {
+    setRepeatError('');
+    try {
+      await api.delete(`/api/v1/recurring/${plan.id}`);
+      await loadRepeatPlans();
+    } catch (err: any) {
+      setRepeatError(err?.error?.message || 'Could not stop the repeat job');
+    }
+  };
+
   const openReschedule = (request: ServiceRequest) => {
     const timeWindows = [
       '09:00-12:00',
@@ -601,7 +681,7 @@ export default function RequestsPage() {
       return;
     }
 
-    if (isAuthenticated && user?.role === 'WORKER') {
+    if (isAuthenticated && user?.role === 'WORKER' && appMode === 'WORKER') {
       router.replace('/worker/dashboard');
       return;
     }
@@ -613,6 +693,7 @@ export default function RequestsPage() {
 
     if (isAuthenticated) {
       fetchRequests();
+      void loadRepeatPlans();
     }
   }, [user?.role, isAuthenticated, authLoading, hydrated, router]);
 
@@ -825,6 +906,78 @@ export default function RequestsPage() {
           {filteredRequests.length} shown
         </span>
       </div>
+
+      {repeatPlans.length > 0 && (
+        <Card className="mt-6 rounded-2xl border-border/60 p-0 shadow-sm">
+          <CardContent className="p-5">
+            <div className="flex items-center justify-between gap-3">
+              <h3 className="flex items-center gap-2 text-sm font-semibold">
+                <Repeat className="size-4 text-primary" />
+                Repeat jobs
+              </h3>
+              <span className="text-xs text-muted-foreground">
+                {repeatPlans.filter((plan) => plan.isActive).length} active
+              </span>
+            </div>
+            <div className="mt-3 space-y-2">
+              {repeatPlans.map((plan) => (
+                <div
+                  key={plan.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/60 bg-muted/25 p-3"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium">{plan.title}</p>
+                    <p className="text-xs text-muted-foreground">
+                      Every {plan.intervalDays} days ·{' '}
+                      {plan.isActive
+                        ? `next on ${new Date(
+                            plan.nextRunAt,
+                          ).toLocaleDateString()}`
+                        : 'paused'}{' '}
+                      ·{' '}
+                      {plan.autoBook ? 'books automatically' : 'reminder only'}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() =>
+                        void updateRepeatPlan(plan, {
+                          autoBook: !plan.autoBook,
+                        })
+                      }
+                    >
+                      {plan.autoBook ? 'Ask me first' : 'Book for me'}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() =>
+                        void updateRepeatPlan(plan, {
+                          isActive: !plan.isActive,
+                        })
+                      }
+                    >
+                      {plan.isActive ? 'Pause' : 'Resume'}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => void deleteRepeatPlan(plan)}
+                    >
+                      Stop
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+            {repeatError && (
+              <p className="mt-3 text-xs text-destructive">{repeatError}</p>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       {/* Hero banner for pending quotes */}
       {pendingRequestsCount(requests) > 0 && (
@@ -1290,6 +1443,22 @@ export default function RequestsPage() {
                         Book again
                       </Button>
                     )}
+                    {request.status === 'COMPLETED' && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setRepeatError('');
+                          setRepeatInterval('90');
+                          setRepeatAutoBook(false);
+                          setRepeatTarget(request);
+                        }}
+                        disabled={busy}
+                      >
+                        <Repeat className="size-4" />
+                        Repeat
+                      </Button>
+                    )}
                     {['PENDING', 'ACCEPTED'].includes(request.status) && (
                       <Button
                         size="sm"
@@ -1488,6 +1657,98 @@ export default function RequestsPage() {
           })}
         </div>
       )}
+
+      {/* Repeat job dialog */}
+      <Dialog
+        open={Boolean(repeatTarget)}
+        onOpenChange={(open) => {
+          if (!open && !repeatBusy) setRepeatTarget(null);
+        }}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Repeat this job</DialogTitle>
+            <DialogDescription>
+              {repeatTarget?.title || 'This job'} — we can remind you, or book
+              the same professional again.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogBody className="space-y-4">
+            <div className="space-y-2">
+              <label htmlFor="repeat-interval" className="text-sm font-medium">
+                How often?
+              </label>
+              <select
+                id="repeat-interval"
+                value={repeatInterval}
+                onChange={(event) => setRepeatInterval(event.target.value)}
+                className="h-11 w-full rounded-xl border border-border bg-card px-3 text-sm"
+              >
+                <option value="30">Every month</option>
+                <option value="60">Every 2 months</option>
+                <option value="90">Every 3 months</option>
+                <option value="180">Every 6 months</option>
+                <option value="365">Every year</option>
+              </select>
+            </div>
+            <div className="space-y-2">
+              <span className="text-sm font-medium">What should we do?</span>
+              <div className="grid gap-2">
+                <button
+                  type="button"
+                  onClick={() => setRepeatAutoBook(false)}
+                  className={cn(
+                    'rounded-xl border p-3 text-left transition',
+                    !repeatAutoBook
+                      ? 'border-primary bg-primary/[0.06]'
+                      : 'border-border/60',
+                  )}
+                >
+                  <p className="text-sm font-medium">Remind me first</p>
+                  <p className="text-xs text-muted-foreground">
+                    You get a notification. You book in one tap.
+                  </p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRepeatAutoBook(true)}
+                  className={cn(
+                    'rounded-xl border p-3 text-left transition',
+                    repeatAutoBook
+                      ? 'border-primary bg-primary/[0.06]'
+                      : 'border-border/60',
+                  )}
+                >
+                  <p className="text-sm font-medium">Book it for me</p>
+                  <p className="text-xs text-muted-foreground">
+                    A new request goes to the same professional.
+                  </p>
+                </button>
+              </div>
+            </div>
+            {repeatError && (
+              <p className="text-sm text-destructive">{repeatError}</p>
+            )}
+          </DialogBody>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setRepeatTarget(null)}
+              disabled={repeatBusy}
+            >
+              Cancel
+            </Button>
+            <Button onClick={() => void saveRepeatPlan()} disabled={repeatBusy}>
+              {repeatBusy ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <Repeat className="size-4" />
+              )}
+              Save repeat job
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Review dialog */}
       <Dialog

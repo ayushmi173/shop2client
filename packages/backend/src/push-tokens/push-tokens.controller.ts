@@ -1,14 +1,6 @@
-import {
-  Controller,
-  Post,
-  Delete,
-  Param,
-  UseGuards,
-  Body,
-} from '@nestjs/common';
+import { Controller, Post, Delete, Param, Body } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
 import { z } from 'zod';
-import { JwtAuthGuard } from '../common/guards';
 import { ZodValidate } from '../common/pipes';
 import { User } from '@prisma/client';
 import { CurrentUser } from '../common/decorators';
@@ -25,7 +17,6 @@ export class PushTokensController {
   constructor(private readonly pushTokenService: PushTokenService) {}
 
   @Post()
-  @UseGuards(JwtAuthGuard)
   @ApiOperation({ summary: 'Register Expo push token' })
   @ApiResponse({ status: 201, description: 'Push token registered' })
   async register(
@@ -37,7 +28,6 @@ export class PushTokensController {
   }
 
   @Delete(':id')
-  @UseGuards(JwtAuthGuard)
   @ApiOperation({ summary: 'Revoke push token' })
   @ApiResponse({ status: 200, description: 'Push token revoked' })
   async revoke(@CurrentUser() user: User, @Param('id') id: string) {

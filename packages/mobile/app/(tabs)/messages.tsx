@@ -11,7 +11,11 @@ import {
 import { useFocusEffect, router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { Avatar } from '../../src/components/ui';
+import {
+  Avatar,
+  MessageRowSkeleton,
+  ShimmerList,
+} from '../../src/components/ui';
 import { api } from '../../src/lib/api';
 import { useAuthStore } from '../../src/stores/auth';
 import { colors } from '../../src/theme/colors';
@@ -116,10 +120,7 @@ export default function MessagesInboxScreen() {
         </Pressable>
 
         {loading ? (
-          <ActivityIndicator
-            color={colors.primary[600]}
-            style={styles.loader}
-          />
+          <ShimmerList count={5} renderItem={() => <MessageRowSkeleton />} />
         ) : error ? (
           <View style={styles.empty}>
             <Text style={styles.emptyTitle}>Messages unavailable</Text>

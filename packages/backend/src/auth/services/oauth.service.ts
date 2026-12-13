@@ -10,6 +10,9 @@ import { RedisService } from '../../redis';
 import { AuthService } from './auth.service';
 import { OAuthProvider } from '../dto';
 import { createLogger } from '../../common/logger/app-logger';
+import { loggedFetch } from '../../common/logger/external-request';
+import { redactText } from '../../common/logger/log-redact';
+import { logStep } from '../../common/logger/trace-context';
 import { Trace } from '../../common/logger/trace.decorator';
 
 export interface OAuthProfile {
@@ -99,7 +102,7 @@ export class OAuthService {
    * Build the provider consent URL and remember the state so the callback can
    * be trusted (CSRF protection) and knows where to send the browser back.
    */
-  @Trace()
+  @Trace('Building the social login URL')
   async createAuthorizationUrl(
     provider: OAuthProvider,
     options: { redirectUri?: string; returnTo?: string },
@@ -141,22 +144,29 @@ export class OAuthService {
    * Exchange the provider code for a profile, then resolve the matching user.
    * The returned one-time code is what the frontend trades for tokens.
    */
-  @Trace()
+  @Trace('Handling the answer of the social provider')
   async handleCallback(
     provider: OAuthProvider,
     code: string | undefined,
     state: string | undefined,
   ): Promise<{ redirectUri: string; exchangeCode: string }> {
+    logStep('consume_oauth_state', { provider });
     const stateRecord = await this.consumeState(provider, state);
     if (!code) {
       throw new BadRequestException('Missing authorization code');
     }
 
     const profile = await this.fetchProfile(provider, code);
+    logStep('link_oauth_identity', { provider });
     const { user, isNewUser } = await this.authService.findOrCreateOAuthUser(
       profile,
     );
 
+    logStep('store_one_time_exchange_code', {
+      provider,
+      userId: user.id,
+      isNewUser,
+    });
     const exchangeCode = randomBytes(32).toString('hex');
     await this.redis.setJson<OAuthExchangeRecord>(
       `oauth:exchange:${exchangeCode}`,
@@ -168,8 +178,9 @@ export class OAuthService {
   }
 
   /** Trade a one-time OAuth code for a real user + token pair. */
-  @Trace()
+  @Trace('Exchanging the one-time code for app tokens')
   async exchangeCode(code: string): Promise<OAuthExchangeResult> {
+    logStep('load_one_time_code');
     const key = `oauth:exchange:${code}`;
     const record = await this.redis.getJson<OAuthExchangeRecord>(key);
     if (!record) {
@@ -181,6 +192,7 @@ export class OAuthService {
     // Single use, even if the token exchange below fails.
     await this.redis.del(key);
 
+    logStep('load_oauth_user', { userId: record.userId });
     const user = await this.authService.getUserById(record.userId);
     if (!user || user.deletedAt || user.isBlocked) {
       throw new UnauthorizedException(
@@ -188,6 +200,10 @@ export class OAuthService {
       );
     }
 
+    logStep('issue_oauth_tokens', {
+      userId: user.id,
+      isNewUser: record.isNewUser,
+    });
     const response = await this.authService.getAuthResponseForUser(
       user,
       record.isNewUser,
@@ -197,7 +213,7 @@ export class OAuthService {
   }
 
   /** Where to send the browser when the provider reports an error. */
-  @Trace()
+  @Trace('Building the redirect after a social login error')
   async resolveErrorRedirect(
     provider: OAuthProvider,
     state: string | undefined,
@@ -223,10 +239,16 @@ export class OAuthService {
     provider: OAuthProvider,
     code: string,
   ): Promise<OAuthProfile> {
-    if (provider === 'google') {
-      return this.fetchGoogleProfile(code);
-    }
-    return this.fetchFacebookProfile(code);
+    logStep('fetch_provider_profile', { provider });
+    const profile =
+      provider === 'google'
+        ? await this.fetchGoogleProfile(code)
+        : await this.fetchFacebookProfile(code);
+    logStep('provider_profile_received', {
+      provider,
+      hasEmail: Boolean(profile.email),
+    });
+    return profile;
   }
 
   private async fetchGoogleProfile(code: string): Promise<OAuthProfile> {
@@ -242,6 +264,7 @@ export class OAuthService {
         grant_type: 'authorization_code',
       },
       'Google token exchange failed',
+      'google',
     );
 
     const accessToken = tokenResponse.access_token as string;
@@ -253,6 +276,7 @@ export class OAuthService {
       'https://openidconnect.googleapis.com/v1/userinfo',
       { headers: { Authorization: `Bearer ${accessToken}` } },
       'Google profile request failed',
+      'google',
     );
 
     if (!infoResponse.sub) {
@@ -299,6 +323,7 @@ export class OAuthService {
       tokenUrl.toString(),
       {},
       'Facebook token exchange failed',
+      'facebook',
     );
     const accessToken = tokenResponse.access_token as string;
     if (!accessToken) {
@@ -318,6 +343,7 @@ export class OAuthService {
       infoUrl.toString(),
       {},
       'Facebook profile request failed',
+      'facebook',
     );
 
     if (!info.id) {
@@ -358,38 +384,61 @@ export class OAuthService {
     url: string,
     fields: Record<string, string>,
     errorMessage: string,
+    provider: string,
   ): Promise<Record<string, any>> {
     return this.withTimeout(async (signal) => {
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams(fields),
-        signal,
+      const response = await loggedFetch({
+        provider,
+        operation: errorMessage,
+        url,
+        init: {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams(fields),
+          signal,
+        },
+        logger: this.logger,
+        context: OAuthService.name,
+        timeoutMs: REQUEST_TIMEOUT_MS,
       });
-      return this.readProviderResponse(response, errorMessage);
-    }, errorMessage);
+      return this.readProviderResponse(response, errorMessage, provider);
+    });
   }
 
   private async fetchJson(
     url: string,
     init: RequestInit,
     errorMessage: string,
+    provider: string,
   ): Promise<Record<string, any>> {
     return this.withTimeout(async (signal) => {
-      const response = await fetch(url, { ...init, signal });
-      return this.readProviderResponse(response, errorMessage);
-    }, errorMessage);
+      const response = await loggedFetch({
+        provider,
+        operation: errorMessage,
+        url,
+        init: { ...init, signal },
+        logger: this.logger,
+        context: OAuthService.name,
+        timeoutMs: REQUEST_TIMEOUT_MS,
+      });
+      return this.readProviderResponse(response, errorMessage, provider);
+    });
   }
 
   private async readProviderResponse(
     response: Response,
     errorMessage: string,
+    provider: string,
   ): Promise<Record<string, any>> {
     const text = await response.text();
     if (!response.ok) {
-      this.logger.warn(
-        `${errorMessage}: ${response.status} ${text.slice(0, 300)}`,
-      );
+      this.logger.warn('OAuth provider rejected the request', {
+        event: 'external.request.rejected',
+        provider,
+        operation: errorMessage,
+        status: response.status,
+        detail: redactText(text.slice(0, 300)),
+      });
       throw new UnauthorizedException(
         'The social sign-in provider rejected the request. Please try again.',
       );
@@ -405,22 +454,22 @@ export class OAuthService {
 
   private async withTimeout<T>(
     task: (signal: AbortSignal) => Promise<T>,
-    errorMessage: string,
   ): Promise<T> {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     try {
       return await task(controller.signal);
     } catch (error: any) {
       if (error?.name === 'AbortError') {
-        this.logger.warn(`${errorMessage}: timed out`);
         throw new UnauthorizedException(
           'The social sign-in provider did not respond in time. Please try again.',
         );
       }
+      // Network failures, timeouts and provider rejections are already logged
+      // by loggedFetch/readProviderResponse.
       throw error;
     } finally {
-      clearTimeout(timer);
+      clearTimeout(timeout);
     }
   }
 

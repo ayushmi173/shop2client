@@ -11,7 +11,8 @@
       "@/lib/*": ["src/lib/*"],
       "@/stores/*": ["src/stores/*"],
       "@/theme/*": ["src/theme/*"],
-      "@/types/*": ["src/types/*"]
+      "@/types/*": ["src/types/*"],
+      "@msg91comm/sendotp-react-native": ["src/types/msg91.d.ts"]
     }
   },
   "include": ["**/*.ts", "**/*.tsx", ".expo/types/**/*.ts", "expo-env.d.ts"]

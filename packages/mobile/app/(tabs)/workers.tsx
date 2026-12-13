@@ -14,7 +14,12 @@ import {
 import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Button, Card, VerifiedBadge } from '../../src/components/ui';
+import {
+  Button,
+  Card,
+  VerifiedBadge,
+  WorkerGridSkeleton,
+} from '../../src/components/ui';
 import { useWorkerStore } from '../../src/stores/worker';
 import { useAuthStore } from '../../src/stores/auth';
 import { useAiIntakeStore } from '../../src/stores/ai-intake';
@@ -519,9 +524,7 @@ export default function WorkersScreen() {
     if (isLoadingWorkers || hasMore) {
       return (
         <View style={styles.footer}>
-          {isLoadingWorkers ? (
-            <ActivityIndicator color={colors.primary[600]} />
-          ) : null}
+          {isLoadingWorkers ? <WorkerGridSkeleton count={2} /> : null}
         </View>
       );
     }
@@ -530,11 +533,7 @@ export default function WorkersScreen() {
 
   const renderEmpty = () => {
     if (isLoadingWorkers) {
-      return (
-        <View style={styles.emptyContainer}>
-          <ActivityIndicator color={colors.primary[600]} />
-        </View>
-      );
+      return <WorkerGridSkeleton count={6} />;
     }
     return (
       <Card variant="outlined" style={styles.emptyCard}>

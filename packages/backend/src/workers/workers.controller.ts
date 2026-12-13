@@ -8,7 +8,6 @@ import {
   Body,
   Param,
   Query,
-  UseGuards,
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
@@ -38,7 +37,6 @@ import type {
 } from './dto';
 import { ZodValidate } from '../common/pipes';
 import { Public, CurrentUser, Roles } from '../common/decorators';
-import { JwtAuthGuard, RolesGuard } from '../common/guards';
 import { User, UserRole } from '@prisma/client';
 
 @ApiTags('workers')
@@ -103,7 +101,6 @@ export class WorkersController {
   }
 
   @Get(':id/contact')
-  @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get worker contact number for signed-in users' })
   async getWorkerContact(@Param('id') id: string) {
@@ -132,7 +129,6 @@ export class WorkersController {
   // ============================================
 
   @Get('me/profile')
-  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.WORKER)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get own worker profile' })
@@ -146,7 +142,6 @@ export class WorkersController {
   }
 
   @Get('me/analytics')
-  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.WORKER)
   @ApiBearerAuth()
   @ApiOperation({
@@ -162,7 +157,6 @@ export class WorkersController {
   }
 
   @Post('me/call-events')
-  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.WORKER)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Record a call started from an accepted job' })
@@ -175,7 +169,6 @@ export class WorkersController {
   }
 
   @Get('me/call-events')
-  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.WORKER)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get call activity for the current worker' })
@@ -185,7 +178,6 @@ export class WorkersController {
   }
 
   @Get('me/documents')
-  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.WORKER)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get own identity documents' })
@@ -199,7 +191,6 @@ export class WorkersController {
   }
 
   @Put('me/profile')
-  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.WORKER)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Update worker profile' })
@@ -217,7 +208,6 @@ export class WorkersController {
   }
 
   @Put('me/availability')
-  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.WORKER)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Update availability slots' })
@@ -235,7 +225,6 @@ export class WorkersController {
   }
 
   @Patch('me/documents')
-  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.WORKER)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Update identity documents (Aadhaar, selfie)' })
@@ -261,7 +250,6 @@ export class WorkersController {
   // ============================================
 
   @Post('me/professions')
-  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.WORKER)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Add profession to profile' })
@@ -279,7 +267,6 @@ export class WorkersController {
   }
 
   @Delete('me/professions/:professionId')
-  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.WORKER)
   @HttpCode(HttpStatus.OK)
   @ApiBearerAuth()

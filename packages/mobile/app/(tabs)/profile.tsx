@@ -20,6 +20,7 @@ import {
 } from '../../src/components/ui';
 import { BrandHeader } from '../../src/components/layout/BrandHeader';
 import { api } from '../../src/lib/api';
+import { triggerHaptic } from '../../src/lib/haptics';
 import { useAuthStore } from '../../src/stores/auth';
 import { colors } from '../../src/theme/colors';
 import {
@@ -414,6 +415,7 @@ export default function ProfileScreen() {
                     : 'Return to your worker requests and schedule.'
                 }
                 onPress={() => {
+                  triggerHaptic('medium');
                   const nextMode = isWorker ? 'USER' : 'WORKER';
                   void setAppMode(nextMode).then(() =>
                     router.replace(

@@ -14,6 +14,36 @@ export const AiIntakeSchema = z.object({
 
 export type AiIntakeDto = z.infer<typeof AiIntakeSchema>;
 
+// A photo and/or a voice note, plus the optional typed text. The apps send the
+// photo as an optimized data URL and the voice note as base64 audio.
+export const AiIntakeMediaSchema = z
+  .object({
+    text: z.string().trim().max(600).optional(),
+    language: z.enum(['auto', 'en', 'hi']).default('auto'),
+    city: z.string().trim().max(80).optional(),
+    latitude: z.coerce.number().min(-90).max(90).optional(),
+    longitude: z.coerce.number().min(-180).max(180).optional(),
+    photo: z.string().max(15_000_000).optional(),
+    audio: z.string().max(8_000_000).optional(),
+    audioMime: z
+      .enum([
+        'audio/webm',
+        'audio/ogg',
+        'audio/mp4',
+        'audio/m4a',
+        'audio/x-m4a',
+        'audio/mpeg',
+        'audio/wav',
+      ])
+      .optional(),
+  })
+  .refine(
+    (value) => Boolean(value.text || value.photo || value.audio),
+    'Add a description, a photo or a voice note',
+  );
+
+export type AiIntakeMediaDto = z.infer<typeof AiIntakeMediaSchema>;
+
 export const AiJobSpecSchema = z.object({
   text: z.string().trim().min(3).max(600),
   professionSlug: z.string().trim().max(80).optional(),

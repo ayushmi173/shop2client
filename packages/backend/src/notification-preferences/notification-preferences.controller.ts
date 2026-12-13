@@ -1,14 +1,6 @@
-import {
-  Controller,
-  Get,
-  Patch,
-  Body,
-  UseGuards,
-  Delete,
-} from '@nestjs/common';
+import { Controller, Get, Patch, Body, Delete } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
 import { z } from 'zod';
-import { JwtAuthGuard } from '../common/guards';
 import { ZodValidate } from '../common/pipes';
 import { CurrentUser } from '../common/decorators';
 import { NotificationPreferenceService } from './notification-preferences.service';
@@ -29,7 +21,6 @@ export class NotificationPreferencesController {
   ) {}
 
   @Get()
-  @UseGuards(JwtAuthGuard)
   @ApiOperation({ summary: 'Get user notification preferences' })
   @ApiResponse({ status: 200, description: 'User preferences retrieved' })
   async get(@CurrentUser() user: { id: string }) {
@@ -37,7 +28,6 @@ export class NotificationPreferencesController {
   }
 
   @Patch()
-  @UseGuards(JwtAuthGuard)
   @ApiOperation({ summary: 'Update user notification preferences' })
   @ApiResponse({ status: 200, description: 'Preferences updated' })
   async update(
@@ -49,7 +39,6 @@ export class NotificationPreferencesController {
   }
 
   @Delete()
-  @UseGuards(JwtAuthGuard)
   @ApiOperation({ summary: 'Delete all preferences for the current user' })
   @ApiResponse({ status: 200, description: 'All preferences deleted' })
   async deleteAll(@CurrentUser() user: { id: string }) {
