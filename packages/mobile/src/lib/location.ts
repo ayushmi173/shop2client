@@ -14,6 +14,8 @@ export type DeviceLocation = {
   /** City used for display; empty when the coordinates could not be named. */
   city: string;
   state?: string;
+  /** Full street address when a geocoder could name it. */
+  address?: string;
   /** Short label for the location row ("Bengaluru", "Current location"). */
   label: string;
   latitude: number;
@@ -46,7 +48,19 @@ async function reverseGeocode(latitude: number, longitude: number) {
       });
       const city =
         place?.city || place?.subregion || place?.district || place?.region;
-      return city ? { city, state: place?.region ?? undefined } : null;
+      if (!city) return null;
+      const address = [
+        place?.name,
+        [place?.streetNumber, place?.street].filter(Boolean).join(' '),
+        place?.district,
+        city,
+        place?.region,
+        place?.postalCode,
+      ]
+        .filter((part): part is string => Boolean(part))
+        .filter((part, index, list) => list.indexOf(part) === index)
+        .join(', ');
+      return { city, state: place?.region ?? undefined, address };
     } catch {
       return null;
     }
@@ -75,12 +89,16 @@ async function reverseGeocodeWithPhoton(latitude: number, longitude: number) {
       const data = (await res.json()) as {
         features?: Array<{
           properties?: {
+            name?: string;
+            street?: string;
+            housenumber?: string;
             city?: string;
             town?: string;
             village?: string;
             district?: string;
             county?: string;
             state?: string;
+            postcode?: string;
           };
         }>;
       };
@@ -91,7 +109,23 @@ async function reverseGeocodeWithPhoton(latitude: number, longitude: number) {
         props?.village ||
         props?.district ||
         props?.county;
-      if (city) return { city, state: props?.state };
+      if (city) {
+        const street = [props?.housenumber, props?.street]
+          .filter(Boolean)
+          .join(' ');
+        const address = [
+          props?.name && props.name !== city ? props.name : undefined,
+          street,
+          props?.district,
+          city,
+          props?.state,
+          props?.postcode,
+        ]
+          .filter((part): part is string => Boolean(part))
+          .filter((part, index, list) => list.indexOf(part) === index)
+          .join(', ');
+        return { city, state: props?.state, address };
+      }
     }
   } catch {
     // Network geocoder unavailable — caller falls back to the device geocoder.
@@ -169,6 +203,7 @@ export async function detectCurrentLocation(): Promise<DeviceLocation> {
   const location: DeviceLocation = {
     city: place?.city ?? '',
     state: place?.state,
+    address: place?.address,
     label: place?.city
       ? buildLabel(place.city, place.state)
       : 'Current location',

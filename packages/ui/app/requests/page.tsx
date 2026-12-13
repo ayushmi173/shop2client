@@ -55,6 +55,7 @@ import { cn } from '@/lib/utils';
 
 const pendingRequestsCount = (requests: ServiceRequest[]) =>
   requests.filter((r) => r.status === 'PENDING' && !r.worker).length;
+const REQUEST_PAGE_SIZE = 20;
 
 const quotesWaitingCount = (
   requests: ServiceRequest[],
@@ -99,6 +100,7 @@ interface ServiceRequest {
   trackingSharedWith?: string[];
   estimatedPrice?: number;
   finalPrice?: number;
+  completedAt?: string | null;
   labourCharges?: number;
   materialCharges?: number;
   visitingCharges?: number;
@@ -107,6 +109,7 @@ interface ServiceRequest {
   estimateApprovedByWorker?: boolean;
   estimateApprovedByCustomer?: boolean;
   sitePhotos?: string[];
+  completionPhotos?: string[];
   priceConfirmedAt?: string | null;
   paymentStatus?: 'UNPAID' | 'PAID';
   paymentMethod?: 'ONLINE' | 'CASH' | 'LATER' | null;
@@ -128,6 +131,13 @@ interface ServiceRequest {
     phone?: string;
     professions?: Array<{ name: string; isPrimary: boolean }>;
   };
+}
+
+interface RequestPagination {
+  page: number;
+  totalPages: number;
+  totalItems: number;
+  hasNextPage: boolean;
 }
 
 type BadgeVariant =
@@ -161,6 +171,10 @@ export default function RequestsPage() {
   } = useAuthStore();
   const [requests, setRequests] = useState<ServiceRequest[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [requestLoadError, setRequestLoadError] = useState('');
+  const [requestPagination, setRequestPagination] =
+    useState<RequestPagination | null>(null);
   const [filter, setFilter] = useState<string>('all');
 
   // Review dialog
@@ -234,10 +248,7 @@ export default function RequestsPage() {
         `/api/v1/service-requests/${requestId}/quotes/${quoteId}/accept`,
       );
       setOpenQuotesId(null);
-      const res = await api.get<ServiceRequest[]>(
-        '/api/v1/service-requests/my-requests',
-      );
-      if (Array.isArray(res.data)) setRequests(res.data);
+      await fetchRequests();
     } catch (err: any) {
       setActionError(err?.error?.message || 'Could not accept this quote.');
     } finally {
@@ -697,14 +708,33 @@ export default function RequestsPage() {
     }
   }, [user?.role, isAuthenticated, authLoading, hydrated, router]);
 
-  const fetchRequests = async () => {
+  const fetchRequests = async (page = 1, append = false) => {
+    setRequestLoadError('');
+    if (append) setIsLoadingMore(true);
     try {
       const response = await api.get<ServiceRequest[]>(
-        '/api/v1/service-requests/my-requests',
+        `/api/v1/service-requests/my-requests?page=${page}&limit=${REQUEST_PAGE_SIZE}`,
       );
       if (response.success && response.data) {
         const list = response.data || [];
-        setRequests(list);
+        setRequests((current) =>
+          append
+            ? [
+                ...current,
+                ...list.filter(
+                  (item) => !current.some((existing) => existing.id === item.id),
+                ),
+              ]
+            : list,
+        );
+        setRequestPagination(
+          response.meta ?? {
+            page,
+            totalPages: page,
+            totalItems: list.length,
+            hasNextPage: false,
+          },
+        );
         loadEligibility(list);
         // Load the quote counts up front so the banner shows the real number
         // before the customer taps "Compare quotes".
@@ -729,8 +759,15 @@ export default function RequestsPage() {
       }
     } catch (error) {
       console.error('Failed to fetch requests:', error);
+      if (append) {
+        setRequestLoadError('Could not load older bookings. Please try again.');
+      }
     } finally {
-      setIsLoading(false);
+      if (append) {
+        setIsLoadingMore(false);
+      } else {
+        setIsLoading(false);
+      }
     }
   };
 
@@ -818,6 +855,11 @@ export default function RequestsPage() {
           {actionError}
         </Alert>
       )}
+      {requestLoadError && (
+        <Alert variant="destructive" className="mt-5 rounded-xl">
+          {requestLoadError}
+        </Alert>
+      )}
 
       {/* Stat cards */}
       <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
@@ -898,7 +940,7 @@ export default function RequestsPage() {
                   : 'text-muted-foreground hover:text-foreground',
               )}
             >
-              {f}
+              {f === 'completed' ? 'History' : f}
             </button>
           ))}
         </div>
@@ -1039,16 +1081,26 @@ export default function RequestsPage() {
             <div className="mb-4 flex size-16 items-center justify-center rounded-2xl bg-primary/10">
               <ClipboardList className="size-8 text-primary" />
             </div>
-            <h2 className="text-xl font-semibold">No bookings yet</h2>
+            <h2 className="text-xl font-semibold">
+              {requestPagination?.hasNextPage
+                ? 'No matching bookings on this page'
+                : filter === 'completed'
+                  ? 'No completed bookings yet'
+                  : 'No bookings yet'}
+            </h2>
             <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-              Find a verified pro near you and send your first request.
+              {requestPagination?.hasNextPage
+                ? 'There may be matching bookings on an older page. Load older bookings to continue.'
+                : 'Find a verified pro near you and send your first request.'}
             </p>
-            <Button
-              className="mt-6 h-11 rounded-xl px-5"
-              onClick={() => router.push('/workers')}
-            >
-              Find a professional
-            </Button>
+            {!requestPagination?.hasNextPage && (
+              <Button
+                className="mt-6 h-11 rounded-xl px-5"
+                onClick={() => router.push('/workers')}
+              >
+                Find a professional
+              </Button>
+            )}
           </CardContent>
         </Card>
       ) : (
@@ -1076,7 +1128,11 @@ export default function RequestsPage() {
                       {status.label}
                     </Badge>
                     <span className="text-xs text-muted-foreground">
-                      {new Date(request.createdAt).toLocaleDateString(
+                      {new Date(
+                        request.status === 'COMPLETED' && request.completedAt
+                          ? request.completedAt
+                          : request.createdAt,
+                      ).toLocaleDateString(
                         undefined,
                         {
                           day: 'numeric',
@@ -1116,13 +1172,21 @@ export default function RequestsPage() {
                         {request.description}
                       </p>
                     </div>
-                    {request.estimatedPrice != null && (
+                    {(request.status === 'COMPLETED'
+                      ? request.finalPrice ?? request.estimatedPrice
+                      : request.estimatedPrice) != null && (
                       <div className="shrink-0 rounded-xl bg-primary/[0.06] px-3 py-2 text-right ring-1 ring-primary/10">
                         <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-                          Estimate
+                          {request.status === 'COMPLETED' &&
+                          request.finalPrice != null
+                            ? 'Final bill'
+                            : 'Estimate'}
                         </p>
                         <p className="mt-0.5 text-base font-semibold text-primary">
-                          ₹{request.estimatedPrice}
+                          ₹
+                          {request.status === 'COMPLETED'
+                            ? request.finalPrice ?? request.estimatedPrice
+                            : request.estimatedPrice}
                         </p>
                       </div>
                     )}
@@ -1160,6 +1224,13 @@ export default function RequestsPage() {
                       label="Site photos"
                     />
                   )}
+                  {request.completionPhotos &&
+                    request.completionPhotos.length > 0 && (
+                      <PhotoGallery
+                        photos={request.completionPhotos}
+                        label="Completion photos"
+                      />
+                    )}
 
                   {(request.status === 'ACCEPTED' ||
                     request.status === 'IN_PROGRESS' ||
@@ -1655,6 +1726,29 @@ export default function RequestsPage() {
               </Card>
             );
           })}
+        </div>
+      )}
+      {requestPagination?.hasNextPage && (
+        <div className="mt-5 flex flex-col items-center gap-2">
+          <p className="text-xs text-muted-foreground">
+            Showing {requests.length} of {requestPagination.totalItems} bookings
+          </p>
+          <Button
+            variant="outline"
+            disabled={isLoadingMore}
+            onClick={() =>
+              void fetchRequests(requestPagination.page + 1, true)
+            }
+          >
+            {isLoadingMore ? (
+              <>
+                <Loader2 className="size-4 animate-spin" />
+                Loading…
+              </>
+            ) : (
+              'Load older bookings'
+            )}
+          </Button>
         </div>
       )}
 

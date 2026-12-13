@@ -32,6 +32,7 @@ import {
 import { useCurrentLocation } from '../../src/hooks/use-current-location';
 import { LocationRow } from '../../src/components/location/LocationRow';
 import { BrandMark } from '../../src/components/layout/BrandMark';
+import { FavoriteButton } from '../../src/components/workers/FavoriteButton';
 
 const PROFESSION_ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
   plumber: 'water-outline',
@@ -168,16 +169,40 @@ function WorkerRow({ worker }: { worker: WorkerListItem }) {
       onPress={() => router.push(`/worker/${worker.id}`)}
     >
       <View style={styles.rowContent}>
-        {worker.user.avatarUrl ? (
-          <Image
-            source={{ uri: worker.user.avatarUrl }}
-            style={styles.rowImage}
-          />
-        ) : (
-          <View style={[styles.rowImage, styles.rowPlaceholder]}>
-            <Text style={styles.rowInitial}>{name.charAt(0)}</Text>
+        <View style={styles.rowImageWrap}>
+          {worker.user.avatarUrl ? (
+            <Image
+              source={{ uri: worker.user.avatarUrl }}
+              style={styles.rowImage}
+            />
+          ) : (
+            <View style={[styles.rowImage, styles.rowPlaceholder]}>
+              <Text style={styles.rowInitial}>{name.charAt(0)}</Text>
+            </View>
+          )}
+          <View
+            style={[
+              styles.rowAvailabilityBadge,
+              !worker.isAvailable && styles.rowUnavailableBadge,
+            ]}
+          >
+            <View
+              style={[
+                styles.rowAvailabilityDot,
+                !worker.isAvailable && styles.rowUnavailableDot,
+              ]}
+            />
+            <Text
+              style={[
+                styles.rowAvailabilityText,
+                !worker.isAvailable && styles.rowUnavailableText,
+              ]}
+              numberOfLines={1}
+            >
+              {worker.isAvailable ? 'Available today' : 'Unavailable'}
+            </Text>
           </View>
-        )}
+        </View>
 
         <View style={styles.rowInfo}>
           <View style={styles.rowNameLine}>
@@ -187,27 +212,61 @@ function WorkerRow({ worker }: { worker: WorkerListItem }) {
             {worker.verificationStatus === 'VERIFIED' && (
               <VerifiedBadge size={15} />
             )}
+            <View style={styles.rowFavorite}>
+              <FavoriteButton workerId={worker.userId} />
+            </View>
           </View>
 
           <Text style={styles.rowProfession} numberOfLines={1}>
             {profession?.name ?? 'Local professional'}
-            {worker.distance ? ` · ${formatDistance(worker.distance)}` : ''}
+            {worker.experience ? ` · ${worker.experience} yrs exp` : ''}
           </Text>
 
-          <View style={styles.rowRatingLine}>
-            <Ionicons name="star" size={13} color={colors.warning[500]} />
-            <Text style={styles.rowRating}>{ratingLabel(worker)}</Text>
-            <Text style={styles.rowReviews}>({worker.totalReviews})</Text>
-            <Text style={styles.rowPrice}>
-              {worker.hourlyRate != null
-                ? `${formatCurrency(worker.hourlyRate)}/hr`
-                : 'On request'}
-            </Text>
+          <View style={styles.rowTrustLine}>
+            <View style={styles.rowRatingPill}>
+              <Ionicons name="star" size={12} color={colors.warning[500]} />
+              <Text style={styles.rowRating}>{ratingLabel(worker)}</Text>
+              <Text style={styles.rowReviews}>({worker.totalReviews})</Text>
+            </View>
+            <View style={styles.rowStat}>
+              <Ionicons
+                name="checkmark-circle-outline"
+                size={14}
+                color={colors.success[600]}
+              />
+              <Text style={styles.rowStatText}>{worker.completedJobs} jobs</Text>
+            </View>
+            <View style={styles.rowStat}>
+              <Ionicons
+                name="location-outline"
+                size={14}
+                color={colors.primary[500]}
+              />
+              <Text style={styles.rowStatText} numberOfLines={1}>
+                {worker.location?.city ??
+                  (worker.distance ? formatDistance(worker.distance) : 'Nearby')}
+              </Text>
+            </View>
           </View>
 
-          <Text style={styles.rowAvailability}>
-            {worker.isAvailable ? 'Available today' : 'Currently unavailable'}
-          </Text>
+          <View style={styles.rowFooter}>
+            <Text style={styles.rowPrice}>
+              {worker.hourlyRate != null
+                ? `${formatCurrency(worker.hourlyRate)}`
+                : 'Rate on request'}
+              {worker.hourlyRate != null && (
+                <Text style={styles.rowPriceUnit}>/hr</Text>
+              )}
+            </Text>
+            <View style={styles.rowAction}>
+              <Text style={styles.rowActionText}>Check availability</Text>
+              <Ionicons
+                name="arrow-forward"
+                size={14}
+                color={colors.primary[600]}
+              />
+            </View>
+          </View>
         </View>
       </View>
     </Card>
@@ -838,10 +897,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.md,
   },
-  rowImage: {
-    width: 76,
-    height: 76,
+  rowImageWrap: {
+    width: 108,
+    height: 104,
+    position: 'relative',
     borderRadius: borderRadius.lg,
+    overflow: 'hidden',
+    backgroundColor: colors.secondary[100],
+    flexShrink: 0,
+  },
+  rowImage: {
+    width: '100%',
+    height: '100%',
   },
   rowPlaceholder: {
     backgroundColor: colors.primary[50],
@@ -855,10 +922,19 @@ const styles = StyleSheet.create({
   },
   rowInfo: {
     flex: 1,
+    minWidth: 0,
+    justifyContent: 'space-between',
+    minHeight: 104,
+  },
+  rowFavorite: {
+    marginLeft: 'auto',
+    marginTop: -spacing.xs,
+    marginRight: -spacing.xs,
   },
   rowNameLine: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     gap: spacing.xs,
   },
   rowName: {
@@ -869,34 +945,112 @@ const styles = StyleSheet.create({
   },
   rowProfession: {
     fontSize: fontSize.sm,
-    color: colors.text.secondary,
+    color: colors.primary[600],
     marginTop: 2,
   },
-  rowRatingLine: {
+  rowTrustLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    columnGap: spacing.sm,
+    rowGap: 4,
+    marginTop: spacing.xs,
+  },
+  rowRatingPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    marginTop: 4,
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+    borderRadius: borderRadius.sm,
+    backgroundColor: colors.warning[50],
+    borderWidth: 1,
+    borderColor: colors.warning[100],
+  },
+  rowStat: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+  },
+  rowStatText: {
+    maxWidth: 68,
+    fontSize: 10,
+    color: colors.text.secondary,
   },
   rowRating: {
-    fontSize: fontSize.sm,
+    fontSize: 11,
     fontWeight: fontWeight.medium,
     color: colors.text.primary,
   },
   rowReviews: {
-    fontSize: fontSize.sm,
+    fontSize: 10,
     color: colors.text.tertiary,
   },
   rowPrice: {
-    fontSize: fontSize.sm,
-    fontWeight: fontWeight.semibold,
+    fontSize: fontSize.base,
+    fontWeight: fontWeight.bold,
     color: colors.text.primary,
-    marginLeft: spacing.xs,
   },
-  rowAvailability: {
+  rowPriceUnit: {
     fontSize: fontSize.xs,
+    fontWeight: fontWeight.medium,
+    color: colors.text.secondary,
+  },
+  rowFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.xs,
+    marginTop: spacing.xs,
+    paddingTop: spacing.xs,
+    borderTopWidth: 1,
+    borderTopColor: colors.border.light,
+  },
+  rowAction: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    flexShrink: 1,
+  },
+  rowActionText: {
+    fontSize: 10,
+    fontWeight: fontWeight.semibold,
+    color: colors.primary[600],
+  },
+  rowAvailabilityBadge: {
+    position: 'absolute',
+    bottom: 5,
+    left: 5,
+    maxWidth: 104,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 5,
+    paddingVertical: 4,
+    borderRadius: borderRadius.full,
+    backgroundColor: 'rgba(255,255,255,0.96)',
+  },
+  rowUnavailableBadge: {
+    backgroundColor: 'rgba(255,255,255,0.94)',
+  },
+  rowAvailabilityDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
     color: colors.success[600],
-    marginTop: 3,
+    backgroundColor: colors.success[500],
+  },
+  rowUnavailableDot: {
+    backgroundColor: colors.text.tertiary,
+  },
+  rowAvailabilityText: {
+    flexShrink: 1,
+    fontSize: 9,
+    fontWeight: fontWeight.semibold,
+    color: colors.success[700],
+  },
+  rowUnavailableText: {
+    color: colors.text.secondary,
   },
   loadingCard: {
     marginHorizontal: spacing.lg,

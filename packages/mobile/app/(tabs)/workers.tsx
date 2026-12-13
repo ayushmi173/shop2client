@@ -40,6 +40,7 @@ import {
 import { useCurrentLocation } from '../../src/hooks/use-current-location';
 import { LocationRow } from '../../src/components/location/LocationRow';
 import { BrandMark } from '../../src/components/layout/BrandMark';
+import { FavoriteButton } from '../../src/components/workers/FavoriteButton';
 
 const CITIES = [
   'Bengaluru',
@@ -54,6 +55,9 @@ const CITIES = [
   'Lucknow',
   'Chandigarh',
 ];
+
+/** Guests can browse this many pros before the login gate stops the list. */
+const GUEST_VISIBLE_LIMIT = 20;
 
 const RATINGS = [
   { label: '4.5+', value: '4.5' },
@@ -111,6 +115,31 @@ function WorkerGridCard({
             <Text style={styles.gridInitial}>{name.charAt(0)}</Text>
           </View>
         )}
+        <View style={styles.gridFavorite}>
+          <FavoriteButton workerId={worker.userId} size={18} />
+        </View>
+        <View
+          style={[
+            styles.gridAvailabilityBadge,
+            !worker.isAvailable && styles.gridUnavailableBadge,
+          ]}
+        >
+          <View
+            style={[
+              styles.gridAvailabilityDot,
+              !worker.isAvailable && styles.gridUnavailableDot,
+            ]}
+          />
+          <Text
+            style={[
+              styles.gridAvailabilityText,
+              !worker.isAvailable && styles.gridUnavailableText,
+            ]}
+            numberOfLines={1}
+          >
+            {worker.isAvailable ? 'Available today' : 'Unavailable'}
+          </Text>
+        </View>
       </View>
 
       <View style={styles.gridBody}>
@@ -134,19 +163,17 @@ function WorkerGridCard({
           <Text style={styles.gridReviews}>({worker.totalReviews})</Text>
         </View>
 
-        <Text style={styles.gridPrice}>
-          {worker.hourlyRate != null
-            ? `${formatCurrency(worker.hourlyRate)}/hr`
-            : 'On request'}
-        </Text>
-
-        <Text style={styles.gridLocation} numberOfLines={1}>
-          {worker.location?.city ?? 'Nearby'}
-          {worker.distance ? ` · ${formatDistance(worker.distance)}` : ''}
-        </Text>
-        <Text style={styles.gridAvailability} numberOfLines={1}>
-          {worker.isAvailable ? 'Available today' : 'Currently unavailable'}
-        </Text>
+        <View style={styles.gridFooter}>
+          <Text style={styles.gridLocation} numberOfLines={1}>
+            {worker.location?.city ?? 'Nearby'}
+            {worker.distance ? ` · ${formatDistance(worker.distance)}` : ''}
+          </Text>
+          <Text style={styles.gridPrice} numberOfLines={1}>
+            {worker.hourlyRate != null
+              ? `${formatCurrency(worker.hourlyRate)}/hr`
+              : 'On request'}
+          </Text>
+        </View>
       </View>
     </Pressable>
   );
@@ -163,6 +190,7 @@ export default function WorkersScreen() {
     fetchWorkers,
     isLoadingWorkers,
     hasMore,
+    totalWorkers,
     filters,
     setFilters,
     clearFilters,
@@ -278,6 +306,16 @@ export default function WorkersScreen() {
   const professionName = professions.find(
     (item) => item.slug === filters.profession,
   )?.name;
+
+  const guestLocked = !isAuthenticated && workers.length >= GUEST_VISIBLE_LIMIT;
+
+  // After a guest logs in on this screen, load the rest of the list.
+  useEffect(() => {
+    if (isAuthenticated && workers.length <= GUEST_VISIBLE_LIMIT && hasMore) {
+      void fetchWorkers();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAuthenticated]);
 
   const renderHeader = () => (
     <View style={styles.headerBlock}>
@@ -513,6 +551,8 @@ export default function WorkersScreen() {
         <Text style={styles.resultsCount}>
           {isLoadingWorkers && workers.length === 0
             ? 'Finding pros…'
+            : guestLocked
+            ? `${workers.length} of ${totalWorkers || workers.length}`
             : `${workers.length} shown`}
         </Text>
       </View>
@@ -521,6 +561,10 @@ export default function WorkersScreen() {
 
   const renderFooter = () => {
     if (workers.length === 0) return null;
+    if (guestLocked) {
+      // Leave room so the gate card does not cover the last row.
+      return <View style={{ height: 220 }} />;
+    }
     if (isLoadingWorkers || hasMore) {
       return (
         <View style={styles.footer}>
@@ -576,14 +620,52 @@ export default function WorkersScreen() {
         ListFooterComponent={renderFooter}
         ListEmptyComponent={renderEmpty}
         onEndReached={() => {
+          if (guestLocked) return;
           if (hasMore && !isLoadingWorkers) {
             void fetchWorkers();
           }
         }}
         onEndReachedThreshold={0.4}
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={[
+          styles.listContent,
+          guestLocked && styles.listContentLocked,
+        ]}
         showsVerticalScrollIndicator={false}
       />
+
+      {guestLocked && (
+        <View style={styles.gateOverlay} pointerEvents="box-none">
+          <View style={styles.gateShade} pointerEvents="none" />
+          <View style={styles.gateCard}>
+            <View style={styles.gateIcon}>
+              <Ionicons
+                name="lock-closed"
+                size={20}
+                color={colors.primary[600]}
+              />
+            </View>
+            <Text style={styles.gateTitle}>Log in to see all pros</Text>
+            <Text style={styles.gateText}>
+              You have seen {workers.length} of {totalWorkers || workers.length}{' '}
+              pros near you. Log in to keep browsing.
+            </Text>
+            <Button
+              title="Log in"
+              onPress={() => router.push('/auth')}
+              style={styles.gateButton}
+            />
+            <Pressable
+              onPress={() => router.push('/auth/signup')}
+              hitSlop={8}
+              style={styles.gateSignup}
+            >
+              <Text style={styles.gateSignupText}>
+                New here? Create an account
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      )}
 
       <Modal
         visible={picker !== null}
@@ -655,6 +737,68 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingBottom: spacing['3xl'],
     flexGrow: 1,
+  },
+  listContentLocked: {
+    opacity: 0.5,
+  },
+  gateOverlay: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.xl,
+  },
+  gateShade: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 260,
+    backgroundColor: 'rgba(255,255,255,0.6)',
+  },
+  gateCard: {
+    alignItems: 'center',
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.lg,
+    borderRadius: borderRadius['2xl'],
+    borderWidth: 1,
+    borderColor: colors.border.light,
+    backgroundColor: colors.white,
+    ...shadows.lg,
+  },
+  gateIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.primary[50],
+    marginBottom: spacing.sm,
+  },
+  gateTitle: {
+    fontSize: fontSize.base,
+    fontWeight: fontWeight.semibold,
+    color: colors.text.primary,
+    textAlign: 'center',
+  },
+  gateText: {
+    marginTop: 4,
+    fontSize: fontSize.sm,
+    color: colors.text.secondary,
+    textAlign: 'center',
+  },
+  gateButton: {
+    alignSelf: 'stretch',
+    marginTop: spacing.md,
+  },
+  gateSignup: {
+    marginTop: spacing.sm,
+  },
+  gateSignupText: {
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.medium,
+    color: colors.primary[600],
   },
   headerBlock: {
     paddingTop: spacing.md,
@@ -839,6 +983,7 @@ const styles = StyleSheet.create({
     opacity: 0.92,
   },
   gridImageWrap: {
+    position: 'relative',
     height: 118,
     backgroundColor: colors.secondary[100],
   },
@@ -856,6 +1001,51 @@ const styles = StyleSheet.create({
     fontSize: 30,
     fontWeight: fontWeight.bold,
     color: colors.primary[300],
+  },
+  gridAvailabilityBadge: {
+    position: 'absolute',
+    left: spacing.xs,
+    bottom: spacing.xs,
+    maxWidth: '90%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 4,
+    borderRadius: borderRadius.full,
+    backgroundColor: 'rgba(255,255,255,0.96)',
+  },
+  gridFavorite: {
+    position: 'absolute',
+    top: spacing.xs,
+    right: spacing.xs,
+    width: 32,
+    height: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: borderRadius.full,
+    backgroundColor: 'rgba(255,255,255,0.96)',
+  },
+  gridUnavailableBadge: {
+    backgroundColor: 'rgba(255,255,255,0.94)',
+  },
+  gridAvailabilityDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colors.success[500],
+  },
+  gridUnavailableDot: {
+    backgroundColor: colors.text.tertiary,
+  },
+  gridAvailabilityText: {
+    flexShrink: 1,
+    fontSize: 9,
+    fontWeight: fontWeight.semibold,
+    color: colors.success[700],
+  },
+  gridUnavailableText: {
+    color: colors.text.secondary,
   },
   gridBody: {
     padding: spacing.sm,
@@ -895,15 +1085,19 @@ const styles = StyleSheet.create({
     fontSize: fontSize.sm,
     fontWeight: fontWeight.semibold,
     color: colors.text.primary,
-    marginTop: 4,
+    flexShrink: 0,
   },
   gridLocation: {
+    flex: 1,
+    minWidth: 0,
     fontSize: 11,
     color: colors.text.tertiary,
   },
-  gridAvailability: {
-    fontSize: 11,
-    color: colors.success[600],
+  gridFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.xs,
     marginTop: 2,
   },
   footer: {

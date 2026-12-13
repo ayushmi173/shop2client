@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  ActivityIndicator,
   View,
   Text,
   Alert,
@@ -30,6 +31,16 @@ import { PageLoader } from '../src/components/ui/Spinner';
 import { api } from '../src/lib/api';
 import { useAuthStore } from '../src/stores/auth';
 import { useAiIntakeStore } from '../src/stores/ai-intake';
+import {
+  LocationUnavailableError,
+  detectCurrentLocation,
+} from '../src/lib/location';
+import {
+  PlaceSuggestion,
+  resolvePlace,
+  reverseGeocodePlace,
+  searchPlaces,
+} from '../src/lib/place-search';
 import { colors } from '../src/theme/colors';
 import { WorkerDetail } from '../src/types';
 import {
@@ -85,6 +96,82 @@ export default function BookServiceScreen() {
       longitude?: number | null;
     }>
   >([]);
+  const [addressSuggestions, setAddressSuggestions] = React.useState<
+    PlaceSuggestion[]
+  >([]);
+  const [addressSearching, setAddressSearching] = React.useState(false);
+  const [addressOpen, setAddressOpen] = React.useState(false);
+  const [locatingAddress, setLocatingAddress] = React.useState(false);
+
+  // Search addresses only after the user stops typing.
+  React.useEffect(() => {
+    if (!addressOpen || addressCoords || serviceAddress.trim().length < 3) {
+      setAddressSuggestions([]);
+      setAddressSearching(false);
+      return;
+    }
+
+    let cancelled = false;
+    setAddressSearching(true);
+    const timer = setTimeout(async () => {
+      const results = await searchPlaces(serviceAddress);
+      if (cancelled) return;
+      setAddressSuggestions(results);
+      setAddressSearching(false);
+    }, 350);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      setAddressSearching(false);
+    };
+  }, [serviceAddress, addressOpen, addressCoords]);
+
+  const chooseAddressSuggestion = async (suggestion: PlaceSuggestion) => {
+    setAddressOpen(false);
+    setAddressSuggestions([]);
+    setServiceAddress(suggestion.displayName);
+    const resolved = await resolvePlace(suggestion);
+    if (
+      typeof resolved?.latitude === 'number' &&
+      typeof resolved?.longitude === 'number'
+    ) {
+      setServiceAddress(resolved.displayName);
+      setAddressCoords({
+        latitude: resolved.latitude,
+        longitude: resolved.longitude,
+      });
+    }
+  };
+
+  const useCurrentLocation = async () => {
+    if (locatingAddress) return;
+    setLocatingAddress(true);
+    setAddressOpen(false);
+    try {
+      const detected = await detectCurrentLocation();
+      setAddressCoords({
+        latitude: detected.latitude,
+        longitude: detected.longitude,
+      });
+      const place = await reverseGeocodePlace(
+        detected.latitude,
+        detected.longitude,
+      );
+      setServiceAddress(
+        place?.displayName || detected.address || detected.label,
+      );
+    } catch (error) {
+      Alert.alert(
+        'Location unavailable',
+        error instanceof LocationUnavailableError
+          ? error.message
+          : "We couldn't get your current location. Please try again.",
+      );
+    } finally {
+      setLocatingAddress(false);
+    }
+  };
 
   React.useEffect(() => {
     api
@@ -753,7 +840,9 @@ export default function BookServiceScreen() {
             </View>
           </Card>
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Service address</Text>
+            <Text style={[styles.sectionTitle, styles.sectionTitleCompact]}>
+              Service address
+            </Text>
             {savedAddresses.length > 0 && (
               <ScrollView
                 horizontal
@@ -811,34 +900,96 @@ export default function BookServiceScreen() {
                 })}
               </ScrollView>
             )}
-            <TextInput
-              accessibilityLabel="Service address"
-              value={serviceAddress}
-              onChangeText={(text) => {
-                setServiceAddress(text);
-                if (addressCoords) setAddressCoords(null);
-              }}
-              placeholder="Flat, building, street, area, city"
-              placeholderTextColor={colors.text.tertiary}
-              style={styles.messageInput}
-            />
+            <View style={styles.addressField}>
+              <Ionicons
+                name="location-outline"
+                size={17}
+                color={colors.text.tertiary}
+              />
+              <TextInput
+                accessibilityLabel="Service address"
+                value={serviceAddress}
+                onChangeText={(text) => {
+                  setServiceAddress(text);
+                  setAddressOpen(true);
+                  if (addressCoords) setAddressCoords(null);
+                }}
+                onFocus={() => setAddressOpen(true)}
+                placeholder="Search a street, area or landmark"
+                placeholderTextColor={colors.text.tertiary}
+                style={styles.addressInput}
+              />
+              {addressSearching ? (
+                <ActivityIndicator size="small" color={colors.primary[600]} />
+              ) : addressCoords ? (
+                <Ionicons
+                  name="checkmark-circle"
+                  size={17}
+                  color={colors.success[600]}
+                />
+              ) : null}
+            </View>
+
+            {addressOpen && addressSuggestions.length > 0 && (
+              <View style={styles.suggestionList}>
+                {addressSuggestions.map((suggestion) => (
+                  <Pressable
+                    key={suggestion.id}
+                    accessibilityRole="button"
+                    onPress={() => void chooseAddressSuggestion(suggestion)}
+                    style={styles.suggestionRow}
+                  >
+                    <Ionicons
+                      name="navigate-outline"
+                      size={15}
+                      color={colors.primary[600]}
+                    />
+                    <Text style={styles.suggestionText} numberOfLines={2}>
+                      {suggestion.displayName}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            )}
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Use current location"
+              onPress={() => void useCurrentLocation()}
+              disabled={locatingAddress}
+              style={styles.currentLocationRow}
+            >
+              <Ionicons
+                name="locate-outline"
+                size={15}
+                color={colors.primary[600]}
+              />
+              <Text style={styles.currentLocationText}>
+                {locatingAddress
+                  ? 'Finding your location…'
+                  : addressCoords
+                  ? 'Update current location'
+                  : 'Use current location'}
+              </Text>
+            </Pressable>
           </View>
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Message for the worker</Text>
+            <Text style={[styles.sectionTitle, styles.sectionTitleCompact]}>
+              Message for the worker
+            </Text>
             <TextInput
               accessibilityLabel="Message for the worker"
               value={messageForWorker}
               onChangeText={setMessageForWorker}
-              placeholder="Describe what you need help with (optional)"
+              placeholder="Describe the work (optional)"
               placeholderTextColor={colors.text.tertiary}
               multiline
               maxLength={500}
               textAlignVertical="top"
-              style={styles.messageInput}
+              style={[styles.messageInput, styles.messageInputCompact]}
             />
             <Text style={styles.inputHint}>
-              This note will be included with the request sent to{' '}
-              {workerName.split(' ')[0]}.
+              This note goes with the request to {workerName.split(' ')[0]}.
             </Text>
           </View>
         </ScrollView>
@@ -1027,6 +1178,63 @@ const styles = StyleSheet.create({
     color: colors.text.primary,
     marginBottom: spacing.md,
   },
+  sectionTitleCompact: {
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.semibold,
+    color: colors.text.secondary,
+    marginBottom: spacing.sm,
+  },
+  addressField: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    minHeight: 44,
+    paddingHorizontal: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.border.light,
+    borderRadius: borderRadius.lg,
+    backgroundColor: colors.white,
+  },
+  addressInput: {
+    flex: 1,
+    paddingVertical: spacing.sm,
+    color: colors.text.primary,
+    fontSize: fontSize.sm,
+  },
+  suggestionList: {
+    marginTop: spacing.xs,
+    paddingVertical: spacing.xs,
+    borderWidth: 1,
+    borderColor: colors.border.light,
+    borderRadius: borderRadius.lg,
+    backgroundColor: colors.white,
+  },
+  suggestionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  suggestionText: {
+    flex: 1,
+    color: colors.text.primary,
+    fontSize: fontSize.sm,
+    lineHeight: 19,
+  },
+  currentLocationRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 5,
+    marginTop: spacing.sm,
+    paddingVertical: spacing.xs,
+  },
+  currentLocationText: {
+    color: colors.primary[600],
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.medium,
+  },
   dateCard: {
     padding: spacing.md,
   },
@@ -1159,6 +1367,12 @@ const styles = StyleSheet.create({
     backgroundColor: colors.white,
     color: colors.text.primary,
     fontSize: fontSize.sm,
+  },
+  messageInputCompact: {
+    minHeight: 68,
+    paddingVertical: spacing.sm,
+    fontSize: fontSize.sm,
+    lineHeight: 19,
   },
   sectionRow: {
     flexDirection: 'row',

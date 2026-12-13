@@ -1,0 +1,74 @@
+# PR-Agent configuration for shop2client
+# Uses OpenRouter free model (qwen3-235b-a22b:free) - no credits required
+
+model:
+  name: qwen/qwen3-235b-a22b:free
+  temperature: 0.2
+  max_tokens: 2048
+
+repository:
+  name: shop2client
+  description: >
+    MistriPe - Smart Contact Dictionary & Service Marketplace monorepo
+    (backend: NestJS + Prisma; mobile & UI: Next.js/React Native).
+
+# --- PR description auto-update (/describe) ---
+describe:
+  include:
+    - pr_type
+    - summary
+    - walkthrough
+    - key_changes
+    - testing
+    - breaking_changes
+    - checklist
+  max_length: 600
+
+# --- PR review / bug finder (/review) ---
+review:
+  include:
+    - bugs
+    - security
+    - performance
+    - correctness
+    - maintainability
+    - testing
+  exclude_paths:
+    - "*.md"
+    - "yarn.lock"
+    - "package-lock.json"
+    - "pnpm-lock.yaml"
+  single_review_comment: true
+  report_on_no_issues: true
+
+# --- PR improvement suggestions (/improve) ---
+improve:
+  include:
+    - code_snippets
+    - best_practices
+    - documentation
+
+# --- Auto-triggered commands ---
+auto_commands:
+  - /describe
+  - /review
+
+# --- Changelog ---
+update_changelog:
+  changelog_file: CHANGELOG.md
+
+# --- Labels ---
+label:
+  enable: true
+  labels:
+    - bug
+    - enhancement
+    - documentation
+    - backend
+    - frontend
+    - mobile
+    - breaking-change
+
+# --- Channels / notifications ---
+publish_output:
+  destination: pr_comment

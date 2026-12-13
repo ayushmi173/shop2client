@@ -194,7 +194,7 @@ export function MistripeAiWidget() {
   };
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex flex-col items-end gap-3 px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:inset-x-auto sm:bottom-5 sm:right-5 sm:block sm:p-0">
+    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(4.75rem+max(0.75rem,env(safe-area-inset-bottom)))] z-40 flex flex-col items-end gap-3 px-3 sm:inset-x-auto sm:bottom-5 sm:right-5 sm:block sm:p-0">
       {open && (
         <div className="pointer-events-auto mb-0 flex h-[min(78dvh,600px)] w-full flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-2xl sm:mb-3 sm:h-[480px] sm:w-[350px]">
           {/* Header */}

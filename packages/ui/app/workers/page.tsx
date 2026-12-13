@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   X,
   Loader2,
+  Lock,
   MapPin,
   Search,
   SearchX,
@@ -36,9 +37,8 @@ import {
 } from '@/components/design/ui';
 import { MobileTabBar } from '@/components/layout/mobile-tab-bar';
 import {
-  DiscoverWorkerRow,
   FavoriteButton,
-  FeaturedWorkerCard,
+  NearbyWorkerCard,
   ServiceTiles,
 } from '@/components/workers/discover-remix';
 import {
@@ -53,9 +53,14 @@ import {
 } from '@/components/ui/skeletons';
 import { api } from '@/lib/api';
 import { useDebouncedValue } from '@/lib/hooks/use-debounced-value';
+import { useAuthStore } from '@/stores/auth';
 import type { Profession, WorkerListItem } from '@/types';
 
 const PAGE_SIZE = 12;
+/** Guests can browse this many pros before the login gate stops the list. */
+const GUEST_VISIBLE_LIMIT = 20;
+/** Large screens show four columns, so they get more profiles before the gate. */
+const GUEST_VISIBLE_LIMIT_LARGE = 40;
 
 const CITIES = [
   'Mumbai',
@@ -338,6 +343,25 @@ function WorkersSearchPage() {
 
   const workers = data?.pages.flatMap((page) => page.workers) ?? [];
   const total = data?.pages[0]?.meta?.totalItems ?? workers.length;
+
+  const { isAuthenticated, hydrated } = useAuthStore();
+  const [guestLimit, setGuestLimit] = useState(GUEST_VISIBLE_LIMIT);
+
+  // Large screens show more cards per row, so show more before the gate.
+  useEffect(() => {
+    const media = window.matchMedia('(min-width: 768px)');
+    const sync = () =>
+      setGuestLimit(
+        media.matches ? GUEST_VISIBLE_LIMIT_LARGE : GUEST_VISIBLE_LIMIT,
+      );
+    sync();
+    media.addEventListener('change', sync);
+    return () => media.removeEventListener('change', sync);
+  }, []);
+
+  const guestLocked =
+    hydrated && !isAuthenticated && workers.length >= guestLimit;
+  const visibleWorkers = guestLocked ? workers.slice(0, guestLimit) : workers;
   const ratedWorkers = workers.filter((worker) => worker.averageRating > 0);
   const averageRating = ratedWorkers.length
     ? ratedWorkers.reduce((sum, worker) => sum + worker.averageRating, 0) /
@@ -349,7 +373,7 @@ function WorkersSearchPage() {
   );
   useEffect(() => {
     const target = loadMoreRef.current;
-    if (!target || !hasNextPage || isFetchingNextPage) return;
+    if (!target || !hasNextPage || isFetchingNextPage || guestLocked) return;
 
     const observer = new IntersectionObserver(
       ([entry]) => {
@@ -359,7 +383,7 @@ function WorkersSearchPage() {
     );
     observer.observe(target);
     return () => observer.disconnect();
-  }, [fetchNextPage, hasNextPage, isFetchingNextPage]);
+  }, [fetchNextPage, hasNextPage, isFetchingNextPage, guestLocked]);
   const professionOptions = useMemo(
     () => [
       { value: '', label: 'All services' },
@@ -545,6 +569,11 @@ function WorkersSearchPage() {
                 <span className="text-xs text-muted-foreground sm:text-sm">
                   {isLoading
                     ? 'Finding pros…'
+                    : guestLocked
+                    ? `${Math.min(
+                        visibleWorkers.length,
+                        GUEST_VISIBLE_LIMIT,
+                      )} of ${total} professionals`
                     : `${total} ${
                         total === 1 ? 'professional' : 'professionals'
                       } found`}
@@ -587,7 +616,7 @@ function WorkersSearchPage() {
             ) : isLoading ? (
               <WorkerListSkeleton
                 count={6}
-                gridClassName="grid gap-5 md:grid-cols-2"
+                gridClassName="grid grid-cols-2 gap-3 sm:gap-4 lg:gap-5"
               />
             ) : workers.length === 0 ? (
               <div className="rounded-xl border border-border bg-card p-10 text-center">
@@ -611,48 +640,79 @@ function WorkersSearchPage() {
               </div>
             ) : (
               <>
-                <div className="md:hidden">
+                <div className="lg:hidden">
                   <div className="mb-4 flex items-end justify-between gap-3">
                     <div>
                       <h2 className="text-xl font-semibold tracking-tight">
-                        Trusted around you
+                        Top rated near you
                       </h2>
-                      <p className="mt-1 text-sm text-muted-foreground">
-                        Top-rated pros, ready when you are
-                      </p>
                     </div>
                     <Badge variant="outline" className="shrink-0 rounded-full">
-                      {total} nearby
+                      {total} pros
                     </Badge>
                   </div>
 
-                  {workers[0] && <FeaturedWorkerCard worker={workers[0]} />}
-
-                  {workers.length > 1 && (
-                    <div className="mt-6 flex items-center justify-between">
-                      <h3 className="font-semibold">More trusted pros</h3>
-                      <span className="text-xs text-muted-foreground">
-                        {workers.length - 1} nearby
-                      </span>
-                    </div>
-                  )}
-
-                  <div className="mt-3 flex flex-col gap-3">
-                    {workers.slice(1).map((worker) => (
-                      <DiscoverWorkerRow key={worker.id} worker={worker} />
+                  <div className="grid grid-cols-2 gap-3 sm:gap-4">
+                    {visibleWorkers.map((worker, index) => (
+                      <div
+                        key={worker.id}
+                        aria-disabled={index >= GUEST_VISIBLE_LIMIT}
+                        className={
+                          index >= GUEST_VISIBLE_LIMIT
+                            ? 'pointer-events-none select-none opacity-50'
+                            : ''
+                        }
+                      >
+                        <NearbyWorkerCard worker={worker} />
+                      </div>
                     ))}
                   </div>
                 </div>
 
-                <div className="hidden gap-5 md:grid md:grid-cols-2">
-                  {workers.map((worker) => (
-                    <WorkerCard key={worker.id} worker={worker} />
+                <div className="hidden gap-5 lg:grid lg:grid-cols-2">
+                  {visibleWorkers.map((worker, index) => (
+                    <div
+                      key={worker.id}
+                      aria-disabled={index >= GUEST_VISIBLE_LIMIT}
+                      className={
+                        index >= GUEST_VISIBLE_LIMIT
+                          ? 'pointer-events-none select-none opacity-50'
+                          : ''
+                      }
+                    >
+                      <WorkerCard worker={worker} />
+                    </div>
                   ))}
                 </div>
               </>
             )}
 
-            {hasNextPage && (
+            {guestLocked ? (
+              <div className="mt-8 rounded-2xl border border-border bg-card p-6 text-center shadow-sm">
+                <span className="mx-auto flex size-11 items-center justify-center rounded-full bg-primary/10">
+                  <Lock className="size-5 text-primary" />
+                </span>
+                <h3 className="mt-3 text-base font-semibold">
+                  Log in to see all pros
+                </h3>
+                <p className="mx-auto mt-1 max-w-sm text-sm text-muted-foreground">
+                  You have seen {visibleWorkers.length} of {total} pros near
+                  you. Log in to keep browsing.
+                </p>
+                <Link
+                  href="/auth?return=/workers"
+                  className="mx-auto mt-4 block w-full max-w-sm"
+                >
+                  <Button className="h-11 w-full rounded-xl">Log in</Button>
+                </Link>
+                <Link
+                  href="/auth?mode=signup&return=/workers"
+                  className="mt-3 inline-block text-sm font-medium text-primary hover:underline"
+                >
+                  New here? Create an account
+                </Link>
+              </div>
+            ) : hasNextPage ? (
               <div
                 ref={loadMoreRef}
                 className="mt-6 flex min-h-10 items-center justify-center"
@@ -671,7 +731,7 @@ function WorkersSearchPage() {
                   </Button>
                 )}
               </div>
-            )}
+            ) : null}
           </section>
 
           <aside className="hidden flex-col gap-5 xl:flex xl:col-span-3">

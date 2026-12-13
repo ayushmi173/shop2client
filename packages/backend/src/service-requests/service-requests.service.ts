@@ -3275,6 +3275,10 @@ export class ServiceRequestsService {
       estimatedPrice: request.estimatedPrice
         ? parseFloat(request.estimatedPrice)
         : undefined,
+      finalPrice:
+        request.finalPrice != null
+          ? parseFloat(request.finalPrice)
+          : undefined,
       priceConfirmedAt: request.priceConfirmedAt,
       paymentStatus: request.paymentStatus,
       paymentMethod: request.paymentMethod,
@@ -3302,6 +3306,14 @@ export class ServiceRequestsService {
       arrivalNotifiedAt: request.arrivalNotifiedAt,
       trackingSharedWith: request.trackingSharedWith ?? [],
       sitePhotos: request.sitePhotos ?? [],
+      // Completion evidence is visible only to the customer and the worker
+      // assigned to this booking. Other workers browsing a lead never receive
+      // private job photos.
+      completionPhotos:
+        Boolean(viewerUserId) &&
+        (isCustomer || request.workerId === viewerUserId)
+          ? (request.completionPhotos ?? [])
+          : [],
       labourCharges:
         request.labourCharges != null
           ? parseFloat(request.labourCharges)

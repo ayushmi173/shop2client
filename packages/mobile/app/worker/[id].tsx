@@ -299,7 +299,7 @@ export default function WorkerDetailScreen() {
         {/* Trust chips */}
         <View style={styles.chipsRow}>
           {rating >= 4.5 && <Badge label="Top rated" variant="neutral" />}
-          {verified && <VerifiedBadge size={16} />}
+          {/* {verified && <VerifiedBadge size={16} />} */}
           {worker.completedJobs >= 10 && (
             <Badge label="On time" variant="neutral" />
           )}
