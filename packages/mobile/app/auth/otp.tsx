@@ -28,12 +28,17 @@ import {
 export default function OTPScreen() {
   const params = useLocalSearchParams<{
     phone?: string;
+    dial?: string;
     name?: string;
     email?: string;
     devOtp?: string;
     reqId?: string;
     otpLength?: string;
   }>();
+  // Country dial code selected on the login/signup screen (defaults to India
+  // for older links such as forgot-password, which don't pass one).
+  const dial = params.dial?.startsWith('+') ? params.dial : '+91';
+  const phoneDigits = params.phone?.replace(/\D/g, '') ?? '';
   const parsedLen = Number(params.otpLength);
   const otpLength =
     Number.isFinite(parsedLen) && parsedLen >= 4 && parsedLen <= 8
@@ -107,7 +112,7 @@ export default function OTPScreen() {
     setError('');
     setIsLoading(true);
     try {
-      const phone = params.phone ? `+91${params.phone.replace(/\D/g, '')}` : '';
+      const phone = phoneDigits ? `${dial}${phoneDigits}` : '';
       let result: { success: boolean; message?: string };
 
       if (params.reqId) {
@@ -177,7 +182,7 @@ export default function OTPScreen() {
           setError(retryRes.message || 'Could not resend OTP.');
         }
       } else {
-        const phone = params.phone ? `+91${params.phone.replace(/\D/g, '')}` : '';
+        const phone = phoneDigits ? `${dial}${phoneDigits}` : '';
         const result = await sendOTP(phone);
         if (result.success) {
           setDevOtp(result.devOtp ?? '');
@@ -199,9 +204,9 @@ export default function OTPScreen() {
     inputRefs.current[otpLength - 1]?.focus();
   };
 
-  const maskedPhone = params.phone
-    ? `+91 ${params.phone.slice(0, 2)}****${params.phone.slice(-2)}`
-    : '+91 ********';
+  const maskedPhone = phoneDigits
+    ? `${dial} ${phoneDigits.slice(0, 2)}****${phoneDigits.slice(-2)}`
+    : `${dial} ********`;
 
   return (
     <SafeAreaView style={styles.container}>

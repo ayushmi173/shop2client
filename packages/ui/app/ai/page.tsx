@@ -6,6 +6,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Camera,
+  Lightbulb,
   Loader2,
   Mic,
   Pause,
@@ -19,6 +20,8 @@ import {
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { compressImageFile } from '@/lib/image-compress';
+import { useLanguageStore } from '@/stores/language';
+import { AiLanguageToggle } from '@/components/ai/ai-language-toggle';
 import {
   Button,
   Card,
@@ -49,6 +52,14 @@ interface IntakeResult {
     urgency: 'NORMAL' | 'URGENT' | 'EMERGENCY';
     checklist: string[];
   } | null;
+  troubleshooting?: {
+    id: string;
+    professionSlug: string;
+    caution: string | null;
+    steps: Array<{ title: string; detail: string }>;
+    followUp: string;
+  } | null;
+  troubleshootingNote?: string | null;
   safetyMessage: string | null;
   provider: 'rules' | 'ollama';
   usedFallback: boolean;
@@ -77,6 +88,8 @@ const EXAMPLES = [
 ];
 
 export default function AiIntakePage() {
+  const language = useLanguageStore((state) => state.language);
+  const isHindi = language === 'hi';
   const [text, setText] = useState('');
   const [result, setResult] = useState<IntakeResult | null>(null);
   const [loading, setLoading] = useState(false);
@@ -204,7 +217,7 @@ export default function AiIntakePage() {
         ...(text.trim() ? { text: text.trim() } : {}),
         ...(photo ? { photo } : {}),
         ...(audio ? { audio: audio.base64, audioMime: audio.mime } : {}),
-        language: 'auto',
+        language,
       });
       if (!response.data) throw new Error('No suggestion was returned.');
       setResult(response.data);
@@ -235,12 +248,16 @@ export default function AiIntakePage() {
         MistriPe AI
       </p>
       <h1 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">
-        What needs fixing?
+        {isHindi ? 'क्या ठीक करवाना है?' : 'What needs fixing?'}
       </h1>
       <p className="mt-3 max-w-xl text-sm leading-6 text-muted-foreground sm:text-base">
-        Describe the problem in your own words. Hindi, Hinglish, and English are
-        welcome.
+        {isHindi
+          ? 'अपने शब्दों में समस्या बताइए। हिंदी, Hinglish और English सभी चलेंगे — जवाब आपकी चुनी भाषा में मिलेगा।'
+          : 'Describe the problem in your own words. Hindi, Hinglish, and English are welcome.'}
       </p>
+
+      {/* Pick the reply language before asking anything */}
+      <AiLanguageToggle className="mt-5" />
 
       <form onSubmit={interpret} className="mt-7">
         <label htmlFor="problem-description" className="sr-only">
@@ -252,7 +269,11 @@ export default function AiIntakePage() {
           onChange={(event) => setText(event.target.value.slice(0, 600))}
           maxLength={600}
           rows={5}
-          placeholder="For example: bathroom ka tap leak ho raha hai…"
+          placeholder={
+            isHindi
+              ? 'उदाहरण: बाथरूम का नल लीक हो रहा है…'
+              : 'For example: bathroom ka tap leak ho raha hai…'
+          }
           className="w-full resize-y rounded-2xl border border-border bg-card p-4 text-base leading-6 outline-none transition focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
         />
         <div className="mt-1 text-right text-xs text-muted-foreground">
@@ -366,7 +387,9 @@ export default function AiIntakePage() {
                   </div>
                   <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
                     {isPlaying || playTime > 0
-                      ? `${formatDuration(playTime)} / ${formatDuration(audio.duration)}`
+                      ? `${formatDuration(playTime)} / ${formatDuration(
+                          audio.duration,
+                        )}`
                       : formatDuration(audio.duration)}
                   </span>
                 </div>
@@ -545,6 +568,54 @@ export default function AiIntakePage() {
                   Median ₹{result.priceBand.median} · {result.priceBand.basis}
                 </p>
               </div>
+            )}
+            {result.troubleshooting && (
+              <section
+                aria-labelledby="troubleshooting-heading"
+                className="rounded-xl border border-emerald-200/70 bg-emerald-50/50 p-4"
+              >
+                <div className="flex items-center gap-2 text-sm font-semibold text-emerald-900">
+                  <Lightbulb className="size-4 shrink-0" />
+                  <h2 id="troubleshooting-heading">
+                    Try these safe steps first
+                  </h2>
+                </div>
+                <p className="mt-1 text-xs leading-5 text-emerald-900/75">
+                  General AI suggestions, not a diagnosis. Stop if anything
+                  feels unsafe.
+                </p>
+                {result.troubleshooting.caution && (
+                  <p className="mt-3 flex gap-2 rounded-lg bg-amber-50 p-3 text-xs leading-5 text-amber-900">
+                    <ShieldAlert className="mt-0.5 size-4 shrink-0" />
+                    {result.troubleshooting.caution}
+                  </p>
+                )}
+                <ol className="mt-4 space-y-3">
+                  {result.troubleshooting.steps.map((step, index) => (
+                    <li key={step.title} className="flex gap-3">
+                      <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-emerald-600/10 text-xs font-semibold text-emerald-800">
+                        {index + 1}
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-sm font-medium text-foreground">
+                          {step.title}
+                        </span>
+                        <span className="mt-0.5 block text-xs leading-5 text-muted-foreground">
+                          {step.detail}
+                        </span>
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+                <p className="mt-4 rounded-lg bg-emerald-600/10 p-3 text-xs font-medium leading-5 text-emerald-900">
+                  {result.troubleshooting.followUp}
+                </p>
+              </section>
+            )}
+            {!result.troubleshooting && result.troubleshootingNote && (
+              <p className="rounded-xl border border-border bg-muted/40 p-4 text-xs leading-5 text-muted-foreground">
+                {result.troubleshootingNote}
+              </p>
             )}
             {result.questions.map((question) => (
               <p key={question} className="text-sm text-muted-foreground">

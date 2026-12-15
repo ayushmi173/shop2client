@@ -27,6 +27,7 @@ export class NotificationPreferenceService {
       data: {
         userId,
         sms: true,
+        voiceCalls: true,
         whatsapp: true,
         push: true,
         inApp: true,
@@ -40,6 +41,7 @@ export class NotificationPreferenceService {
     userId: string,
     dto: {
       sms?: boolean;
+      voiceCalls?: boolean;
       whatsapp?: boolean;
       push?: boolean;
       inApp?: boolean;
@@ -61,6 +63,7 @@ export class NotificationPreferenceService {
       create: {
         userId,
         sms: dto.sms ?? true,
+        voiceCalls: dto.voiceCalls ?? true,
         whatsapp: dto.whatsapp ?? true,
         push: dto.push ?? true,
         inApp: dto.inApp ?? true,

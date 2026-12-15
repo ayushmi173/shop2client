@@ -6,14 +6,16 @@ import {
   SendBookingUpdateData,
   SendOTPData,
   SendPushData,
+  BookingEscalationData,
 } from './notification.queue';
 import { NotificationChannelService } from '../notifications';
 import { NotificationPreferenceService } from '../notification-preferences/notification-preferences.service';
 import { ConfigService } from '@nestjs/config';
+import { PrismaService } from '../prisma';
+import { NotificationsService } from '../notifications/notifications.service';
+import { NotificationType, ServiceRequestStatus } from '@prisma/client';
 import { createLogger } from '../common/logger/app-logger';
-import {
-  runWithBackgroundContext,
-} from '../common/context/request-context';
+import { runWithBackgroundContext } from '../common/context/request-context';
 import { maskPhoneNumber } from '../common/logger/log-redact';
 
 @Processor('notification-queue')
@@ -24,6 +26,8 @@ export class NotificationProcessor extends WorkerHost {
     private readonly notificationChannel: NotificationChannelService,
     private readonly preferences: NotificationPreferenceService,
     private readonly config: ConfigService,
+    private readonly prisma: PrismaService,
+    private readonly notifications: NotificationsService,
   ) {
     super();
   }
@@ -130,6 +134,14 @@ export class NotificationProcessor extends WorkerHost {
         return this.handleSendOTPWhatsApp(job as Job<SendOTPData>);
       case NotificationJobType.SEND_PUSH_NOTIFICATION:
         return this.handleSendPush(job as Job<SendPushData>);
+      case NotificationJobType.ESCALATE_BOOKING_BY_CALL:
+        return this.handleBookingCallEscalation(
+          job as Job<BookingEscalationData>,
+        );
+      case NotificationJobType.EXPIRE_UNANSWERED_BOOKING:
+        return this.handleUnansweredBookingExpiry(
+          job as Job<BookingEscalationData>,
+        );
       default:
         this.logger.warn('Unknown notification job type', {
           event: 'job.unknown',
@@ -169,12 +181,23 @@ export class NotificationProcessor extends WorkerHost {
       this.preferences.getOrCreate(userId),
     ]);
 
-    // Send WhatsApp to worker about new booking request
+    // Notify the worker that this is a request awaiting their response.
     if (workerPhone && workerPrefs.whatsapp) {
       await this.notificationChannel.sendWhatsApp({
         phone: workerPhone,
-        templateName: 'booking_confirmed',
+        templateName: this.config.get(
+          'WHATSAPP_TEMPLATE_BOOKING_REQUEST',
+          'booking_confirmed',
+        ),
         params: [workerName, requestTitle, requestNumber],
+        type: 'BOOKING',
+      });
+    }
+
+    if (workerPhone && workerPrefs.sms) {
+      await this.notificationChannel.sendSms({
+        phone: workerPhone,
+        message: `[MistriPe] New service request ${requestNumber} for "${requestTitle}". Please open the app to accept or decline. It is not confirmed until you accept.`,
         type: 'BOOKING',
       });
     }
@@ -208,6 +231,113 @@ export class NotificationProcessor extends WorkerHost {
     }
 
     return { success: true };
+  }
+
+  private async handleBookingCallEscalation(job: Job<BookingEscalationData>) {
+    const request = await this.prisma.serviceRequest.findFirst({
+      where: {
+        id: job.data.requestId,
+        workerId: job.data.workerId,
+        status: ServiceRequestStatus.PENDING,
+        deletedAt: null,
+      },
+      select: { id: true },
+    });
+    if (!request) return { success: true, skipped: 'request_not_pending' };
+
+    const preference = await this.preferences.getOrCreate(job.data.workerId);
+    if (!preference.voiceCalls) {
+      return { success: true, skipped: 'worker_opted_out' };
+    }
+    if (!job.data.workerPhone) {
+      return { success: true, skipped: 'worker_phone_missing' };
+    }
+
+    return this.notificationChannel.callWorkerForBooking({
+      phone: job.data.workerPhone,
+      workerName: job.data.workerName,
+      requestTitle: job.data.requestTitle,
+      requestNumber: job.data.requestNumber,
+    });
+  }
+
+  private async handleUnansweredBookingExpiry(job: Job<BookingEscalationData>) {
+    const request = await this.prisma.serviceRequest.findFirst({
+      where: {
+        id: job.data.requestId,
+        workerId: job.data.workerId,
+        status: ServiceRequestStatus.PENDING,
+        deletedAt: null,
+      },
+      select: {
+        id: true,
+        userId: true,
+        title: true,
+        requestNumber: true,
+        statusHistory: true,
+        user: { select: { phone: true } },
+      },
+    });
+    if (!request) return { success: true, skipped: 'request_not_pending' };
+
+    const history = Array.isArray(request.statusHistory)
+      ? [...(request.statusHistory as Array<Record<string, unknown>>)]
+      : [];
+    history.push({
+      status: ServiceRequestStatus.REJECTED,
+      timestamp: new Date().toISOString(),
+      note: 'The worker did not respond before the booking response deadline',
+      reason: 'WORKER_RESPONSE_TIMEOUT',
+    });
+    const expired = await this.prisma.serviceRequest.updateMany({
+      where: {
+        id: request.id,
+        workerId: job.data.workerId,
+        status: ServiceRequestStatus.PENDING,
+        deletedAt: null,
+      },
+      data: {
+        status: ServiceRequestStatus.REJECTED,
+        statusHistory: history as any,
+      },
+    });
+    if (expired.count === 0) {
+      return { success: true, skipped: 'request_status_changed' };
+    }
+
+    const message =
+      `Your request ${request.requestNumber} for "${request.title}" expired ` +
+      'because the professional did not respond in time. It was not confirmed. ' +
+      'Please choose another professional to try again.';
+    await this.notifications.notify({
+      userId: request.userId,
+      type: NotificationType.REQUEST_REJECTED,
+      title: 'Professional did not respond',
+      message,
+      data: {
+        requestId: request.id,
+        reason: 'WORKER_RESPONSE_TIMEOUT',
+      },
+    });
+
+    const userPreference = await this.preferences.getOrCreate(request.userId);
+    if (request.user.phone && userPreference.sms) {
+      await this.notificationChannel.sendSms({
+        phone: request.user.phone,
+        message: `[MistriPe] ${message}`,
+        type: 'BOOKING',
+      });
+    }
+    if (userPreference.push) {
+      await this.notificationChannel.sendPush({
+        userId: request.userId,
+        title: 'Professional did not respond',
+        body: message,
+        data: { requestId: request.id, type: 'BOOKING_UPDATE' },
+      });
+    }
+
+    return { success: true, expired: true };
   }
 
   // ============================================
@@ -337,5 +467,9 @@ export class NotificationProcessor extends WorkerHost {
 }
 
 function roundDuration(startedAt: bigint): number {
-  return Math.round((Number(process.hrtime.bigint() - startedAt) / 1_000_000) * 100) / 100;
+  return (
+    Math.round(
+      (Number(process.hrtime.bigint() - startedAt) / 1_000_000) * 100,
+    ) / 100
+  );
 }

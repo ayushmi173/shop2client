@@ -82,6 +82,7 @@ interface ServiceRequest {
   requestNumber?: string;
   title?: string;
   status: string;
+  responseTimedOut?: boolean;
   description: string;
   preferredDate?: string;
   preferredTimeSlot?: string;
@@ -157,7 +158,7 @@ const statusConfig: Record<
   IN_PROGRESS: { label: 'In progress', variant: 'secondary', icon: Loader2 },
   COMPLETED: { label: 'Completed', variant: 'success', icon: CheckCircle },
   CANCELLED: { label: 'Cancelled', variant: 'outline', icon: XCircle },
-  REJECTED: { label: 'Rejected', variant: 'destructive', icon: XCircle },
+  REJECTED: { label: 'Not confirmed', variant: 'destructive', icon: XCircle },
 };
 
 export default function RequestsPage() {
@@ -722,7 +723,8 @@ export default function RequestsPage() {
             ? [
                 ...current,
                 ...list.filter(
-                  (item) => !current.some((existing) => existing.id === item.id),
+                  (item) =>
+                    !current.some((existing) => existing.id === item.id),
                 ),
               ]
             : list,
@@ -1085,8 +1087,8 @@ export default function RequestsPage() {
               {requestPagination?.hasNextPage
                 ? 'No matching bookings on this page'
                 : filter === 'completed'
-                  ? 'No completed bookings yet'
-                  : 'No bookings yet'}
+                ? 'No completed bookings yet'
+                : 'No bookings yet'}
             </h2>
             <p className="mt-1 max-w-sm text-sm text-muted-foreground">
               {requestPagination?.hasNextPage
@@ -1106,7 +1108,13 @@ export default function RequestsPage() {
       ) : (
         <div className="mt-6 flex flex-col gap-4">
           {filteredRequests.map((request) => {
-            const status = statusConfig[request.status] || statusConfig.PENDING;
+            const status =
+              request.status === 'PENDING' && request.worker
+                ? {
+                    ...statusConfig.PENDING,
+                    label: 'Awaiting confirmation',
+                  }
+                : statusConfig[request.status] || statusConfig.PENDING;
             const StatusIcon = status.icon;
             const workerName = `${request.worker?.firstName ?? ''} ${
               request.worker?.lastName || ''
@@ -1132,14 +1140,11 @@ export default function RequestsPage() {
                         request.status === 'COMPLETED' && request.completedAt
                           ? request.completedAt
                           : request.createdAt,
-                      ).toLocaleDateString(
-                        undefined,
-                        {
-                          day: 'numeric',
-                          month: 'short',
-                          year: 'numeric',
-                        },
-                      )}
+                      ).toLocaleDateString(undefined, {
+                        day: 'numeric',
+                        month: 'short',
+                        year: 'numeric',
+                      })}
                     </span>
                     {request.paymentStatus === 'PAID' ? (
                       <Badge variant="success">Paid online</Badge>
@@ -1152,6 +1157,41 @@ export default function RequestsPage() {
                       </span>
                     )}
                   </div>
+                  {request.status === 'PENDING' && request.worker && (
+                    <p className="rounded-xl border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-sm text-amber-900 dark:text-amber-200">
+                      Waiting for this professional to accept. Your visit is not
+                      confirmed until they do.
+                    </p>
+                  )}
+                  {request.status === 'ACCEPTED' && (
+                    <p className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 px-3 py-2 text-sm text-emerald-900 dark:text-emerald-200">
+                      The professional accepted your request. Watch for their
+                      travel updates here; acceptance alone does not confirm
+                      arrival.
+                    </p>
+                  )}
+                  {request.status === 'REJECTED' && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
+                      <span>
+                        {request.responseTimedOut
+                          ? 'The professional did not respond in time. This visit was not confirmed; please choose another professional.'
+                          : 'The professional declined this request. This visit was not confirmed; please choose another professional.'}
+                      </span>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                          router.push(
+                            `/workers?profession=${encodeURIComponent(
+                              request.profession.slug,
+                            )}`,
+                          )
+                        }
+                      >
+                        Find another professional
+                      </Button>
+                    </div>
+                  )}
 
                   <div className="flex items-start gap-3">
                     <div className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-primary/15 to-primary/5 text-sm font-semibold text-primary ring-1 ring-primary/10">
@@ -1736,9 +1776,7 @@ export default function RequestsPage() {
           <Button
             variant="outline"
             disabled={isLoadingMore}
-            onClick={() =>
-              void fetchRequests(requestPagination.page + 1, true)
-            }
+            onClick={() => void fetchRequests(requestPagination.page + 1, true)}
           >
             {isLoadingMore ? (
               <>

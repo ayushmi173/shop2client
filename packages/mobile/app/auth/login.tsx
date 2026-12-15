@@ -19,6 +19,13 @@ import { isMsg91Enabled, sendMsg91Otp } from '../../src/lib/msg91';
 import { useAuthStore } from '../../src/stores/auth';
 import { useTranslation } from '../../src/hooks/useTranslation';
 import { BrandMark } from '../../src/components/layout/BrandMark';
+import {
+  CountryPicker,
+  DEFAULT_COUNTRY,
+  formatE164,
+  isValidPhoneDigits,
+  type Country,
+} from '../../src/components/CountryPicker';
 import { colors } from '../../src/theme/colors';
 import {
   spacing,
@@ -29,6 +36,7 @@ import {
 
 export default function LoginScreen() {
   const [phone, setPhone] = useState('');
+  const [country, setCountry] = useState<Country>(DEFAULT_COUNTRY);
   const [isFocused, setIsFocused] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const { t, language, setLanguage } = useTranslation();
@@ -41,20 +49,22 @@ export default function LoginScreen() {
 
   const handleContinue = async () => {
     const digits = phone.replace(/\D/g, '');
-    if (digits.length !== 10) {
+    if (!isValidPhoneDigits(country, digits)) {
       Alert.alert(t('common.error'), t('auth.enterMobile'));
       return;
     }
 
+    const e164 = formatE164(country, digits);
     setIsLoading(true);
     try {
       if (isMsg91Enabled()) {
-        const msg91 = await sendMsg91Otp(`91${digits}`);
+        const msg91 = await sendMsg91Otp(e164.replace(/^\+/, ''));
         if (msg91.success && msg91.reqId) {
           router.push({
             pathname: '/auth/otp',
             params: {
               phone: digits,
+              dial: country.dial,
               reqId: msg91.reqId,
               otpLength: String(msg91.otpLength ?? 4),
             },
@@ -63,12 +73,13 @@ export default function LoginScreen() {
           Alert.alert(t('common.error'), msg91.message ?? t('common.tryAgain'));
         }
       } else {
-        const result = await sendOTP(`+91${digits}`);
+        const result = await sendOTP(e164);
         if (result.success) {
           router.push({
             pathname: '/auth/otp',
             params: {
               phone: digits,
+              dial: country.dial,
               ...(result.devOtp ? { devOtp: result.devOtp } : {}),
             },
           });
@@ -140,17 +151,17 @@ export default function LoginScreen() {
             <View
               style={[styles.inputGroup, isFocused && styles.inputGroupFocused]}
             >
-              <Text style={styles.prefix}>+91</Text>
+              <CountryPicker value={country} onChange={setCountry} />
               <TextInput
                 style={styles.textInput}
                 placeholder={t('auth.placeholderPhone')}
                 placeholderTextColor={colors.secondary[400]}
                 value={phone}
-                onChangeText={setPhone}
+                onChangeText={(value) => setPhone(value.replace(/\D/g, ''))}
                 onFocus={() => setIsFocused(true)}
                 onBlur={() => setIsFocused(false)}
                 keyboardType="phone-pad"
-                maxLength={10}
+                maxLength={country.code === 'IN' ? 10 : 15}
                 returnKeyType="done"
                 onSubmitEditing={handleContinue}
               />

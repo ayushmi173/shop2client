@@ -7,6 +7,8 @@
 export interface PlaceSuggestion {
   id: string;
   displayName: string;
+  city?: string;
+  state?: string;
   latitude?: number;
   longitude?: number;
 }
@@ -89,7 +91,18 @@ async function searchWithGoogle(
             .filter(Boolean)
             .join(', ');
         if (!displayName) return null;
-        return { id: prediction.placeId, displayName };
+        const secondaryText =
+          prediction.structuredFormat?.secondaryText?.text ?? '';
+        const locationParts = secondaryText
+          .split(',')
+          .map((part) => part.trim())
+          .filter(Boolean);
+        return {
+          id: prediction.placeId,
+          displayName,
+          city: locationParts[0],
+          state: locationParts[1],
+        };
       })
       .filter((item): item is PlaceSuggestion => item !== null);
   } catch {
@@ -129,6 +142,8 @@ async function searchWithPhoton(
           ? String(props.osmid)
           : `${index}-${props.name ?? query}`,
         displayName: formatPhotonName(props),
+        city: props.city || props.town || props.village || props.district,
+        state: props.state,
         latitude: coords ? coords[1] : undefined,
         longitude: coords ? coords[0] : undefined,
       };
@@ -196,6 +211,7 @@ export async function resolvePlace(
     }
 
     return {
+      ...suggestion,
       id: suggestion.id,
       displayName: data.formattedAddress || suggestion.displayName,
       latitude: data.location.latitude,

@@ -418,6 +418,25 @@ function RequestCard({
       </View>
 
       <Text style={styles.description}>{request.description}</Text>
+      {request.status === 'PENDING' && request.worker && (
+        <Text style={styles.pendingNotice}>
+          Waiting for this professional to accept. Your visit is not confirmed
+          until they do.
+        </Text>
+      )}
+      {request.status === 'ACCEPTED' && (
+        <Text style={styles.acceptedNotice}>
+          The professional accepted your request. Watch for their travel
+          updates here; acceptance alone does not confirm arrival.
+        </Text>
+      )}
+      {request.status === 'REJECTED' && (
+        <Text style={styles.pendingNotice}>
+          {request.responseTimedOut
+            ? 'The professional did not respond in time. This visit was not confirmed; please choose another professional.'
+            : 'The professional declined this request. This visit was not confirmed; please choose another professional.'}
+        </Text>
+      )}
 
       <View style={styles.detailRow}>
         <Ionicons
@@ -517,6 +536,18 @@ function RequestCard({
         )}
 
       <View style={styles.actionsRow}>
+        {request.status === 'REJECTED' && (
+          <Button
+            title="Find another professional"
+            size="sm"
+            onPress={() =>
+              router.push({
+                pathname: '/(tabs)/workers',
+                params: { profession: request.profession.slug },
+              } as never)
+            }
+          />
+        )}
         {request.status === 'PENDING' && !request.worker && (
           <CompareQuotesPanel
             requestId={request.id}
@@ -694,6 +725,25 @@ const styles = StyleSheet.create({
     color: colors.text.secondary,
     fontSize: fontSize.sm,
     lineHeight: 20,
+  },
+  pendingNotice: {
+    marginTop: spacing.sm,
+    padding: spacing.sm,
+    overflow: 'hidden',
+    borderRadius: borderRadius.md,
+    backgroundColor: colors.warning[50] ?? '#fffbeb',
+    color: colors.warning[800] ?? '#92400e',
+    fontSize: fontSize.xs,
+    lineHeight: 18,
+  },
+  acceptedNotice: {
+    marginTop: spacing.sm,
+    padding: spacing.sm,
+    borderRadius: borderRadius.md,
+    backgroundColor: colors.success[50] ?? '#ecfdf5',
+    color: colors.success[800] ?? '#065f46',
+    fontSize: fontSize.xs,
+    lineHeight: 18,
   },
   detailRow: {
     flexDirection: 'row',

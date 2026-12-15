@@ -60,4 +60,18 @@ describe('ServiceRequestsService history serialization', () => {
       (service as any).mapToListItem(request).completionPhotos,
     ).toEqual([]);
   });
+
+  it('marks requests that expired without a worker response', () => {
+    const request = completedRequest();
+    request.statusHistory = [
+      {
+        status: 'REJECTED',
+        reason: 'WORKER_RESPONSE_TIMEOUT',
+      },
+    ];
+
+    const result = (service as any).mapToListItem(request, 'customer-1');
+
+    expect(result.responseTimedOut).toBe(true);
+  });
 });

@@ -918,48 +918,56 @@ export class WorkersService {
       (doc): doc is DocumentInput & { url: string } => Boolean(doc.url),
     );
 
-    if (documents.length > 0) {
-      // Delete existing documents of these types, then recreate
-      const docTypes = documents.map((d) => d.type);
-      await this.prisma.workerDocument.deleteMany({
-        where: {
-          workerId: worker.id,
-          documentType: { in: docTypes as any },
+    // Documents, avatar and verification status describe one submission: if any
+    // write fails the worker must not be left with half-updated documents while
+    // the profile still claims VERIFIED.
+    await this.prisma.$transaction(async (tx) => {
+      if (documents.length > 0) {
+        // Delete existing documents of these types, then recreate
+        const docTypes = documents.map((d) => d.type);
+        await tx.workerDocument.deleteMany({
+          where: {
+            workerId: worker.id,
+            documentType: { in: docTypes as any },
+          },
+        });
+
+        await tx.workerDocument.createMany({
+          data: documents.map((doc) => ({
+            workerId: worker.id,
+            documentType: doc.type as any,
+            documentCategory: doc.category as any,
+            documentUrl: doc.url,
+            aadhaarNumber: doc.aadhaarNumber,
+            panNumber: doc.panNumber,
+            isVerified: false, // Re-submitted documents need re-verification
+            verificationAttempts: 0,
+          })),
+        });
+      }
+
+      // The live selfie doubles as the worker's profile photo.
+      if (selfieImage) {
+        await tx.user.update({
+          where: { id: userId },
+          data: { avatarUrl: selfieImage },
+        });
+      }
+
+      // Reset verification status to PENDING since documents changed
+      await tx.workerProfile.update({
+        where: { id: worker.id },
+        data: {
+          verificationStatus: VerificationStatus.PENDING,
+          verifiedAt: null,
+          verifiedById: null,
         },
       });
+    });
 
-      await this.prisma.workerDocument.createMany({
-        data: documents.map((doc) => ({
-          workerId: worker.id,
-          documentType: doc.type as any,
-          documentCategory: doc.category as any,
-          documentUrl: doc.url,
-          aadhaarNumber: doc.aadhaarNumber,
-          panNumber: doc.panNumber,
-          isVerified: false, // Re-submitted documents need re-verification
-          verificationAttempts: 0,
-        })),
-      });
-    }
-
-    // The live selfie doubles as the worker's profile photo.
     if (selfieImage) {
-      await this.prisma.user.update({
-        where: { id: userId },
-        data: { avatarUrl: selfieImage },
-      });
       await this.redis.del(`user:${userId}`);
     }
-
-    // Reset verification status to PENDING since documents changed
-    await this.prisma.workerProfile.update({
-      where: { id: worker.id },
-      data: {
-        verificationStatus: VerificationStatus.PENDING,
-        verifiedAt: null,
-        verifiedById: null,
-      },
-    });
 
     // Invalidate cache
     await this.invalidateWorkerCache(worker.id, userId);
@@ -987,21 +995,22 @@ export class WorkersService {
       throw new NotFoundException('Worker profile not found');
     }
 
-    // Delete existing slots
-    await this.prisma.availabilitySlot.deleteMany({
-      where: { workerId: worker.id },
-    });
-
-    // Create new slots
-    await this.prisma.availabilitySlot.createMany({
-      data: dto.slots.map((slot) => ({
-        workerId: worker.id,
-        dayOfWeek: slot.dayOfWeek as DayOfWeek,
-        startTime: slot.startTime,
-        endTime: slot.endTime,
-        isActive: slot.isActive,
-      })),
-    });
+    // Replace the schedule atomically: deleting the old slots and inserting the
+    // new ones in one transaction prevents an empty schedule on partial failure.
+    await this.prisma.$transaction([
+      this.prisma.availabilitySlot.deleteMany({
+        where: { workerId: worker.id },
+      }),
+      this.prisma.availabilitySlot.createMany({
+        data: dto.slots.map((slot) => ({
+          workerId: worker.id,
+          dayOfWeek: slot.dayOfWeek as DayOfWeek,
+          startTime: slot.startTime,
+          endTime: slot.endTime,
+          isActive: slot.isActive,
+        })),
+      }),
+    ]);
 
     // Invalidate cache
     await this.invalidateWorkerCache(worker.id, userId);
@@ -1049,24 +1058,27 @@ export class WorkersService {
       throw new BadRequestException('Profession already added');
     }
 
-    // If setting as primary, unset other primaries
-    if (dto.isPrimary) {
-      await this.prisma.workerProfession.updateMany({
-        where: { workerId: worker.id },
-        data: { isPrimary: false },
-      });
-    }
+    // Unsetting the old primary and creating the new link must be one unit so
+    // the worker never loses their primary profession on a failed insert.
+    const result = await this.prisma.$transaction(async (tx) => {
+      if (dto.isPrimary) {
+        await tx.workerProfession.updateMany({
+          where: { workerId: worker.id },
+          data: { isPrimary: false },
+        });
+      }
 
-    const result = await this.prisma.workerProfession.create({
-      data: {
-        workerId: worker.id,
-        professionId: dto.professionId,
-        isPrimary: dto.isPrimary,
-        yearsExperience: dto.yearsExperience,
-      },
-      include: {
-        profession: true,
-      },
+      return tx.workerProfession.create({
+        data: {
+          workerId: worker.id,
+          professionId: dto.professionId,
+          isPrimary: dto.isPrimary,
+          yearsExperience: dto.yearsExperience,
+        },
+        include: {
+          profession: true,
+        },
+      });
     });
 
     // Invalidate cache
@@ -1185,20 +1197,24 @@ export class WorkersService {
    * recomputeRatingAggregates.
    */
   @Trace('Updating the job counters of a worker')
-  async updateWorkerStats(workerId: string) {
+  async updateWorkerStats(workerId: string, incrementCounters = true) {
     const worker = await this.prisma.workerProfile.findUnique({
       where: { id: workerId },
     });
 
     if (!worker) return;
 
-    await this.prisma.workerProfile.update({
-      where: { id: workerId },
-      data: {
-        completedJobs: { increment: 1 },
-        totalJobs: { increment: 1 },
-      },
-    });
+    // Callers that already incremented the counters inside their own booking
+    // transaction pass `false` so completion and counters stay one unit.
+    if (incrementCounters) {
+      await this.prisma.workerProfile.update({
+        where: { id: workerId },
+        data: {
+          completedJobs: { increment: 1 },
+          totalJobs: { increment: 1 },
+        },
+      });
+    }
 
     await this.recomputeRatingAggregates(worker.userId);
     await this.updateTrustScore(workerId);
@@ -1292,22 +1308,25 @@ export class WorkersService {
       tags.push({ tag: 'Verified', score: 5 });
     }
 
-    // Delete old auto tags
-    await this.prisma.workerTag.deleteMany({
-      where: { workerId, isAutomatic: true },
-    });
-
-    // Create new tags
-    if (tags.length > 0) {
-      await this.prisma.workerTag.createMany({
-        data: tags.map((t) => ({
-          workerId,
-          tag: t.tag,
-          score: t.score,
-          isAutomatic: true,
-        })),
-      });
-    }
+    // Swap the auto tags atomically: delete + recreate, or a failure in between
+    // strips the worker's badges until the next refresh.
+    await this.prisma.$transaction([
+      this.prisma.workerTag.deleteMany({
+        where: { workerId, isAutomatic: true },
+      }),
+      ...(tags.length > 0
+        ? [
+            this.prisma.workerTag.createMany({
+              data: tags.map((t) => ({
+                workerId,
+                tag: t.tag,
+                score: t.score,
+                isAutomatic: true,
+              })),
+            }),
+          ]
+        : []),
+    ]);
   }
 
   // ============================================

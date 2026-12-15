@@ -117,6 +117,7 @@ export interface ServiceRequest {
   title: string;
   description?: string;
   status: RequestStatus;
+  responseTimedOut?: boolean;
   urgency: UrgencyLevel;
   profession: {
     id: string;

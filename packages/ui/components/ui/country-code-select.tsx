@@ -252,6 +252,37 @@ export function formatE164(dial: string, localInput: string): string {
   return `${dial}${digits}`;
 }
 
+/**
+ * Renders a real flag image instead of the regional-indicator emoji.
+ * Emoji flags (🇮🇳) render as two letters ("IN"), boxes, or nothing on
+ * Windows browsers and many Android devices, so we load the flag from
+ * flagcdn and only fall back to the emoji if the image fails to load.
+ */
+export function CountryFlag({ code, flag }: { code: string; flag: string }) {
+  const [failed, setFailed] = useState(false);
+
+  if (failed) {
+    return (
+      <span aria-hidden="true" className="shrink-0 text-base leading-none">
+        {flag}
+      </span>
+    );
+  }
+
+  return (
+    <img
+      src={`https://flagcdn.com/w80/${code.toLowerCase()}.png`}
+      alt=""
+      aria-hidden="true"
+      width={22}
+      height={16}
+      loading="lazy"
+      onError={() => setFailed(true)}
+      className="h-4 w-[22px] shrink-0 rounded-[3px] object-cover ring-1 ring-black/10"
+    />
+  );
+}
+
 export function CountryCodeSelect({
   value,
   onChange,
@@ -330,7 +361,7 @@ export function CountryCodeSelect({
         }}
         className="flex h-11 shrink-0 items-center gap-1.5 rounded-md border border-input bg-background px-3 text-sm font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-50"
       >
-        <span>{value.flag}</span>
+        <CountryFlag code={value.code} flag={value.flag} />
         <span>{value.dial}</span>
         <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
       </button>
@@ -375,8 +406,8 @@ export function CountryCodeSelect({
                         'bg-primary/10 font-semibold text-primary',
                     )}
                   >
-                    <span className="flex items-center gap-2 truncate">
-                      <span>{country.flag}</span>
+                    <span className="flex min-w-0 items-center gap-2">
+                      <CountryFlag code={country.code} flag={country.flag} />
                       <span className="truncate">{country.name}</span>
                     </span>
                     <span className="ml-2 shrink-0 text-muted-foreground">

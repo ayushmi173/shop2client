@@ -33,6 +33,17 @@ const PROFESSION_TERMS: Record<string, string[]> = {
     'switch',
     'socket',
     'fan',
+    'fan awaaj',
+    'fan awaz',
+    'fan aawaz',
+    'fan noise',
+    'fan sound',
+    'fan making noise',
+    'fan making sound',
+    'fan se awaaj',
+    'fan se awaz',
+    'awaaj kar',
+    'awaz kar',
     'light',
     'power cut',
     'short circuit',
@@ -43,6 +54,12 @@ const PROFESSION_TERMS: Record<string, string[]> = {
     'तार',
     'स्विच',
     'पंखा',
+    'पंखे की आवाज',
+    'पंखे की आवाज़',
+    'पंखा आवाज',
+    'पंखा आवाज़',
+    'पंखे से आवाज',
+    'पंखे से आवाज़',
     'लाइट',
     'करंट',
     'इलेक्ट्रीशियन',
@@ -239,6 +256,7 @@ const hasTerm = (text: string, term: string) => {
 export function classifyIntake(
   rawText: string,
   professions: Array<{ slug: string; name: string }>,
+  language?: string,
 ): AiIntakeResult {
   const text = normalize(rawText);
   const ranked = professions
@@ -272,7 +290,9 @@ export function classifyIntake(
   const questions =
     professionSlug === null
       ? [
-          'Which service do you think you need, or what part of the home is affected?',
+          language === 'hi'
+            ? 'आपको किस सेवा की आवश्यकता है, या घर का कौन सा हिस्सा प्रभावित है?'
+            : 'Which service do you think you need, or what part of the home is affected?',
         ]
       : [];
 

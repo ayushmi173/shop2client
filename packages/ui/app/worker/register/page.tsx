@@ -31,7 +31,12 @@ import {
 import { Badge } from '@/components/design/ui';
 import { CameraCapture } from '@/components/ui/camera-capture';
 import { AadhaarUpload } from '@/components/ui/aadhaar-upload';
+import { AddressAutocompleteInput } from '@/components/shared/address-autocomplete-input';
 import { api } from '@/lib/api';
+import {
+  CountryFlag,
+  splitPhoneWithCountry,
+} from '@/components/ui/country-code-select';
 import { useAuthStore } from '@/stores/auth';
 import type { AuthResponse } from '@/types';
 
@@ -80,6 +85,7 @@ function WorkerRegisterPageInner() {
   // Onboarding links carry the number and the service, e.g.
   // /worker/register?phone=7860414242&profession=Plumber
   const requestedPhone = searchParams.get('phone')?.trim() ?? '';
+  const requestedPhoneSplit = splitPhoneWithCountry(requestedPhone || null);
   const requestedProfession = searchParams.get('profession')?.trim() ?? '';
   const {
     user,
@@ -398,7 +404,17 @@ function WorkerRegisterPageInner() {
                 </>
               )}
               {requestedPhone && (
-                <> · Mobile: +91 {requestedPhone.replace(/^\+?91/, '')}</>
+                <>
+                  {' · Mobile: '}
+                  <span className="inline-flex items-center gap-1.5 align-middle">
+                    <CountryFlag
+                      code={requestedPhoneSplit.country.code}
+                      flag={requestedPhoneSplit.country.flag}
+                    />
+                    {requestedPhoneSplit.country.dial}{' '}
+                    {requestedPhoneSplit.digits}
+                  </span>
+                </>
               )}
             </div>
           )}
@@ -681,8 +697,35 @@ function WorkerRegisterPageInner() {
 
               <div>
                 <label className="text-sm font-medium">Address *</label>
-                <Input
-                  {...form.register('address')}
+                <AddressAutocompleteInput
+                  aria-label="Street address or area"
+                  value={form.watch('address')}
+                  onChange={(value) =>
+                    form.setValue('address', value, { shouldValidate: true })
+                  }
+                  onSelect={(suggestion) => {
+                    if (
+                      typeof suggestion.latitude === 'number' &&
+                      typeof suggestion.longitude === 'number'
+                    ) {
+                      form.setValue('latitude', suggestion.latitude, {
+                        shouldValidate: true,
+                      });
+                      form.setValue('longitude', suggestion.longitude, {
+                        shouldValidate: true,
+                      });
+                    }
+                    if (suggestion.city) {
+                      form.setValue('city', suggestion.city, {
+                        shouldValidate: true,
+                      });
+                    }
+                    if (suggestion.state) {
+                      form.setValue('state', suggestion.state, {
+                        shouldValidate: true,
+                      });
+                    }
+                  }}
                   placeholder="Street address or area"
                   className="mt-1.5"
                 />

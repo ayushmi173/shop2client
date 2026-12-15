@@ -17,6 +17,7 @@ import { Trace } from '../common/logger/trace.decorator';
 export class NotificationChannelService {
   private readonly logger = createLogger(NotificationChannelService.name);
   private readonly smsProvider: string;
+  private readonly voiceProvider: string;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -24,6 +25,7 @@ export class NotificationChannelService {
     private readonly config: ConfigService,
   ) {
     this.smsProvider = this.config.get('SMS_PROVIDER', 'mock');
+    this.voiceProvider = this.config.get('VOICE_PROVIDER', 'disabled');
 
     if (!this.isMockAllowed()) {
       const missing: string[] = [];
@@ -249,6 +251,114 @@ export class NotificationChannelService {
       return {
         success: false,
         channel: 'SMS',
+        provider: 'twilio',
+        error: error instanceof Error ? error.message : String(error),
+      };
+    }
+  }
+
+  /**
+   * Places a transactional reminder call for a booking that is still waiting
+   * for worker acceptance. The call never accepts a booking on the worker's
+   * behalf; it asks them to open the app and respond there.
+   */
+  async callWorkerForBooking(input: {
+    phone: string;
+    workerName: string;
+    requestTitle: string;
+    requestNumber: string;
+  }): Promise<ChannelSendResult> {
+    if (this.voiceProvider !== 'twilio') {
+      this.logger.info('Booking voice call skipped; provider is disabled', {
+        event: 'notification.voice.skipped',
+        provider: this.voiceProvider,
+      });
+      return {
+        success: false,
+        channel: 'VOICE',
+        provider: this.voiceProvider,
+        error: 'Voice provider is not enabled',
+      };
+    }
+
+    const accountSid = this.config.get('TWILIO_ACCOUNT_SID');
+    const authToken = this.config.get('TWILIO_AUTH_TOKEN');
+    const fromNumber = this.config.get('TWILIO_PHONE_NUMBER');
+    if (!accountSid || !authToken || !fromNumber) {
+      this.logger.warn('Twilio voice call skipped; credentials are missing', {
+        event: 'notification.voice.not_configured',
+      });
+      return {
+        success: false,
+        channel: 'VOICE',
+        provider: 'twilio',
+        error: 'Twilio voice credentials are not configured',
+      };
+    }
+
+    const safeTitle = input.requestTitle.replace(/[<>&"']/g, ' ').slice(0, 100);
+    const workerName = input.workerName.replace(/[<>&"']/g, ' ').slice(0, 60);
+    const twiml =
+      `<Response><Say language="en-IN">Hello ${workerName}. ` +
+      `You have a pending MistriPe service request for ${safeTitle}, ` +
+      `request number ${input.requestNumber}. The customer is waiting for your ` +
+      `response. Please open the MistriPe app to accept or decline. ` +
+      `This call does not confirm the booking. Thank you.</Say></Response>`;
+
+    try {
+      const response = await this.fetchWithLogging(
+        'twilio',
+        `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Calls.json`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            Authorization: `Basic ${Buffer.from(
+              `${accountSid}:${authToken}`,
+            ).toString('base64')}`,
+          },
+          body: new URLSearchParams({
+            From: fromNumber,
+            To: input.phone,
+            Twiml: twiml,
+          }),
+        },
+      );
+      const data = (await response.json()) as {
+        sid?: string;
+        message?: string;
+      };
+      const result: ChannelSendResult = response.ok
+        ? {
+            success: true,
+            channel: 'VOICE',
+            provider: 'twilio',
+            providerMessageId: data.sid,
+          }
+        : {
+            success: false,
+            channel: 'VOICE',
+            provider: 'twilio',
+            error: data.message || 'Twilio voice call failed',
+          };
+      await this.logOutboundMessage({
+        phone: input.phone,
+        channel: 'VOICE',
+        type: 'BOOKING_REMINDER',
+        status: result.success ? 'SENT' : 'FAILED',
+        provider: result.provider,
+        providerMsgId: result.providerMessageId,
+        error: result.error,
+      });
+      return result;
+    } catch (error) {
+      this.logger.error('Twilio booking voice call failed', error, {
+        event: 'notification.voice.failed',
+        phone: maskPhoneNumber(input.phone),
+      });
+      return {
+        success: false,
+        channel: 'VOICE',
         provider: 'twilio',
         error: error instanceof Error ? error.message : String(error),
       };

@@ -21,6 +21,15 @@ import {
   Input,
   Select,
 } from '@/components/design/ui';
+import { useAuthStore } from '@/stores/auth';
+import {
+  CountryCodeSelect,
+  CountryFlag,
+  DEFAULT_COUNTRY,
+  formatE164,
+  splitPhoneWithCountry,
+  type CountryOption,
+} from '@/components/ui/country-code-select';
 
 const benefits = [
   {
@@ -46,7 +55,9 @@ const fallbackServices = [
 
 export default function BecomeAProPage() {
   const router = useRouter();
+  const { user, isAuthenticated, hydrated } = useAuthStore();
   const [mobile, setMobile] = useState('');
+  const [country, setCountry] = useState<CountryOption>(DEFAULT_COUNTRY);
   const [service, setService] = useState('Plumber');
   const [services, setServices] = useState(fallbackServices);
 
@@ -63,13 +74,27 @@ export default function BecomeAProPage() {
       });
   }, []);
 
-  const digits = mobile.replace(/\D/g, '').slice(0, 10);
-  const mobileIsValid = digits.length === 10;
+  // Use the phone on the signed-in account instead of asking again.
+  const accountSplit =
+    hydrated && isAuthenticated
+      ? splitPhoneWithCountry(user?.phone ?? null)
+      : null;
+  const accountPhone = accountSplit?.digits ?? '';
+  const effectiveCountry = accountPhone
+    ? (accountSplit?.country ?? country)
+    : country;
+  const maxDigits = effectiveCountry.code === 'IN' ? 10 : 15;
+  const digits =
+    accountPhone || mobile.replace(/\D/g, '').slice(0, maxDigits);
+  const mobileIsValid =
+    effectiveCountry.code === 'IN'
+      ? digits.length === 10
+      : digits.length >= 7 && digits.length <= 15;
 
   const handleRequest = () => {
     if (!mobileIsValid) return;
     const params = new URLSearchParams();
-    params.set('phone', digits);
+    params.set('phone', formatE164(effectiveCountry.dial, digits));
     if (service) params.set('profession', service);
     router.push(`/worker/register?${params.toString()}`);
   };
@@ -149,25 +174,43 @@ export default function BecomeAProPage() {
             <FieldGroup className="flex flex-col gap-5">
               <Field className="flex flex-col gap-2">
                 <FieldLabel htmlFor="mobile">Mobile number</FieldLabel>
-                <div className="flex h-9 w-full items-center rounded-lg border border-input bg-background shadow-xs focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/30">
-                  <span className="flex h-full items-center border-r border-input px-3 text-sm text-muted-foreground">
-                    +91
-                  </span>
-                  <input
-                    id="mobile"
-                    type="tel"
-                    inputMode="numeric"
-                    value={digits}
-                    onChange={(event) =>
-                      setMobile(
-                        event.target.value.replace(/\D/g, '').slice(0, 10),
-                      )
-                    }
-                    maxLength={10}
-                    placeholder="10-digit mobile number"
-                    className="h-full flex-1 bg-transparent px-3 text-sm outline-none placeholder:text-muted-foreground"
-                  />
-                </div>
+                {accountPhone ? (
+                  <div className="flex h-11 w-full items-center rounded-lg border border-input bg-muted/40">
+                    <span className="flex h-full items-center gap-1.5 border-r border-input px-3 text-sm text-muted-foreground">
+                      <CountryFlag
+                        code={effectiveCountry.code}
+                        flag={effectiveCountry.flag}
+                      />
+                      {effectiveCountry.dial}
+                    </span>
+                    <span className="px-3 text-sm font-medium">
+                      {accountPhone}
+                    </span>
+                  </div>
+                ) : (
+                  <div className="flex w-full items-center gap-2">
+                    <CountryCodeSelect
+                      value={country}
+                      onChange={setCountry}
+                    />
+                    <input
+                      id="mobile"
+                      type="tel"
+                      inputMode="numeric"
+                      value={digits}
+                      onChange={(event) =>
+                        setMobile(
+                          event.target.value
+                            .replace(/\D/g, '')
+                            .slice(0, country.code === 'IN' ? 10 : 15),
+                        )
+                      }
+                      maxLength={country.code === 'IN' ? 10 : 15}
+                      placeholder="10-digit mobile number"
+                      className="h-11 min-w-0 flex-1 rounded-md border border-input bg-background px-3 text-sm shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+                    />
+                  </div>
+                )}
               </Field>
               <Field className="flex flex-col gap-2">
                 <FieldLabel htmlFor="service">Select service</FieldLabel>
@@ -181,8 +224,9 @@ export default function BecomeAProPage() {
               </Field>
             </FieldGroup>
             <FieldDescription>
-              We&apos;ll open the registration form with your number and service
-              already filled in.
+              {accountPhone
+                ? 'We use the mobile number on your account. You can change it later in your profile.'
+                : 'We’ll open the registration form with your number and service already filled in.'}
             </FieldDescription>
             <Button
               type="button"
@@ -193,7 +237,7 @@ export default function BecomeAProPage() {
             </Button>
             {!mobileIsValid && digits.length > 0 && (
               <p className="text-xs text-muted-foreground">
-                Enter all 10 digits of your mobile number.
+                Enter a valid mobile number.
               </p>
             )}
           </CardContent>

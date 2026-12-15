@@ -30,7 +30,7 @@ import {
   PasswordSignupDto,
   PasswordLoginDto,
 } from '../dto';
-import { User, UserRole, VerificationStatus } from '@prisma/client';
+import { Prisma, User, UserRole, VerificationStatus } from '@prisma/client';
 import { v4 as uuidv4 } from 'uuid';
 import { ErrorCodes } from '../../common';
 import {
@@ -525,76 +525,6 @@ export class AuthService {
         { value: dto.avatarUrl, kind: 'avatar' },
       ]);
 
-    // Update user to WORKER role
-    const emailChanged =
-      dto.email !== undefined && dto.email !== currentUser?.email;
-    let user: User;
-    try {
-      user = await this.prisma.user.update({
-        where: { id: userId },
-        data: {
-          firstName: dto.firstName,
-          lastName: dto.lastName,
-          email: dto.email,
-          ...(emailChanged ? { emailVerified: false } : {}),
-          // Use the live selfie captured during registration as the profile photo.
-          ...(selfieImage ?? avatarUrl
-            ? { avatarUrl: selfieImage ?? avatarUrl }
-            : {}),
-          role: UserRole.WORKER,
-        },
-      });
-    } catch (error: any) {
-      if (error?.code === 'P2002') {
-        throw new ConflictException('This email address is already in use');
-      }
-      throw error;
-    }
-
-    // Freshly promoted WORKERs would otherwise keep hitting worker-only routes
-    // with the cached USER role for the rest of the cache TTL.
-    await this.invalidateUserCache(user.id);
-
-    // Create location
-    await this.prisma.location.upsert({
-      where: { userId: user.id },
-      update: {
-        latitude: dto.latitude,
-        longitude: dto.longitude,
-        city: dto.city,
-        state: dto.state,
-        address: dto.address,
-      },
-      create: {
-        userId: user.id,
-        latitude: dto.latitude,
-        longitude: dto.longitude,
-        city: dto.city,
-        state: dto.state,
-        address: dto.address,
-      },
-    });
-
-    // Create (or refresh) the worker profile so retries are idempotent.
-    const workerProfile = await this.prisma.workerProfile.upsert({
-      where: { userId: user.id },
-      update: {
-        bio: dto.bio,
-        experience: dto.experience,
-        serviceRadius: dto.serviceRadius,
-        hourlyRate: dto.hourlyRate,
-        verificationStatus: VerificationStatus.PENDING,
-      },
-      create: {
-        userId: user.id,
-        bio: dto.bio,
-        experience: dto.experience,
-        serviceRadius: dto.serviceRadius,
-        hourlyRate: dto.hourlyRate,
-        verificationStatus: VerificationStatus.PENDING,
-      },
-    });
-
     // Persist verification documents that were uploaded by the client.
     const verification = dto.verification;
     const documents = [
@@ -617,40 +547,115 @@ export class AuthService {
       } => Boolean(doc.url),
     );
 
-    if (documents.length > 0) {
-      const docTypes = documents.map((d) => d.type);
-      await this.prisma.workerDocument.deleteMany({
-        where: {
-          workerId: workerProfile.id,
-          documentType: { in: docTypes as any },
-        },
-      });
+    // The role switch, location, worker profile, documents and professions form
+    // one registration: a failure halfway must not leave a WORKER account with a
+    // stale USER-era profile or partial documents.
+    const emailChanged =
+      dto.email !== undefined && dto.email !== currentUser?.email;
+    let user: User;
+    try {
+      user = await this.prisma.$transaction(async (tx) => {
+        const updatedUser = await tx.user.update({
+          where: { id: userId },
+          data: {
+            firstName: dto.firstName,
+            lastName: dto.lastName,
+            email: dto.email,
+            ...(emailChanged ? { emailVerified: false } : {}),
+            // Use the live selfie captured during registration as the profile photo.
+            ...(selfieImage ?? avatarUrl
+              ? { avatarUrl: selfieImage ?? avatarUrl }
+              : {}),
+            role: UserRole.WORKER,
+          },
+        });
 
-      await this.prisma.workerDocument.createMany({
-        data: documents.map((doc) => ({
-          workerId: workerProfile.id,
-          documentType: doc.type as any,
-          documentCategory: doc.category as any,
-          documentUrl: doc.url,
-          aadhaarNumber: doc.aadhaarNumber,
-        })),
+        await tx.location.upsert({
+          where: { userId: updatedUser.id },
+          update: {
+            latitude: dto.latitude,
+            longitude: dto.longitude,
+            city: dto.city,
+            state: dto.state,
+            address: dto.address,
+          },
+          create: {
+            userId: updatedUser.id,
+            latitude: dto.latitude,
+            longitude: dto.longitude,
+            city: dto.city,
+            state: dto.state,
+            address: dto.address,
+          },
+        });
+
+        // Create (or refresh) the worker profile so retries are idempotent.
+        const workerProfile = await tx.workerProfile.upsert({
+          where: { userId: updatedUser.id },
+          update: {
+            bio: dto.bio,
+            experience: dto.experience,
+            serviceRadius: dto.serviceRadius,
+            hourlyRate: dto.hourlyRate,
+            verificationStatus: VerificationStatus.PENDING,
+          },
+          create: {
+            userId: updatedUser.id,
+            bio: dto.bio,
+            experience: dto.experience,
+            serviceRadius: dto.serviceRadius,
+            hourlyRate: dto.hourlyRate,
+            verificationStatus: VerificationStatus.PENDING,
+          },
+        });
+
+        if (documents.length > 0) {
+          const docTypes = documents.map((d) => d.type);
+          await tx.workerDocument.deleteMany({
+            where: {
+              workerId: workerProfile.id,
+              documentType: { in: docTypes as any },
+            },
+          });
+
+          await tx.workerDocument.createMany({
+            data: documents.map((doc) => ({
+              workerId: workerProfile.id,
+              documentType: doc.type as any,
+              documentCategory: doc.category as any,
+              documentUrl: doc.url,
+              aadhaarNumber: doc.aadhaarNumber,
+            })),
+          });
+        }
+
+        // Link professions (replace any previous selection on retry).
+        await tx.workerProfession.deleteMany({
+          where: { workerId: workerProfile.id },
+        });
+
+        await tx.workerProfession.createMany({
+          data: dto.professionIds.map((professionId, index) => ({
+            workerId: workerProfile.id,
+            professionId,
+            isPrimary: index === 0,
+          })),
+        });
+
+        return updatedUser;
       });
+    } catch (error: any) {
+      if (error?.code === 'P2002') {
+        throw new ConflictException('This email address is already in use');
+      }
+      throw error;
     }
 
-    // Link professions (replace any previous selection on retry).
-    await this.prisma.workerProfession.deleteMany({
-      where: { workerId: workerProfile.id },
-    });
+    // Freshly promoted WORKERs would otherwise keep hitting worker-only routes
+    // with the cached USER role for the rest of the cache TTL.
+    await this.invalidateUserCache(user.id);
 
-    await this.prisma.workerProfession.createMany({
-      data: dto.professionIds.map((professionId, index) => ({
-        workerId: workerProfile.id,
-        professionId,
-        isPrimary: index === 0,
-      })),
-    });
-
-    // Add worker to geo index in Redis
+    // Add worker to geo index in Redis only after the registration committed.
     await this.redis.geoAdd(
       'workers:geo',
       dto.longitude,
@@ -701,29 +706,35 @@ export class AuthService {
         });
       }
 
-      const user = await this.prisma.user.update({
-        where: { id: account.userId },
-        data: {
-          lastLoginAt: new Date(),
-          // Only fill gaps; never overwrite details the user has edited. An
-          // unverified provider email is kept on the OAuth link only.
-          email:
-            account.user.email ??
-            (profile.emailVerified ? profile.email : undefined),
-          emailVerified:
-            account.user.emailVerified ||
-            Boolean(profile.email && profile.emailVerified),
-          avatarUrl: account.user.avatarUrl ?? profile.avatarUrl,
-        },
-      });
+      // Refresh the user and the provider link together: a partial update would
+      // leave the account and its OAuth identity out of sync.
+      const user = await this.prisma.$transaction(async (tx) => {
+        const updatedUser = await tx.user.update({
+          where: { id: account.userId },
+          data: {
+            lastLoginAt: new Date(),
+            // Only fill gaps; never overwrite details the user has edited. An
+            // unverified provider email is kept on the OAuth link only.
+            email:
+              account.user.email ??
+              (profile.emailVerified ? profile.email : undefined),
+            emailVerified:
+              account.user.emailVerified ||
+              Boolean(profile.email && profile.emailVerified),
+            avatarUrl: account.user.avatarUrl ?? profile.avatarUrl,
+          },
+        });
 
-      await this.prisma.oAuthAccount.update({
-        where: { id: account.id },
-        data: {
-          email: profile.email ?? account.email,
-          displayName: profile.displayName ?? account.displayName,
-          avatarUrl: profile.avatarUrl ?? account.avatarUrl,
-        },
+        await tx.oAuthAccount.update({
+          where: { id: account.id },
+          data: {
+            email: profile.email ?? account.email,
+            displayName: profile.displayName ?? account.displayName,
+            avatarUrl: profile.avatarUrl ?? account.avatarUrl,
+          },
+        });
+
+        return updatedUser;
       });
 
       await this.invalidateUserCache(user.id);
@@ -748,24 +759,30 @@ export class AuthService {
           });
         }
 
-        const user = await this.prisma.user.update({
-          where: { id: existing.id },
-          data: {
-            lastLoginAt: new Date(),
-            emailVerified: true,
-            avatarUrl: existing.avatarUrl ?? profile.avatarUrl,
-          },
-        });
+        // Link the provider and update the user in one transaction so we never
+        // end up with an OAuth link pointing at a user whose flags were not set.
+        const user = await this.prisma.$transaction(async (tx) => {
+          const updatedUser = await tx.user.update({
+            where: { id: existing.id },
+            data: {
+              lastLoginAt: new Date(),
+              emailVerified: true,
+              avatarUrl: existing.avatarUrl ?? profile.avatarUrl,
+            },
+          });
 
-        await this.prisma.oAuthAccount.create({
-          data: {
-            userId: existing.id,
-            provider: profile.provider,
-            providerAccountId: profile.providerAccountId,
-            email: profile.email,
-            displayName: profile.displayName,
-            avatarUrl: profile.avatarUrl,
-          },
+          await tx.oAuthAccount.create({
+            data: {
+              userId: existing.id,
+              provider: profile.provider,
+              providerAccountId: profile.providerAccountId,
+              email: profile.email,
+              displayName: profile.displayName,
+              avatarUrl: profile.avatarUrl,
+            },
+          });
+
+          return updatedUser;
         });
 
         await this.invalidateUserCache(user.id);
@@ -900,18 +917,20 @@ export class AuthService {
       throw new UnauthorizedException('This account is no longer active');
     }
 
-    // Atomically revoke the presented token so concurrent refresh attempts
-    // cannot both rotate and mint duplicate token pairs.
-    const revoked = await this.prisma.refreshToken.updateMany({
-      where: { id: tokenRecord.id, revokedAt: null },
-      data: { revokedAt: new Date() },
-    });
-    if (revoked.count === 0) {
-      throw new UnauthorizedException('Refresh token has already been used');
-    }
+    // Revoke the presented token and store the replacement atomically so a
+    // failure while minting tokens cannot log the user out completely. The
+    // conditional update keeps concurrent refreshes from both rotating.
+    const tokens = await this.prisma.$transaction(async (tx) => {
+      const revoked = await tx.refreshToken.updateMany({
+        where: { id: tokenRecord.id, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+      if (revoked.count === 0) {
+        throw new UnauthorizedException('Refresh token has already been used');
+      }
 
-    // Generate new tokens
-    const tokens = await this.generateTokens(tokenRecord.user);
+      return this.generateTokens(tokenRecord.user, tx);
+    });
     this.logger.debug(`Refresh token rotated for user ${tokenRecord.userId}`);
     return tokens;
   }
@@ -1011,7 +1030,10 @@ export class AuthService {
   /**
    * Generate access and refresh tokens
    */
-  private async generateTokens(user: User): Promise<AuthTokens> {
+  private async generateTokens(
+    user: User,
+    client: Prisma.TransactionClient | PrismaService = this.prisma,
+  ): Promise<AuthTokens> {
     const payload = {
       sub: user.id,
       ...(user.phone ? { phone: user.phone } : {}),
@@ -1025,8 +1047,8 @@ export class AuthService {
     const refreshToken = uuidv4();
     const refreshExpiresAt = this.parseExpiry(this.refreshTokenExpiry);
 
-    // Store refresh token
-    await this.prisma.refreshToken.create({
+    // Store refresh token (inside the caller's transaction when provided).
+    await client.refreshToken.create({
       data: {
         token: refreshToken,
         userId: user.id,
@@ -1136,27 +1158,32 @@ export class AuthService {
     });
     const shouldBeDefault = Boolean(body.isDefault) || existingCount === 0;
 
-    if (shouldBeDefault) {
-      await this.prisma.savedAddress.updateMany({
-        where: { userId, isDefault: true },
-        data: { isDefault: false },
+    // Clearing the previous default and inserting the new address must be one
+    // unit, otherwise the user can be left with no default address at all.
+    return this.prisma.$transaction(async (tx) => {
+      if (shouldBeDefault) {
+        await tx.savedAddress.updateMany({
+          where: { userId, isDefault: true },
+          data: { isDefault: false },
+        });
+      }
+      return tx.savedAddress.create({
+        data: {
+          userId,
+          label,
+          address,
+          latitude:
+            typeof body.latitude === 'number' && Number.isFinite(body.latitude)
+              ? body.latitude
+              : null,
+          longitude:
+            typeof body.longitude === 'number' &&
+            Number.isFinite(body.longitude)
+              ? body.longitude
+              : null,
+          isDefault: shouldBeDefault,
+        },
       });
-    }
-    return this.prisma.savedAddress.create({
-      data: {
-        userId,
-        label,
-        address,
-        latitude:
-          typeof body.latitude === 'number' && Number.isFinite(body.latitude)
-            ? body.latitude
-            : null,
-        longitude:
-          typeof body.longitude === 'number' && Number.isFinite(body.longitude)
-            ? body.longitude
-            : null,
-        isDefault: shouldBeDefault,
-      },
     });
   }
 
@@ -1187,18 +1214,22 @@ export class AuthService {
     if (!existing) {
       throw new NotFoundException('Saved address not found');
     }
-    await this.prisma.savedAddress.delete({ where: { id: addressId } });
-    if (existing.isDefault) {
-      const next = await this.prisma.savedAddress.findFirst({
-        where: { userId },
-        orderBy: { createdAt: 'desc' },
-      });
-      if (next) {
-        await this.prisma.savedAddress.update({
-          where: { id: next.id },
-          data: { isDefault: true },
+    // Deleting a default address and promoting the next one must be atomic so a
+    // failed promotion does not leave the user without any default.
+    await this.prisma.$transaction(async (tx) => {
+      await tx.savedAddress.delete({ where: { id: addressId } });
+      if (existing.isDefault) {
+        const next = await tx.savedAddress.findFirst({
+          where: { userId },
+          orderBy: { createdAt: 'desc' },
         });
+        if (next) {
+          await tx.savedAddress.update({
+            where: { id: next.id },
+            data: { isDefault: true },
+          });
+        }
       }
-    }
+    });
   }
 }

@@ -917,6 +917,7 @@ model NotificationPreference {
   id              String       @id @default(uuid())
   userId          String       @unique
   sms             Boolean      @default(true)
+  voiceCalls      Boolean      @default(true)
   whatsapp        Boolean      @default(true)
   push            Boolean      @default(true)
   inApp           Boolean      @default(true)

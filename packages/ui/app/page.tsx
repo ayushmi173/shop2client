@@ -222,7 +222,7 @@ export default function HomePage() {
             <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/85">
               Local help, made simple
             </p>
-            <h1 className="max-w-[16ch] text-4xl font-bold leading-[1.08] tracking-tight">
+            <h1 className="max-w-[18ch] text-2xl font-bold leading-tight tracking-tight sm:text-3xl">
               Home problems? Meet your local pro.
             </h1>
             <p className="mt-2 max-w-xs text-sm leading-5 text-white/85">

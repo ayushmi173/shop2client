@@ -575,18 +575,25 @@ export class ReviewsService {
       throw new NotFoundException('Review not found');
     }
 
+    // The helpful row and the counter are one unit: if the counter increment
+    // failed, a retry would be rejected as a duplicate while the count stayed
+    // wrong.
     try {
-      await this.prisma.reviewHelpful.create({ data: { reviewId, userId } });
-    } catch {
-      throw new ConflictException(
-        'You have already marked this review as helpful',
-      );
+      await this.prisma.$transaction(async (tx) => {
+        await tx.reviewHelpful.create({ data: { reviewId, userId } });
+        await tx.review.update({
+          where: { id: reviewId },
+          data: { helpfulCount: { increment: 1 } },
+        });
+      });
+    } catch (error: any) {
+      if (error?.code === 'P2002') {
+        throw new ConflictException(
+          'You have already marked this review as helpful',
+        );
+      }
+      throw error;
     }
-
-    await this.prisma.review.update({
-      where: { id: reviewId },
-      data: { helpfulCount: { increment: 1 } },
-    });
 
     return { success: true };
   }
@@ -604,27 +611,40 @@ export class ReviewsService {
       throw new NotFoundException('Review not found');
     }
 
-    try {
-      await this.prisma.reviewReport.create({
-        data: { reviewId, reporterId: userId, reason },
-      });
-    } catch {
-      throw new ConflictException('You have already reported this review');
-    }
+    // Record the report, recount and (maybe) flag the review in one unit so the
+    // report count can never drift from the stored reports.
+    const { reportCount, shouldFlag } = await this.prisma.$transaction(
+      async (tx) => {
+        try {
+          await tx.reviewReport.create({
+            data: { reviewId, reporterId: userId, reason },
+          });
+        } catch (error: any) {
+          if (error?.code === 'P2002') {
+            throw new ConflictException(
+              'You have already reported this review',
+            );
+          }
+          throw error;
+        }
 
-    const reportCount = await this.prisma.reviewReport.count({
-      where: { reviewId },
-    });
-    const shouldFlag =
-      reportCount >= 2 && review.status === ReviewStatus.APPROVED;
+        const nextReportCount = await tx.reviewReport.count({
+          where: { reviewId },
+        });
+        const flag =
+          nextReportCount >= 2 && review.status === ReviewStatus.APPROVED;
 
-    await this.prisma.review.update({
-      where: { id: reviewId },
-      data: {
-        reportCount,
-        ...(shouldFlag ? { status: ReviewStatus.FLAGGED } : {}),
+        await tx.review.update({
+          where: { id: reviewId },
+          data: {
+            reportCount: nextReportCount,
+            ...(flag ? { status: ReviewStatus.FLAGGED } : {}),
+          },
+        });
+
+        return { reportCount: nextReportCount, shouldFlag: flag };
       },
-    });
+    );
 
     if (shouldFlag) {
       await this.workersService.recomputeRatingAggregates(review.targetId);
@@ -670,27 +690,32 @@ export class ReviewsService {
       throw new BadRequestException('A reason is required to remove a review');
     }
 
-    const updated = await this.prisma.review.update({
-      where: { id: reviewId },
-      data: {
-        status: nextStatus,
-        moderatedById: adminId,
-        moderatedAt: new Date(),
-        moderationNote: dto.note ?? null,
-        ...(nextStatus === ReviewStatus.APPROVED ? { reportCount: 0 } : {}),
-      },
-    });
+    // The moderation decision and its audit trail always go together.
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const moderated = await tx.review.update({
+        where: { id: reviewId },
+        data: {
+          status: nextStatus,
+          moderatedById: adminId,
+          moderatedAt: new Date(),
+          moderationNote: dto.note ?? null,
+          ...(nextStatus === ReviewStatus.APPROVED ? { reportCount: 0 } : {}),
+        },
+      });
 
-    await this.prisma.auditLog.create({
-      data: {
-        userId: review.targetId,
-        performedById: adminId,
-        action: AuditAction.MODERATE,
-        entityType: 'Review',
-        entityId: reviewId,
-        oldValue: { status: review.status },
-        newValue: { status: nextStatus, note: dto.note ?? null },
-      },
+      await tx.auditLog.create({
+        data: {
+          userId: review.targetId,
+          performedById: adminId,
+          action: AuditAction.MODERATE,
+          entityType: 'Review',
+          entityId: reviewId,
+          oldValue: { status: review.status },
+          newValue: { status: nextStatus, note: dto.note ?? null },
+        },
+      });
+
+      return moderated;
     });
 
     await this.workersService.recomputeRatingAggregates(review.targetId);

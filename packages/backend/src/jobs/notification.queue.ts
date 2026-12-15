@@ -13,6 +13,8 @@ export enum NotificationJobType {
   SEND_OTP_SMS = 'send-otp-sms',
   SEND_OTP_WHATSAPP = 'send-otp-whatsapp',
   SEND_PUSH_NOTIFICATION = 'send-push-notification',
+  ESCALATE_BOOKING_BY_CALL = 'escalate-booking-by-call',
+  EXPIRE_UNANSWERED_BOOKING = 'expire-unanswered-booking',
 }
 
 interface CorrelatedJobData {
@@ -56,6 +58,15 @@ export interface SendPushData extends CorrelatedJobData {
   title: string;
   body: string;
   data?: Record<string, string>;
+}
+
+export interface BookingEscalationData extends CorrelatedJobData {
+  requestId: string;
+  workerId: string;
+  workerPhone: string;
+  workerName: string;
+  requestTitle: string;
+  requestNumber: string;
 }
 
 @Injectable()
@@ -143,5 +154,30 @@ export class NotificationQueue implements OnModuleInit, OnModuleDestroy {
 
   async addPush(data: SendPushData) {
     return this.enqueue(NotificationJobType.SEND_PUSH_NOTIFICATION, data);
+  }
+
+  async addBookingEscalation(data: BookingEscalationData) {
+    const reminderDelayMinutes = this.config.get<number>(
+      'BOOKING_CALL_AFTER_MINUTES',
+      10,
+    );
+    const responseDeadlineMinutes = this.config.get<number>(
+      'BOOKING_RESPONSE_DEADLINE_MINUTES',
+      30,
+    );
+
+    await Promise.all([
+      this.enqueue(NotificationJobType.ESCALATE_BOOKING_BY_CALL, data, {
+        delay: Math.max(0, reminderDelayMinutes) * 60 * 1000,
+        jobId: `booking-call-${data.requestId}`,
+        attempts: 1,
+      }),
+      this.enqueue(NotificationJobType.EXPIRE_UNANSWERED_BOOKING, data, {
+        delay:
+          Math.max(reminderDelayMinutes, responseDeadlineMinutes) * 60 * 1000,
+        jobId: `booking-expire-${data.requestId}`,
+        attempts: 3,
+      }),
+    ]);
   }
 }

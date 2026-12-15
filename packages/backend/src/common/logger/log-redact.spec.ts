@@ -17,6 +17,18 @@ describe('log-redact', () => {
     expect(isSensitiveKey('displayName')).toBe(false);
   });
 
+  it('redacts standalone pin but not substrings like stepIndex/mapping', () => {
+    expect(isSensitiveKey('pin')).toBe(true);
+    expect(isSensitiveKey('stepIndex')).toBe(false);
+    expect(isSensitiveKey('mapping')).toBe(false);
+    const value = redactValue({ pin: '1234', stepIndex: 2 }) as Record<
+      string,
+      any
+    >;
+    expect(value.pin).toBe('[REDACTED]');
+    expect(value.stepIndex).toBe(2);
+  });
+
   it('masks known secrets, emails and phone numbers in objects', () => {
     const value = redactValue({
       password: 'hunter2',
