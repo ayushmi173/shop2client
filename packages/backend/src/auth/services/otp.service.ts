@@ -6,7 +6,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { randomInt } from 'crypto';
 import { PrismaService } from '../../prisma';
-import { RedisService } from '../../redis';
+import { RedisKeys, RedisService } from '../../redis';
 import { ErrorCodes } from '../../common';
 import { NotificationChannelService } from '../../notifications';
 import { createLogger } from '../../common/logger/app-logger';
@@ -48,7 +48,7 @@ export class OtpService {
     channel: 'sms' | 'whatsapp' = 'sms',
   ): Promise<{ expiresIn: number; otp?: string }> {
     // Check rate limit
-    const rateLimitKey = `otp:ratelimit:${phone}`;
+    const rateLimitKey = RedisKeys.otpRateLimit(phone);
     const { allowed, resetIn } = await this.redis.checkRateLimit(
       rateLimitKey,
       3, // Max 3 OTP requests per minute

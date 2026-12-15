@@ -8,6 +8,7 @@ import { ConfigService } from '@nestjs/config';
 import { createHmac, timingSafeEqual } from 'crypto';
 import Razorpay from 'razorpay';
 import { PrismaService } from '../prisma';
+import { CacheStore } from '../redis';
 import {
   SubscriptionPlanSchema,
   SubscriptionStatusSchema,
@@ -35,7 +36,11 @@ export class SubscriptionService {
   private readonly logger = createLogger(SubscriptionService.name);
   private _razorpay: Razorpay | null = null;
 
-  constructor(private prisma: PrismaService, private config: ConfigService) {
+  constructor(
+    private prisma: PrismaService,
+    private config: ConfigService,
+    private cacheStore: CacheStore,
+  ) {
     const keyId = this.config.get('RAZORPAY_KEY_ID');
     const keySecret = this.config.get('RAZORPAY_KEY_SECRET');
 
@@ -74,12 +79,14 @@ export class SubscriptionService {
 
   @Trace('Listing the subscription plans')
   async getPlans() {
-    const plans = await this.prisma.subscriptionPlan.findMany({
-      where: { isActive: true },
-      orderBy: { tier: 'asc' },
-    });
+    return this.cacheStore.rememberPlans(3600, async () => {
+      const plans = await this.prisma.subscriptionPlan.findMany({
+        where: { isActive: true },
+        orderBy: { tier: 'asc' },
+      });
 
-    return plans.map((plan) => SubscriptionPlanSchema.parse(plan));
+      return plans.map((plan) => SubscriptionPlanSchema.parse(plan));
+    });
   }
 
   @Trace('Creating the default subscription plans')
@@ -91,6 +98,7 @@ export class SubscriptionService {
         create: plan,
       });
     }
+    await this.cacheStore.invalidatePlans();
     this.logger.log('Subscription plans seeded');
   }
 

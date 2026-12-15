@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { randomBytes } from 'crypto';
-import { RedisService } from '../../redis';
+import { RedisKeys, RedisService } from '../../redis';
 import { AuthService } from './auth.service';
 import { OAuthProvider } from '../dto';
 import { createLogger } from '../../common/logger/app-logger';
@@ -89,12 +89,12 @@ export class OAuthService {
     if (provider === 'google') {
       return Boolean(
         this.config.get('GOOGLE_CLIENT_ID') &&
-          this.config.get('GOOGLE_CLIENT_SECRET'),
+        this.config.get('GOOGLE_CLIENT_SECRET'),
       );
     }
     return Boolean(
       this.config.get('FACEBOOK_APP_ID') &&
-        this.config.get('FACEBOOK_APP_SECRET'),
+      this.config.get('FACEBOOK_APP_SECRET'),
     );
   }
 
@@ -113,7 +113,7 @@ export class OAuthService {
     const returnTo = this.sanitizeReturnTo(options.returnTo);
 
     await this.redis.setJson<OAuthStateRecord>(
-      `oauth:state:${state}`,
+      RedisKeys.oauthState(state),
       { provider, redirectUri, returnTo },
       STATE_TTL_SECONDS,
     );
@@ -158,9 +158,8 @@ export class OAuthService {
 
     const profile = await this.fetchProfile(provider, code);
     logStep('link_oauth_identity', { provider });
-    const { user, isNewUser } = await this.authService.findOrCreateOAuthUser(
-      profile,
-    );
+    const { user, isNewUser } =
+      await this.authService.findOrCreateOAuthUser(profile);
 
     logStep('store_one_time_exchange_code', {
       provider,
@@ -169,7 +168,7 @@ export class OAuthService {
     });
     const exchangeCode = randomBytes(32).toString('hex');
     await this.redis.setJson<OAuthExchangeRecord>(
-      `oauth:exchange:${exchangeCode}`,
+      RedisKeys.oauthExchange(exchangeCode),
       { userId: user.id, isNewUser, returnTo: stateRecord.returnTo },
       EXCHANGE_TTL_SECONDS,
     );
@@ -181,7 +180,7 @@ export class OAuthService {
   @Trace('Exchanging the one-time code for app tokens')
   async exchangeCode(code: string): Promise<OAuthExchangeResult> {
     logStep('load_one_time_code');
-    const key = `oauth:exchange:${code}`;
+    const key = RedisKeys.oauthExchange(code);
     const record = await this.redis.getJson<OAuthExchangeRecord>(key);
     if (!record) {
       throw new UnauthorizedException(
@@ -221,10 +220,10 @@ export class OAuthService {
   ): Promise<string> {
     if (state) {
       const record = await this.redis.getJson<OAuthStateRecord>(
-        `oauth:state:${state}`,
+        RedisKeys.oauthState(state),
       );
       if (record && record.provider === provider) {
-        await this.redis.del(`oauth:state:${state}`);
+        await this.redis.del(RedisKeys.oauthState(state));
         return record.redirectUri;
       }
     }
@@ -484,7 +483,7 @@ export class OAuthService {
     if (!state) {
       throw new BadRequestException('Missing OAuth state');
     }
-    const key = `oauth:state:${state}`;
+    const key = RedisKeys.oauthState(state);
     const record = await this.redis.getJson<OAuthStateRecord>(key);
     if (!record || record.provider !== provider) {
       throw new UnauthorizedException(

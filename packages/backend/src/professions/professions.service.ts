@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma';
-import { RedisService } from '../redis';
+import { CacheStore } from '../redis';
 import { createLogger } from '../common/logger/app-logger';
 import { Trace } from '../common/logger/trace.decorator';
 
@@ -9,60 +9,51 @@ export class ProfessionsService {
   private readonly logger = createLogger(ProfessionsService.name);
   private readonly CACHE_TTL = 3600; // 1 hour
 
-  constructor(private prisma: PrismaService, private redis: RedisService) {}
+  constructor(
+    private prisma: PrismaService,
+    private cacheStore: CacheStore,
+  ) {}
 
   /**
    * Get all active professions
    */
   @Trace('Listing every profession')
   async getAllProfessions() {
-    const cacheKey = 'professions:all';
-
-    // Try cache
-    const cached = await this.redis.getJson<any[]>(cacheKey);
-    if (cached) {
-      this.logger.debug(
-        `Profession list served from cache (${cached.length} items)`,
-      );
-      return cached;
-    }
-
-    const professions = await this.prisma.profession.findMany({
-      where: { isActive: true },
-      orderBy: { displayOrder: 'asc' },
-      select: {
-        id: true,
-        name: true,
-        slug: true,
-        description: true,
-        iconUrl: true,
-        categoryGroup: true,
-        _count: {
-          select: {
-            workerProfessions: true,
+    return this.cacheStore.rememberProfessions(this.CACHE_TTL, async () => {
+      const professions = await this.prisma.profession.findMany({
+        where: { isActive: true },
+        orderBy: { displayOrder: 'asc' },
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          description: true,
+          iconUrl: true,
+          categoryGroup: true,
+          _count: {
+            select: {
+              workerProfessions: true,
+            },
           },
         },
-      },
+      });
+
+      const result = professions.map((p) => ({
+        id: p.id,
+        name: p.name,
+        slug: p.slug,
+        description: p.description,
+        iconUrl: p.iconUrl,
+        categoryGroup: p.categoryGroup,
+        workerCount: p._count.workerProfessions,
+      }));
+
+      this.logger.debug(
+        `Profession list loaded from database (${result.length} items)`,
+      );
+
+      return result;
     });
-
-    const result = professions.map((p) => ({
-      id: p.id,
-      name: p.name,
-      slug: p.slug,
-      description: p.description,
-      iconUrl: p.iconUrl,
-      categoryGroup: p.categoryGroup,
-      workerCount: p._count.workerProfessions,
-    }));
-
-    // Cache for 1 hour
-    await this.redis.setJson(cacheKey, result, this.CACHE_TTL);
-
-    this.logger.debug(
-      `Profession list loaded from database (${result.length} items)`,
-    );
-
-    return result;
   }
 
   /**
@@ -72,14 +63,17 @@ export class ProfessionsService {
   async getProfessionsByCategory() {
     const professions = await this.getAllProfessions();
 
-    const grouped = professions.reduce((acc, profession) => {
-      const group = profession.categoryGroup || 'Other';
-      if (!acc[group]) {
-        acc[group] = [];
-      }
-      acc[group].push(profession);
-      return acc;
-    }, {} as Record<string, typeof professions>);
+    const grouped = professions.reduce(
+      (acc, profession) => {
+        const group = profession.categoryGroup || 'Other';
+        if (!acc[group]) {
+          acc[group] = [];
+        }
+        acc[group].push(profession);
+        return acc;
+      },
+      {} as Record<string, typeof professions>,
+    );
 
     return grouped;
   }
@@ -89,26 +83,33 @@ export class ProfessionsService {
    */
   @Trace('Getting a profession by its slug')
   async getProfessionBySlug(slug: string) {
-    const profession = await this.prisma.profession.findUnique({
-      where: { slug },
-      include: {
-        _count: {
-          select: {
-            workerProfessions: true,
+    const normalized = slug.trim().toLowerCase();
+    return this.cacheStore.rememberProfessionBySlug(
+      normalized,
+      this.CACHE_TTL,
+      async () => {
+        const profession = await this.prisma.profession.findUnique({
+          where: { slug },
+          include: {
+            _count: {
+              select: {
+                workerProfessions: true,
+              },
+            },
           },
-        },
+        });
+
+        if (!profession) {
+          this.logger.warn(`Profession not found for slug "${slug}"`);
+          throw new NotFoundException('Profession not found');
+        }
+
+        return {
+          ...profession,
+          workerCount: profession._count.workerProfessions,
+        };
       },
-    });
-
-    if (!profession) {
-      this.logger.warn(`Profession not found for slug "${slug}"`);
-      throw new NotFoundException('Profession not found');
-    }
-
-    return {
-      ...profession,
-      workerCount: profession._count.workerProfessions,
-    };
+    );
   }
 
   /**
@@ -116,49 +117,41 @@ export class ProfessionsService {
    */
   @Trace('Listing the most popular professions')
   async getPopularProfessions(limit = 10) {
-    const cacheKey = `professions:popular:${limit}`;
-
-    const cached = await this.redis.getJson<any[]>(cacheKey);
-    if (cached) {
-      this.logger.debug(
-        `Popular professions served from cache (limit=${limit})`,
-      );
-      return cached;
-    }
-
-    const professions = await this.prisma.profession.findMany({
-      where: { isActive: true },
-      select: {
-        id: true,
-        name: true,
-        slug: true,
-        iconUrl: true,
-        categoryGroup: true,
-        _count: {
+    return this.cacheStore.rememberPopularProfessions(
+      limit,
+      this.CACHE_TTL,
+      async () => {
+        const professions = await this.prisma.profession.findMany({
+          where: { isActive: true },
           select: {
-            workerProfessions: true,
+            id: true,
+            name: true,
+            slug: true,
+            iconUrl: true,
+            categoryGroup: true,
+            _count: {
+              select: {
+                workerProfessions: true,
+              },
+            },
           },
-        },
+          orderBy: {
+            workerProfessions: {
+              _count: 'desc',
+            },
+          },
+          take: limit,
+        });
+
+        return professions.map((p) => ({
+          id: p.id,
+          name: p.name,
+          slug: p.slug,
+          iconUrl: p.iconUrl,
+          categoryGroup: p.categoryGroup,
+          workerCount: p._count.workerProfessions,
+        }));
       },
-      orderBy: {
-        workerProfessions: {
-          _count: 'desc',
-        },
-      },
-      take: limit,
-    });
-
-    const result = professions.map((p) => ({
-      id: p.id,
-      name: p.name,
-      slug: p.slug,
-      iconUrl: p.iconUrl,
-      categoryGroup: p.categoryGroup,
-      workerCount: p._count.workerProfessions,
-    }));
-
-    await this.redis.setJson(cacheKey, result, this.CACHE_TTL);
-
-    return result;
+    );
   }
 }

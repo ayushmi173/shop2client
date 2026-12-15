@@ -5,7 +5,7 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma';
-import { RedisService } from '../redis';
+import { CacheStore } from '../redis';
 import {
   NotificationType,
   VerificationStatus,
@@ -24,7 +24,7 @@ export class AdminService {
 
   constructor(
     private prisma: PrismaService,
-    private redis: RedisService,
+    private cacheStore: CacheStore,
     private notifications: NotificationsService,
   ) {}
 
@@ -576,9 +576,10 @@ export class AdminService {
         data: { workerId },
       });
 
-      await this.redis.del(`worker:detail:${workerId}`);
-      await this.redis.del(`user:${workerProfile.userId}`);
-      await this.redis.invalidatePattern('workers:search:*');
+      await this.cacheStore.invalidateWorkerCaches(
+        workerId,
+        workerProfile.userId,
+      );
 
       this.logger.log(`Worker ${workerId} approved by admin ${adminId}`);
 
@@ -632,9 +633,10 @@ export class AdminService {
         data: { workerId },
       });
 
-      await this.redis.del(`worker:detail:${workerId}`);
-      await this.redis.del(`user:${workerProfile.userId}`);
-      await this.redis.invalidatePattern('workers:search:*');
+      await this.cacheStore.invalidateWorkerCaches(
+        workerId,
+        workerProfile.userId,
+      );
 
       this.logger.log(
         `Worker ${workerId} rejected by admin ${adminId}${
@@ -682,15 +684,15 @@ export class AdminService {
       }),
     ]);
 
-    await this.redis.del(`user:${userId}`);
+    await this.cacheStore.invalidateUser(userId);
     const workerProfile = await this.prisma.workerProfile.findUnique({
       where: { userId },
       select: { id: true },
     });
     if (workerProfile) {
-      await this.redis.del(`worker:detail:${workerProfile.id}`);
+      await this.cacheStore.invalidateWorkerDetail(workerProfile.id);
     }
-    await this.redis.invalidatePattern('workers:search:*');
+    await this.cacheStore.invalidateWorkers();
 
     this.logger.warn(`User ${userId} blocked by admin ${adminId}: ${reason}`);
 
@@ -727,15 +729,15 @@ export class AdminService {
       }),
     ]);
 
-    await this.redis.del(`user:${userId}`);
+    await this.cacheStore.invalidateUser(userId);
     const workerProfile = await this.prisma.workerProfile.findUnique({
       where: { userId },
       select: { id: true },
     });
     if (workerProfile) {
-      await this.redis.del(`worker:detail:${workerProfile.id}`);
+      await this.cacheStore.invalidateWorkerDetail(workerProfile.id);
     }
-    await this.redis.invalidatePattern('workers:search:*');
+    await this.cacheStore.invalidateWorkers();
 
     this.logger.log(`User ${userId} unblocked by admin ${adminId}`);
 

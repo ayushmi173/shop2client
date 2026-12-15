@@ -4,7 +4,7 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma';
-import { RedisService } from '../redis';
+import { CacheStore, RedisKeys, RedisService } from '../redis';
 import {
   Prisma,
   VerificationStatus,
@@ -50,6 +50,7 @@ export class WorkersService {
   constructor(
     private prisma: PrismaService,
     private redis: RedisService,
+    private cacheStore: CacheStore,
     private subscription: SubscriptionService,
   ) {}
 
@@ -96,6 +97,20 @@ export class WorkersService {
 
   @Trace('Building the worker leaderboard')
   async getLeaderboard(
+    period: LeaderboardPeriod,
+    professionSlug?: string,
+    city?: string,
+  ) {
+    return this.cacheStore.rememberLeaderboard(
+      period,
+      professionSlug,
+      city,
+      300,
+      () => this.buildLeaderboard(period, professionSlug, city),
+    );
+  }
+
+  private async buildLeaderboard(
     period: LeaderboardPeriod,
     professionSlug?: string,
     city?: string,
@@ -261,14 +276,12 @@ export class WorkersService {
     const { page, limit, sortBy, sortOrder, radiusKm } = dto;
     const skip = (page - 1) * limit;
 
-    // Build cache key
-    const cacheKey = `workers:search:${JSON.stringify(dto)}`;
-
     // Try cache for popular searches
     if (dto.city && dto.latitude === undefined) {
-      const cached = await this.redis.getJson<
-        PaginatedResponse<WorkerListItem>
-      >(cacheKey);
+      const cached =
+        await this.cacheStore.getWorkerSearch<
+          PaginatedResponse<WorkerListItem>
+        >(dto);
       if (cached) {
         this.logger.debug('Cache hit for worker search');
         return cached;
@@ -369,7 +382,7 @@ export class WorkersService {
     let useInMemoryDistanceFilter = false;
     if (hasCoords) {
       nearbyWorkerIds = await this.redis.geoRadius(
-        'workers:geo',
+        RedisKeys.workersGeo,
         dto.longitude!,
         dto.latitude!,
         radiusKm,
@@ -532,7 +545,7 @@ export class WorkersService {
 
     // Cache popular city searches for 5 minutes
     if (dto.city && !hasCoords && totalItems > 0) {
-      await this.redis.setJson(cacheKey, result, 300);
+      await this.cacheStore.setWorkerSearch(dto, result, 300);
     }
 
     return result;
@@ -547,8 +560,8 @@ export class WorkersService {
     includePrivateContact = false,
   ): Promise<WorkerDetail> {
     // Try cache first
-    const cacheKey = `worker:detail:${workerId}`;
-    const cached = await this.redis.getJson<WorkerDetail>(cacheKey);
+    const cached =
+      await this.cacheStore.getWorkerDetail<WorkerDetail>(workerId);
     if (cached) {
       await this.recordProfileView(workerId);
       return includePrivateContact
@@ -642,7 +655,7 @@ export class WorkersService {
     const result = this.mapToWorkerDetail(worker, recentReviews);
 
     // Cache for 10 minutes
-    await this.redis.setJson(cacheKey, result, 600);
+    await this.cacheStore.setWorkerDetail(workerId, result, 600);
 
     await Promise.all([this.recordProfileView(workerId)]);
 
@@ -685,10 +698,10 @@ export class WorkersService {
       const client = this.redis.getClient();
       const dayKey = new Date().toISOString().slice(0, 10);
       await Promise.all([
-        client.incr(`worker:views:total:${workerId}`),
-        client.incr(`worker:views:day:${workerId}:${dayKey}`),
+        client.incr(RedisKeys.workerViewsTotal(workerId)),
+        client.incr(RedisKeys.workerViewsDay(workerId, dayKey)),
         client.expire(
-          `worker:views:day:${workerId}:${dayKey}`,
+          RedisKeys.workerViewsDay(workerId, dayKey),
           60 * 60 * 24 * 14,
         ),
       ]);
@@ -717,12 +730,12 @@ export class WorkersService {
     const dayKeys = Array.from({ length: 7 }, (_, i) => {
       const d = new Date();
       d.setDate(d.getDate() - i);
-      return `worker:views:day:${profile.id}:${d.toISOString().slice(0, 10)}`;
+      return RedisKeys.workerViewsDay(profile.id, d.toISOString().slice(0, 10));
     });
 
     const [totalViewsRaw, dailyViewsRaw, callStats, requests, earningsAgg] =
       await Promise.all([
-        client.get(`worker:views:total:${profile.id}`).catch(() => null),
+        client.get(RedisKeys.workerViewsTotal(profile.id)).catch(() => null),
         client.mget(...dayKeys).catch(() => [] as Array<string | null>),
         this.getCallStats(userId),
         this.prisma.serviceRequest.groupBy({
@@ -966,7 +979,7 @@ export class WorkersService {
     });
 
     if (selfieImage) {
-      await this.redis.del(`user:${userId}`);
+      await this.cacheStore.invalidateUser(userId);
     }
 
     // Invalidate cache
@@ -1369,11 +1382,7 @@ export class WorkersService {
   }
 
   private async invalidateWorkerCache(workerId: string, userId: string) {
-    await Promise.all([
-      this.redis.del(`worker:detail:${workerId}`),
-      this.redis.del(`user:${userId}`),
-      this.redis.invalidatePattern('workers:search:*'),
-    ]);
+    await this.cacheStore.invalidateWorkerCaches(workerId, userId);
   }
 
   private mapToWorkerListItem(

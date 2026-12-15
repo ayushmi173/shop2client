@@ -17,7 +17,7 @@ import {
   randomBytes,
 } from 'crypto';
 import { PrismaService } from '../../prisma';
-import { RedisService } from '../../redis';
+import { CacheStore, RedisKeys, RedisService } from '../../redis';
 import { OtpService } from './otp.service';
 import {
   RegisterDto,
@@ -52,6 +52,7 @@ export class AuthService {
   constructor(
     private prisma: PrismaService,
     private redis: RedisService,
+    private cacheStore: CacheStore,
     private jwt: JwtService,
     private config: ConfigService,
     private otpService: OtpService,
@@ -256,10 +257,10 @@ export class AuthService {
           where: { email: trimmed.toLowerCase() },
         })
       : normalizedPhone
-      ? await this.prisma.user.findUnique({
-          where: { phone: normalizedPhone },
-        })
-      : null;
+        ? await this.prisma.user.findUnique({
+            where: { phone: normalizedPhone },
+          })
+        : null;
 
     if (!user || !user.passwordHash) {
       this.logger.warn(
@@ -563,7 +564,7 @@ export class AuthService {
             email: dto.email,
             ...(emailChanged ? { emailVerified: false } : {}),
             // Use the live selfie captured during registration as the profile photo.
-            ...(selfieImage ?? avatarUrl
+            ...((selfieImage ?? avatarUrl)
               ? { avatarUrl: selfieImage ?? avatarUrl }
               : {}),
             role: UserRole.WORKER,
@@ -657,7 +658,7 @@ export class AuthService {
 
     // Add worker to geo index in Redis only after the registration committed.
     await this.redis.geoAdd(
-      'workers:geo',
+      RedisKeys.workersGeo,
       dto.longitude,
       dto.latitude,
       user.id,
@@ -874,8 +875,8 @@ export class AuthService {
       throw error;
     }
 
-    await this.redis.del(`user:${userId}`);
-    await this.redis.invalidatePattern('workers:search:*');
+    await this.cacheStore.invalidateUser(userId);
+    await this.cacheStore.invalidateWorkers();
 
     this.logger.log(`Profile updated for user ${userId}`);
 
@@ -955,7 +956,7 @@ export class AuthService {
     }
 
     // Invalidate user cache
-    await this.redis.del(`user:${userId}`);
+    await this.cacheStore.invalidateUser(userId);
 
     this.logger.log(
       `Logout user=${userId} scope=${
@@ -970,7 +971,7 @@ export class AuthService {
   @Trace('Getting the user record from the ID')
   async getUserById(userId: string): Promise<User | null> {
     // Try cache first
-    const cached = await this.redis.getJson<User>(`user:${userId}`);
+    const cached = await this.cacheStore.getUser<User>(userId);
     if (cached) return cached;
 
     this.logger.debug(`User ${userId} is not cached, reading the database`);
@@ -994,7 +995,7 @@ export class AuthService {
     }
 
     // Cache for 5 minutes
-    await this.redis.setJson(`user:${userId}`, user, 300);
+    await this.cacheStore.setUser(userId, user, 300);
     this.logger.debug(
       `Read user ${userId} from the database (role ${user.role}) and cached it for 5 minutes`,
     );
@@ -1024,7 +1025,7 @@ export class AuthService {
    */
   @Trace('Clearing the cached user record')
   async invalidateUserCache(userId: string) {
-    await this.redis.del(`user:${userId}`);
+    await this.cacheStore.invalidateUser(userId);
   }
 
   /**

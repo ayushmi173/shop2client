@@ -1,7 +1,7 @@
 import { Injectable, BadRequestException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma';
-import { RedisService } from '../redis';
+import { RedisKeys, RedisService } from '../redis';
 import type {
   SendSmsDto,
   SendWhatsAppDto,
@@ -72,7 +72,7 @@ export class NotificationChannelService {
 
   @Trace('Sending an SMS message')
   async sendSms(dto: SendSmsDto): Promise<ChannelSendResult> {
-    const rateLimitKey = `sms:ratelimit:${dto.phone}`;
+    const rateLimitKey = RedisKeys.smsRateLimit(dto.phone);
     const { allowed, resetIn } = await this.redis.checkRateLimit(
       rateLimitKey,
       5,
@@ -371,7 +371,7 @@ export class NotificationChannelService {
 
   @Trace('Sending a WhatsApp message')
   async sendWhatsApp(dto: SendWhatsAppDto): Promise<ChannelSendResult> {
-    const rateLimitKey = `whatsapp:ratelimit:${dto.phone}`;
+    const rateLimitKey = RedisKeys.whatsappRateLimit(dto.phone);
     const { allowed, resetIn } = await this.redis.checkRateLimit(
       rateLimitKey,
       5,
@@ -574,8 +574,8 @@ export class NotificationChannelService {
       const tickets: any[] = Array.isArray(payload)
         ? payload
         : Array.isArray(payload?.data)
-        ? payload.data
-        : [];
+          ? payload.data
+          : [];
 
       const hasErrors =
         !response.ok || tickets.some((m: any) => m?.status === 'error');

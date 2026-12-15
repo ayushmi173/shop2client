@@ -4,9 +4,8 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { createHash } from 'crypto';
 import { PrismaService } from '../prisma';
-import { RedisService } from '../redis';
+import { CacheStore } from '../redis';
 import {
   AiIntakeDto,
   AiIntakeMediaDto,
@@ -81,31 +80,24 @@ export class AiService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
-    private readonly redis: RedisService,
+    private readonly cacheStore: CacheStore,
   ) {}
 
   @Trace('Reading the request text to find the profession')
   async intake(dto: AiIntakeDto) {
     const text = dto.text.trim().slice(0, MAX_INPUT_LENGTH);
-    const rawKey = [
+    const cacheParts = [
       text.toLowerCase(),
       dto.language,
       dto.city?.trim().toLowerCase() ?? '',
       dto.latitude ?? '',
       dto.longitude ?? '',
-    ].join('|');
-    const cacheKey = `ai:intake:v1:${createHash('sha256').update(rawKey).digest('hex')}`;
-    try {
-      const cached =
-        await this.redis.getJson<Awaited<ReturnType<AiService['intake']>>>(
-          cacheKey,
-        );
-      if (cached) return cached;
-    } catch (error) {
-      this.logger.warn(
-        `AI intake cache read failed: ${error instanceof Error ? error.message : String(error)}`,
-      );
-    }
+    ];
+    const cached =
+      await this.cacheStore.getAiIntake<
+        Awaited<ReturnType<AiService['intake']>>
+      >(cacheParts);
+    if (cached) return cached;
 
     const professions = await this.prisma.profession.findMany({
       where: { isActive: true },
@@ -223,13 +215,11 @@ export class AiService {
       usedFallback: provider === 'rules',
     };
 
-    try {
-      await this.redis.setJson(cacheKey, response, INTAKE_CACHE_TTL_SECONDS);
-    } catch (error) {
-      this.logger.warn(
-        `AI intake cache write failed: ${error instanceof Error ? error.message : String(error)}`,
-      );
-    }
+    await this.cacheStore.setAiIntake(
+      cacheParts,
+      response,
+      INTAKE_CACHE_TTL_SECONDS,
+    );
 
     return response;
   }
