@@ -30,10 +30,7 @@ export type UpdateFavoriteDto = z.infer<typeof UpdateFavoriteSchema>;
 export class FavoritesService {
   private readonly logger = createLogger(FavoritesService.name);
 
-  constructor(
-    private prisma: PrismaService,
-    private cacheStore: CacheStore,
-  ) {}
+  constructor(private prisma: PrismaService, private cacheStore: CacheStore) {}
 
   /**
    * Accept either the worker's User.id or WorkerProfile.id and return the User.id.

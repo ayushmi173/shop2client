@@ -14,12 +14,9 @@ import {
   X,
 } from 'lucide-react';
 import { VerifiedBadge } from '@/components/design/verified-badge';
-import {
-  Alert,
-  Button,
-  Input,
-} from '@/components/design/ui';
+import { Alert, Button, Input } from '@/components/design/ui';
 import { api } from '@/lib/api';
+import { withAccessToken } from '@/lib/media-url';
 import { useAuthStore } from '@/stores/auth';
 import { useLanguageStore } from '@/stores/language';
 import type { WorkerDetail } from '@/types';
@@ -198,7 +195,9 @@ export default function MessageThreadPage() {
       setRecordingSec(0);
       setIsRecording(true);
       recordTimerRef.current = setInterval(() => {
-        setRecordingSec(Math.floor((Date.now() - recordStartRef.current) / 1000));
+        setRecordingSec(
+          Math.floor((Date.now() - recordStartRef.current) / 1000),
+        );
       }, 500);
     } catch {
       setError('Microphone permission is required to record a voice message.');
@@ -373,7 +372,11 @@ export default function MessageThreadPage() {
           {!isWorker && (
             <div className="flex shrink-0 items-center gap-2">
               <Link href={`/worker/${workerProfileTargetId}`}>
-                <Button variant="outline" size="sm" className="hidden sm:inline-flex">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="hidden sm:inline-flex"
+                >
                   View profile
                 </Button>
               </Link>
@@ -455,8 +458,7 @@ export default function MessageThreadPage() {
                   const peerAvatar =
                     participant?.avatarUrl ?? worker?.user.avatarUrl;
                   const myAvatar = user?.avatarUrl;
-                  const myInitial =
-                    user?.firstName?.[0]?.toUpperCase() || 'Y';
+                  const myInitial = user?.firstName?.[0]?.toUpperCase() || 'Y';
 
                   return (
                     <div
@@ -494,7 +496,7 @@ export default function MessageThreadPage() {
                               <audio
                                 controls
                                 preload="metadata"
-                                src={voice.url}
+                                src={withAccessToken(voice.url)}
                                 className="h-9 max-w-[230px]"
                               />
                               {voice.durationSec > 0 && (
@@ -505,7 +507,8 @@ export default function MessageThreadPage() {
                                       : 'text-muted-foreground'
                                   }`}
                                 >
-                                  Voice message · {formatDuration(voice.durationSec)}
+                                  Voice message ·{' '}
+                                  {formatDuration(voice.durationSec)}
                                 </span>
                               )}
                             </div>
@@ -589,21 +592,23 @@ export default function MessageThreadPage() {
                     'Please share your exact location',
                   ]
               : language === 'hi'
-                ? [
-                    'आप कब तक आ सकते हैं?',
-                    'अनुमानित शुल्क कितना होगा?',
-                    'पहुँचने पर कॉल करें',
-                  ]
-                : [
-                    'When can you arrive?',
-                    'What is the estimated charge?',
-                    'Please call on arrival',
-                  ]
+              ? [
+                  'आप कब तक आ सकते हैं?',
+                  'अनुमानित शुल्क कितना होगा?',
+                  'पहुँचने पर कॉल करें',
+                ]
+              : [
+                  'When can you arrive?',
+                  'What is the estimated charge?',
+                  'Please call on arrival',
+                ]
             ).map((chip) => (
               <button
                 key={chip}
                 type="button"
-                disabled={!conversationId || sendMutation.isPending || uploadingVoice}
+                disabled={
+                  !conversationId || sendMutation.isPending || uploadingVoice
+                }
                 onClick={() => setDraft(chip)}
                 className="shrink-0 rounded-full border border-border bg-muted/50 px-3 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-50"
               >
@@ -648,7 +653,9 @@ export default function MessageThreadPage() {
                 aria-label="Record voice message"
                 className="size-11 shrink-0 rounded-xl"
                 onClick={() => void startRecording()}
-                disabled={!conversationId || uploadingVoice || sendMutation.isPending}
+                disabled={
+                  !conversationId || uploadingVoice || sendMutation.isPending
+                }
               >
                 {uploadingVoice ? (
                   <Loader2 className="size-4 animate-spin" />

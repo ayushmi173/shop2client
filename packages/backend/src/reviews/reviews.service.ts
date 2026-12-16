@@ -133,8 +133,8 @@ export class ReviewsService {
           sort === 'highest'
             ? [{ rating: 'desc' as const }, { createdAt: 'desc' as const }]
             : sort === 'lowest'
-              ? [{ rating: 'asc' as const }, { createdAt: 'desc' as const }]
-              : [{ createdAt: 'desc' as const }];
+            ? [{ rating: 'asc' as const }, { createdAt: 'desc' as const }]
+            : [{ createdAt: 'desc' as const }];
 
         const [reviews, total, grouped] = await Promise.all([
           this.prisma.review.findMany({

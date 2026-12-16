@@ -61,7 +61,9 @@ export default function SignUpScreen() {
     setIsLoading(true);
     try {
       if (isMsg91Enabled()) {
-        const msg91 = await sendMsg91Otp(`${country.dial.replace('+','')}${digits}`);
+        const msg91 = await sendMsg91Otp(
+          `${country.dial.replace('+', '')}${digits}`,
+        );
         if (msg91.success && msg91.reqId) {
           router.push({
             pathname: '/auth/otp',
@@ -91,7 +93,10 @@ export default function SignUpScreen() {
             },
           });
         } else {
-          Alert.alert(t('common.error'), result.message ?? t('common.tryAgain'));
+          Alert.alert(
+            t('common.error'),
+            result.message ?? t('common.tryAgain'),
+          );
         }
       }
     } catch (error) {

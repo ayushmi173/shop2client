@@ -9,10 +9,7 @@ export class ProfessionsService {
   private readonly logger = createLogger(ProfessionsService.name);
   private readonly CACHE_TTL = 3600; // 1 hour
 
-  constructor(
-    private prisma: PrismaService,
-    private cacheStore: CacheStore,
-  ) {}
+  constructor(private prisma: PrismaService, private cacheStore: CacheStore) {}
 
   /**
    * Get all active professions
@@ -63,17 +60,14 @@ export class ProfessionsService {
   async getProfessionsByCategory() {
     const professions = await this.getAllProfessions();
 
-    const grouped = professions.reduce(
-      (acc, profession) => {
-        const group = profession.categoryGroup || 'Other';
-        if (!acc[group]) {
-          acc[group] = [];
-        }
-        acc[group].push(profession);
-        return acc;
-      },
-      {} as Record<string, typeof professions>,
-    );
+    const grouped = professions.reduce((acc, profession) => {
+      const group = profession.categoryGroup || 'Other';
+      if (!acc[group]) {
+        acc[group] = [];
+      }
+      acc[group].push(profession);
+      return acc;
+    }, {} as Record<string, typeof professions>);
 
     return grouped;
   }

@@ -234,7 +234,9 @@ function WorkerRow({ worker }: { worker: WorkerListItem }) {
                 size={14}
                 color={colors.success[600]}
               />
-              <Text style={styles.rowStatText}>{worker.completedJobs} jobs</Text>
+              <Text style={styles.rowStatText}>
+                {worker.completedJobs} jobs
+              </Text>
             </View>
             <View style={styles.rowStat}>
               <Ionicons
@@ -244,7 +246,9 @@ function WorkerRow({ worker }: { worker: WorkerListItem }) {
               />
               <Text style={styles.rowStatText} numberOfLines={1}>
                 {worker.location?.city ??
-                  (worker.distance ? formatDistance(worker.distance) : 'Nearby')}
+                  (worker.distance
+                    ? formatDistance(worker.distance)
+                    : 'Nearby')}
               </Text>
             </View>
           </View>
@@ -303,7 +307,7 @@ export default function HomeScreen() {
     return () => {
       cancelled = true;
     };
-  }, [appMode]);
+  }, [appMode, restoreSavedLocation, fetchWorkers, fetchProfessions]);
 
   const onRefresh = async () => {
     setRefreshing(true);

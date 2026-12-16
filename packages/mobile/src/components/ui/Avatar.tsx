@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Image, Text, StyleSheet, ViewStyle } from 'react-native';
 import { colors } from '../../theme/colors';
-import { fontSize, fontWeight } from '../../theme/spacing';
+import { fontWeight } from '../../theme/spacing';
 import { getInitials } from '../../lib/utils';
 
 type AvatarSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl';

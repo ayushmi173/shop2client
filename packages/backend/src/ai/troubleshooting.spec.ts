@@ -74,7 +74,8 @@ describe('sanitizeTroubleshooting', () => {
           },
           {
             title: 'Look for nearby objects',
-            detail: 'From the floor, check whether anything is touching the fan.',
+            detail:
+              'From the floor, check whether anything is touching the fan.',
           },
         ],
         followUp: 'Is the sound gone?',
@@ -156,7 +157,9 @@ describe('buildTroubleshootingPrompt', () => {
     expect(TROUBLESHOOTING_SYSTEM_PROMPT).toContain(
       'Do not claim that the guidance was verified against a source',
     );
-    expect(TROUBLESHOOTING_SYSTEM_PROMPT).toContain('medical, legal, financial');
+    expect(TROUBLESHOOTING_SYSTEM_PROMPT).toContain(
+      'medical, legal, financial',
+    );
     expect(TROUBLESHOOTING_SYSTEM_PROMPT).toContain(
       'set cannotTroubleshoot to true',
     );

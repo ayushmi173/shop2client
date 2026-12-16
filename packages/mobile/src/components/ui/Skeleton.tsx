@@ -120,7 +120,9 @@ export function SkeletonText({
       {Array.from({ length: lines }).map((_, idx) => (
         <Skeleton
           key={idx}
-          width={idx === lines - 1 && lines > 1 ? '55%' : widths[idx % widths.length]}
+          width={
+            idx === lines - 1 && lines > 1 ? '55%' : widths[idx % widths.length]
+          }
           height={lineHeight}
         />
       ))}

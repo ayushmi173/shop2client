@@ -24,12 +24,7 @@ import { BrandHeader } from '../../src/components/layout/BrandHeader';
 import { api } from '../../src/lib/api';
 import { useAuthStore } from '../../src/stores/auth';
 import { colors } from '../../src/theme/colors';
-import {
-  spacing,
-  fontSize,
-  fontWeight,
-  borderRadius,
-} from '../../src/theme/spacing';
+import { spacing, fontSize, fontWeight } from '../../src/theme/spacing';
 import { Favorite } from '../../src/types';
 import { getFullName } from '../../src/lib/utils';
 
@@ -81,7 +76,7 @@ export default function FavoritesScreen() {
               setFavorites((prev) =>
                 prev.filter((f) => f.worker.id !== workerId),
               );
-            } catch (error) {
+            } catch {
               Alert.alert('Error', 'Failed to remove favorite');
             }
           },

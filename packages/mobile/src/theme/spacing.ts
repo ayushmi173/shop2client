@@ -1,4 +1,7 @@
 // Spacing scale (in pixels)
+// Shadows - using elevation for native and boxShadow for web
+import { Platform } from 'react-native';
+
 export const spacing = {
   xs: 4,
   sm: 8,
@@ -50,9 +53,6 @@ export const lineHeight = {
   normal: 1.5,
   relaxed: 1.75,
 } as const;
-
-// Shadows - using elevation for native and boxShadow for web
-import { Platform } from 'react-native';
 
 const createShadow = (
   offsetY: number,

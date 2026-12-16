@@ -4,6 +4,8 @@
  * NEXT_PUBLIC_GOOGLE_MAPS_API_KEY is set, with Photon (Komoot) as fallback.
  */
 
+import { env } from './env';
+
 export interface LocationSuggestionItem {
   displayName: string;
   city?: string;
@@ -22,7 +24,7 @@ const GOOGLE_GEOCODE_API = 'https://maps.googleapis.com/maps/api/geocode/json';
 const MIN_QUERY_LENGTH = 2;
 
 function getGoogleMapsApiKey(): string {
-  return process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY?.trim() ?? '';
+  return env.googleMapsApiKey ?? '';
 }
 
 /** Build display string from Photon feature properties */

@@ -23,11 +23,12 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 import { existsSync, mkdirSync } from 'fs';
+import { ENV } from '../config';
 import { basename, extname, join, resolve } from 'path';
 import { v4 as uuidv4 } from 'uuid';
 import type { Request, Response } from 'express';
 import { UserRole } from '@prisma/client';
-import { Public } from '../common/decorators';
+import { PrismaService } from '../prisma';
 import {
   optimizeUploadedFile,
   type ImageKind,
@@ -96,7 +97,7 @@ function buildVoiceMulterOptions() {
       },
     }),
     limits: {
-      fileSize: Number(process.env.MAX_FILE_SIZE) || 5 * 1024 * 1024,
+      fileSize: Number(process.env[ENV.MAX_FILE_SIZE]) || 5 * 1024 * 1024,
     },
     fileFilter: (
       _req: Request,
@@ -104,10 +105,7 @@ function buildVoiceMulterOptions() {
       callback: (error: Error | null, acceptFile: boolean) => void,
     ) => {
       const mime = file.mimetype.split(';')[0].trim().toLowerCase();
-      if (
-        !mime.startsWith('audio/') &&
-        !ALLOWED_AUDIO_MIME_TYPES.has(mime)
-      ) {
+      if (!mime.startsWith('audio/') && !ALLOWED_AUDIO_MIME_TYPES.has(mime)) {
         callback(
           new BadRequestException(
             'Only WebM, M4A, MP3, OGG, or WAV audio files are allowed',
@@ -134,7 +132,7 @@ function buildMulterOptions(kind: UploadKind) {
       },
     }),
     limits: {
-      fileSize: Number(process.env.MAX_FILE_SIZE) || 5 * 1024 * 1024,
+      fileSize: Number(process.env[ENV.MAX_FILE_SIZE]) || 5 * 1024 * 1024,
     },
     fileFilter: (
       _req: Request,
@@ -161,7 +159,7 @@ function buildFileUrl(
   filename: string,
 ): string {
   const baseUrl =
-    process.env.BACKEND_URL || `${req.protocol}://${req.get('host')}`;
+    process.env[ENV.BACKEND_URL] || `${req.protocol}://${req.get('host')}`;
   if (kind === 'documents' || kind === 'voice') {
     return `${baseUrl}/api/v1/uploads/${kind}/${filename}`;
   }
@@ -173,6 +171,8 @@ function buildFileUrl(
 @Controller('api/v1/uploads')
 export class UploadsController {
   private readonly logger = new Logger(UploadsController.name);
+
+  constructor(private readonly prisma: PrismaService) {}
 
   @Post('avatar')
   @ApiOperation({ summary: 'Upload a profile image' })
@@ -275,6 +275,19 @@ export class UploadsController {
       throw new BadRequestException('Invalid filename');
     }
 
+    // Ownership: a worker may only fetch their own verification documents.
+    // Admins may fetch any. (Previously any WORKER token could download any
+    // other worker's documents by filename.)
+    if (user.role === UserRole.WORKER) {
+      const doc = await this.prisma.workerDocument.findFirst({
+        where: { documentUrl: { contains: safeName } },
+        include: { worker: { select: { userId: true } } },
+      });
+      if (!doc || doc.worker.userId !== user.id) {
+        throw new ForbiddenException('Not authorized to access this document');
+      }
+    }
+
     const docsDir = resolve(process.cwd(), 'uploads', 'documents');
     const filePath = resolve(docsDir, safeName);
     if (!filePath.startsWith(`${docsDir}/`) || !existsSync(filePath)) {
@@ -317,16 +330,42 @@ export class UploadsController {
     };
   }
 
-  @Public()
   @Get('voice/:filename')
   @ApiOperation({ summary: 'Stream an uploaded voice message' })
   async getVoice(
     @Param('filename') rawFilename: string,
+    @Req() req: Request,
     @Res() res: Response,
   ) {
     const safeName = basename(rawFilename);
     if (!safeName || safeName !== rawFilename) {
       throw new BadRequestException('Invalid filename');
+    }
+    // Voice notes are private: only conversation participants (or admins)
+    // may stream them. Clients load these via <audio>/player source URLs,
+    // which authenticate with ?access_token= (see JwtStrategy).
+    const user = (req as Request & { user?: { id?: string; role?: UserRole } })
+      .user;
+    if (!user?.id) {
+      throw new ForbiddenException(
+        'Not authorized to access this voice message',
+      );
+    }
+    if (user.role !== UserRole.ADMIN) {
+      const message = await this.prisma.message.findFirst({
+        where: {
+          body: { contains: safeName },
+          conversation: {
+            OR: [{ customerId: user.id }, { workerUserId: user.id }],
+          },
+        },
+        select: { id: true },
+      });
+      if (!message) {
+        throw new ForbiddenException(
+          'Not authorized to access this voice message',
+        );
+      }
     }
     const voiceDir = resolve(process.cwd(), 'uploads', 'voice');
     const filePath = resolve(voiceDir, safeName);

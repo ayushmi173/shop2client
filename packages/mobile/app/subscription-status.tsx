@@ -5,7 +5,6 @@ import {
   ScrollView,
   StyleSheet,
   Pressable,
-  Platform,
   Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -54,7 +53,7 @@ export default function SubscriptionStatusScreen() {
   };
 
   const handleCancel = async () => {
-    const confirmed = await Alert.alert(
+    await Alert.alert(
       'Cancel Subscription',
       'Are you sure you want to cancel your subscription? You will lose profile highlighting at the end of your billing period.',
       [

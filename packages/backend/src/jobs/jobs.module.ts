@@ -5,6 +5,7 @@ import { NotificationsModule } from '../notifications';
 import { NotificationPreferencesModule } from '../notification-preferences/notification-preferences.module';
 import { NotificationQueue } from './notification.queue';
 import { NotificationProcessor } from './notification.processor';
+import { VoiceCallQueue } from './voice-call.queue';
 import { getBullRedisConnection } from './redis-connection';
 
 @Module({
@@ -19,7 +20,7 @@ import { getBullRedisConnection } from './redis-connection';
       inject: [ConfigService],
     }),
   ],
-  providers: [NotificationQueue, NotificationProcessor],
-  exports: [NotificationQueue],
+  providers: [NotificationQueue, NotificationProcessor, VoiceCallQueue],
+  exports: [NotificationQueue, VoiceCallQueue],
 })
 export class JobsModule {}

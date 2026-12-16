@@ -21,7 +21,8 @@ describe('ServiceRequestsService history serialization', () => {
     finalPrice: '125',
     completionPhotos: ['https://cdn.example.com/completed.jpg'],
     paymentStatus: 'PAID',
-    sitePhotos: [],
+    sitePhotos: [] as string[],
+    statusHistory: [] as Array<{ status: string; reason?: string }>,
   });
 
   it('includes final price, completion date, and photos for the customer', () => {
@@ -56,9 +57,9 @@ describe('ServiceRequestsService history serialization', () => {
       (service as any).mapToListItem(request, 'another-worker')
         .completionPhotos,
     ).toEqual([]);
-    expect(
-      (service as any).mapToListItem(request).completionPhotos,
-    ).toEqual([]);
+    expect((service as any).mapToListItem(request).completionPhotos).toEqual(
+      [],
+    );
   });
 
   it('marks requests that expired without a worker response', () => {

@@ -6,7 +6,6 @@ import {
   StyleSheet,
   TextInput,
   Pressable,
-  ActivityIndicator,
   Modal,
   Image,
   ScrollView,
@@ -206,7 +205,7 @@ export default function WorkersScreen() {
 
   useEffect(() => {
     fetchProfessions();
-  }, []);
+  }, [fetchProfessions]);
 
   useEffect(() => {
     let cancelled = false;
@@ -238,7 +237,7 @@ export default function WorkersScreen() {
     return () => {
       cancelled = true;
     };
-  }, [params.profession]);
+  }, [params.profession, restoreSavedLocation, fetchWorkers, setFilters]);
 
   useEffect(() => {
     setSearchQuery(filters.search ?? '');
@@ -250,7 +249,7 @@ export default function WorkersScreen() {
 
   const handleSearch = useCallback(() => {
     setFilters({ search: searchQuery.trim() || undefined });
-  }, [searchQuery]);
+  }, [searchQuery, setFilters]);
 
   const openProfessionPicker = () =>
     setPicker({

@@ -193,7 +193,10 @@ export function WorkerProfileSkeleton() {
             <Skeleton className="h-5 w-36" />
             <div className="mt-4 space-y-4">
               {[0, 1].map((item) => (
-                <div key={item} className="space-y-2 border-t border-border pt-4 first:border-0 first:pt-0">
+                <div
+                  key={item}
+                  className="space-y-2 border-t border-border pt-4 first:border-0 first:pt-0"
+                >
                   <Skeleton className="h-4 w-1/3" />
                   <Skeleton className="h-3 w-2/3" />
                 </div>
@@ -238,7 +241,10 @@ export function DashboardSkeleton() {
       </div>
       <div className="mt-7 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {Array.from({ length: 4 }).map((_, index) => (
-          <div key={index} className="rounded-xl bg-card p-5 ring-1 ring-foreground/10">
+          <div
+            key={index}
+            className="rounded-xl bg-card p-5 ring-1 ring-foreground/10"
+          >
             <div className="flex items-center justify-between">
               <Skeleton className="h-4 w-24" />
               <Skeleton className="size-8 rounded-lg" />
@@ -251,7 +257,10 @@ export function DashboardSkeleton() {
       <div className="mt-7 grid gap-6 lg:grid-cols-3">
         <div className="space-y-5 lg:col-span-2">
           {Array.from({ length: 3 }).map((_, index) => (
-            <div key={index} className="rounded-xl bg-card p-5 ring-1 ring-foreground/10">
+            <div
+              key={index}
+              className="rounded-xl bg-card p-5 ring-1 ring-foreground/10"
+            >
               <div className="flex items-center justify-between">
                 <Skeleton className="h-5 w-44" />
                 <Skeleton className="h-6 w-20 rounded-full" />
@@ -311,7 +320,10 @@ export function RequestsSkeleton() {
       </div>
       <div className="mt-6 space-y-4">
         {Array.from({ length: 5 }).map((_, index) => (
-          <div key={index} className="rounded-xl bg-card p-5 ring-1 ring-foreground/10">
+          <div
+            key={index}
+            className="rounded-xl bg-card p-5 ring-1 ring-foreground/10"
+          >
             <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
               <div className="flex-1 space-y-3">
                 <div className="flex items-center gap-3">
@@ -343,7 +355,10 @@ export function LeaderboardSkeleton() {
     >
       <div className="grid items-stretch gap-4 md:grid-cols-3">
         {[0, 1, 2].map((item) => (
-          <div key={item} className="rounded-2xl bg-card p-6 ring-1 ring-foreground/10">
+          <div
+            key={item}
+            className="rounded-2xl bg-card p-6 ring-1 ring-foreground/10"
+          >
             <div className="flex flex-col items-center gap-3">
               <SkeletonCircle className="size-20" />
               <Skeleton className="h-5 w-32" />
@@ -356,7 +371,10 @@ export function LeaderboardSkeleton() {
       </div>
       <div className="space-y-3">
         {Array.from({ length: 5 }).map((_, index) => (
-          <div key={index} className="flex items-center gap-4 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
+          <div
+            key={index}
+            className="flex items-center gap-4 rounded-xl bg-card p-4 ring-1 ring-foreground/10"
+          >
             <Skeleton className="size-8 rounded-full" />
             <SkeletonCircle className="size-11" />
             <div className="flex-1 space-y-2">
@@ -416,7 +434,10 @@ export function MessagesSkeleton() {
       <div className="mt-6 grid gap-4 lg:grid-cols-[320px_1fr]">
         <div className="space-y-2">
           {Array.from({ length: 6 }).map((_, index) => (
-            <div key={index} className="flex items-center gap-3 rounded-xl bg-card p-3 ring-1 ring-foreground/10">
+            <div
+              key={index}
+              className="flex items-center gap-3 rounded-xl bg-card p-3 ring-1 ring-foreground/10"
+            >
               <SkeletonCircle className="size-10" />
               <div className="flex-1 space-y-2">
                 <Skeleton className="h-4 w-2/3" />
@@ -455,7 +476,10 @@ export function NotificationsSkeleton() {
       <Skeleton className="h-8 w-48" />
       <div className="mt-6 space-y-3">
         {Array.from({ length: 6 }).map((_, index) => (
-          <div key={index} className="flex items-start gap-3 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
+          <div
+            key={index}
+            className="flex items-start gap-3 rounded-xl bg-card p-4 ring-1 ring-foreground/10"
+          >
             <SkeletonCircle className="size-10 shrink-0" />
             <div className="flex-1 space-y-2">
               <Skeleton className="h-4 w-2/3" />
@@ -480,7 +504,10 @@ export function QuoteSkeleton() {
       <Skeleton className="mt-2 h-4 w-80 max-w-full" />
       <div className="mt-6 space-y-4">
         {Array.from({ length: 4 }).map((_, index) => (
-          <div key={index} className="rounded-xl bg-card p-5 ring-1 ring-foreground/10">
+          <div
+            key={index}
+            className="rounded-xl bg-card p-5 ring-1 ring-foreground/10"
+          >
             <div className="flex items-start justify-between gap-4">
               <div className="flex-1 space-y-3">
                 <Skeleton className="h-5 w-1/2" />
@@ -539,7 +566,10 @@ export function PageSkeleton() {
       </div>
       <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
         {Array.from({ length: 6 }).map((_, index) => (
-          <div key={index} className="rounded-xl bg-card p-5 ring-1 ring-foreground/10">
+          <div
+            key={index}
+            className="rounded-xl bg-card p-5 ring-1 ring-foreground/10"
+          >
             <SkeletonCircle />
             <Skeleton className="mt-4 h-5 w-2/3" />
             <SkeletonText lines={2} className="mt-3" />

@@ -1,4 +1,7 @@
-import { Injectable, type LoggerService as NestLoggerService } from '@nestjs/common';
+import {
+  Injectable,
+  type LoggerService as NestLoggerService,
+} from '@nestjs/common';
 import { AppLogger } from './app-logger';
 import { logCore, type LogMeta } from './log-core';
 import type { LogLevel } from './log.config';
@@ -100,9 +103,7 @@ export class LoggerService implements NestLoggerService {
     }
 
     // A stack trace is the multi-line string; the last plain string is context.
-    const stackIndex = strings.findIndex((value) =>
-      /\n\s+at\s/.test(value),
-    );
+    const stackIndex = strings.findIndex((value) => /\n\s+at\s/.test(value));
     if (stackIndex >= 0) {
       result.stack = strings.splice(stackIndex, 1)[0];
     }

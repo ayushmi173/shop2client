@@ -1,8 +1,8 @@
 import { LogBox } from 'react-native';
+import { env } from './env';
 
-const MSG91_WIDGET_ID =
-  process.env.EXPO_PUBLIC_MSG91_WIDGET_ID || '366c6d6f3157363735313536';
-const MSG91_TOKEN_AUTH = process.env.EXPO_PUBLIC_MSG91_TOKEN_AUTH || '';
+const MSG91_WIDGET_ID = env.msg91WidgetId;
+const MSG91_TOKEN_AUTH = env.msg91TokenAuth;
 
 LogBox.ignoreLogs([
   'BiometricAuth is undefined! Ensure the native module is properly linked.',

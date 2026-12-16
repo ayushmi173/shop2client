@@ -4,6 +4,7 @@ import {
   OnModuleDestroy,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { ENV } from '../config';
 import { createLogger } from '../common/logger/app-logger';
 import { startTimer } from '../common/logger/timer';
 import { runWithBackgroundContext } from '../common/context/request-context';
@@ -31,12 +32,12 @@ export class RecurringScheduler
   ) {}
 
   onApplicationBootstrap() {
-    if (this.config.get('RECURRING_JOBS_ENABLED', 'true') === 'false') {
+    if (this.config.get(ENV.RECURRING_JOBS_ENABLED, 'true') === 'false') {
       this.logger.log('Repeat job scheduler is turned off');
       return;
     }
 
-    const configured = Number(this.config.get('RECURRING_TICK_MS'));
+    const configured = Number(this.config.get(ENV.RECURRING_TICK_MS));
     const tickMs =
       Number.isFinite(configured) && configured >= 60_000
         ? configured

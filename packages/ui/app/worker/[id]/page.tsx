@@ -292,9 +292,10 @@ export default function WorkerDetailPage() {
                     {worker.completedJobs >= 5 && (
                       <Badge variant="success">Repeat-hired</Badge>
                     )}
-                    {worker.averageRating >= 4.5 && worker.totalReviews >= 3 && (
-                      <Badge variant="secondary">Top rated</Badge>
-                    )}
+                    {worker.averageRating >= 4.5 &&
+                      worker.totalReviews >= 3 && (
+                        <Badge variant="secondary">Top rated</Badge>
+                      )}
                     {worker.tags.slice(0, 3).map((tag) => (
                       <Badge key={tag} variant="secondary">
                         {tag}

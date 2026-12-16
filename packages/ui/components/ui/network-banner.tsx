@@ -53,7 +53,10 @@ export function NetworkBanner() {
       {offline ? (
         <>
           <WifiOff className="h-3.5 w-3.5" />
-          <span>You’re offline. Some features may be unavailable until you reconnect.</span>
+          <span>
+            You’re offline. Some features may be unavailable until you
+            reconnect.
+          </span>
         </>
       ) : (
         <>

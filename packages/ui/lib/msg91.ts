@@ -47,7 +47,9 @@ let initializedKey: string | null = null;
  */
 export function loadMsg91OtpScript(): Promise<void> {
   if (typeof window === 'undefined') {
-    return Promise.reject(new Error('MSG91 widget can only run in the browser'));
+    return Promise.reject(
+      new Error('MSG91 widget can only run in the browser'),
+    );
   }
 
   if (typeof window.initSendOTP === 'function') {

@@ -278,10 +278,9 @@ export class WorkersService {
 
     // Try cache for popular searches
     if (dto.city && dto.latitude === undefined) {
-      const cached =
-        await this.cacheStore.getWorkerSearch<
-          PaginatedResponse<WorkerListItem>
-        >(dto);
+      const cached = await this.cacheStore.getWorkerSearch<
+        PaginatedResponse<WorkerListItem>
+      >(dto);
       if (cached) {
         this.logger.debug('Cache hit for worker search');
         return cached;
@@ -560,8 +559,9 @@ export class WorkersService {
     includePrivateContact = false,
   ): Promise<WorkerDetail> {
     // Try cache first
-    const cached =
-      await this.cacheStore.getWorkerDetail<WorkerDetail>(workerId);
+    const cached = await this.cacheStore.getWorkerDetail<WorkerDetail>(
+      workerId,
+    );
     if (cached) {
       await this.recordProfileView(workerId);
       return includePrivateContact

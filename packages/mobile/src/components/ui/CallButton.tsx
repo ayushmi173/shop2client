@@ -41,7 +41,7 @@ export function CallButton({
     try {
       await makeCall(phone);
       onCallStarted?.();
-    } catch (error) {
+    } catch {
       Alert.alert('Error', 'Unable to make phone call');
     }
   };

@@ -297,15 +297,27 @@ async function main() {
   // Optional geo index sync so location search works for seeded workers.
   let redis: Redis | null = null;
   try {
-    redis = new Redis({
-      host: process.env.REDIS_HOST || 'localhost',
-      port: Number(process.env.REDIS_PORT) || 6379,
-      password: process.env.REDIS_PASSWORD || undefined,
-      db: Number(process.env.REDIS_DB) || 0,
+    const redisUrl = process.env.REDIS_URL;
+    const redisOptions = {
       lazyConnect: true,
       maxRetriesPerRequest: 1,
       retryStrategy: () => null,
-    });
+    };
+    const redisTls = ['true', '1', 'yes', 'on'].includes(
+      (process.env.REDIS_TLS || '').trim().toLowerCase(),
+    )
+      ? { tls: {} }
+      : {};
+    redis = redisUrl
+      ? new Redis(redisUrl, redisOptions)
+      : new Redis({
+          ...redisOptions,
+          host: process.env.REDIS_HOST || 'localhost',
+          port: Number(process.env.REDIS_PORT) || 6379,
+          password: process.env.REDIS_PASSWORD || undefined,
+          db: Number(process.env.REDIS_DB) || 0,
+          ...redisTls,
+        });
     redis.on('error', () => {});
     await redis.connect();
   } catch {

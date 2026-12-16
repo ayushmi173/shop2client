@@ -141,9 +141,7 @@ function shouldUseColor(): boolean {
 }
 
 function paint(text: string, color: ColorName, enabled: boolean): string {
-  return enabled
-    ? `${ANSI_CODES[color]}${text}${ANSI_CODES.reset}`
-    : text;
+  return enabled ? `${ANSI_CODES[color]}${text}${ANSI_CODES.reset}` : text;
 }
 
 function categoryOf(record: LogRecord): Category {
@@ -355,9 +353,7 @@ function formatCause(cause: unknown): string | undefined {
   if (typeof cause === 'object') {
     const value = cause as { name?: unknown; message?: unknown };
     if (value.name || value.message) {
-      return `${String(value.name ?? 'Error')}: ${String(
-        value.message ?? '',
-      )}`;
+      return `${String(value.name ?? 'Error')}: ${String(value.message ?? '')}`;
     }
     return compactValue(cause, 300);
   }
@@ -393,10 +389,7 @@ function errorBlock(record: LogRecord, color: boolean): string {
   rows.push(['Message', message]);
   if (serviceMethod) rows.push(['Service', serviceMethod]);
   if (step) {
-    rows.push([
-      'Last step',
-      `${step}${stepIndex ? ` (#${stepIndex})` : ''}`,
-    ]);
+    rows.push(['Last step', `${step}${stepIndex ? ` (#${stepIndex})` : ''}`]);
   } else if (record.methodName) {
     rows.push(['Last step', 'before the first checkpoint']);
   }
@@ -416,7 +409,11 @@ function errorBlock(record: LogRecord, color: boolean): string {
   const body = rows
     .map(([label, value]) => {
       const padded = `${label}:`.padEnd(labelWidth + 1);
-      return `  ${paint('│', 'red', color)} ${paint(padded, 'gray', color)} ${value}`;
+      return `  ${paint('│', 'red', color)} ${paint(
+        padded,
+        'gray',
+        color,
+      )} ${value}`;
     })
     .join('\n');
 
@@ -442,7 +439,13 @@ function errorBlock(record: LogRecord, color: boolean): string {
   const footer = `  ${paint('└'.padEnd(68, '─'), 'red', color)}`;
 
   return `\n${header}\n${body}${
-    stackBody ? `\n  ${paint('│', 'red', color)} ${paint('Stack:', 'gray', color)}\n${stackBody}${stackNote}` : ''
+    stackBody
+      ? `\n  ${paint('│', 'red', color)} ${paint(
+          'Stack:',
+          'gray',
+          color,
+        )}\n${stackBody}${stackNote}`
+      : ''
   }\n${footer}`;
 }
 
@@ -511,10 +514,10 @@ function formatExternalMessage(record: LogRecord): {
     status !== undefined
       ? ` → ${status}`
       : event.endsWith('.failed')
-        ? ' → failed'
-        : event.endsWith('.timeout')
-          ? ' → timeout'
-          : '';
+      ? ' → failed'
+      : event.endsWith('.timeout')
+      ? ' → timeout'
+      : '';
   return { text: `${provider} ${operation}${suffix}`, used };
 }
 
@@ -694,7 +697,10 @@ class LogCore {
       record.traceId = record.correlationId;
     }
 
-    if (record.durationMs === undefined && typeof meta?.durationMs === 'number') {
+    if (
+      record.durationMs === undefined &&
+      typeof meta?.durationMs === 'number'
+    ) {
       record.durationMs = meta.durationMs;
     }
 
@@ -743,11 +749,7 @@ class LogCore {
       CATEGORY_COLOR[category],
       useColor,
     );
-    const tagText = formatRequestTag(
-      record,
-      useColor,
-      shouldShowUser(record),
-    );
+    const tagText = formatRequestTag(record, useColor, shouldShowUser(record));
     const tag = tagText ? `${tagText} ` : '';
     const indicator = paint(
       indicatorOf(record),
@@ -761,7 +763,7 @@ class LogCore {
     const slowThreshold = this.config.slowRequestMs;
     const isSlow =
       record.slow === true ||
-      (record.event === 'db.query.slow') ||
+      record.event === 'db.query.slow' ||
       (durationMs !== undefined &&
         record.event !== 'trace.step' &&
         durationMs >= slowThreshold);

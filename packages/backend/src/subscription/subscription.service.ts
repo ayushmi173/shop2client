@@ -5,6 +5,7 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { ENV } from '../config';
 import { createHmac, timingSafeEqual } from 'crypto';
 import Razorpay from 'razorpay';
 import { PrismaService } from '../prisma';
@@ -41,8 +42,8 @@ export class SubscriptionService {
     private config: ConfigService,
     private cacheStore: CacheStore,
   ) {
-    const keyId = this.config.get('RAZORPAY_KEY_ID');
-    const keySecret = this.config.get('RAZORPAY_KEY_SECRET');
+    const keyId = this.config.get(ENV.RAZORPAY_KEY_ID);
+    const keySecret = this.config.get(ENV.RAZORPAY_KEY_SECRET);
 
     if (!keyId || !keySecret) {
       this.logger.warn(
@@ -56,8 +57,8 @@ export class SubscriptionService {
       return this._razorpay;
     }
 
-    const keyId = this.config.get('RAZORPAY_KEY_ID');
-    const keySecret = this.config.get('RAZORPAY_KEY_SECRET');
+    const keyId = this.config.get(ENV.RAZORPAY_KEY_ID);
+    const keySecret = this.config.get(ENV.RAZORPAY_KEY_SECRET);
 
     if (!keyId || !keySecret) {
       throw new BadRequestException(
@@ -302,7 +303,7 @@ export class SubscriptionService {
       orderId: order.id,
       amount: order.amount,
       currency: order.currency,
-      keyId: this.config.get('RAZORPAY_KEY_ID') ?? '',
+      keyId: this.config.get(ENV.RAZORPAY_KEY_ID) ?? '',
       planName: plan.name,
     };
   }
@@ -325,7 +326,7 @@ export class SubscriptionService {
       razorpayPaymentId,
     });
 
-    const secret = this.config.get<string>('RAZORPAY_KEY_SECRET');
+    const secret = this.config.get<string>(ENV.RAZORPAY_KEY_SECRET);
     if (!secret) {
       this.logger.warn('Subscription payment rejected: not configured', {
         event: 'subscription.payment.rejected',
@@ -657,35 +658,50 @@ export class SubscriptionService {
     body: string | Record<string, unknown>,
     signature: string,
   ): Promise<{ success: boolean }> {
-    const secret = this.config.get<string>('RAZORPAY_WEBHOOK_SECRET');
+    const secret = this.config.get<string>(ENV.RAZORPAY_WEBHOOK_SECRET);
     if (!secret) {
       throw new BadRequestException(
         'Razorpay webhook secret is not configured',
       );
     }
 
-    // Verify webhook signature
-    const isValid = (this.razorpay as any).utility.validateWebhookSignature(
-      body,
-      signature,
-      secret,
-    );
-
-    if (!isValid) {
+    // Verify the signature over the exact raw bytes Razorpay sent, the same
+    // way the booking webhook does. The razorpay SDK's instance has no
+    // `utility.validateWebhookSignature` in 2.9.x (that helper is static),
+    // and going through `this.razorpay` would also make webhook handling
+    // depend on the API keys instead of only the webhook secret.
+    const rawBody = typeof body === 'string' ? body : JSON.stringify(body);
+    const expected = createHmac('sha256', secret).update(rawBody).digest('hex');
+    const expectedBuffer = Buffer.from(expected);
+    const receivedBuffer = Buffer.from(signature ?? '');
+    if (
+      receivedBuffer.length !== expectedBuffer.length ||
+      !timingSafeEqual(receivedBuffer, expectedBuffer)
+    ) {
       this.logger.warn('Invalid Razorpay webhook signature');
       throw new BadRequestException('Invalid webhook signature');
     }
 
-    const payload = typeof body === 'string' ? JSON.parse(body) : body;
-    const event = payload.event;
+    let payload: any;
+    try {
+      payload = typeof body === 'string' ? JSON.parse(body) : body;
+    } catch {
+      throw new BadRequestException('Invalid webhook payload');
+    }
+
+    const event = payload?.event;
 
     this.logger.log(`Razorpay webhook event: ${event}`);
 
     try {
       switch (event) {
         case 'payment.captured': {
-          const payment = payload.payload.payment.entity;
-          const orderId = payment.order_id;
+          const payment = payload?.payload?.payment?.entity;
+          const orderId = payment?.order_id;
+          if (!orderId) {
+            this.logger.warn('Subscription webhook payment without order_id');
+            break;
+          }
 
           // Find subscription by razorpayOrderId
           const subscription = await this.prisma.subscription.findFirst({
@@ -693,16 +709,23 @@ export class SubscriptionService {
             include: { plan: true },
           });
 
-          // Webhook retries are common; only activate pending/expired orders and verify amount.
+          // Webhook retries are common; only activate pending/expired orders and verify amount/currency.
           if (
             subscription &&
             subscription.status === SubscriptionStatus.EXPIRED &&
-            Number(payment.amount) === Number(subscription.plan.price)
+            Number(payment.amount) === Number(subscription.plan.price) &&
+            (!payment.currency ||
+              payment.currency === subscription.plan.currency)
           ) {
             const now = new Date();
             const endsAt = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
-            await this.prisma.subscription.update({
-              where: { id: subscription.id },
+            // Conditional update: a replayed or racing webhook (or the
+            // checkout verify call) can only activate the order once.
+            await this.prisma.subscription.updateMany({
+              where: {
+                id: subscription.id,
+                status: SubscriptionStatus.EXPIRED,
+              },
               data: {
                 status: SubscriptionStatus.ACTIVE,
                 tier: subscription.plan.tier,
@@ -716,17 +739,29 @@ export class SubscriptionService {
           break;
         }
 
-        case 'subscription.activated': {
-          const sub = payload.payload.subscription.entity;
+        case 'subscription.activated':
+        case 'subscription.charged': {
+          const sub = payload?.payload?.subscription?.entity;
+          if (!sub?.id) break;
           await this.prisma.subscription.updateMany({
             where: { razorpaySubscriptionId: sub.id },
-            data: { status: SubscriptionStatus.ACTIVE },
+            data: {
+              status: SubscriptionStatus.ACTIVE,
+              ...(event === 'subscription.charged'
+                ? {
+                    endsAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+                    canceledAt: null,
+                  }
+                : {}),
+            },
           });
           break;
         }
 
+        case 'subscription.completed':
         case 'subscription.expired': {
-          const sub = payload.payload.subscription.entity;
+          const sub = payload?.payload?.subscription?.entity;
+          if (!sub?.id) break;
           await this.prisma.subscription.updateMany({
             where: { razorpaySubscriptionId: sub.id },
             data: { status: SubscriptionStatus.EXPIRED },
@@ -734,8 +769,11 @@ export class SubscriptionService {
           break;
         }
 
+        // Razorpay spells this event with a double "l".
+        case 'subscription.cancelled':
         case 'subscription.canceled': {
-          const sub = payload.payload.subscription.entity;
+          const sub = payload?.payload?.subscription?.entity;
+          if (!sub?.id) break;
           await this.prisma.subscription.updateMany({
             where: { razorpaySubscriptionId: sub.id },
             data: {

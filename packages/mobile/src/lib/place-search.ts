@@ -4,6 +4,8 @@
  * EXPO_PUBLIC_GOOGLE_MAPS_API_KEY is set, with Photon (Komoot) as fallback.
  */
 
+import { env } from './env';
+
 export interface PlaceSuggestion {
   id: string;
   displayName: string;
@@ -22,7 +24,7 @@ const GOOGLE_GEOCODE_API = 'https://maps.googleapis.com/maps/api/geocode/json';
 const MIN_QUERY_LENGTH = 3;
 
 function googleMapsApiKey(): string {
-  return (process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY ?? '').trim();
+  return env.googleMapsApiKey;
 }
 
 function formatPhotonName(props: {
@@ -65,7 +67,7 @@ async function searchWithGoogle(
     if (!res.ok) return null;
 
     const data = (await res.json()) as {
-      suggestions?: Array<{
+      suggestions?: {
         placePrediction?: {
           placeId?: string;
           text?: { text?: string };
@@ -74,7 +76,7 @@ async function searchWithGoogle(
             secondaryText?: { text?: string };
           };
         };
-      }>;
+      }[];
     };
 
     return (data.suggestions ?? [])
@@ -126,12 +128,12 @@ async function searchWithPhoton(
     if (!res.ok) return [];
 
     const data = (await res.json()) as {
-      features?: Array<{
+      features?: {
         properties?: Parameters<typeof formatPhotonName>[0] & {
           osmid?: number;
         };
         geometry?: { coordinates?: [number, number] };
-      }>;
+      }[];
     };
 
     return (data.features ?? []).map((feature, index) => {
@@ -239,7 +241,7 @@ export async function reverseGeocodePlace(
       if (res.ok) {
         const data = (await res.json()) as {
           status?: string;
-          results?: Array<{ place_id?: string; formatted_address?: string }>;
+          results?: { place_id?: string; formatted_address?: string }[];
         };
         const first = data.results?.[0];
         if (data.status === 'OK' && first?.formatted_address) {
@@ -267,7 +269,7 @@ export async function reverseGeocodePlace(
     });
     if (!res.ok) return null;
     const data = (await res.json()) as {
-      features?: Array<{ properties?: Parameters<typeof formatPhotonName>[0] }>;
+      features?: { properties?: Parameters<typeof formatPhotonName>[0] }[];
     };
     const props = data.features?.[0]?.properties;
     if (!props) return null;

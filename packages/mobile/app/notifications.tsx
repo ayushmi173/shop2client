@@ -1,6 +1,5 @@
 import React, { useCallback, useState } from 'react';
 import {
-  ActivityIndicator,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -12,10 +11,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { api } from '../src/lib/api';
-import {
-  MessageRowSkeleton,
-  ShimmerList,
-} from '../src/components/ui';
+import { MessageRowSkeleton, ShimmerList } from '../src/components/ui';
 import { useAuthStore } from '../src/stores/auth';
 import { colors } from '../src/theme/colors';
 import {

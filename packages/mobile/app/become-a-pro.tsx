@@ -5,7 +5,6 @@ import {
   StyleSheet,
   ScrollView,
   Pressable,
-  Platform,
   Image,
 } from 'react-native';
 import { router } from 'expo-router';
@@ -51,7 +50,7 @@ export default function BecomeAProScreen() {
     : null;
   const accountPhone = accountSplit?.digits ?? '';
   const effectiveCountry = accountPhone
-    ? (accountSplit?.country ?? country)
+    ? accountSplit?.country ?? country
     : country;
   const phoneValue = accountPhone || phone;
 

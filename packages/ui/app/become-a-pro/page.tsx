@@ -81,11 +81,10 @@ export default function BecomeAProPage() {
       : null;
   const accountPhone = accountSplit?.digits ?? '';
   const effectiveCountry = accountPhone
-    ? (accountSplit?.country ?? country)
+    ? accountSplit?.country ?? country
     : country;
   const maxDigits = effectiveCountry.code === 'IN' ? 10 : 15;
-  const digits =
-    accountPhone || mobile.replace(/\D/g, '').slice(0, maxDigits);
+  const digits = accountPhone || mobile.replace(/\D/g, '').slice(0, maxDigits);
   const mobileIsValid =
     effectiveCountry.code === 'IN'
       ? digits.length === 10
@@ -189,10 +188,7 @@ export default function BecomeAProPage() {
                   </div>
                 ) : (
                   <div className="flex w-full items-center gap-2">
-                    <CountryCodeSelect
-                      value={country}
-                      onChange={setCountry}
-                    />
+                    <CountryCodeSelect value={country} onChange={setCountry} />
                     <input
                       id="mobile"
                       type="tel"

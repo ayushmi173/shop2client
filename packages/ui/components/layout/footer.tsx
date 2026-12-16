@@ -61,6 +61,18 @@ const groups = [
 export function Footer() {
   const pathname = usePathname() ?? '';
   const user = useAuthStore((state) => state.user);
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const hydrated = useAuthStore((state) => state.hydrated);
+  // Logged-in users don't need Sign in / Create account links in the footer.
+  const visibleGroups =
+    hydrated && isAuthenticated
+      ? groups
+          .map((group) => ({
+            ...group,
+            links: group.links.filter((link) => !link.href.startsWith('/auth')),
+          }))
+          .filter((group) => group.links.length > 0)
+      : groups;
   const isAppRoute = APP_ROUTES.some((route) => route.test(pathname));
   const isMarketingRoute = MARKETING_ROUTES.some((route) =>
     route.test(pathname),
@@ -89,7 +101,7 @@ export function Footer() {
         </div>
 
         <div className="mt-6 grid grid-cols-2 gap-x-6 gap-y-6 md:contents">
-          {groups.map((group) => (
+          {visibleGroups.map((group) => (
             <div key={group.title} className="flex flex-col gap-2">
               <h3 className="text-sm font-semibold">{group.title}</h3>
               {group.links.map((link) => (

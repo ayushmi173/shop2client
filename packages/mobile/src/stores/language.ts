@@ -1,10 +1,7 @@
 import { create } from 'zustand';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Platform } from 'react-native';
 import i18n from '../locales/i18n';
 import {
   SupportedLanguage,
-  LANGUAGES,
   getStoredLanguage,
   setStoredLanguage,
 } from '../locales/i18n';

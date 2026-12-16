@@ -11,6 +11,7 @@ import {
 import { NotificationChannelService } from '../notifications';
 import { NotificationPreferenceService } from '../notification-preferences/notification-preferences.service';
 import { ConfigService } from '@nestjs/config';
+import { ENV } from '../config';
 import { PrismaService } from '../prisma';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationType, ServiceRequestStatus } from '@prisma/client';
@@ -186,7 +187,7 @@ export class NotificationProcessor extends WorkerHost {
       await this.notificationChannel.sendWhatsApp({
         phone: workerPhone,
         templateName: this.config.get(
-          'WHATSAPP_TEMPLATE_BOOKING_REQUEST',
+          ENV.WHATSAPP_TEMPLATE_BOOKING_REQUEST,
           'booking_confirmed',
         ),
         params: [workerName, requestTitle, requestNumber],
@@ -434,7 +435,7 @@ export class NotificationProcessor extends WorkerHost {
 
     return this.notificationChannel.sendWhatsApp({
       phone,
-      templateName: this.config.get('WHATSAPP_TEMPLATE_OTP', 'otp_code'),
+      templateName: this.config.get(ENV.WHATSAPP_TEMPLATE_OTP, 'otp_code'),
       params: [otp, String(expiryMinutes)],
       type: 'OTP',
     });

@@ -1,5 +1,6 @@
 import { Injectable, BadRequestException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { ENV } from '../config';
 import { PrismaService } from '../prisma';
 import { RedisKeys, RedisService } from '../redis';
 import type {
@@ -11,7 +12,12 @@ import type {
 import { createLogger } from '../common/logger/app-logger';
 import { loggedFetch } from '../common/logger/external-request';
 import { maskPhoneNumber } from '../common/logger/log-redact';
+import { normalizeIndianPhone } from '../voice-calls/providers/voice-provider.interface';
 import { Trace } from '../common/logger/trace.decorator';
+import {
+  isMockNotificationsAllowed,
+  isMockNotificationsMisconfigured,
+} from './mock-mode';
 
 @Injectable()
 export class NotificationChannelService {
@@ -24,29 +30,52 @@ export class NotificationChannelService {
     private readonly redis: RedisService,
     private readonly config: ConfigService,
   ) {
-    this.smsProvider = this.config.get('SMS_PROVIDER', 'mock');
-    this.voiceProvider = this.config.get('VOICE_PROVIDER', 'disabled');
+    this.smsProvider = this.config.get(ENV.SMS_PROVIDER, 'mock');
+    this.voiceProvider = this.config.get(ENV.VOICE_PROVIDER, 'disabled');
+
+    if (
+      isMockNotificationsMisconfigured(
+        this.config.get(ENV.NODE_ENV),
+        this.config.get(ENV.ALLOW_MOCK_NOTIFICATIONS),
+      )
+    ) {
+      // Fail loudly in the logs but keep the process up: the runtime ignores
+      // the flag below, so real providers are used regardless. The health
+      // endpoint also reports this as a misconfiguration until it is removed.
+      this.logger.error(
+        'ALLOW_MOCK_NOTIFICATIONS is set in production and is being ignored. Configure real SMS/WhatsApp/push providers.',
+        { event: 'notification.mock.ignored' },
+      );
+    }
 
     if (!this.isMockAllowed()) {
       const missing: string[] = [];
       if (this.smsProvider === 'mock') missing.push('SMS_PROVIDER');
-      if (this.smsProvider === 'msg91' && !this.config.get('MSG91_AUTHKEY')) {
+      if (this.smsProvider === 'msg91' && !this.config.get(ENV.MSG91_AUTHKEY)) {
         missing.push('MSG91_AUTHKEY');
       }
       if (this.smsProvider === 'twilio') {
-        if (!this.config.get('TWILIO_ACCOUNT_SID'))
+        if (!this.config.get(ENV.TWILIO_ACCOUNT_SID))
           missing.push('TWILIO_ACCOUNT_SID');
-        if (!this.config.get('TWILIO_AUTH_TOKEN'))
+        if (!this.config.get(ENV.TWILIO_AUTH_TOKEN))
           missing.push('TWILIO_AUTH_TOKEN');
-        if (!this.config.get('TWILIO_PHONE_NUMBER'))
+        if (!this.config.get(ENV.TWILIO_PHONE_NUMBER))
           missing.push('TWILIO_PHONE_NUMBER');
       }
-      if (!this.config.get('WHATSAPP_ACCESS_TOKEN'))
+      if (this.smsProvider === 'exotel') {
+        if (!this.config.get(ENV.EXOTEL_ACCOUNT_SID))
+          missing.push('EXOTEL_ACCOUNT_SID');
+        if (!this.config.get(ENV.EXOTEL_API_KEY)) missing.push('EXOTEL_API_KEY');
+        if (!this.config.get(ENV.EXOTEL_API_SECRET))
+          missing.push('EXOTEL_API_SECRET');
+        if (!this.exotelSenderId()) missing.push('EXOTEL_SENDER_ID');
+      }
+      if (!this.config.get(ENV.WHATSAPP_ACCESS_TOKEN))
         missing.push('WHATSAPP_ACCESS_TOKEN');
-      if (!this.config.get('WHATSAPP_PHONE_NUMBER_ID')) {
+      if (!this.config.get(ENV.WHATSAPP_PHONE_NUMBER_ID)) {
         missing.push('WHATSAPP_PHONE_NUMBER_ID');
       }
-      if (!this.config.get('EXPO_ACCESS_TOKEN'))
+      if (!this.config.get(ENV.EXPO_ACCESS_TOKEN))
         missing.push('EXPO_ACCESS_TOKEN');
 
       if (missing.length > 0) {
@@ -59,11 +88,13 @@ export class NotificationChannelService {
     }
   }
 
+  /**
+   * Mock delivery must never be treated as success in production. Returning
+   * `true` here would make an undelivered OTP look sent and silently drop
+   * booking alerts, so the flag only applies outside production.
+   */
   private isMockAllowed(): boolean {
-    return (
-      this.config.get('NODE_ENV') !== 'production' ||
-      this.config.get('ALLOW_MOCK_NOTIFICATIONS') === 'true'
-    );
+    return isMockNotificationsAllowed(this.config.get(ENV.NODE_ENV));
   }
 
   // ============================================
@@ -94,6 +125,9 @@ export class NotificationChannelService {
         break;
       case 'twilio':
         result = await this.sendViaTwilio(dto);
+        break;
+      case 'exotel':
+        result = await this.sendViaExotel(dto);
         break;
       case 'mock':
       default:
@@ -135,8 +169,8 @@ export class NotificationChannelService {
   }
 
   private async sendViaMsg91(dto: SendSmsDto): Promise<ChannelSendResult> {
-    const authKey = this.config.get('MSG91_AUTHKEY');
-    const senderId = this.config.get('MSG91_SENDER_ID', 'MISTRI');
+    const authKey = this.config.get(ENV.MSG91_AUTHKEY);
+    const senderId = this.config.get(ENV.MSG91_SENDER_ID, 'MISTRI');
 
     if (!authKey) {
       this.logger.warn('MSG91_AUTHKEY not configured, falling back to mock');
@@ -194,9 +228,9 @@ export class NotificationChannelService {
   }
 
   private async sendViaTwilio(dto: SendSmsDto): Promise<ChannelSendResult> {
-    const accountSid = this.config.get('TWILIO_ACCOUNT_SID');
-    const authToken = this.config.get('TWILIO_AUTH_TOKEN');
-    const fromNumber = this.config.get('TWILIO_PHONE_NUMBER');
+    const accountSid = this.config.get(ENV.TWILIO_ACCOUNT_SID);
+    const authToken = this.config.get(ENV.TWILIO_AUTH_TOKEN);
+    const fromNumber = this.config.get(ENV.TWILIO_PHONE_NUMBER);
 
     if (!accountSid || !authToken || !fromNumber) {
       this.logger.warn(
@@ -257,6 +291,103 @@ export class NotificationChannelService {
     }
   }
 
+  /** Sender ID or ExoPhone used as the From value for Exotel SMS. */
+  private exotelSenderId(): string | undefined {
+    return (
+      this.config.get<string>(ENV.EXOTEL_SENDER_ID) ||
+      this.config.get<string>(ENV.EXOTEL_VIRTUAL_NUMBER) ||
+      undefined
+    );
+  }
+
+  private async sendViaExotel(dto: SendSmsDto): Promise<ChannelSendResult> {
+    const accountSid = this.config.get<string>(ENV.EXOTEL_ACCOUNT_SID);
+    const apiKey = this.config.get<string>(ENV.EXOTEL_API_KEY);
+    const apiToken = this.config.get<string>(ENV.EXOTEL_API_SECRET);
+    const from = this.exotelSenderId();
+
+    if (!accountSid || !apiKey || !apiToken || !from) {
+      this.logger.warn('Exotel SMS credentials not configured');
+      return {
+        success: false,
+        channel: 'SMS',
+        provider: 'exotel',
+        error: 'Exotel SMS is not configured',
+      };
+    }
+
+    const to = normalizeIndianPhone(dto.phone);
+    if (!to) {
+      return {
+        success: false,
+        channel: 'SMS',
+        provider: 'exotel',
+        error: 'Invalid phone number',
+      };
+    }
+
+    const body = new URLSearchParams({
+      From: from,
+      To: to,
+      Body: dto.message,
+      SmsType: 'transactional',
+    });
+    const templateId = this.config.get<string>(ENV.EXOTEL_SMS_TEMPLATE_ID);
+    if (templateId) body.set('DltTemplateId', templateId);
+    const dltEntityId = this.config.get<string>(ENV.EXOTEL_DLT_ENTITY_ID);
+    if (dltEntityId) body.set('DltEntityId', dltEntityId);
+
+    try {
+      const response = await this.fetchWithLogging(
+        'exotel',
+        `https://api.exotel.com/v1/Accounts/${accountSid}/Sms/send`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            Authorization: `Basic ${Buffer.from(`${apiKey}:${apiToken}`).toString('base64')}`,
+          },
+          body,
+        },
+      );
+      const data = (await response.json().catch(() => ({}))) as {
+        SMSMessage?: { Sid?: string; Status?: string };
+        RestException?: { Message?: string };
+      };
+
+      if (response.ok && data.SMSMessage?.Sid) {
+        return {
+          success: true,
+          channel: 'SMS',
+          provider: 'exotel',
+          providerMessageId: data.SMSMessage.Sid,
+        };
+      }
+
+      return {
+        success: false,
+        channel: 'SMS',
+        provider: 'exotel',
+        error:
+          data.RestException?.Message ||
+          data.SMSMessage?.Status ||
+          `Exotel API error (HTTP ${response.status})`,
+      };
+    } catch (error) {
+      this.logger.error('Exotel SMS failed', error, {
+        event: 'notification.sms.failed',
+        provider: 'exotel',
+        phone: maskPhoneNumber(dto.phone),
+      });
+      return {
+        success: false,
+        channel: 'SMS',
+        provider: 'exotel',
+        error: error instanceof Error ? error.message : String(error),
+      };
+    }
+  }
+
   /**
    * Places a transactional reminder call for a booking that is still waiting
    * for worker acceptance. The call never accepts a booking on the worker's
@@ -281,9 +412,9 @@ export class NotificationChannelService {
       };
     }
 
-    const accountSid = this.config.get('TWILIO_ACCOUNT_SID');
-    const authToken = this.config.get('TWILIO_AUTH_TOKEN');
-    const fromNumber = this.config.get('TWILIO_PHONE_NUMBER');
+    const accountSid = this.config.get(ENV.TWILIO_ACCOUNT_SID);
+    const authToken = this.config.get(ENV.TWILIO_AUTH_TOKEN);
+    const fromNumber = this.config.get(ENV.TWILIO_PHONE_NUMBER);
     if (!accountSid || !authToken || !fromNumber) {
       this.logger.warn('Twilio voice call skipped; credentials are missing', {
         event: 'notification.voice.not_configured',
@@ -385,8 +516,8 @@ export class NotificationChannelService {
       });
     }
 
-    const accessToken = this.config.get('WHATSAPP_ACCESS_TOKEN');
-    const phoneNumberId = this.config.get('WHATSAPP_PHONE_NUMBER_ID');
+    const accessToken = this.config.get(ENV.WHATSAPP_ACCESS_TOKEN);
+    const phoneNumberId = this.config.get(ENV.WHATSAPP_PHONE_NUMBER_ID);
 
     if (!accessToken || !phoneNumberId) {
       if (!this.isMockAllowed()) {
@@ -521,7 +652,7 @@ export class NotificationChannelService {
       };
     }
 
-    const expoAccessToken = this.config.get('EXPO_ACCESS_TOKEN');
+    const expoAccessToken = this.config.get(ENV.EXPO_ACCESS_TOKEN);
 
     if (!expoAccessToken) {
       if (!this.isMockAllowed()) {
@@ -574,8 +705,8 @@ export class NotificationChannelService {
       const tickets: any[] = Array.isArray(payload)
         ? payload
         : Array.isArray(payload?.data)
-          ? payload.data
-          : [];
+        ? payload.data
+        : [];
 
       const hasErrors =
         !response.ok || tickets.some((m: any) => m?.status === 'error');

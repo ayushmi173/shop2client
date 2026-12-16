@@ -1,6 +1,5 @@
 import React from 'react';
 import {
-  ActivityIndicator,
   Image,
   Pressable,
   RefreshControl,
@@ -14,10 +13,7 @@ import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { api } from '../src/lib/api';
-import {
-  MessageRowSkeleton,
-  ShimmerList,
-} from '../src/components/ui';
+import { MessageRowSkeleton, ShimmerList } from '../src/components/ui';
 import { colors } from '../src/theme/colors';
 import {
   borderRadius,

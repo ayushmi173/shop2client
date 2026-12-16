@@ -1,7 +1,3 @@
-export * from './colors';
-export * from './spacing';
-export * from './ThemeContext';
-
 import { colors } from './colors';
 import {
   spacing,
@@ -11,6 +7,10 @@ import {
   lineHeight,
   shadows,
 } from './spacing';
+
+export * from './colors';
+export * from './spacing';
+export * from './ThemeContext';
 
 export const theme = {
   colors,

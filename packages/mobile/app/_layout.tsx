@@ -13,12 +13,27 @@ import { useAuthStore } from '../src/stores/auth';
 import { useLanguageStore } from '../src/stores/language';
 import { colors } from '../src/theme/colors';
 import { registerForPush } from '../src/lib/notifications';
+import { reportEnvIssues } from '../src/lib/env';
 import { NetworkBanner } from '../src/components/ui/NetworkBanner';
 
 // Prevent splash screen from auto-hiding (only on native)
 if (Platform.OS !== 'web') {
   SplashScreen.preventAutoHideAsync();
 }
+
+// Routes that require a signed-in user. Kept at module scope so the auth guard
+// effect has a stable dependency instead of a new array on every render.
+const PROTECTED_ROUTES = [
+  'profile',
+  'favorites',
+  'messages',
+  'notifications',
+  'document-upload',
+  'book-service',
+  'payment',
+  'subscription-status',
+  'worker/register',
+];
 
 export default function RootLayout() {
   const { initialize, isAuthenticated } = useAuthStore();
@@ -32,6 +47,7 @@ export default function RootLayout() {
   useEffect(() => {
     async function init() {
       try {
+        reportEnvIssues();
         await initialize();
         await initLanguage();
       } catch (e) {
@@ -52,7 +68,7 @@ export default function RootLayout() {
     } else {
       init();
     }
-  }, []);
+  }, [initialize, initLanguage]);
 
   useEffect(() => {
     if (!isReady || !isAuthenticated || Platform.OS === 'web') return;
@@ -91,17 +107,6 @@ export default function RootLayout() {
     })();
   }, [isReady, navigationState?.key, isAuthenticated, router]);
 
-  const protectedRoutes = [
-    'profile',
-    'favorites',
-    'messages',
-    'notifications',
-    'document-upload',
-    'book-service',
-    'payment',
-    'subscription-status',
-    'worker/register',
-  ];
   useEffect(() => {
     if (!isReady || !navigationState?.key) return;
     // Typed routes make `segments` a union of tuples, so index 1 is not
@@ -109,7 +114,7 @@ export default function RootLayout() {
     const segs = segments as unknown as string[];
     const current = segs[0] ?? '';
     const isProtected =
-      protectedRoutes.includes(current) ||
+      PROTECTED_ROUTES.includes(current) ||
       (segs[0] === '(tabs)' &&
         ['profile', 'requests', 'messages'].includes(segs[1] ?? ''));
     if (isProtected && !isAuthenticated) {

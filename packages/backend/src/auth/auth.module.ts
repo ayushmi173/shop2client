@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { ConfigModule, ConfigService } from '@nestjs/config';
+import { ENV } from '../config';
 import { NotificationsModule } from '../notifications';
 import { AuthController } from './auth.controller';
 import { AuthService, OtpService, OAuthService } from './services';
@@ -14,9 +15,9 @@ import { JwtStrategy } from './strategies';
     JwtModule.registerAsync({
       imports: [ConfigModule],
       useFactory: async (configService: ConfigService) => ({
-        secret: configService.get('JWT_SECRET_KEY'),
+        secret: configService.get(ENV.JWT_SECRET_KEY),
         signOptions: {
-          expiresIn: configService.get('JWT_ACCESS_TOKEN_EXPIRY', '15m'),
+          expiresIn: configService.get(ENV.JWT_ACCESS_TOKEN_EXPIRY, '15m'),
         },
       }),
       inject: [ConfigService],

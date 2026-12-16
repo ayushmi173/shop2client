@@ -34,10 +34,10 @@ review:
     - maintainability
     - testing
   exclude_paths:
-    - "*.md"
-    - "yarn.lock"
-    - "package-lock.json"
-    - "pnpm-lock.yaml"
+    - '*.md'
+    - 'yarn.lock'
+    - 'package-lock.json'
+    - 'pnpm-lock.yaml'
   single_review_comment: true
   report_on_no_issues: true
 

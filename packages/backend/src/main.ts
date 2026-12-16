@@ -1,5 +1,6 @@
 import { NestFactory } from '@nestjs/core';
 import { ConfigService } from '@nestjs/config';
+import { ENV } from './config';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { ValidationPipe } from '@nestjs/common';
 import { timingSafeEqual } from 'crypto';
@@ -8,11 +9,7 @@ import { json, urlencoded, static as expressStatic } from 'express';
 import { join } from 'path';
 import { existsSync, mkdirSync } from 'fs';
 import { AppModule } from './app.module';
-import {
-  createLogger,
-  createNestLogger,
-  logCore,
-} from './common/logger';
+import { createLogger, createNestLogger, logCore } from './common/logger';
 
 async function bootstrap() {
   const logger = createLogger('Bootstrap');
@@ -60,11 +57,10 @@ async function bootstrap() {
 
   // CORS - must be before helmet
   // Allow all origins in development for mobile app testing; restrict in production.
-  const isProduction = configService.get('NODE_ENV') === 'production';
+  const isProduction = configService.get(ENV.NODE_ENV) === 'production';
   const configuredOrigins = [
-    configService.get<string>('FRONTEND_URL') ||
-      configService.get<string>('UI_URL'),
-    ...(configService.get<string>('OAUTH_ALLOWED_ORIGINS', '') || '')
+    configService.get<string>(ENV.FRONTEND_URL),
+    ...(configService.get<string>(ENV.OAUTH_ALLOWED_ORIGINS, '') || '')
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean),
@@ -109,8 +105,8 @@ async function bootstrap() {
   );
 
   // Swagger API documentation (disabled in production unless SWAGGER_ACCESS_KEY is set)
-  const swaggerKey = configService.get<string>('SWAGGER_ACCESS_KEY')?.trim();
-  const isProd = configService.get('NODE_ENV') === 'production';
+  const swaggerKey = configService.get<string>(ENV.SWAGGER_ACCESS_KEY)?.trim();
+  const isProd = configService.get(ENV.NODE_ENV) === 'production';
 
   if (!isProd || swaggerKey) {
     if (swaggerKey) {
@@ -161,7 +157,7 @@ async function bootstrap() {
   }
 
   // Start server
-  const port = configService.get('BACKEND_PORT', 3001);
+  const port = configService.get(ENV.BACKEND_PORT, 3001);
   await app.listen(port);
 
   const logging = logCore.getConfig();
@@ -176,16 +172,22 @@ async function bootstrap() {
     slowQueryMs: logging.slowQueryMs,
   });
   logger.log(`📚 API Documentation: http://localhost:${port}/api/docs`);
-  logger.log(`🌍 Environment: ${configService.get('NODE_ENV', 'development')}`);
+  logger.log(
+    `🌍 Environment: ${configService.get(ENV.NODE_ENV, 'development')}`,
+  );
 }
 
 // Last-resort logging so a crash or stray rejection is never silent.
 process.on('unhandledRejection', (reason) => {
   const logger = createLogger('Process');
   if (reason instanceof Error) {
-    logger.fatal('Unhandled promise rejection', {
-      event: 'process.unhandledRejection',
-    }, reason);
+    logger.fatal(
+      'Unhandled promise rejection',
+      {
+        event: 'process.unhandledRejection',
+      },
+      reason,
+    );
     return;
   }
   logger.fatal('Unhandled promise rejection', {
@@ -196,16 +198,24 @@ process.on('unhandledRejection', (reason) => {
 
 process.on('uncaughtException', (error) => {
   const logger = createLogger('Process');
-  logger.fatal('Uncaught exception', {
-    event: 'process.uncaughtException',
-  }, error);
+  logger.fatal(
+    'Uncaught exception',
+    {
+      event: 'process.uncaughtException',
+    },
+    error,
+  );
 });
 
 bootstrap().catch((error) => {
   const logger = createLogger('Bootstrap');
-  logger.fatal('Failed to start application', {
-    event: 'app.start.failed',
-  }, error);
+  logger.fatal(
+    'Failed to start application',
+    {
+      event: 'app.start.failed',
+    },
+    error,
+  );
   // Ensure the record is flushed before the process exits.
   process.exitCode = 1;
   setTimeout(() => process.exit(1), 50);

@@ -62,10 +62,15 @@ export class AppLogger {
           stack: errorOrMeta,
         });
       } else {
-        logCore.log('error', this.name, message, this.merge({
-          ...(meta ?? {}),
-          reason: errorOrMeta,
-        }));
+        logCore.log(
+          'error',
+          this.name,
+          message,
+          this.merge({
+            ...(meta ?? {}),
+            reason: errorOrMeta,
+          }),
+        );
       }
       return;
     }

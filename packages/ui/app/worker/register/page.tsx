@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useForm, type FieldErrors } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -125,6 +125,47 @@ function WorkerRegisterPageInner() {
     },
   });
 
+  // Preselect the profession from the onboarding link so the worker does not
+  // have to search for the service they were invited for.
+  const applyRequestedProfession = useCallback(
+    (list: Profession[]) => {
+    if (!requestedProfession || list.length === 0) return;
+
+    const wanted = requestedProfession.toLowerCase();
+    const match =
+      list.find((item) => item.slug.toLowerCase() === wanted) ??
+      list.find((item) => item.name.toLowerCase() === wanted) ??
+      list.find(
+        (item) =>
+          item.name.toLowerCase().includes(wanted) ||
+          wanted.includes(item.name.toLowerCase()),
+      );
+
+    if (!match) return;
+
+    setSelectedProfessions((prev) =>
+      prev.includes(match.id) ? prev : [...prev, match.id],
+    );
+    setPrimaryProfession(match.id);
+    setMatchedProfession(match.id);
+    // The service is already chosen, so start on the profile step.
+    setStep((current) => (current === 1 ? 2 : current));
+    },
+    [requestedProfession],
+  );
+
+  const fetchProfessions = useCallback(async () => {
+    try {
+      const response = await api.get<Profession[]>('/api/v1/professions');
+      if (response.success && response.data) {
+        setProfessions(response.data);
+        applyRequestedProfession(response.data);
+      }
+    } catch (error) {
+      console.error('Failed to fetch professions:', error);
+    }
+  }, [applyRequestedProfession]);
+
   useEffect(() => {
     if (!hydrated) return;
 
@@ -180,45 +221,8 @@ function WorkerRegisterPageInner() {
     router,
     requestedPhone,
     requestedProfession,
+    fetchProfessions,
   ]);
-
-  // Preselect the profession from the onboarding link so the worker does not
-  // have to search for the service they were invited for.
-  const applyRequestedProfession = (list: Profession[]) => {
-    if (!requestedProfession || list.length === 0) return;
-
-    const wanted = requestedProfession.toLowerCase();
-    const match =
-      list.find((item) => item.slug.toLowerCase() === wanted) ??
-      list.find((item) => item.name.toLowerCase() === wanted) ??
-      list.find(
-        (item) =>
-          item.name.toLowerCase().includes(wanted) ||
-          wanted.includes(item.name.toLowerCase()),
-      );
-
-    if (!match) return;
-
-    setSelectedProfessions((prev) =>
-      prev.includes(match.id) ? prev : [...prev, match.id],
-    );
-    setPrimaryProfession(match.id);
-    setMatchedProfession(match.id);
-    // The service is already chosen, so start on the profile step.
-    setStep((current) => (current === 1 ? 2 : current));
-  };
-
-  const fetchProfessions = async () => {
-    try {
-      const response = await api.get<Profession[]>('/api/v1/professions');
-      if (response.success && response.data) {
-        setProfessions(response.data);
-        applyRequestedProfession(response.data);
-      }
-    } catch (error) {
-      console.error('Failed to fetch professions:', error);
-    }
-  };
 
   const toggleProfession = (id: string) => {
     setSelectedProfessions((prev) => {

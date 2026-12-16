@@ -4,10 +4,11 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { randomInt } from 'crypto';
+import { ENV } from '../../config';
+import { createHmac, randomInt, timingSafeEqual } from 'crypto';
 import { PrismaService } from '../../prisma';
 import { RedisKeys, RedisService } from '../../redis';
-import { ErrorCodes } from '../../common';
+import { ErrorCodes, resolveAppSecret } from '../../common';
 import { NotificationChannelService } from '../../notifications';
 import { createLogger } from '../../common/logger/app-logger';
 import { maskPhoneNumber } from '../../common/logger/log-redact';
@@ -25,8 +26,8 @@ export class OtpService {
     private config: ConfigService,
     private notificationChannel: NotificationChannelService,
   ) {
-    const expiry = Number(this.config.get('OTP_EXPIRY_MINUTES', 5));
-    const attempts = Number(this.config.get('OTP_MAX_ATTEMPTS', 3));
+    const expiry = Number(this.config.get(ENV.OTP_EXPIRY_MINUTES, 5));
+    const attempts = Number(this.config.get(ENV.OTP_MAX_ATTEMPTS, 3));
     this.otpExpiry = Number.isFinite(expiry) && expiry > 0 ? expiry : 5;
     this.maxAttempts =
       Number.isFinite(attempts) && attempts > 0 ? Math.floor(attempts) : 3;
@@ -37,6 +38,32 @@ export class OtpService {
    */
   private generateOtp(): string {
     return String(randomInt(100000, 1000000));
+  }
+
+  /**
+   * Only an HMAC of the code is persisted, so a database leak does not hand
+   * out live login codes. Keyed with the same secret material as password
+   * encryption (see AuthService.getPasswordEncryptionKey).
+   */
+  private hashOtp(otp: string): string {
+    const rawKey = resolveAppSecret(this.config);
+    if (!rawKey) {
+      if (this.config.get<string>(ENV.NODE_ENV) === 'production') {
+        throw new Error('JWT_SECRET_KEY must be set in production');
+      }
+    }
+    return createHmac('sha256', rawKey ?? 'mistripe-otp-dev-key')
+      .update(otp)
+      .digest('hex');
+  }
+
+  private otpMatches(candidate: string, storedHash: string): boolean {
+    const candidateHash = Buffer.from(this.hashOtp(candidate), 'hex');
+    const stored = Buffer.from(storedHash, 'hex');
+    return (
+      candidateHash.length === stored.length &&
+      timingSafeEqual(candidateHash, stored)
+    );
   }
 
   /**
@@ -78,7 +105,7 @@ export class OtpService {
       this.prisma.otpVerification.create({
         data: {
           phone,
-          otp,
+          otpHash: this.hashOtp(otp),
           expiresAt,
         },
       }),
@@ -91,7 +118,10 @@ export class OtpService {
       channel === 'whatsapp'
         ? await this.notificationChannel.sendWhatsApp({
             phone,
-            templateName: this.config.get('WHATSAPP_TEMPLATE_OTP', 'otp_code'),
+            templateName: this.config.get(
+              ENV.WHATSAPP_TEMPLATE_OTP,
+              'otp_code',
+            ),
             params: [otp, String(this.otpExpiry)],
             type: 'OTP',
           })
@@ -117,12 +147,15 @@ export class OtpService {
       expiresIn: this.otpExpiry * 60,
     };
 
-    // Return OTP in development mode or when mock notifications are explicitly enabled
+    // Return OTP in the response for local testing only. This is gated on
+    // NODE_ENV !== 'production' first, so no combination of mock flags can
+    // ever expose a live code in production.
+    const isProduction = this.config.get(ENV.NODE_ENV) === 'production';
     if (
-      this.config.get('ALLOW_MOCK_NOTIFICATIONS') === 'true' ||
-      (this.config.get('NODE_ENV') !== 'production' &&
-        (this.config.get('NODE_ENV') === 'development' ||
-          this.config.get('SMS_PROVIDER') === 'mock'))
+      !isProduction &&
+      (this.config.get(ENV.ALLOW_MOCK_NOTIFICATIONS) === 'true' ||
+        this.config.get(ENV.NODE_ENV) === 'development' ||
+        this.config.get(ENV.SMS_PROVIDER) === 'mock')
     ) {
       response.otp = otp;
       // The OTP is returned in the response for local testing, but it must
@@ -177,8 +210,8 @@ export class OtpService {
       });
     }
 
-    // Verify OTP
-    if (otpRecord.otp !== otp) {
+    // Verify OTP (constant-time comparison against the stored HMAC)
+    if (!this.otpMatches(otp, otpRecord.otpHash)) {
       const remainingAttempts = Math.max(
         0,
         this.maxAttempts - otpRecord.attempts - 1,

@@ -35,7 +35,8 @@ const FALLBACK_BY_PROFESSION: Record<string, FallbackSteps> = {
       followUp: 'If the leak continues, a plumber can check it safely.',
     },
     hi: {
-      caution: 'अगर पानी तेज़ बह रहा है और रुक नहीं रहा, तो मुख्य पानी का वाल्व बंद करें।',
+      caution:
+        'अगर पानी तेज़ बह रहा है और रुक नहीं रहा, तो मुख्य पानी का वाल्व बंद करें।',
       steps: [
         {
           title: 'नल पूरी तरह बंद करें',
@@ -43,7 +44,8 @@ const FALLBACK_BY_PROFESSION: Record<string, FallbackSteps> = {
         },
         {
           title: 'पास का वाल्व बंद करें',
-          detail: 'सिंक के नीचे या नल के पास वाल्व ढूँढें और उसे घड़ी की दिशा में घुमाएँ।',
+          detail:
+            'सिंक के नीचे या नल के पास वाल्व ढूँढें और उसे घड़ी की दिशा में घुमाएँ।',
         },
         {
           title: 'फर्श सूखा रखें',
@@ -89,7 +91,8 @@ const FALLBACK_BY_PROFESSION: Record<string, FallbackSteps> = {
           detail: 'हाथ सुखाएँ और स्विच के पास पानी न आने दें।',
         },
       ],
-      followUp: 'अगर समस्या रहती है, तो इलेक्ट्रीशियन सुरक्षित तरीके से देख सकता है।',
+      followUp:
+        'अगर समस्या रहती है, तो इलेक्ट्रीशियन सुरक्षित तरीके से देख सकता है।',
     },
   },
   'ac-technician': {
@@ -130,7 +133,8 @@ const FALLBACK_BY_PROFESSION: Record<string, FallbackSteps> = {
           detail: 'उसके आसपास कपड़ा या पौधे हटाएँ ताकि हवा बहे।',
         },
       ],
-      followUp: 'अगर एसी ठंडा नहीं करता, तो तकनीशियन सुरक्षित तरीके से देख सकता है।',
+      followUp:
+        'अगर एसी ठंडा नहीं करता, तो तकनीशियन सुरक्षित तरीके से देख सकता है।',
     },
   },
   carpenter: {
@@ -159,7 +163,8 @@ const FALLBACK_BY_PROFESSION: Record<string, FallbackSteps> = {
       steps: [
         {
           title: 'रगड़ की जगह ढूँढें',
-          detail: 'दरवाज़ा या दराज़ धीरे चलाएँ और देखें कि कहाँ रगड़ता या अटकता है।',
+          detail:
+            'दरवाज़ा या दराज़ धीरे चलाएँ और देखें कि कहाँ रगड़ता या अटकता है।',
         },
         {
           title: 'ढीले हिस्से देखें',
@@ -170,7 +175,8 @@ const FALLBACK_BY_PROFESSION: Record<string, FallbackSteps> = {
           detail: 'दरवाज़े के पास फर्श से सामान हटाएँ ताकि वह खुल सके।',
         },
       ],
-      followUp: 'अगर फिर भी अटकता है, तो बढ़ई सुरक्षित तरीके से ठीक कर सकता है।',
+      followUp:
+        'अगर फिर भी अटकता है, तो बढ़ई सुरक्षित तरीके से ठीक कर सकता है।',
     },
   },
   painter: {
@@ -200,7 +206,8 @@ const FALLBACK_BY_PROFESSION: Record<string, FallbackSteps> = {
       steps: [
         {
           title: 'नमी देखें',
-          detail: 'दीवार पर गीले धब्बे देखें। गीली दीवार पर पेंट अच्छे से नहीं टिकता।',
+          detail:
+            'दीवार पर गीले धब्बे देखें। गीली दीवार पर पेंट अच्छे से नहीं टिकता।',
         },
         {
           title: 'सामान हटाएँ और ढकें',
@@ -247,7 +254,8 @@ const FALLBACK_BY_PROFESSION: Record<string, FallbackSteps> = {
         },
         {
           title: 'जरूरी जगहें लिखें',
-          detail: 'जिन कमरों या दाग पर ज़्यादा ध्यान चाहिए, उनकी छोटी सूची बनाएँ।',
+          detail:
+            'जिन कमरों या दाग पर ज़्यादा ध्यान चाहिए, उनकी छोटी सूची बनाएँ।',
         },
       ],
       followUp: 'सफाई वाला व्यक्ति जगह देखकर काम की योजना बता सकता है।',

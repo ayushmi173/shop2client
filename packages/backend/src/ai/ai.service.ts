@@ -4,6 +4,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { ENV } from '../config';
 import { PrismaService } from '../prisma';
 import { CacheStore } from '../redis';
 import {
@@ -93,10 +94,9 @@ export class AiService {
       dto.latitude ?? '',
       dto.longitude ?? '',
     ];
-    const cached =
-      await this.cacheStore.getAiIntake<
-        Awaited<ReturnType<AiService['intake']>>
-      >(cacheParts);
+    const cached = await this.cacheStore.getAiIntake<
+      Awaited<ReturnType<AiService['intake']>>
+    >(cacheParts);
     if (cached) return cached;
 
     const professions = await this.prisma.profession.findMany({
@@ -140,7 +140,7 @@ export class AiService {
           })`,
         );
       }
-    } else if (this.config.get('AI_PROVIDER', 'rules') === 'ollama') {
+    } else if (this.config.get(ENV.AI_PROVIDER, 'rules') === 'ollama') {
       try {
         const candidate = await this.runLocalModel(
           text,
@@ -384,7 +384,7 @@ export class AiService {
           })`,
         );
       }
-    } else if (this.config.get('AI_PROVIDER', 'rules') === 'ollama') {
+    } else if (this.config.get(ENV.AI_PROVIDER, 'rules') === 'ollama') {
       try {
         raw = await this.runLocalTroubleshooting(input);
       } catch (error) {
@@ -445,7 +445,7 @@ export class AiService {
             Authorization: `Bearer ${apiKey}`,
           },
           body: JSON.stringify({
-            model: this.config.get('GROQ_MODEL', 'openai/gpt-oss-120b'),
+            model: this.config.get(ENV.GROQ_MODEL, 'openai/gpt-oss-120b'),
             temperature: 0.2,
             response_format: { type: 'json_object' },
             messages: [
@@ -481,9 +481,9 @@ export class AiService {
     urgency: string;
   }): Promise<unknown> {
     const baseUrl = this.config
-      .get<string>('AI_OLLAMA_URL', 'http://127.0.0.1:11434')
+      .get<string>(ENV.AI_OLLAMA_URL, 'http://127.0.0.1:11434')
       .replace(/\/+$/, '');
-    const model = this.config.get<string>('AI_OLLAMA_MODEL', '');
+    const model = this.config.get<string>(ENV.AI_OLLAMA_MODEL, '');
     if (!model) throw new Error('AI_OLLAMA_MODEL is not configured');
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), DEFAULT_TIMEOUT_MS);
@@ -662,12 +662,12 @@ export class AiService {
   }
 
   private openAiKey(): string | null {
-    const key = this.config.get<string>('OPENAI_API_KEY')?.trim();
+    const key = this.config.get<string>(ENV.OPENAI_API_KEY)?.trim();
     return key || null;
   }
 
   private groqKey(): string | null {
-    const key = this.config.get<string>('GROQ_API_KEY')?.trim();
+    const key = this.config.get<string>(ENV.GROQ_API_KEY)?.trim();
     return key || null;
   }
 
@@ -732,7 +732,7 @@ export class AiService {
             headers: { Authorization: `Bearer ${groqApiKey}` },
             body: buildForm(
               this.config.get(
-                'GROQ_TRANSCRIBE_MODEL',
+                ENV.GROQ_TRANSCRIBE_MODEL,
                 'whisper-large-v3-turbo',
               ),
             ),
@@ -758,7 +758,7 @@ export class AiService {
           method: 'POST',
           body: buildForm(
             this.config.get(
-              'OPENAI_TRANSCRIBE_MODEL',
+              ENV.OPENAI_TRANSCRIBE_MODEL,
               'gpt-4o-mini-transcribe',
             ),
           ),
@@ -803,7 +803,7 @@ export class AiService {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          model: this.config.get('OPENAI_MODEL', 'gpt-4o-mini'),
+          model: this.config.get(ENV.OPENAI_MODEL, 'gpt-4o-mini'),
           temperature: 0.1,
           max_tokens: 120,
           messages: [
@@ -901,7 +901,7 @@ export class AiService {
             Authorization: `Bearer ${apiKey}`,
           },
           body: JSON.stringify({
-            model: this.config.get('GROQ_MODEL', 'openai/gpt-oss-120b'),
+            model: this.config.get(ENV.GROQ_MODEL, 'openai/gpt-oss-120b'),
             temperature: 0.1,
             response_format: { type: 'json_object' },
             messages: [
@@ -941,13 +941,13 @@ export class AiService {
     professions: Array<{ id: string; name: string; slug: string }>,
   ): Promise<AiIntakeResult> {
     const baseUrl = this.config
-      .get<string>('AI_OLLAMA_URL', 'http://127.0.0.1:11434')
+      .get<string>(ENV.AI_OLLAMA_URL, 'http://127.0.0.1:11434')
       .replace(/\/+$/, '');
-    const model = this.config.get<string>('AI_OLLAMA_MODEL', '');
+    const model = this.config.get<string>(ENV.AI_OLLAMA_MODEL, '');
     if (!model) throw new Error('AI_OLLAMA_MODEL is not configured');
 
     const configuredTimeout = Number(
-      this.config.get('AI_TIMEOUT_MS', DEFAULT_TIMEOUT_MS),
+      this.config.get(ENV.AI_TIMEOUT_MS, DEFAULT_TIMEOUT_MS),
     );
     const timeoutMs = Number.isFinite(configuredTimeout)
       ? Math.min(15_000, Math.max(1_000, configuredTimeout))

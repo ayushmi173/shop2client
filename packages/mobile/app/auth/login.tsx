@@ -84,7 +84,10 @@ export default function LoginScreen() {
             },
           });
         } else {
-          Alert.alert(t('common.error'), result.message ?? t('common.tryAgain'));
+          Alert.alert(
+            t('common.error'),
+            result.message ?? t('common.tryAgain'),
+          );
         }
       }
     } catch (error) {

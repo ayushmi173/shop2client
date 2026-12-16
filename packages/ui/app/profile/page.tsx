@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -93,7 +93,7 @@ export default function ProfilePage() {
   const [voiceCallsEnabled, setVoiceCallsEnabled] = useState(true);
   const [voiceCallsSaving, setVoiceCallsSaving] = useState(false);
 
-  const loadAddresses = async () => {
+  const loadAddresses = useCallback(async () => {
     try {
       const res = await api.get<typeof savedAddresses>(
         '/api/v1/auth/addresses',
@@ -102,13 +102,13 @@ export default function ProfilePage() {
     } catch {
       // Ignore if unavailable
     }
-  };
+  }, []);
 
   useEffect(() => {
     if (isAuthenticated && hydrated && user?.role !== 'ADMIN') {
       void loadAddresses();
     }
-  }, [isAuthenticated, hydrated, user?.role]);
+  }, [isAuthenticated, hydrated, user?.role, loadAddresses]);
 
   useEffect(() => {
     if (!isAuthenticated || !hydrated || user?.role !== 'WORKER') return;

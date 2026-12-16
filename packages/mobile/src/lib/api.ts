@@ -3,9 +3,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import { notifyNetworkStatus } from '../components/ui/NetworkBanner';
 import { ApiResponse } from '../types';
+import { env } from './env';
 
-const API_BASE_URL =
-  process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
+const API_BASE_URL = env.apiUrl;
 
 const TOKEN_KEY = 'accessToken';
 const REFRESH_TOKEN_KEY = 'refreshToken';
@@ -278,49 +278,49 @@ class ApiClient {
     return this.dedupeRequest<T>(`UPLOAD:${endpoint}`, async () => {
       const url = `${this.baseUrl}${endpoint}`;
 
-    try {
-      let token = await this.getAccessToken();
-      const sendUpload = (authToken: string | null) => {
-        const headers: HeadersInit = {};
-        if (authToken)
-          (
-            headers as Record<string, string>
-          ).Authorization = `Bearer ${authToken}`;
-        return fetch(url, { method: 'POST', headers, body: formData });
-      };
-      let response = await sendUpload(token);
-      let data = await this.parseJsonSafe(response);
-      if (
-        response.status === 401 &&
-        token &&
-        !endpoint.includes('/auth/refresh')
-      ) {
-        const refreshedToken = await this.refreshAccessToken(token);
-        if (refreshedToken) {
-          token = refreshedToken;
-          response = await sendUpload(token);
-          data = await this.parseJsonSafe(response);
+      try {
+        let token = await this.getAccessToken();
+        const sendUpload = (authToken: string | null) => {
+          const headers: HeadersInit = {};
+          if (authToken)
+            (
+              headers as Record<string, string>
+            ).Authorization = `Bearer ${authToken}`;
+          return fetch(url, { method: 'POST', headers, body: formData });
+        };
+        let response = await sendUpload(token);
+        let data = await this.parseJsonSafe(response);
+        if (
+          response.status === 401 &&
+          token &&
+          !endpoint.includes('/auth/refresh')
+        ) {
+          const refreshedToken = await this.refreshAccessToken(token);
+          if (refreshedToken) {
+            token = refreshedToken;
+            response = await sendUpload(token);
+            data = await this.parseJsonSafe(response);
+          }
         }
-      }
 
-      if (!response.ok) throw data;
-      notifyNetworkStatus(false);
-      return data;
-    } catch (error: any) {
-      if (error.error) {
+        if (!response.ok) throw data;
         notifyNetworkStatus(false);
-        throw error;
+        return data;
+      } catch (error: any) {
+        if (error.error) {
+          notifyNetworkStatus(false);
+          throw error;
+        }
+        notifyNetworkStatus(true);
+        throw {
+          success: false,
+          error: {
+            code: 'UPLOAD_ERROR',
+            message: error.message || 'Upload failed',
+            details: error.code || error.message,
+          },
+        };
       }
-      notifyNetworkStatus(true);
-      throw {
-        success: false,
-        error: {
-          code: 'UPLOAD_ERROR',
-          message: error.message || 'Upload failed',
-          details: error.code || error.message,
-        },
-      };
-    }
     });
   }
 
@@ -353,10 +353,6 @@ class ApiClient {
 
 export const api = new ApiClient(API_BASE_URL);
 export function useApiProcessing(): boolean {
-  return useSyncExternalStore(
-    api.subscribe,
-    api.isProcessing,
-    () => false,
-  );
+  return useSyncExternalStore(api.subscribe, api.isProcessing, () => false);
 }
 export { API_BASE_URL };

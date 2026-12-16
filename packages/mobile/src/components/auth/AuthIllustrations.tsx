@@ -47,7 +47,7 @@ const GeometricShapes = ({ style }: { style?: any }) => {
         }),
       ]),
     ).start();
-  }, []);
+  }, [float1, float2, rotate]);
 
   const spin = rotate.interpolate({
     inputRange: [0, 1],
@@ -141,7 +141,7 @@ export const LoginIllustration: React.FC<IllustrationProps> = ({
         }),
       ]),
     ).start();
-  }, []);
+  }, [float]);
 
   return (
     <View style={[styles.illustrationContainer, { height: size }]}>
@@ -198,7 +198,7 @@ export const OTPIllustration: React.FC<IllustrationProps> = ({
         }),
       ]),
     ).start();
-  }, []);
+  }, [pulse]);
 
   return (
     <View style={[styles.illustrationContainer, { height: size }]}>
@@ -265,7 +265,7 @@ export const ForgotPasswordIllustration: React.FC<IllustrationProps> = ({
         ]),
       ]),
     ).start();
-  }, []);
+  }, [float, lockBounce]);
 
   return (
     <View style={[styles.illustrationContainer, { height: size }]}>
@@ -334,7 +334,7 @@ export const ResetPasswordIllustration: React.FC<IllustrationProps> = ({
         }),
       ]),
     ).start();
-  }, []);
+  }, [rotate]);
 
   const spin = rotate.interpolate({
     inputRange: [-1, 1],

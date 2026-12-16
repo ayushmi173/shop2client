@@ -44,8 +44,8 @@ export default function OTPScreen() {
     Number.isFinite(parsedLen) && parsedLen >= 4 && parsedLen <= 8
       ? parsedLen
       : params.reqId
-        ? 4
-        : 6;
+      ? 4
+      : 6;
   const [otp, setOtp] = useState<string[]>(() => new Array(otpLength).fill(''));
   const [isLoading, setIsLoading] = useState(false);
   const [resendTimer, setResendTimer] = useState(30);

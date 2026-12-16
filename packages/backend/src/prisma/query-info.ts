@@ -28,23 +28,19 @@ const TRANSACTION_PATTERN =
 const MODEL_PATTERNS: Array<{ operation: string; pattern: RegExp }> = [
   {
     operation: 'SELECT',
-    pattern:
-      /\bFROM\s+(?:"?[A-Za-z0-9_]+"?\.)?"?([A-Za-z0-9_]+)"?/i,
+    pattern: /\bFROM\s+(?:"?[A-Za-z0-9_]+"?\.)?"?([A-Za-z0-9_]+)"?/i,
   },
   {
     operation: 'INSERT',
-    pattern:
-      /\bINTO\s+(?:"?[A-Za-z0-9_]+"?\.)?"?([A-Za-z0-9_]+)"?/i,
+    pattern: /\bINTO\s+(?:"?[A-Za-z0-9_]+"?\.)?"?([A-Za-z0-9_]+)"?/i,
   },
   {
     operation: 'UPDATE',
-    pattern:
-      /^\s*UPDATE\s+(?:"?[A-Za-z0-9_]+"?\.)?"?([A-Za-z0-9_]+)"?/i,
+    pattern: /^\s*UPDATE\s+(?:"?[A-Za-z0-9_]+"?\.)?"?([A-Za-z0-9_]+)"?/i,
   },
   {
     operation: 'DELETE',
-    pattern:
-      /\bFROM\s+(?:"?[A-Za-z0-9_]+"?\.)?"?([A-Za-z0-9_]+)"?/i,
+    pattern: /\bFROM\s+(?:"?[A-Za-z0-9_]+"?\.)?"?([A-Za-z0-9_]+)"?/i,
   },
 ];
 
@@ -63,9 +59,7 @@ export function parseQueryInfo(sql: string): QueryInfo {
     };
   }
 
-  const operationMatch = /^(SELECT|INSERT|UPDATE|DELETE)\b/i.exec(
-    normalized,
-  );
+  const operationMatch = /^(SELECT|INSERT|UPDATE|DELETE)\b/i.exec(normalized);
   const operation = operationMatch?.[1]?.toUpperCase() ?? 'QUERY';
 
   for (const candidate of MODEL_PATTERNS) {

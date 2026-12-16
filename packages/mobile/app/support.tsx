@@ -2,7 +2,6 @@ import React from 'react';
 import {
   Alert,
   Linking,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -16,12 +15,7 @@ import { Button, Input, Card } from '../src/components/ui';
 import { api } from '../src/lib/api';
 import { useAuthStore } from '../src/stores/auth';
 import { colors } from '../src/theme/colors';
-import {
-  spacing,
-  fontSize,
-  fontWeight,
-  borderRadius,
-} from '../src/theme/spacing';
+import { spacing, fontSize, fontWeight } from '../src/theme/spacing';
 
 const FAQ_ITEMS = [
   {

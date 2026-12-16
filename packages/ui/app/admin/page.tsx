@@ -43,6 +43,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { api } from '@/lib/api';
+import { withAccessToken } from '@/lib/media-url';
 import { useAuthStore } from '@/stores/auth';
 
 interface PendingWorker {
@@ -1921,13 +1922,13 @@ export default function AdminPage() {
                         className="border rounded-xl overflow-hidden"
                       >
                         <a
-                          href={doc.documentUrl}
+                          href={withAccessToken(doc.documentUrl)}
                           target="_blank"
                           rel="noreferrer"
                           className="block relative h-40 bg-muted group"
                         >
                           <img
-                            src={doc.documentUrl}
+                            src={withAccessToken(doc.documentUrl)}
                             alt={
                               documentLabels[doc.documentType] ||
                               doc.documentType

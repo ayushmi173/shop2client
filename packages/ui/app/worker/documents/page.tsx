@@ -27,6 +27,7 @@ import {
 import { CameraCapture } from '@/components/ui/camera-capture';
 import { AadhaarUpload } from '@/components/ui/aadhaar-upload';
 import { api } from '@/lib/api';
+import { withAccessToken } from '@/lib/media-url';
 import { compressImageFile } from '@/lib/image-compress';
 import { useAuthStore } from '@/stores/auth';
 import { cn } from '@/lib/utils';
@@ -256,7 +257,7 @@ export default function WorkerDocumentsPage() {
             onCapture={(image) =>
               setDocuments((prev) => ({ ...prev, selfieImage: image }))
             }
-            capturedImage={documents.selfieImage}
+            capturedImage={withAccessToken(documents.selfieImage)}
           />
         </Card>
 
@@ -277,8 +278,8 @@ export default function WorkerDocumentsPage() {
                 aadhaarNumber: data.aadhaarNumber ?? prev.aadhaarNumber,
               }))
             }
-            frontImage={documents.frontImage}
-            backImage={documents.backImage}
+            frontImage={withAccessToken(documents.frontImage)}
+            backImage={withAccessToken(documents.backImage)}
             aadhaarNumber={documents.aadhaarNumber}
           />
         </Card>

@@ -21,17 +21,12 @@ declare module '@msg91comm/sendotp-react-native' {
 
   export interface Msg91OtpWidget {
     initializeWidget(widgetId: string, tokenAuth: string): void;
-    sendOTP(args: {
-      identifier: string;
-    }): Promise<Msg91OtpResponse>;
+    sendOTP(args: { identifier: string }): Promise<Msg91OtpResponse>;
     retryOTP(args: {
       reqId: string;
       retryChannel?: number;
     }): Promise<Msg91OtpResponse>;
-    verifyOTP(args: {
-      reqId: string;
-      otp: string;
-    }): Promise<Msg91OtpResponse>;
+    verifyOTP(args: { reqId: string; otp: string }): Promise<Msg91OtpResponse>;
     getWidgetProcess(): Promise<Msg91WidgetProcess>;
   }
 

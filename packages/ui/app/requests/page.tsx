@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   AlertTriangle,
@@ -124,6 +124,7 @@ interface ServiceRequest {
   checkedInAt?: string | null;
   checkedOutAt?: string | null;
   serviceDurationMinutes?: number | null;
+  profession?: { id: string; name: string; slug: string };
   sosIncidents?: Array<{ id: string; status: string; createdAt: string }>;
   worker?: {
     id: string;
@@ -257,7 +258,7 @@ export default function RequestsPage() {
     }
   };
 
-  const loadEligibility = async (requestList: ServiceRequest[]) => {
+  const loadEligibility = useCallback(async (requestList: ServiceRequest[]) => {
     const completed = requestList.filter(
       (request) => request.status === 'COMPLETED',
     );
@@ -286,7 +287,7 @@ export default function RequestsPage() {
       });
       return next;
     });
-  };
+  }, []);
 
   const reviewStateFor = (requestId: string) => eligibility[requestId];
 
@@ -474,7 +475,7 @@ export default function RequestsPage() {
     }
   };
 
-  const loadRepeatPlans = async () => {
+  const loadRepeatPlans = useCallback(async () => {
     try {
       const response = await api.get<RepeatPlan[]>('/api/v1/recurring');
       if (response.success && response.data) {
@@ -483,7 +484,7 @@ export default function RequestsPage() {
     } catch {
       // The page still works when the repeat list cannot load.
     }
-  };
+  }, []);
 
   const saveRepeatPlan = async () => {
     if (!repeatTarget || repeatBusy) return;
@@ -685,31 +686,7 @@ export default function RequestsPage() {
     }
   };
 
-  useEffect(() => {
-    if (!hydrated) return;
-
-    if (!authLoading && !isAuthenticated) {
-      router.replace('/auth?return=/requests');
-      return;
-    }
-
-    if (isAuthenticated && user?.role === 'WORKER' && appMode === 'WORKER') {
-      router.replace('/worker/dashboard');
-      return;
-    }
-
-    if (isAuthenticated && user?.role === 'ADMIN') {
-      router.replace('/admin');
-      return;
-    }
-
-    if (isAuthenticated) {
-      fetchRequests();
-      void loadRepeatPlans();
-    }
-  }, [user?.role, isAuthenticated, authLoading, hydrated, router]);
-
-  const fetchRequests = async (page = 1, append = false) => {
+  const fetchRequests = useCallback(async (page = 1, append = false) => {
     setRequestLoadError('');
     if (append) setIsLoadingMore(true);
     try {
@@ -771,7 +748,40 @@ export default function RequestsPage() {
         setIsLoading(false);
       }
     }
-  };
+  }, [loadEligibility]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+
+    if (!authLoading && !isAuthenticated) {
+      router.replace('/auth?return=/requests');
+      return;
+    }
+
+    if (isAuthenticated && user?.role === 'WORKER' && appMode === 'WORKER') {
+      router.replace('/worker/dashboard');
+      return;
+    }
+
+    if (isAuthenticated && user?.role === 'ADMIN') {
+      router.replace('/admin');
+      return;
+    }
+
+    if (isAuthenticated) {
+      fetchRequests();
+      void loadRepeatPlans();
+    }
+  }, [
+    user?.role,
+    isAuthenticated,
+    authLoading,
+    hydrated,
+    router,
+    appMode,
+    fetchRequests,
+    loadRepeatPlans,
+  ]);
 
   const handleCancel = async (id: string) => {
     try {
@@ -1183,7 +1193,7 @@ export default function RequestsPage() {
                         onClick={() =>
                           router.push(
                             `/workers?profession=${encodeURIComponent(
-                              request.profession.slug,
+                              request.profession?.slug ?? '',
                             )}`,
                           )
                         }

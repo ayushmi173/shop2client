@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import Redis from 'ioredis';
+import { resolveRedisTarget } from './redis-target';
 
 @Injectable()
 export class RedisService implements OnModuleDestroy {
@@ -8,7 +9,7 @@ export class RedisService implements OnModuleDestroy {
   private readonly client: Redis;
 
   constructor(private configService: ConfigService) {
-    const redisUrl = this.configService.get<string>('REDIS_URL');
+    const target = resolveRedisTarget(this.configService);
     const retryStrategy = (times: number) => {
       if (times > 3) {
         this.logger.error('Redis connection failed after 3 retries');
@@ -16,17 +17,17 @@ export class RedisService implements OnModuleDestroy {
       }
       return Math.min(times * 100, 3000);
     };
+    const tls = target.tls ? { tls: {} } : {};
 
-    this.client = redisUrl
-      ? new Redis(redisUrl, {
-          tls: redisUrl.startsWith('rediss://') ? {} : undefined,
-          retryStrategy,
-        })
+    this.client = target.url
+      ? new Redis(target.url, { ...tls, retryStrategy })
       : new Redis({
-          host: this.configService.get('REDIS_HOST', 'localhost'),
-          port: this.configService.get('REDIS_PORT', 6379),
-          password: this.configService.get('REDIS_PASSWORD') || undefined,
-          db: this.configService.get('REDIS_DB', 0),
+          host: target.host,
+          port: target.port,
+          db: target.db,
+          ...(target.username ? { username: target.username } : {}),
+          ...(target.password ? { password: target.password } : {}),
+          ...tls,
           retryStrategy,
         });
 

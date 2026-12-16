@@ -37,5 +37,9 @@ jobs:
       - name: Build backend
         run: ./node_modules/.bin/tsc -p packages/backend/tsconfig.build.json
 
+      - name: Run backend tests
+        working-directory: packages/backend
+        run: ../../node_modules/.bin/jest --ci
+
       - name: Lint UI
         run: ./node_modules/.bin/next lint packages/ui

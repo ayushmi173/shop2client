@@ -132,6 +132,11 @@ export default function HomePage() {
   const router = useRouter();
   const { user, isAuthenticated, hydrated } = useAuthStore();
   const isAdmin = user?.role === 'ADMIN';
+  // Auth CTAs render only after the persisted session has rehydrated, so a
+  // logged-in user never sees a flash of "Create an account" / "Sign in".
+  // Not rendering (vs. CSS visibility) also frees the layout space — the
+  // `hidden` (display:none) effect without leaving dead DOM behind.
+  const showAuthCtas = hydrated && !isAuthenticated;
 
   useEffect(() => {
     if (hydrated && isAuthenticated && isAdmin) router.replace('/admin');
@@ -302,7 +307,7 @@ export default function HomePage() {
           </div>
         </section>
 
-        {!isAuthenticated && (
+        {showAuthCtas && (
           <div className="flex items-center justify-between border-b border-border pb-3 text-sm">
             <Link href="/auth?mode=signup" className="font-medium text-primary">
               Join MistriPe
@@ -444,8 +449,8 @@ export default function HomePage() {
               <Sparkles className="size-4" aria-hidden="true" />
               Not sure which service you need? Describe the problem
             </Link>
-            <div className="flex flex-wrap items-center gap-3">
-              {!isAuthenticated && (
+            {showAuthCtas && (
+              <div className="flex flex-wrap items-center gap-3">
                 <Button
                   asChild
                   size="lg"
@@ -454,9 +459,9 @@ export default function HomePage() {
                 >
                   <Link href="/auth?mode=signup">Create an account</Link>
                 </Button>
-              )}
-            </div>
-            {!isAuthenticated && (
+              </div>
+            )}
+            {showAuthCtas && (
               <Link
                 href="/auth"
                 className="text-sm font-normal text-muted-foreground hover:text-primary"

@@ -45,7 +45,7 @@ interface IntakeResult {
     id: string;
     professionSlug: string;
     caution: string | null;
-    steps: Array<{ title: string; detail: string }>;
+    steps: { title: string; detail: string }[];
     followUp: string;
     sources: string[];
     reviewedOn: string;
@@ -226,8 +226,6 @@ export default function AiIntakeScreen() {
     if (result) setDraft(result.summary);
     router.push({ pathname: '/workers', params: { aiDraft: '1' } });
   };
-
-  const hasAttachment = Boolean(photo || audio || recording);
 
   return (
     <SafeAreaView style={styles.container} edges={['top', 'bottom']}>

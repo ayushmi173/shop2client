@@ -68,9 +68,8 @@ describe('LoggingInterceptor', () => {
       correlationId: 'corr-1',
     });
 
-    const [, , completeMessage, completeMeta] = (
-      logCore.log as jest.Mock
-    ).mock.calls[1];
+    const [, , completeMessage, completeMeta] = (logCore.log as jest.Mock).mock
+      .calls[1];
     expect(completeMessage).toBe('Request completed');
     expect(completeMeta).toMatchObject({
       status: 200,

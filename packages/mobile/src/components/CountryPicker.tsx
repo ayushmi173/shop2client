@@ -13,7 +13,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
 import { spacing, fontSize, borderRadius } from '../theme/spacing';
 
-export type Country = { code: string; name: string; dial: string; flag: string };
+export type Country = {
+  code: string;
+  name: string;
+  dial: string;
+  flag: string;
+};
 
 export const COUNTRIES: Country[] = [
   { code: 'IN', name: 'India', dial: '+91', flag: '🇮🇳' },
@@ -122,11 +127,7 @@ export function CountryPicker({ value, onChange }: Props) {
       >
         <CountryFlag country={value} />
         <Text style={styles.dial}>{value.dial}</Text>
-        <Ionicons
-          name="chevron-down"
-          size={14}
-          color={colors.text.secondary}
-        />
+        <Ionicons name="chevron-down" size={14} color={colors.text.secondary} />
       </Pressable>
       <Modal visible={open} animationType="slide" transparent>
         <View style={styles.overlay}>

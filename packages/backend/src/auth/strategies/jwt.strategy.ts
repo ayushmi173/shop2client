@@ -2,6 +2,7 @@ import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { ConfigService } from '@nestjs/config';
+import { ENV } from '../../config';
 import { AuthService } from '../services/auth.service';
 import { setRequestUser } from '../../common/context/request-context';
 
@@ -17,9 +18,25 @@ interface JwtPayload {
 export class JwtStrategy extends PassportStrategy(Strategy) {
   constructor(configService: ConfigService, private authService: AuthService) {
     super({
-      jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
+      // Bearer header everywhere, except media paths that browsers/mobiles
+      // load via <img>/<audio> (which cannot set headers): those also accept
+      // ?access_token=... The query-token branch is hard-scoped to the
+      // uploads document/voice routes so tokens are never accepted in URLs
+      // for ordinary API calls.
+      jwtFromRequest: ExtractJwt.fromExtractors([
+        ExtractJwt.fromAuthHeaderAsBearerToken(),
+        (req: { url?: string; query?: { access_token?: string } }) => {
+          const url = req?.url ?? '';
+          const isMediaPath =
+            url.includes('/uploads/documents/') ||
+            url.includes('/uploads/voice/');
+          if (!isMediaPath) return null;
+          const token = req.query?.access_token;
+          return typeof token === 'string' && token ? token : null;
+        },
+      ]),
       ignoreExpiration: false,
-      secretOrKey: configService.get('JWT_SECRET_KEY'),
+      secretOrKey: configService.get(ENV.JWT_SECRET_KEY),
     });
   }
 

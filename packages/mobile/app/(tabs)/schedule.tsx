@@ -43,7 +43,6 @@ export default function WorkerScheduleScreen() {
     isLoadingDashboard,
     startWork,
     completeWork,
-    acceptRequest,
   } = useWorkerStore();
   const [refreshing, setRefreshing] = useState(false);
   const [openLeads, setOpenLeads] = useState<OpenLeadItem[]>([]);
@@ -109,27 +108,6 @@ export default function WorkerScheduleScreen() {
     setRefreshing(true);
     await Promise.all([fetchDashboard(), loadOpenLeads()]);
     setRefreshing(false);
-  };
-
-  const claimLead = async (leadId: string) => {
-    setClaimingId(leadId);
-    try {
-      const ok = await acceptRequest(leadId);
-      if (ok) {
-        Alert.alert(
-          'Lead claimed',
-          'This job has been added to your active schedule.',
-        );
-        await refresh();
-      } else {
-        Alert.alert(
-          'Unavailable',
-          'Another professional may have already claimed this lead.',
-        );
-      }
-    } finally {
-      setClaimingId(null);
-    }
   };
 
   if (isLoadingDashboard && !dashboardData) {

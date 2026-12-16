@@ -4,6 +4,7 @@ import * as dotenv from 'dotenv';
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD, APP_FILTER, APP_INTERCEPTOR } from '@nestjs/core';
+import { ENV, validateEnv } from './config';
 import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
 
 // Core modules
@@ -18,6 +19,7 @@ import { AuthModule } from './auth';
 import { WorkersModule } from './workers';
 import { ProfessionsModule } from './professions';
 import { ServiceRequestsModule } from './service-requests';
+import { VoiceCallsModule } from './voice-calls';
 import { ReviewsModule } from './reviews';
 import { FavoritesModule } from './favorites';
 import { AdminModule } from './admin';
@@ -37,7 +39,10 @@ import { RequestContextMiddleware } from './common/middleware';
 import { LoggerModule } from './common/logger';
 
 function resolveNodeEnv(): string {
-  if (process.env.NODE_ENV) return process.env.NODE_ENV;
+  // Indexed access is `string | undefined`; keep it in a local so TypeScript
+  // can narrow the value instead of re-reading the index signature.
+  const fromProcessEnv = process.env[ENV.NODE_ENV];
+  if (fromProcessEnv) return fromProcessEnv;
   for (const envFile of [
     '.env.local',
     '.env',
@@ -47,7 +52,7 @@ function resolveNodeEnv(): string {
     const fullPath = path.resolve(process.cwd(), envFile);
     if (!fs.existsSync(fullPath)) continue;
     const parsed = dotenv.parse(fs.readFileSync(fullPath));
-    if (parsed.NODE_ENV) return parsed.NODE_ENV;
+    if (parsed[ENV.NODE_ENV]) return parsed[ENV.NODE_ENV];
   }
   return 'development';
 }
@@ -69,6 +74,7 @@ const nodeEnv = resolveNodeEnv();
         '../../.env.local',
         '../../.env',
       ],
+      validate: validateEnv,
     }),
 
     // Rate limiting
@@ -90,6 +96,7 @@ const nodeEnv = resolveNodeEnv();
     WorkersModule,
     ProfessionsModule,
     ServiceRequestsModule,
+    VoiceCallsModule,
     ReviewsModule,
     FavoritesModule,
     NotificationsModule,

@@ -546,7 +546,7 @@ export default function WorkerRegisterScreen() {
       return;
     }
     fetchProfessions();
-  }, [isAuthenticated]);
+  }, [isAuthenticated, fetchProfessions]);
 
   const currentStepIndex = STEPS.findIndex((s) => s.key === currentStep);
 

@@ -8,12 +8,7 @@ import {
   Animated,
 } from 'react-native';
 import { colors } from '../../theme/colors';
-import {
-  spacing,
-  borderRadius,
-  fontSize,
-  fontWeight,
-} from '../../theme/spacing';
+import { spacing, fontSize, fontWeight } from '../../theme/spacing';
 
 interface ToggleProps {
   value: boolean;

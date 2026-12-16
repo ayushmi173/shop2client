@@ -9,13 +9,10 @@ import {
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
+import { ENV } from '../../config';
 import * as bcrypt from 'bcryptjs';
-import {
-  createCipheriv,
-  createDecipheriv,
-  createHash,
-  randomBytes,
-} from 'crypto';
+import { createCipheriv, createDecipheriv, randomBytes } from 'crypto';
+import { getAppSecretKey } from '../../common/security';
 import { PrismaService } from '../../prisma';
 import { CacheStore, RedisKeys, RedisService } from '../../redis';
 import { OtpService } from './otp.service';
@@ -57,9 +54,12 @@ export class AuthService {
     private config: ConfigService,
     private otpService: OtpService,
   ) {
-    this.accessTokenExpiry = this.config.get('JWT_ACCESS_TOKEN_EXPIRY', '15m');
+    this.accessTokenExpiry = this.config.get(
+      ENV.JWT_ACCESS_TOKEN_EXPIRY,
+      '15m',
+    );
     this.refreshTokenExpiry = this.config.get(
-      'JWT_REFRESH_TOKEN_EXPIRY',
+      ENV.JWT_REFRESH_TOKEN_EXPIRY,
       '60d',
     );
   }
@@ -90,21 +90,7 @@ export class AuthService {
   }
 
   private getPasswordEncryptionKey(): Buffer {
-    const rawKey =
-      this.config.get<string>('PASSWORD_ENCRYPTION_KEY') ||
-      this.config.get<string>('JWT_SECRET_KEY') ||
-      this.config.get<string>('JWT_SECRET');
-    if (!rawKey) {
-      if (this.config.get<string>('NODE_ENV') === 'production') {
-        throw new Error(
-          'PASSWORD_ENCRYPTION_KEY or JWT_SECRET_KEY must be set in production',
-        );
-      }
-      return createHash('sha256')
-        .update('mistripe-password-encryption-key')
-        .digest();
-    }
-    return createHash('sha256').update(rawKey).digest();
+    return getAppSecretKey(this.config, 'mistripe-password-encryption-key');
   }
 
   /**
@@ -257,10 +243,10 @@ export class AuthService {
           where: { email: trimmed.toLowerCase() },
         })
       : normalizedPhone
-        ? await this.prisma.user.findUnique({
-            where: { phone: normalizedPhone },
-          })
-        : null;
+      ? await this.prisma.user.findUnique({
+          where: { phone: normalizedPhone },
+        })
+      : null;
 
     if (!user || !user.passwordHash) {
       this.logger.warn(
@@ -324,7 +310,7 @@ export class AuthService {
   async verifyMsg91WidgetToken(
     dto: VerifyMsg91WidgetDto,
   ): Promise<AuthResponse> {
-    const authkey = this.config.get<string>('MSG91_AUTHKEY');
+    const authkey = this.config.get<string>(ENV.MSG91_AUTHKEY);
     logStep('validate_msg91_config', { configured: Boolean(authkey) });
 
     if (!authkey) {
@@ -564,7 +550,7 @@ export class AuthService {
             email: dto.email,
             ...(emailChanged ? { emailVerified: false } : {}),
             // Use the live selfie captured during registration as the profile photo.
-            ...((selfieImage ?? avatarUrl)
+            ...(selfieImage ?? avatarUrl
               ? { avatarUrl: selfieImage ?? avatarUrl }
               : {}),
             role: UserRole.WORKER,

@@ -1,24 +1,10 @@
 import React from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  Pressable,
-  Image,
-  Platform,
-} from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Pressable } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Alert } from 'react-native';
-import {
-  Card,
-  Button,
-  Badge,
-  Avatar,
-  VerifiedBadge,
-} from '../../../src/components/ui';
+import { Card, Badge, Avatar, VerifiedBadge } from '../../../src/components/ui';
 import { api } from '../../../src/lib/api';
 import { colors } from '../../../src/theme/colors';
 import {
@@ -78,7 +64,7 @@ export default function WorkerReviewsScreen() {
         }
       })
       .catch(() => {});
-  }, [workerId]);
+  }, [workerId, fetchWorkerById, selectedWorker?.id]);
 
   const markHelpful = async (reviewId: string) => {
     if (helpfulIds[reviewId]) return;

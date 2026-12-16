@@ -48,7 +48,7 @@ export const AuthInput: React.FC<AuthInputProps> = ({
       duration: 200,
       useNativeDriver: false,
     }).start();
-  }, [isFocused, hasValue]);
+  }, [isFocused, hasValue, animatedLabel]);
 
   const handleFocus = (e: any) => {
     setIsFocused(true);

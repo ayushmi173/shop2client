@@ -6,7 +6,6 @@ import {
   StyleSheet,
   Pressable,
   Alert,
-  TextInput,
   Switch,
 } from 'react-native';
 import { router } from 'expo-router';
@@ -92,13 +91,13 @@ function QuickAction({
 export default function ProfileScreen() {
   const { user, isAuthenticated, logout, appMode, setAppMode } = useAuthStore();
   const [savedAddresses, setSavedAddresses] = React.useState<
-    Array<{
+    {
       id: string;
       label: string;
       address: string;
       latitude?: number | null;
       longitude?: number | null;
-    }>
+    }[]
   >([]);
   const [addrLabel, setAddrLabel] = React.useState('Home');
   const [addrText, setAddrText] = React.useState('');

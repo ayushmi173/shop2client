@@ -5,6 +5,7 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { ENV } from '../config';
 import Razorpay from 'razorpay';
 import { PrismaService } from '../prisma';
 import { WorkersService } from '../workers';
@@ -34,13 +35,13 @@ import type {
   CreateDisputeDto,
   ResolveDisputeDto,
 } from './dto';
-import { createPaginatedResponse } from '../common';
+import { AppKeys, createPaginatedResponse } from '../common';
 import { NotificationsService } from '../notifications';
 import { NotificationChannelService } from '../notifications/notification-channel.service';
 import { RealtimeEventsService } from '../notifications/realtime-events.service';
 import { buildQuotationPdf } from './quotation-pdf';
 import { optimizeDataUrlImages } from '../common/images/image-optimizer';
-import { NotificationQueue } from '../jobs';
+import { NotificationQueue, VoiceCallQueue } from '../jobs';
 import {
   createCipheriv,
   createDecipheriv,
@@ -97,13 +98,14 @@ export class ServiceRequestsService {
     private notificationChannels: NotificationChannelService,
     private realtimeEvents: RealtimeEventsService,
     private notificationQueue: NotificationQueue,
+    private voiceCallQueue: VoiceCallQueue,
     private config: ConfigService,
   ) {}
 
   /** Razorpay client for booking payments. Throws until the keys are set. */
   private get razorpay(): Razorpay {
-    const keyId = this.config.get<string>('RAZORPAY_KEY_ID');
-    const keySecret = this.config.get<string>('RAZORPAY_KEY_SECRET');
+    const keyId = this.config.get<string>(ENV.RAZORPAY_KEY_ID);
+    const keySecret = this.config.get<string>(ENV.RAZORPAY_KEY_SECRET);
 
     if (!keyId || !keySecret) {
       throw new BadRequestException(
@@ -262,6 +264,12 @@ export class ServiceRequestsService {
         }`.trim(),
         requestTitle: request.title,
         requestNumber: request.requestNumber,
+      });
+      // IVR confirmation call: worker presses 1 to accept / 2 to reject.
+      // Mock provider runs when Exotel is not configured (see voice-calls/).
+      await this.voiceCallQueue.enqueueConfirmation({
+        requestId: request.id,
+        attemptNumber: 1,
       });
     } else {
       // Open/broadcast lead: alert up to 10 verified, available pros in this trade.
@@ -1081,6 +1089,10 @@ export class ServiceRequestsService {
       }`.trim(),
       requestTitle: created.title,
       requestNumber: created.requestNumber,
+    });
+    await this.voiceCallQueue.enqueueConfirmation({
+      requestId: created.id,
+      attemptNumber: 1,
     });
 
     return this.mapToListItem(created, userId);
@@ -1907,7 +1919,7 @@ export class ServiceRequestsService {
       orderId: order.id,
       amount: Number(order.amount),
       currency: order.currency,
-      keyId: this.config.get<string>('RAZORPAY_KEY_ID') ?? '',
+      keyId: this.config.get<string>(ENV.RAZORPAY_KEY_ID) ?? '',
       description: `Booking ${request.requestNumber}`,
     };
   }
@@ -1973,7 +1985,7 @@ export class ServiceRequestsService {
       throw new BadRequestException('This payment has already been refunded');
     }
 
-    const secret = this.config.get<string>('RAZORPAY_KEY_SECRET');
+    const secret = this.config.get<string>(ENV.RAZORPAY_KEY_SECRET);
     if (!secret) {
       throw new BadRequestException(
         'Online payments are not configured. Set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET.',
@@ -2080,9 +2092,9 @@ export class ServiceRequestsService {
     signature: string,
   ): Promise<{ success: boolean }> {
     logStep('validate_webhook_config');
-    const secret = this.config.get<string>('RAZORPAY_WEBHOOK_SECRET');
+    const secret = this.config.get<string>(ENV.RAZORPAY_WEBHOOK_SECRET);
     if (!secret) {
-      if (this.config.get('NODE_ENV') === 'production') {
+      if (this.config.get(ENV.NODE_ENV) === 'production') {
         throw new BadRequestException(
           'Razorpay webhook secret is not configured',
         );
@@ -2542,8 +2554,10 @@ export class ServiceRequestsService {
       return null;
     }
 
-    const routeAccountId = this.config.get<string>('RAZORPAY_ROUTE_ACCOUNT_ID');
-    if (!routeAccountId && this.config.get('NODE_ENV') === 'production') {
+    const routeAccountId = this.config.get<string>(
+      ENV.RAZORPAY_ROUTE_ACCOUNT_ID,
+    );
+    if (!routeAccountId && this.config.get(ENV.NODE_ENV) === 'production') {
       throw new BadRequestException(
         'Razorpay Route is not configured for settlement',
       );
@@ -3357,7 +3371,8 @@ export class ServiceRequestsService {
 
   private encryptionKey(): Buffer {
     const secret =
-      this.config.get<string>('JWT_SECRET_KEY') ?? process.env.JWT_SECRET_KEY;
+      this.config.get<string>(ENV.JWT_SECRET_KEY) ??
+      process.env[ENV.JWT_SECRET_KEY];
     if (!secret || secret.length < 32) {
       throw new BadRequestException(
         'Service OTP encryption key is not properly configured',
@@ -4142,13 +4157,12 @@ export class ServiceRequestsService {
 
   private getTrackingSecret(): string {
     const secret =
-      this.config.get<string>('TRACKING_SECRET') ||
-      this.config.get<string>('JWT_SECRET') ||
-      this.config.get<string>('APP_SECRET');
+      this.config.get<string>(ENV.TRACKING_SECRET) ||
+      this.config.get<string>(ENV.JWT_SECRET_KEY);
     if (!secret) {
-      if (this.config.get<string>('NODE_ENV') === 'production') {
+      if (this.config.get<string>(ENV.NODE_ENV) === 'production') {
         throw new Error(
-          'TRACKING_SECRET or JWT_SECRET must be set in production',
+          'TRACKING_SECRET or JWT_SECRET_KEY must be set in production',
         );
       }
       return 'mistripe-live-tracking-secret';
@@ -4161,7 +4175,7 @@ export class ServiceRequestsService {
     userId: string,
   ): string {
     return createHmac('sha256', this.getTrackingSecret())
-      .update(`${requestId}:${userId}:tracking`)
+      .update(AppKeys.trackingShareSeed(requestId, userId))
       .digest('hex')
       .slice(0, 32);
   }
@@ -4555,7 +4569,7 @@ export class ServiceRequestsService {
 
   private generateQuotationToken(requestId: string, userId: string): string {
     return createHmac('sha256', this.getTrackingSecret())
-      .update(`${requestId}:${userId}:quotation-pdf`)
+      .update(AppKeys.quotationPdfSeed(requestId, userId))
       .digest('hex')
       .slice(0, 32);
   }
@@ -4692,9 +4706,7 @@ export class ServiceRequestsService {
 
     const token = this.generateQuotationToken(request.id, request.userId);
     const apiBase = (
-      this.config.get<string>('API_PUBLIC_URL') ||
-      this.config.get<string>('APP_URL') ||
-      'http://localhost:3001'
+      this.config.get<string>(ENV.BACKEND_URL) || 'http://localhost:3001'
     ).replace(/\/$/, '');
     const pdfPath = `/api/v1/service-requests/${request.id}/quotation/pdf/public?token=${token}`;
     const pdfUrl = `${apiBase}${pdfPath}`;

@@ -1,11 +1,13 @@
 import { Queue, type JobsOptions } from 'bullmq';
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { ENV } from '../config';
 import { getBullRedisConnection } from './redis-connection';
 import { createLogger } from '../common/logger/app-logger';
 import { getCorrelationId } from '../common/context/request-context';
+import { AppKeys } from '../common/constants';
 
-export const NOTIFICATION_QUEUE_NAME = 'notification-queue';
+export const NOTIFICATION_QUEUE_NAME = AppKeys.notificationQueue;
 
 export enum NotificationJobType {
   SEND_BOOKING_NOTIFICATION = 'send-booking-notification',
@@ -158,11 +160,11 @@ export class NotificationQueue implements OnModuleInit, OnModuleDestroy {
 
   async addBookingEscalation(data: BookingEscalationData) {
     const reminderDelayMinutes = this.config.get<number>(
-      'BOOKING_CALL_AFTER_MINUTES',
+      ENV.BOOKING_CALL_AFTER_MINUTES,
       10,
     );
     const responseDeadlineMinutes = this.config.get<number>(
-      'BOOKING_RESPONSE_DEADLINE_MINUTES',
+      ENV.BOOKING_RESPONSE_DEADLINE_MINUTES,
       30,
     );
 

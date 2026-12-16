@@ -74,10 +74,7 @@ function OnboardingSlide({
     <View style={[styles.slide, { width }]}>
       <View style={styles.visual}>
         <View
-          style={[
-            styles.visualGlow,
-            { backgroundColor: `${item.accent}12` },
-          ]}
+          style={[styles.visualGlow, { backgroundColor: `${item.accent}12` }]}
         />
         <View style={styles.visualTopLine}>
           <View style={styles.visualBrandDot}>
@@ -85,13 +82,17 @@ function OnboardingSlide({
           </View>
           <Text style={styles.visualBrand}>MistriPe</Text>
           <View style={styles.visualStatus}>
-            <View style={[styles.statusDot, { backgroundColor: item.accent }]} />
+            <View
+              style={[styles.statusDot, { backgroundColor: item.accent }]}
+            />
             <Text style={styles.visualStatusText}>Made for your home</Text>
           </View>
         </View>
 
         <View style={styles.visualCenter}>
-          <View style={[styles.iconHalo, { backgroundColor: `${item.accent}12` }]}>
+          <View
+            style={[styles.iconHalo, { backgroundColor: `${item.accent}12` }]}
+          >
             <View style={[styles.iconCircle, { backgroundColor: item.accent }]}>
               <Ionicons name={item.icon} size={48} color={colors.white} />
             </View>
@@ -103,11 +104,7 @@ function OnboardingSlide({
                 { backgroundColor: `${item.accent}14` },
               ]}
             >
-              <Ionicons
-                name={item.featureIcon}
-                size={18}
-                color={item.accent}
-              />
+              <Ionicons name={item.featureIcon} size={18} color={item.accent} />
             </View>
             <Text style={styles.featureText}>{item.feature}</Text>
             <Ionicons
@@ -119,7 +116,11 @@ function OnboardingSlide({
         </View>
 
         <View style={styles.visualBottomLine}>
-          <Ionicons name="shield-checkmark" size={15} color={colors.primary[600]} />
+          <Ionicons
+            name="shield-checkmark"
+            size={15}
+            color={colors.primary[600]}
+          />
           <Text style={styles.visualBottomText}>
             Local services you can feel good about
           </Text>
@@ -163,9 +164,7 @@ export default function OnboardingScreen() {
     });
   };
 
-  const handleScrollEnd = (
-    event: NativeSyntheticEvent<NativeScrollEvent>,
-  ) => {
+  const handleScrollEnd = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     setCurrentIndex(
       Math.round(event.nativeEvent.contentOffset.x / Math.max(1, width)),
     );
@@ -234,11 +233,7 @@ export default function OnboardingScreen() {
             size="lg"
             fullWidth
             rightIcon={
-              <Ionicons
-                name="arrow-forward"
-                size={18}
-                color={colors.white}
-              />
+              <Ionicons name="arrow-forward" size={18} color={colors.white} />
             }
             style={styles.continueButton}
           />

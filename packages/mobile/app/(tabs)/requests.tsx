@@ -426,8 +426,8 @@ function RequestCard({
       )}
       {request.status === 'ACCEPTED' && (
         <Text style={styles.acceptedNotice}>
-          The professional accepted your request. Watch for their travel
-          updates here; acceptance alone does not confirm arrival.
+          The professional accepted your request. Watch for their travel updates
+          here; acceptance alone does not confirm arrival.
         </Text>
       )}
       {request.status === 'REJECTED' && (

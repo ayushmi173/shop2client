@@ -175,12 +175,12 @@ export interface ServiceRequest {
   acceptedAt?: string | null;
   startedAt?: string | null;
   completedAt?: string | null;
-  statusHistory?: Array<{
+  statusHistory?: {
     status?: string;
     timestamp?: string;
     note?: string;
     event?: string;
-  }>;
+  }[];
   createdAt: string;
   updatedAt: string;
 }
