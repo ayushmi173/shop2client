@@ -18,10 +18,31 @@ describe('classifyIntake', () => {
     expect(result.professionSlug).toBe('plumber');
   });
 
+  it('routes a Hinglish noisy-fan report to an electrician', () => {
+    const result = classifyIntake('fan awaaj kr ra h', catalog);
+    expect(result.professionSlug).toBe('electrician');
+    expect(result.confidenceBand).not.toBe('LOW');
+  });
+
+  it('routes a Hindi noisy-fan report to an electrician', () => {
+    const result = classifyIntake('पंखे से आवाज़ आ रही है', catalog);
+    expect(result.professionSlug).toBe('electrician');
+  });
+
   it('asks for clarification when the service is unclear', () => {
     const result = classifyIntake('kuch kharab ho gaya hai', catalog);
     expect(result.professionSlug).toBeNull();
     expect(result.questions.length).toBeGreaterThan(0);
+  });
+
+  it('asks the clarification question in Hindi when language is hi', () => {
+    const result = classifyIntake('kuch kharab ho gaya hai', catalog, 'hi');
+    expect(result.professionSlug).toBeNull();
+    expect(result.questions).toEqual([
+      'आपको किस सेवा की आवश्यकता है, या घर का कौन सा हिस्सा प्रभावित है?',
+    ]);
+    const english = classifyIntake('kuch kharab ho gaya hai', catalog, 'en');
+    expect(english.questions[0]).toContain('Which service do you think');
   });
 
   it('marks deterministic immediate hazards as emergency', () => {

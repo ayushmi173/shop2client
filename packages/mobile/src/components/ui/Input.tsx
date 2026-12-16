@@ -62,7 +62,7 @@ export function Input({
       duration: 200,
       useNativeDriver: false,
     }).start();
-  }, [isFocused]);
+  }, [isFocused, focusAnim]);
 
   useEffect(() => {
     Animated.timing(labelAnim, {
@@ -70,7 +70,7 @@ export function Input({
       duration: 150,
       useNativeDriver: false,
     }).start();
-  }, [isFocused, hasValue]);
+  }, [isFocused, hasValue, labelAnim]);
 
   const getSizeStyles = () => {
     switch (size) {

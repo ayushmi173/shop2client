@@ -318,13 +318,19 @@ export class MessagesService {
 
     const conversation = await this.assertMember(userId, conversationId);
 
-    const message = await this.prisma.message.create({
-      data: { conversationId, senderId: userId, body },
-    });
+    // Saving the message and bumping the conversation's activity belong
+    // together; otherwise the thread order disagrees with its newest message.
+    const message = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.message.create({
+        data: { conversationId, senderId: userId, body },
+      });
 
-    await this.prisma.conversation.update({
-      where: { id: conversationId },
-      data: { lastMessageAt: message.createdAt },
+      await tx.conversation.update({
+        where: { id: conversationId },
+        data: { lastMessageAt: created.createdAt },
+      });
+
+      return created;
     });
 
     const recipientId =

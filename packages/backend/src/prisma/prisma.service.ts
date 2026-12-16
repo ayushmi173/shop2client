@@ -1,9 +1,6 @@
-import {
-  Injectable,
-  OnModuleInit,
-  OnModuleDestroy,
-} from '@nestjs/common';
+import { Injectable, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
+import { ENV } from '../config';
 import { createLogger } from '../common/logger/app-logger';
 import { logCore } from '../common/logger/log-core';
 import { redactText, sanitizeSql } from '../common/logger/log-redact';
@@ -163,7 +160,7 @@ export class PrismaService
    * Clean database - useful for testing
    */
   async cleanDatabase() {
-    if (process.env.NODE_ENV === 'production') {
+    if (process.env[ENV.NODE_ENV] === 'production') {
       throw new Error('Cannot clean database in production');
     }
 

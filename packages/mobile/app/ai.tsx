@@ -25,6 +25,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { api } from '../src/lib/api';
 import { Button, Card } from '../src/components/ui';
 import { useAiIntakeStore } from '../src/stores/ai-intake';
+import { useTranslation } from '../src/hooks/useTranslation';
 import { colors } from '../src/theme/colors';
 import {
   borderRadius,
@@ -40,6 +41,16 @@ interface IntakeResult {
   urgency: 'NORMAL' | 'URGENT' | 'EMERGENCY';
   questions: string[];
   profession: { id: string; name: string; slug: string } | null;
+  troubleshooting?: {
+    id: string;
+    professionSlug: string;
+    caution: string | null;
+    steps: { title: string; detail: string }[];
+    followUp: string;
+    sources: string[];
+    reviewedOn: string;
+  } | null;
+  troubleshootingNote?: string | null;
   safetyMessage: string | null;
   provider: 'rules' | 'ollama';
   usedFallback: boolean;
@@ -57,6 +68,8 @@ const EXAMPLES = [
 ];
 
 export default function AiIntakeScreen() {
+  const { language, setLanguage } = useTranslation();
+  const aiLanguage = language === 'hi' ? 'hi' : 'en';
   const setDraft = useAiIntakeStore((state) => state.setDraft);
   const setSitePhoto = useAiIntakeStore((state) => state.setSitePhoto);
   const [text, setText] = React.useState('');
@@ -181,7 +194,7 @@ export default function AiIntakeScreen() {
         ...(text.trim() ? { text: text.trim() } : {}),
         ...(photo ? { photo } : {}),
         ...(audio ? { audio: audio.base64, audioMime: audio.mime } : {}),
-        language: 'auto',
+        language: aiLanguage,
       });
       if (!response.data) throw new Error('No suggestion was returned.');
       setResult(response.data);
@@ -213,8 +226,6 @@ export default function AiIntakeScreen() {
     if (result) setDraft(result.summary);
     router.push({ pathname: '/workers', params: { aiDraft: '1' } });
   };
-
-  const hasAttachment = Boolean(photo || audio || recording);
 
   return (
     <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
@@ -249,10 +260,57 @@ export default function AiIntakeScreen() {
           <View style={styles.heroIcon}>
             <Ionicons name="sparkles" size={22} color={colors.primary[700]} />
           </View>
-          <Text style={styles.heroTitle}>What needs fixing?</Text>
-          <Text style={styles.heroSubtitle}>
-            Describe it in your own words. Hindi, Hinglish or English all work.
+          <Text style={styles.heroTitle}>
+            {aiLanguage === 'hi' ? 'क्या ठीक करवाना है?' : 'What needs fixing?'}
           </Text>
+          <Text style={styles.heroSubtitle}>
+            {aiLanguage === 'hi'
+              ? 'अपने शब्दों में समस्या बताइए। हिंदी, Hinglish या English — जवाब आपकी चुनी भाषा में मिलेगा।'
+              : 'Describe it in your own words. Hindi, Hinglish or English all work.'}
+          </Text>
+          {/* Reply language — picked before the first question */}
+          <View
+            style={styles.langRow}
+            accessibilityRole="radiogroup"
+            accessibilityLabel="MistriPe AI reply language / भाषा चुनें"
+          >
+            <Pressable
+              accessibilityRole="radio"
+              accessibilityState={{ selected: aiLanguage === 'en' }}
+              style={[
+                styles.langChip,
+                aiLanguage === 'en' && styles.langChipActive,
+              ]}
+              onPress={() => void setLanguage('en')}
+            >
+              <Text
+                style={[
+                  styles.langChipText,
+                  aiLanguage === 'en' && styles.langChipTextActive,
+                ]}
+              >
+                English
+              </Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="radio"
+              accessibilityState={{ selected: aiLanguage === 'hi' }}
+              style={[
+                styles.langChip,
+                aiLanguage === 'hi' && styles.langChipActive,
+              ]}
+              onPress={() => void setLanguage('hi')}
+            >
+              <Text
+                style={[
+                  styles.langChipText,
+                  aiLanguage === 'hi' && styles.langChipTextActive,
+                ]}
+              >
+                हिंदी
+              </Text>
+            </Pressable>
+          </View>
         </View>
 
         <View style={styles.composer}>
@@ -261,7 +319,11 @@ export default function AiIntakeScreen() {
             onChangeText={setText}
             multiline
             maxLength={600}
-            placeholder="For example: bathroom ka tap leak ho raha hai…"
+            placeholder={
+              aiLanguage === 'hi'
+                ? 'उदाहरण: बाथरूम का नल लीक हो रहा है…'
+                : 'For example: bathroom ka tap leak ho raha hai…'
+            }
             placeholderTextColor={colors.text.tertiary}
             style={styles.input}
             textAlignVertical="top"
@@ -522,6 +584,61 @@ export default function AiIntakeScreen() {
               </Text>
             )}
 
+            {result.troubleshooting && (
+              <View style={styles.guide}>
+                <View style={styles.guideHeader}>
+                  <Ionicons
+                    name="bulb-outline"
+                    size={16}
+                    color={colors.success[700]}
+                  />
+                  <Text style={styles.guideTitle}>
+                    Try these safe steps first
+                  </Text>
+                </View>
+                <Text style={styles.guideIntro}>
+                  General AI suggestions, not a diagnosis. Stop if anything
+                  feels unsafe.
+                </Text>
+                {!!result.troubleshooting.caution && (
+                  <View style={styles.guideCaution}>
+                    <Ionicons
+                      name="warning-outline"
+                      size={14}
+                      color={colors.warning[700]}
+                    />
+                    <Text style={styles.guideCautionText}>
+                      {result.troubleshooting.caution}
+                    </Text>
+                  </View>
+                )}
+                {result.troubleshooting.steps.map((step, index) => (
+                  <View key={step.title} style={styles.guideStep}>
+                    <View style={styles.guideStepNumber}>
+                      <Text style={styles.guideStepNumberText}>
+                        {index + 1}
+                      </Text>
+                    </View>
+                    <View style={styles.guideStepBody}>
+                      <Text style={styles.guideStepTitle}>{step.title}</Text>
+                      <Text style={styles.guideStepDetail}>{step.detail}</Text>
+                    </View>
+                  </View>
+                ))}
+                <Text style={styles.guideFollowUp}>
+                  {result.troubleshooting.followUp}
+                </Text>
+              </View>
+            )}
+
+            {!result.troubleshooting && result.troubleshootingNote && (
+              <View style={styles.troubleNote}>
+                <Text style={styles.troubleNoteText}>
+                  {result.troubleshootingNote}
+                </Text>
+              </View>
+            )}
+
             {result.urgency !== 'NORMAL' && (
               <View
                 style={[
@@ -708,6 +825,32 @@ const styles = StyleSheet.create({
     color: colors.primary[100],
     fontSize: fontSize.sm,
     lineHeight: 20,
+  },
+  langRow: {
+    marginTop: spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  langChip: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    borderRadius: borderRadius.full,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.45)',
+    backgroundColor: 'transparent',
+  },
+  langChipActive: {
+    backgroundColor: colors.white,
+    borderColor: colors.white,
+  },
+  langChipText: {
+    color: colors.white,
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.semibold,
+  },
+  langChipTextActive: {
+    color: colors.primary[700],
   },
 
   /* Composer */
@@ -1065,6 +1208,99 @@ const styles = StyleSheet.create({
     color: colors.text.secondary,
     fontSize: fontSize.sm,
     lineHeight: 20,
+  },
+  troubleNote: {
+    marginTop: spacing.md,
+    padding: spacing.sm,
+    borderRadius: borderRadius.md,
+    borderWidth: 1,
+    borderColor: colors.border.light,
+    backgroundColor: colors.background.secondary,
+  },
+  troubleNoteText: {
+    color: colors.text.secondary,
+    fontSize: fontSize.xs,
+    lineHeight: 18,
+  },
+  guide: {
+    marginTop: spacing.md,
+    padding: spacing.md,
+    borderRadius: borderRadius.lg,
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+    backgroundColor: '#F0FDF9',
+  },
+  guideHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  guideTitle: {
+    color: '#064E3B',
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.semibold,
+  },
+  guideIntro: {
+    marginTop: spacing.xs,
+    color: colors.text.secondary,
+    fontSize: fontSize.xs,
+    lineHeight: 18,
+  },
+  guideCaution: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.xs,
+    marginTop: spacing.sm,
+    padding: spacing.sm,
+    borderRadius: borderRadius.md,
+    backgroundColor: colors.warning[50],
+  },
+  guideCautionText: {
+    flex: 1,
+    color: '#78350F',
+    fontSize: fontSize.xs,
+    lineHeight: 18,
+  },
+  guideStep: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.sm,
+    marginTop: spacing.sm,
+  },
+  guideStepNumber: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#D1FAE5',
+  },
+  guideStepNumberText: {
+    color: '#065F46',
+    fontSize: 11,
+    fontWeight: fontWeight.semibold,
+  },
+  guideStepBody: { flex: 1 },
+  guideStepTitle: {
+    color: colors.text.primary,
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.medium,
+  },
+  guideStepDetail: {
+    marginTop: 2,
+    color: colors.text.secondary,
+    fontSize: fontSize.xs,
+    lineHeight: 18,
+  },
+  guideFollowUp: {
+    marginTop: spacing.md,
+    padding: spacing.sm,
+    borderRadius: borderRadius.md,
+    backgroundColor: '#D1FAE5',
+    color: '#065F46',
+    fontSize: fontSize.xs,
+    fontWeight: fontWeight.medium,
+    lineHeight: 18,
   },
   alert: {
     flexDirection: 'row',

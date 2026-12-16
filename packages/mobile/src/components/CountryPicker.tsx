@@ -7,11 +7,18 @@ import {
   FlatList,
   StyleSheet,
   TextInput,
+  Image,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
 import { spacing, fontSize, borderRadius } from '../theme/spacing';
 
-export type Country = { code: string; name: string; dial: string; flag: string };
+export type Country = {
+  code: string;
+  name: string;
+  dial: string;
+  flag: string;
+};
 
 export const COUNTRIES: Country[] = [
   { code: 'IN', name: 'India', dial: '+91', flag: '🇮🇳' },
@@ -29,6 +36,74 @@ export const COUNTRIES: Country[] = [
   { code: 'PK', name: 'Pakistan', dial: '+92', flag: '🇵🇰' },
 ];
 
+export const DEFAULT_COUNTRY = COUNTRIES[0];
+
+/** Splits an optional E.164 or raw phone into country + local digits. */
+export function splitPhoneWithCountry(raw: string | null | undefined): {
+  country: Country;
+  digits: string;
+} {
+  const trimmed = raw?.trim() ?? '';
+  if (!trimmed) return { country: DEFAULT_COUNTRY, digits: '' };
+
+  if (trimmed.startsWith('+')) {
+    const sorted = [...COUNTRIES].sort((a, b) => b.dial.length - a.dial.length);
+    const matched = sorted.find((c) => trimmed.startsWith(c.dial));
+    if (matched) {
+      return {
+        country: matched,
+        digits: trimmed.slice(matched.dial.length).replace(/\D/g, ''),
+      };
+    }
+  }
+
+  return {
+    country: DEFAULT_COUNTRY,
+    digits: trimmed.replace(/\D/g, ''),
+  };
+}
+
+export function formatE164(country: Country, localInput: string): string {
+  const digits = localInput.replace(/\D/g, '');
+  if (!digits) return '';
+  return `${country.dial}${digits}`;
+}
+
+/** India keeps its strict 10-digit rule; other countries use E.164 bounds. */
+export function isValidPhoneDigits(country: Country, digits: string): boolean {
+  const value = digits.replace(/\D/g, '');
+  return country.code === 'IN'
+    ? value.length === 10
+    : value.length >= 7 && value.length <= 15;
+}
+
+/**
+ * Renders a real flag image instead of the regional-indicator emoji.
+ * Emoji flags (🇮🇳) render as two letters ("IN") or boxes on many Android
+ * devices, so we load the flag from flagcdn and only fall back to the
+ * emoji if the image fails to load (e.g. offline).
+ */
+export function CountryFlag({ country }: { country: Country }) {
+  const [failed, setFailed] = useState(false);
+
+  if (failed) {
+    return <Text style={styles.flagFallback}>{country.flag}</Text>;
+  }
+
+  return (
+    <Image
+      source={{
+        uri: `https://flagcdn.com/w80/${country.code.toLowerCase()}.png`,
+      }}
+      style={styles.flagImage}
+      resizeMode="cover"
+      onError={() => setFailed(true)}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    />
+  );
+}
+
 type Props = {
   value: Country;
   onChange: (c: Country) => void;
@@ -44,9 +119,15 @@ export function CountryPicker({ value, onChange }: Props) {
   );
   return (
     <>
-      <Pressable style={styles.trigger} onPress={() => setOpen(true)}>
-        <Text style={styles.flag}>{value.flag}</Text>
+      <Pressable
+        style={styles.trigger}
+        onPress={() => setOpen(true)}
+        accessibilityRole="button"
+        accessibilityLabel={`Country code ${value.name} ${value.dial}`}
+      >
+        <CountryFlag country={value} />
         <Text style={styles.dial}>{value.dial}</Text>
+        <Ionicons name="chevron-down" size={14} color={colors.text.secondary} />
       </Pressable>
       <Modal visible={open} animationType="slide" transparent>
         <View style={styles.overlay}>
@@ -70,7 +151,7 @@ export function CountryPicker({ value, onChange }: Props) {
                     setQuery('');
                   }}
                 >
-                  <Text style={styles.flag}>{item.flag}</Text>
+                  <CountryFlag country={item} />
                   <Text style={styles.name}>{item.name}</Text>
                   <Text style={styles.dial}>{item.dial}</Text>
                 </Pressable>
@@ -87,8 +168,14 @@ export function CountryPicker({ value, onChange }: Props) {
 }
 
 const styles = StyleSheet.create({
-  trigger: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  flag: { fontSize: 18 },
+  trigger: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  flagImage: {
+    width: 26,
+    height: 19,
+    borderRadius: 3,
+    backgroundColor: colors.border.light,
+  },
+  flagFallback: { fontSize: 18 },
   dial: { fontSize: fontSize.base, color: colors.text.secondary },
   overlay: {
     flex: 1,

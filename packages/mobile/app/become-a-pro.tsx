@@ -5,13 +5,22 @@ import {
   StyleSheet,
   ScrollView,
   Pressable,
-  Platform,
   Image,
 } from 'react-native';
 import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Button, Input, Card } from '../src/components/ui';
+import {
+  CountryPicker,
+  CountryFlag,
+  DEFAULT_COUNTRY,
+  formatE164,
+  isValidPhoneDigits,
+  splitPhoneWithCountry,
+  type Country,
+} from '../src/components/CountryPicker';
+import { useAuthStore } from '../src/stores/auth';
 import { colors } from '../src/theme/colors';
 import {
   spacing,
@@ -32,6 +41,18 @@ export default function BecomeAProScreen() {
     null,
   );
   const [phone, setPhone] = React.useState('');
+  const [country, setCountry] = React.useState<Country>(DEFAULT_COUNTRY);
+  const { user, isAuthenticated } = useAuthStore();
+
+  // Use the phone on the signed-in account instead of asking again.
+  const accountSplit = isAuthenticated
+    ? splitPhoneWithCountry(user?.phone)
+    : null;
+  const accountPhone = accountSplit?.digits ?? '';
+  const effectiveCountry = accountPhone
+    ? accountSplit?.country ?? country
+    : country;
+  const phoneValue = accountPhone || phone;
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
@@ -129,19 +150,37 @@ export default function BecomeAProScreen() {
               <Text style={styles.fieldLabel}>Mobile number</Text>
               <Input
                 placeholder="10-digit mobile number"
-                value={phone}
+                value={phoneValue}
                 onChangeText={(value) =>
-                  setPhone(value.replace(/\D/g, '').slice(0, 10))
+                  setPhone(
+                    value
+                      .replace(/\D/g, '')
+                      .slice(0, country.code === 'IN' ? 10 : 15),
+                  )
                 }
+                editable={!accountPhone}
                 keyboardType="phone-pad"
-                maxLength={10}
+                maxLength={effectiveCountry.code === 'IN' ? 10 : 15}
                 size="sm"
-                leftAdornment={<Text style={styles.countryCode}>+91</Text>}
+                leftAdornment={
+                  accountPhone ? (
+                    <View style={styles.countryAdornment}>
+                      <CountryFlag country={effectiveCountry} />
+                      <Text style={styles.countryCode}>
+                        {effectiveCountry.dial}
+                      </Text>
+                    </View>
+                  ) : (
+                    <CountryPicker value={country} onChange={setCountry} />
+                  )
+                }
                 containerStyle={styles.inputContainer}
                 variant="filled"
               />
               <Text style={styles.fieldHint}>
-                We&apos;ll prefill your registration form on the next step.
+                {accountPhone
+                  ? 'We use the mobile number on your account.'
+                  : 'We’ll prefill your registration form on the next step.'}
               </Text>
             </View>
 
@@ -185,20 +224,26 @@ export default function BecomeAProScreen() {
               variant="primary"
               size="md"
               onPress={() => {
-                if (phone.replace(/\D/g, '').length < 10 || !selectedService) {
+                if (
+                  !isValidPhoneDigits(effectiveCountry, phoneValue) ||
+                  !selectedService
+                ) {
                   return;
                 }
                 router.push({
                   pathname: '/worker/register',
-                  params: { phone, service: selectedService },
+                  params: {
+                    phone: formatE164(effectiveCountry, phoneValue),
+                    service: selectedService,
+                  },
                 });
               }}
               fullWidth
               style={styles.submitButton}
             />
-            {(!phone || !selectedService) && (
+            {(!phoneValue || !selectedService) && (
               <Text style={styles.submitHint}>
-                Enter your mobile number and choose a service to continue.
+                Choose a service to continue.
               </Text>
             )}
           </View>
@@ -325,6 +370,11 @@ const styles = StyleSheet.create({
     fontSize: fontSize.sm,
     fontWeight: fontWeight.semibold,
     color: colors.text.primary,
+  },
+  countryAdornment: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
   },
   countryCode: {
     fontSize: fontSize.sm,

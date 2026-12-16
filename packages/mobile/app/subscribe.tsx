@@ -5,12 +5,11 @@ import {
   StyleSheet,
   ScrollView,
   Pressable,
-  Platform,
 } from 'react-native';
 import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { Card, Button, Badge } from '../src/components/ui';
+import { Card } from '../src/components/ui';
 import { colors } from '../src/theme/colors';
 import {
   spacing,

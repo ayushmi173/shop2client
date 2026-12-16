@@ -1,15 +1,15 @@
 import { useSyncExternalStore } from 'react';
+import { env } from './env';
 
 export function getApiBaseUrl(): string {
   if (typeof window === 'undefined') {
-    return (
-      process.env.BACKEND_URL ||
-      process.env.NEXT_PUBLIC_API_URL ||
-      'http://localhost:3001'
-    ).replace(/\/$/, '');
+    return (env.backendUrl || env.apiUrl || 'http://localhost:3001').replace(
+      /\/$/,
+      '',
+    );
   }
-  if (process.env.NEXT_PUBLIC_API_URL) {
-    return process.env.NEXT_PUBLIC_API_URL.replace(/\/$/, '');
+  if (env.apiUrl) {
+    return env.apiUrl.replace(/\/$/, '');
   }
   // Standalone local Next.js dev server on :3004 talks to local NestJS on :3001;
   // on Vercel Services (or vercel dev), /api/* is rewritten on the same origin.
@@ -309,10 +309,6 @@ class ApiClient {
 
 export const api = new ApiClient(API_BASE_URL);
 export function useApiProcessing(): boolean {
-  return useSyncExternalStore(
-    api.subscribe,
-    api.isProcessing,
-    () => false,
-  );
+  return useSyncExternalStore(api.subscribe, api.isProcessing, () => false);
 }
 export type { ApiResponse };

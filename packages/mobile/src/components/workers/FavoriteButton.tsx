@@ -22,7 +22,7 @@ export function FavoriteButton({ workerId, size = 20 }: FavoriteButtonProps) {
     if (isAuthenticated && !loaded) {
       void fetchFavoriteIds();
     }
-  }, [isAuthenticated, loaded]);
+  }, [isAuthenticated, loaded, fetchFavoriteIds]);
 
   const handlePress = async () => {
     if (!isAuthenticated) {

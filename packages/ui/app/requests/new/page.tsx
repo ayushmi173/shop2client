@@ -39,6 +39,7 @@ import {
   Textarea,
 } from '@/components/design/ui';
 import { VerifiedBadge } from '@/components/design/verified-badge';
+import { AddressAutocompleteInput } from '@/components/shared/address-autocomplete-input';
 import { api } from '@/lib/api';
 import { compressImageFile } from '@/lib/image-compress';
 import { reverseGeocode } from '@/lib/location-suggestions';
@@ -82,7 +83,10 @@ function InfoTooltipButton({ text, label }: { text: string; label: string }) {
     if (!rect) return;
     setPos({
       top: rect.top - 8,
-      left: Math.max(120, Math.min(rect.left + rect.width / 2, window.innerWidth - 120)),
+      left: Math.max(
+        120,
+        Math.min(rect.left + rect.width / 2, window.innerWidth - 120),
+      ),
     });
   };
 
@@ -1020,12 +1024,23 @@ function NewRequestPage() {
                     ))}
                   </div>
                 )}
-                <Input
+                <AddressAutocompleteInput
                   id="service-address"
                   value={address}
-                  onChange={(event) => {
-                    setAddress(event.target.value);
+                  onChange={(value) => {
+                    setAddress(value);
                     if (coords) setCoords(null);
+                  }}
+                  onSelect={(suggestion) => {
+                    if (
+                      typeof suggestion.latitude === 'number' &&
+                      typeof suggestion.longitude === 'number'
+                    ) {
+                      setCoords({
+                        latitude: suggestion.latitude,
+                        longitude: suggestion.longitude,
+                      });
+                    }
                   }}
                   placeholder="Flat, street, area, city"
                   className="mt-2 h-11 rounded-xl px-3.5"

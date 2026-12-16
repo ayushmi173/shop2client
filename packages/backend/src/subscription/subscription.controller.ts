@@ -19,6 +19,7 @@ import {
   ApiQuery,
 } from '@nestjs/swagger';
 import { ConfigService } from '@nestjs/config';
+import { ENV } from '../config';
 import { SubscriptionService } from './subscription.service';
 import { CreateOrderSchema, VerifyPaymentSchema } from './dto/subscription.dto';
 import type {
@@ -190,9 +191,7 @@ export class SubscriptionController {
         'https://mistripe.com',
         'https://www.mistripe.com',
       ]);
-      const frontendUrl =
-        this.configService.get<string>('FRONTEND_URL') ||
-        this.configService.get<string>('UI_URL');
+      const frontendUrl = this.configService.get<string>(ENV.FRONTEND_URL);
       if (frontendUrl) {
         try {
           allowedOrigins.add(new URL(frontendUrl).origin);
@@ -200,7 +199,10 @@ export class SubscriptionController {
           // ignore invalid env
         }
       }
-      const extra = this.configService.get<string>('OAUTH_ALLOWED_ORIGINS', '');
+      const extra = this.configService.get<string>(
+        ENV.OAUTH_ALLOWED_ORIGINS,
+        '',
+      );
       for (const item of extra.split(',')) {
         const candidate = item.trim();
         if (!candidate) continue;
@@ -210,7 +212,7 @@ export class SubscriptionController {
           // ignore invalid origin
         }
       }
-      if (this.configService.get('NODE_ENV') !== 'production') {
+      if (this.configService.get(ENV.NODE_ENV) !== 'production') {
         allowedOrigins.add('http://localhost:3000');
         allowedOrigins.add('http://127.0.0.1:3000');
       }

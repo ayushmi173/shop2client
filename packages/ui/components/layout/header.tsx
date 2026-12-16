@@ -29,7 +29,8 @@ import { cn } from '@/lib/utils';
 export function Header() {
   const pathname = usePathname();
   const router = useRouter();
-  const { user, isAuthenticated, appMode, setAppMode, logout } = useAuthStore();
+  const { user, isAuthenticated, hydrated, appMode, setAppMode, logout } =
+    useAuthStore();
   const { language, setLanguage } = useLanguageStore();
   const t = WEB_COPY[language];
   const isAdmin = user?.role === 'ADMIN';
@@ -280,7 +281,7 @@ export function Header() {
               </div>
             )}
 
-            {isAuthenticated ? (
+            {!hydrated ? null : isAuthenticated ? (
               <>
                 {isAdmin && (
                   <Link
@@ -526,7 +527,7 @@ export function Header() {
                 ))}
             </nav>
 
-            {isAuthenticated ? (
+            {!hydrated ? null : isAuthenticated ? (
               <div className="flex flex-col gap-1 border-t border-border pt-4">
                 <p className="px-3 pb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                   Shortcuts

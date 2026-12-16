@@ -69,7 +69,8 @@ describe('GlobalExceptionFilter', () => {
     expect(body.requestId).toBe('req-9');
     expect(body.correlationId).toBe('corr-9');
 
-    const [level, context, message, meta] = (logCore.log as jest.Mock).mock.calls[0];
+    const [level, context, message, meta] = (logCore.log as jest.Mock).mock
+      .calls[0];
     expect(level).toBe('warn');
     expect(context).toBe('GlobalExceptionFilter');
     expect(message).toContain('Phone number is invalid');

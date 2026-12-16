@@ -4,7 +4,7 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma';
-import { RedisService } from '../redis';
+import { CacheStore, RedisKeys, RedisService } from '../redis';
 import {
   Prisma,
   VerificationStatus,
@@ -50,6 +50,7 @@ export class WorkersService {
   constructor(
     private prisma: PrismaService,
     private redis: RedisService,
+    private cacheStore: CacheStore,
     private subscription: SubscriptionService,
   ) {}
 
@@ -96,6 +97,20 @@ export class WorkersService {
 
   @Trace('Building the worker leaderboard')
   async getLeaderboard(
+    period: LeaderboardPeriod,
+    professionSlug?: string,
+    city?: string,
+  ) {
+    return this.cacheStore.rememberLeaderboard(
+      period,
+      professionSlug,
+      city,
+      300,
+      () => this.buildLeaderboard(period, professionSlug, city),
+    );
+  }
+
+  private async buildLeaderboard(
     period: LeaderboardPeriod,
     professionSlug?: string,
     city?: string,
@@ -261,14 +276,11 @@ export class WorkersService {
     const { page, limit, sortBy, sortOrder, radiusKm } = dto;
     const skip = (page - 1) * limit;
 
-    // Build cache key
-    const cacheKey = `workers:search:${JSON.stringify(dto)}`;
-
     // Try cache for popular searches
     if (dto.city && dto.latitude === undefined) {
-      const cached = await this.redis.getJson<
+      const cached = await this.cacheStore.getWorkerSearch<
         PaginatedResponse<WorkerListItem>
-      >(cacheKey);
+      >(dto);
       if (cached) {
         this.logger.debug('Cache hit for worker search');
         return cached;
@@ -369,7 +381,7 @@ export class WorkersService {
     let useInMemoryDistanceFilter = false;
     if (hasCoords) {
       nearbyWorkerIds = await this.redis.geoRadius(
-        'workers:geo',
+        RedisKeys.workersGeo,
         dto.longitude!,
         dto.latitude!,
         radiusKm,
@@ -532,7 +544,7 @@ export class WorkersService {
 
     // Cache popular city searches for 5 minutes
     if (dto.city && !hasCoords && totalItems > 0) {
-      await this.redis.setJson(cacheKey, result, 300);
+      await this.cacheStore.setWorkerSearch(dto, result, 300);
     }
 
     return result;
@@ -547,8 +559,9 @@ export class WorkersService {
     includePrivateContact = false,
   ): Promise<WorkerDetail> {
     // Try cache first
-    const cacheKey = `worker:detail:${workerId}`;
-    const cached = await this.redis.getJson<WorkerDetail>(cacheKey);
+    const cached = await this.cacheStore.getWorkerDetail<WorkerDetail>(
+      workerId,
+    );
     if (cached) {
       await this.recordProfileView(workerId);
       return includePrivateContact
@@ -642,7 +655,7 @@ export class WorkersService {
     const result = this.mapToWorkerDetail(worker, recentReviews);
 
     // Cache for 10 minutes
-    await this.redis.setJson(cacheKey, result, 600);
+    await this.cacheStore.setWorkerDetail(workerId, result, 600);
 
     await Promise.all([this.recordProfileView(workerId)]);
 
@@ -685,10 +698,10 @@ export class WorkersService {
       const client = this.redis.getClient();
       const dayKey = new Date().toISOString().slice(0, 10);
       await Promise.all([
-        client.incr(`worker:views:total:${workerId}`),
-        client.incr(`worker:views:day:${workerId}:${dayKey}`),
+        client.incr(RedisKeys.workerViewsTotal(workerId)),
+        client.incr(RedisKeys.workerViewsDay(workerId, dayKey)),
         client.expire(
-          `worker:views:day:${workerId}:${dayKey}`,
+          RedisKeys.workerViewsDay(workerId, dayKey),
           60 * 60 * 24 * 14,
         ),
       ]);
@@ -717,12 +730,12 @@ export class WorkersService {
     const dayKeys = Array.from({ length: 7 }, (_, i) => {
       const d = new Date();
       d.setDate(d.getDate() - i);
-      return `worker:views:day:${profile.id}:${d.toISOString().slice(0, 10)}`;
+      return RedisKeys.workerViewsDay(profile.id, d.toISOString().slice(0, 10));
     });
 
     const [totalViewsRaw, dailyViewsRaw, callStats, requests, earningsAgg] =
       await Promise.all([
-        client.get(`worker:views:total:${profile.id}`).catch(() => null),
+        client.get(RedisKeys.workerViewsTotal(profile.id)).catch(() => null),
         client.mget(...dayKeys).catch(() => [] as Array<string | null>),
         this.getCallStats(userId),
         this.prisma.serviceRequest.groupBy({
@@ -918,48 +931,56 @@ export class WorkersService {
       (doc): doc is DocumentInput & { url: string } => Boolean(doc.url),
     );
 
-    if (documents.length > 0) {
-      // Delete existing documents of these types, then recreate
-      const docTypes = documents.map((d) => d.type);
-      await this.prisma.workerDocument.deleteMany({
-        where: {
-          workerId: worker.id,
-          documentType: { in: docTypes as any },
+    // Documents, avatar and verification status describe one submission: if any
+    // write fails the worker must not be left with half-updated documents while
+    // the profile still claims VERIFIED.
+    await this.prisma.$transaction(async (tx) => {
+      if (documents.length > 0) {
+        // Delete existing documents of these types, then recreate
+        const docTypes = documents.map((d) => d.type);
+        await tx.workerDocument.deleteMany({
+          where: {
+            workerId: worker.id,
+            documentType: { in: docTypes as any },
+          },
+        });
+
+        await tx.workerDocument.createMany({
+          data: documents.map((doc) => ({
+            workerId: worker.id,
+            documentType: doc.type as any,
+            documentCategory: doc.category as any,
+            documentUrl: doc.url,
+            aadhaarNumber: doc.aadhaarNumber,
+            panNumber: doc.panNumber,
+            isVerified: false, // Re-submitted documents need re-verification
+            verificationAttempts: 0,
+          })),
+        });
+      }
+
+      // The live selfie doubles as the worker's profile photo.
+      if (selfieImage) {
+        await tx.user.update({
+          where: { id: userId },
+          data: { avatarUrl: selfieImage },
+        });
+      }
+
+      // Reset verification status to PENDING since documents changed
+      await tx.workerProfile.update({
+        where: { id: worker.id },
+        data: {
+          verificationStatus: VerificationStatus.PENDING,
+          verifiedAt: null,
+          verifiedById: null,
         },
       });
-
-      await this.prisma.workerDocument.createMany({
-        data: documents.map((doc) => ({
-          workerId: worker.id,
-          documentType: doc.type as any,
-          documentCategory: doc.category as any,
-          documentUrl: doc.url,
-          aadhaarNumber: doc.aadhaarNumber,
-          panNumber: doc.panNumber,
-          isVerified: false, // Re-submitted documents need re-verification
-          verificationAttempts: 0,
-        })),
-      });
-    }
-
-    // The live selfie doubles as the worker's profile photo.
-    if (selfieImage) {
-      await this.prisma.user.update({
-        where: { id: userId },
-        data: { avatarUrl: selfieImage },
-      });
-      await this.redis.del(`user:${userId}`);
-    }
-
-    // Reset verification status to PENDING since documents changed
-    await this.prisma.workerProfile.update({
-      where: { id: worker.id },
-      data: {
-        verificationStatus: VerificationStatus.PENDING,
-        verifiedAt: null,
-        verifiedById: null,
-      },
     });
+
+    if (selfieImage) {
+      await this.cacheStore.invalidateUser(userId);
+    }
 
     // Invalidate cache
     await this.invalidateWorkerCache(worker.id, userId);
@@ -987,21 +1008,22 @@ export class WorkersService {
       throw new NotFoundException('Worker profile not found');
     }
 
-    // Delete existing slots
-    await this.prisma.availabilitySlot.deleteMany({
-      where: { workerId: worker.id },
-    });
-
-    // Create new slots
-    await this.prisma.availabilitySlot.createMany({
-      data: dto.slots.map((slot) => ({
-        workerId: worker.id,
-        dayOfWeek: slot.dayOfWeek as DayOfWeek,
-        startTime: slot.startTime,
-        endTime: slot.endTime,
-        isActive: slot.isActive,
-      })),
-    });
+    // Replace the schedule atomically: deleting the old slots and inserting the
+    // new ones in one transaction prevents an empty schedule on partial failure.
+    await this.prisma.$transaction([
+      this.prisma.availabilitySlot.deleteMany({
+        where: { workerId: worker.id },
+      }),
+      this.prisma.availabilitySlot.createMany({
+        data: dto.slots.map((slot) => ({
+          workerId: worker.id,
+          dayOfWeek: slot.dayOfWeek as DayOfWeek,
+          startTime: slot.startTime,
+          endTime: slot.endTime,
+          isActive: slot.isActive,
+        })),
+      }),
+    ]);
 
     // Invalidate cache
     await this.invalidateWorkerCache(worker.id, userId);
@@ -1049,24 +1071,27 @@ export class WorkersService {
       throw new BadRequestException('Profession already added');
     }
 
-    // If setting as primary, unset other primaries
-    if (dto.isPrimary) {
-      await this.prisma.workerProfession.updateMany({
-        where: { workerId: worker.id },
-        data: { isPrimary: false },
-      });
-    }
+    // Unsetting the old primary and creating the new link must be one unit so
+    // the worker never loses their primary profession on a failed insert.
+    const result = await this.prisma.$transaction(async (tx) => {
+      if (dto.isPrimary) {
+        await tx.workerProfession.updateMany({
+          where: { workerId: worker.id },
+          data: { isPrimary: false },
+        });
+      }
 
-    const result = await this.prisma.workerProfession.create({
-      data: {
-        workerId: worker.id,
-        professionId: dto.professionId,
-        isPrimary: dto.isPrimary,
-        yearsExperience: dto.yearsExperience,
-      },
-      include: {
-        profession: true,
-      },
+      return tx.workerProfession.create({
+        data: {
+          workerId: worker.id,
+          professionId: dto.professionId,
+          isPrimary: dto.isPrimary,
+          yearsExperience: dto.yearsExperience,
+        },
+        include: {
+          profession: true,
+        },
+      });
     });
 
     // Invalidate cache
@@ -1185,20 +1210,24 @@ export class WorkersService {
    * recomputeRatingAggregates.
    */
   @Trace('Updating the job counters of a worker')
-  async updateWorkerStats(workerId: string) {
+  async updateWorkerStats(workerId: string, incrementCounters = true) {
     const worker = await this.prisma.workerProfile.findUnique({
       where: { id: workerId },
     });
 
     if (!worker) return;
 
-    await this.prisma.workerProfile.update({
-      where: { id: workerId },
-      data: {
-        completedJobs: { increment: 1 },
-        totalJobs: { increment: 1 },
-      },
-    });
+    // Callers that already incremented the counters inside their own booking
+    // transaction pass `false` so completion and counters stay one unit.
+    if (incrementCounters) {
+      await this.prisma.workerProfile.update({
+        where: { id: workerId },
+        data: {
+          completedJobs: { increment: 1 },
+          totalJobs: { increment: 1 },
+        },
+      });
+    }
 
     await this.recomputeRatingAggregates(worker.userId);
     await this.updateTrustScore(workerId);
@@ -1292,22 +1321,25 @@ export class WorkersService {
       tags.push({ tag: 'Verified', score: 5 });
     }
 
-    // Delete old auto tags
-    await this.prisma.workerTag.deleteMany({
-      where: { workerId, isAutomatic: true },
-    });
-
-    // Create new tags
-    if (tags.length > 0) {
-      await this.prisma.workerTag.createMany({
-        data: tags.map((t) => ({
-          workerId,
-          tag: t.tag,
-          score: t.score,
-          isAutomatic: true,
-        })),
-      });
-    }
+    // Swap the auto tags atomically: delete + recreate, or a failure in between
+    // strips the worker's badges until the next refresh.
+    await this.prisma.$transaction([
+      this.prisma.workerTag.deleteMany({
+        where: { workerId, isAutomatic: true },
+      }),
+      ...(tags.length > 0
+        ? [
+            this.prisma.workerTag.createMany({
+              data: tags.map((t) => ({
+                workerId,
+                tag: t.tag,
+                score: t.score,
+                isAutomatic: true,
+              })),
+            }),
+          ]
+        : []),
+    ]);
   }
 
   // ============================================
@@ -1350,11 +1382,7 @@ export class WorkersService {
   }
 
   private async invalidateWorkerCache(workerId: string, userId: string) {
-    await Promise.all([
-      this.redis.del(`worker:detail:${workerId}`),
-      this.redis.del(`user:${userId}`),
-      this.redis.invalidatePattern('workers:search:*'),
-    ]);
+    await this.cacheStore.invalidateWorkerCaches(workerId, userId);
   }
 
   private mapToWorkerListItem(

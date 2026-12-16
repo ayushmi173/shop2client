@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -38,6 +38,7 @@ import {
 } from '@/components/design/ui';
 import { MobileTabBar } from '@/components/layout/mobile-tab-bar';
 import { CameraCapture } from '@/components/ui/camera-capture';
+import { AddressAutocompleteInput } from '@/components/shared/address-autocomplete-input';
 import {
   Dialog,
   DialogBody,
@@ -89,8 +90,10 @@ export default function ProfilePage() {
     longitude: number;
   } | null>(null);
   const [addrBusy, setAddrBusy] = useState(false);
+  const [voiceCallsEnabled, setVoiceCallsEnabled] = useState(true);
+  const [voiceCallsSaving, setVoiceCallsSaving] = useState(false);
 
-  const loadAddresses = async () => {
+  const loadAddresses = useCallback(async () => {
     try {
       const res = await api.get<typeof savedAddresses>(
         '/api/v1/auth/addresses',
@@ -99,13 +102,38 @@ export default function ProfilePage() {
     } catch {
       // Ignore if unavailable
     }
-  };
+  }, []);
 
   useEffect(() => {
     if (isAuthenticated && hydrated && user?.role !== 'ADMIN') {
       void loadAddresses();
     }
+  }, [isAuthenticated, hydrated, user?.role, loadAddresses]);
+
+  useEffect(() => {
+    if (!isAuthenticated || !hydrated || user?.role !== 'WORKER') return;
+    void api
+      .get<{ voiceCalls?: boolean }>('/api/v1/notification-preferences')
+      .then((response) =>
+        setVoiceCallsEnabled(response.data?.voiceCalls !== false),
+      )
+      .catch(() => {});
   }, [isAuthenticated, hydrated, user?.role]);
+
+  const updateVoiceCalls = async (enabled: boolean) => {
+    setVoiceCallsEnabled(enabled);
+    setVoiceCallsSaving(true);
+    try {
+      await api.patch('/api/v1/notification-preferences', {
+        voiceCalls: enabled,
+      });
+    } catch {
+      setVoiceCallsEnabled(!enabled);
+      setProfileError('Could not update automated booking call preference.');
+    } finally {
+      setVoiceCallsSaving(false);
+    }
+  };
 
   const handleCaptureLocation = () => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) return;
@@ -442,6 +470,37 @@ export default function ProfilePage() {
             </CardContent>
           </Card>
 
+          {user.role === 'WORKER' && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Booking alerts</CardTitle>
+                <CardDescription>
+                  Choose how we remind you about requests waiting for your
+                  response.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="flex items-center justify-between gap-4">
+                <div>
+                  <p className="font-medium">Automated booking calls</p>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    Get a call if a service request is still waiting for your
+                    response.
+                  </p>
+                </div>
+                <input
+                  type="checkbox"
+                  aria-label="Automated booking calls"
+                  checked={voiceCallsEnabled}
+                  disabled={voiceCallsSaving}
+                  onChange={(event) =>
+                    void updateVoiceCalls(event.target.checked)
+                  }
+                  className="size-5 accent-primary"
+                />
+              </CardContent>
+            </Card>
+          )}
+
           {!isAdmin && (
             <Card>
               <CardHeader>
@@ -529,11 +588,25 @@ export default function ProfilePage() {
                       value={newAddrLabel}
                       onChange={(e) => setNewAddrLabel(e.target.value)}
                     />
-                    <Input
+                    <AddressAutocompleteInput
                       aria-label="Full address"
                       placeholder="Flat, street, area, city"
                       value={newAddrText}
-                      onChange={(e) => setNewAddrText(e.target.value)}
+                      onChange={(value) => {
+                        setNewAddrText(value);
+                        if (newAddrCoords) setNewAddrCoords(null);
+                      }}
+                      onSelect={(suggestion) => {
+                        if (
+                          typeof suggestion.latitude === 'number' &&
+                          typeof suggestion.longitude === 'number'
+                        ) {
+                          setNewAddrCoords({
+                            latitude: suggestion.latitude,
+                            longitude: suggestion.longitude,
+                          });
+                        }
+                      }}
                       className="sm:col-span-2"
                     />
                   </div>

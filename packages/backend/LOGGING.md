@@ -64,10 +64,10 @@ Fields are stable, so dashboards and alerts can filter on `level`, `event`,
 
 `RequestContextMiddleware` accepts or generates two ids and echoes both:
 
-| Header             | Meaning                                                       |
-| ------------------ | ------------------------------------------------------------- |
-| `X-Request-Id`     | Unique per HTTP call                                          |
-| `X-Correlation-Id` | Groups retries, webhooks and queue jobs into one workflow     |
+| Header             | Meaning                                                   |
+| ------------------ | --------------------------------------------------------- |
+| `X-Request-Id`     | Unique per HTTP call                                      |
+| `X-Correlation-Id` | Groups retries, webhooks and queue jobs into one workflow |
 
 Both are stored with `AsyncLocalStorage`, so every nested service, Prisma query
 and outbound call sees them. Queue jobs copy the correlation id into their
@@ -75,16 +75,16 @@ payload; the processor restores it with `runWithBackgroundContext`.
 
 ## What gets logged
 
-| Area            | Records                                                                 |
-| --------------- | ----------------------------------------------------------------------- |
+| Area            | Records                                                                  |
+| --------------- | ------------------------------------------------------------------------ |
 | HTTP            | request start, completion (status, duration), slow request, error status |
-| Exceptions      | status, code, stack, cause, request context (full stack in dev only)    |
-| Prisma          | slow queries, optional debug queries, connection retries, warnings      |
-| Background jobs | start, success/failure, duration, attempt/retry, job id and name        |
-| External APIs   | provider, host, status, latency, failures and timeouts                  |
-| Service methods | `@Trace()` start/end with duration, nested as a call tree               |
-| Health          | `/api/v1/health` dependency checks                                      |
-| Diagnostics     | `/api/v1/diagnostics` runtime/logging config, **no secrets**            |
+| Exceptions      | status, code, stack, cause, request context (full stack in dev only)     |
+| Prisma          | slow queries, optional debug queries, connection retries, warnings       |
+| Background jobs | start, success/failure, duration, attempt/retry, job id and name         |
+| External APIs   | provider, host, status, latency, failures and timeouts                   |
+| Service methods | `@Trace()` start/end with duration, nested as a call tree                |
+| Health          | `/api/v1/health` dependency checks                                       |
+| Diagnostics     | `/api/v1/diagnostics` runtime/logging config, **no secrets**             |
 
 Failed requests are logged exactly once by `GlobalExceptionFilter`. The HTTP
 interceptor never logs them again, so stacks do not duplicate.

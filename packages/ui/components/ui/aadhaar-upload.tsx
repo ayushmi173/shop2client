@@ -53,21 +53,21 @@ export function AadhaarUpload({
   // adopt them once they arrive. Without this the upload boxes stay empty even
   // though the worker already has saved Aadhaar images.
   useEffect(() => {
-    if (initialFront && initialFront !== frontImage) {
-      setFrontImage(initialFront);
-    }
+    setFrontImage((current) =>
+      initialFront && initialFront !== current ? initialFront : current,
+    );
   }, [initialFront]);
 
   useEffect(() => {
-    if (initialBack && initialBack !== backImage) {
-      setBackImage(initialBack);
-    }
+    setBackImage((current) =>
+      initialBack && initialBack !== current ? initialBack : current,
+    );
   }, [initialBack]);
 
   useEffect(() => {
-    if (initialNumber && initialNumber !== aadhaarNumber) {
-      setAadhaarNumber(initialNumber);
-    }
+    setAadhaarNumber((current) =>
+      initialNumber && initialNumber !== current ? initialNumber : current,
+    );
   }, [initialNumber]);
 
   const persistToParent = (

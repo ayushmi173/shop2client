@@ -5,7 +5,7 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma';
-import { RedisService } from '../redis';
+import { CacheStore } from '../redis';
 import {
   NotificationType,
   VerificationStatus,
@@ -24,7 +24,7 @@ export class AdminService {
 
   constructor(
     private prisma: PrismaService,
-    private redis: RedisService,
+    private cacheStore: CacheStore,
     private notifications: NotificationsService,
   ) {}
 
@@ -514,51 +514,57 @@ export class AdminService {
         throw new BadRequestException('Worker is already verified');
       }
 
-      await this.prisma.workerProfile.update({
-        where: { id: workerId },
-        data: {
-          verificationStatus: VerificationStatus.VERIFIED,
-          verifiedAt: new Date(),
-          verifiedById: adminId,
-        },
-      });
-
       // Recompute trust score immediately so verified badge boosts search rank.
       const updatedRating = workerProfile.averageRating;
       const normalizedJobs = Math.min(workerProfile.completedJobs / 100, 1) * 5;
       const newTrustScore = parseFloat(
         (updatedRating * 0.6 + normalizedJobs * 0.3 + 5 * 0.1).toFixed(2),
       );
-      await this.prisma.workerProfile.update({
-        where: { id: workerId },
-        data: { trustScore: newTrustScore },
-      });
-      await this.prisma.workerTag.upsert({
-        where: { workerId_tag: { workerId, tag: 'Verified' } },
-        update: { score: 5, isAutomatic: true },
-        create: { workerId, tag: 'Verified', score: 5, isAutomatic: true },
-      });
 
-      // Approving the worker approves the documents that were reviewed with it.
-      await this.prisma.workerDocument.updateMany({
-        where: { workerId },
-        data: {
-          isVerified: true,
-          verifiedAt: new Date(),
-          verifiedById: adminId,
-          rejectionReason: null,
-        },
-      });
+      // Status, trust score, badge, documents and the audit log describe one
+      // approval decision: never commit them partially.
+      await this.prisma.$transaction(async (tx) => {
+        await tx.workerProfile.update({
+          where: { id: workerId },
+          data: {
+            verificationStatus: VerificationStatus.VERIFIED,
+            verifiedAt: new Date(),
+            verifiedById: adminId,
+          },
+        });
 
-      await this.prisma.verificationLog.create({
-        data: {
-          workerId,
-          action: 'APPROVED',
-          previousStatus: workerProfile.verificationStatus,
-          newStatus: VerificationStatus.VERIFIED,
-          performedById: adminId,
-          notes: dto.note || 'Worker verification approved by admin',
-        },
+        await tx.workerProfile.update({
+          where: { id: workerId },
+          data: { trustScore: newTrustScore },
+        });
+
+        await tx.workerTag.upsert({
+          where: { workerId_tag: { workerId, tag: 'Verified' } },
+          update: { score: 5, isAutomatic: true },
+          create: { workerId, tag: 'Verified', score: 5, isAutomatic: true },
+        });
+
+        // Approving the worker approves the documents that were reviewed with it.
+        await tx.workerDocument.updateMany({
+          where: { workerId },
+          data: {
+            isVerified: true,
+            verifiedAt: new Date(),
+            verifiedById: adminId,
+            rejectionReason: null,
+          },
+        });
+
+        await tx.verificationLog.create({
+          data: {
+            workerId,
+            action: 'APPROVED',
+            previousStatus: workerProfile.verificationStatus,
+            newStatus: VerificationStatus.VERIFIED,
+            performedById: adminId,
+            notes: dto.note || 'Worker verification approved by admin',
+          },
+        });
       });
 
       await this.notifications.notify({
@@ -570,9 +576,10 @@ export class AdminService {
         data: { workerId },
       });
 
-      await this.redis.del(`worker:detail:${workerId}`);
-      await this.redis.del(`user:${workerProfile.userId}`);
-      await this.redis.invalidatePattern('workers:search:*');
+      await this.cacheStore.invalidateWorkerCaches(
+        workerId,
+        workerProfile.userId,
+      );
 
       this.logger.log(`Worker ${workerId} approved by admin ${adminId}`);
 
@@ -582,34 +589,38 @@ export class AdminService {
         throw new BadRequestException('Worker is already rejected');
       }
 
-      await this.prisma.workerProfile.update({
-        where: { id: workerId },
-        data: {
-          verificationStatus: VerificationStatus.REJECTED,
-          verifiedAt: new Date(),
-          verifiedById: adminId,
-        },
-      });
+      // Rejection must update the profile, its documents and the audit log as a
+      // single decision.
+      await this.prisma.$transaction(async (tx) => {
+        await tx.workerProfile.update({
+          where: { id: workerId },
+          data: {
+            verificationStatus: VerificationStatus.REJECTED,
+            verifiedAt: new Date(),
+            verifiedById: adminId,
+          },
+        });
 
-      await this.prisma.workerDocument.updateMany({
-        where: { workerId },
-        data: {
-          isVerified: false,
-          verifiedAt: null,
-          verifiedById: null,
-          rejectionReason: dto.note || 'Rejected by admin',
-        },
-      });
+        await tx.workerDocument.updateMany({
+          where: { workerId },
+          data: {
+            isVerified: false,
+            verifiedAt: null,
+            verifiedById: null,
+            rejectionReason: dto.note || 'Rejected by admin',
+          },
+        });
 
-      await this.prisma.verificationLog.create({
-        data: {
-          workerId,
-          action: 'REJECTED',
-          previousStatus: workerProfile.verificationStatus,
-          newStatus: VerificationStatus.REJECTED,
-          performedById: adminId,
-          notes: dto.note || 'Worker verification rejected by admin',
-        },
+        await tx.verificationLog.create({
+          data: {
+            workerId,
+            action: 'REJECTED',
+            previousStatus: workerProfile.verificationStatus,
+            newStatus: VerificationStatus.REJECTED,
+            performedById: adminId,
+            notes: dto.note || 'Worker verification rejected by admin',
+          },
+        });
       });
 
       await this.notifications.notify({
@@ -622,9 +633,10 @@ export class AdminService {
         data: { workerId },
       });
 
-      await this.redis.del(`worker:detail:${workerId}`);
-      await this.redis.del(`user:${workerProfile.userId}`);
-      await this.redis.invalidatePattern('workers:search:*');
+      await this.cacheStore.invalidateWorkerCaches(
+        workerId,
+        workerProfile.userId,
+      );
 
       this.logger.log(
         `Worker ${workerId} rejected by admin ${adminId}${
@@ -650,34 +662,37 @@ export class AdminService {
       throw new ForbiddenException('Cannot block another admin');
     }
 
-    await this.prisma.user.update({
-      where: { id: userId },
-      data: {
-        isBlocked: true,
-        blockedReason: reason,
-      },
-    });
+    // The block flag and its audit entry are written together so an account is
+    // never blocked without a record of who did it (or vice versa).
+    await this.prisma.$transaction([
+      this.prisma.user.update({
+        where: { id: userId },
+        data: {
+          isBlocked: true,
+          blockedReason: reason,
+        },
+      }),
+      this.prisma.auditLog.create({
+        data: {
+          userId,
+          performedById: adminId,
+          action: 'BLOCK',
+          entityType: 'User',
+          entityId: userId,
+          newValue: { isBlocked: true, blockedReason: reason },
+        },
+      }),
+    ]);
 
-    await this.prisma.auditLog.create({
-      data: {
-        userId,
-        performedById: adminId,
-        action: 'BLOCK',
-        entityType: 'User',
-        entityId: userId,
-        newValue: { isBlocked: true, blockedReason: reason },
-      },
-    });
-
-    await this.redis.del(`user:${userId}`);
+    await this.cacheStore.invalidateUser(userId);
     const workerProfile = await this.prisma.workerProfile.findUnique({
       where: { userId },
       select: { id: true },
     });
     if (workerProfile) {
-      await this.redis.del(`worker:detail:${workerProfile.id}`);
+      await this.cacheStore.invalidateWorkerDetail(workerProfile.id);
     }
-    await this.redis.invalidatePattern('workers:search:*');
+    await this.cacheStore.invalidateWorkers();
 
     this.logger.warn(`User ${userId} blocked by admin ${adminId}: ${reason}`);
 
@@ -694,34 +709,35 @@ export class AdminService {
       throw new NotFoundException('User not found');
     }
 
-    await this.prisma.user.update({
-      where: { id: userId },
-      data: {
-        isBlocked: false,
-        blockedReason: null,
-      },
-    });
+    await this.prisma.$transaction([
+      this.prisma.user.update({
+        where: { id: userId },
+        data: {
+          isBlocked: false,
+          blockedReason: null,
+        },
+      }),
+      this.prisma.auditLog.create({
+        data: {
+          userId,
+          performedById: adminId,
+          action: 'UNBLOCK',
+          entityType: 'User',
+          entityId: userId,
+          newValue: { isBlocked: false },
+        },
+      }),
+    ]);
 
-    await this.prisma.auditLog.create({
-      data: {
-        userId,
-        performedById: adminId,
-        action: 'UNBLOCK',
-        entityType: 'User',
-        entityId: userId,
-        newValue: { isBlocked: false },
-      },
-    });
-
-    await this.redis.del(`user:${userId}`);
+    await this.cacheStore.invalidateUser(userId);
     const workerProfile = await this.prisma.workerProfile.findUnique({
       where: { userId },
       select: { id: true },
     });
     if (workerProfile) {
-      await this.redis.del(`worker:detail:${workerProfile.id}`);
+      await this.cacheStore.invalidateWorkerDetail(workerProfile.id);
     }
-    await this.redis.invalidatePattern('workers:search:*');
+    await this.cacheStore.invalidateWorkers();
 
     this.logger.log(`User ${userId} unblocked by admin ${adminId}`);
 

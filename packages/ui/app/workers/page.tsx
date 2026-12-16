@@ -276,14 +276,17 @@ function WorkersSearchPage() {
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
   const locationChoiceMade = useRef(false);
 
-  const updateUrlParam = useCallback((key: string, value: string) => {
-    if ((searchParams.get(key) ?? '') === value) return;
-    const params = new URLSearchParams(searchParams.toString());
-    if (value) params.set(key, value);
-    else params.delete(key);
-    const query = params.toString();
-    router.replace(`/workers${query ? `?${query}` : ''}`, { scroll: false });
-  }, [router, searchParams]);
+  const updateUrlParam = useCallback(
+    (key: string, value: string) => {
+      if ((searchParams.get(key) ?? '') === value) return;
+      const params = new URLSearchParams(searchParams.toString());
+      if (value) params.set(key, value);
+      else params.delete(key);
+      const query = params.toString();
+      router.replace(`/workers${query ? `?${query}` : ''}`, { scroll: false });
+    },
+    [router, searchParams],
+  );
 
   // Keep the shareable URL in sync after typing pauses, not on every keypress.
   useEffect(() => {
@@ -306,25 +309,28 @@ function WorkersSearchPage() {
     router.replace(`/workers${query ? `?${query}` : ''}`, { scroll: false });
   };
 
-  const updateCity = useCallback((nextCity: string) => {
-    locationChoiceMade.current = true;
-    setLocation({
-      city: nextCity,
-      label: nextCity ? `${nextCity}, India` : 'All of India',
-    });
-    const params = new URLSearchParams(searchParams.toString());
-    if (nextCity) {
-      params.set('city', nextCity);
-      params.delete('location');
-    } else {
-      params.delete('city');
-      // Remember an explicit All of India choice so geolocation does not
-      // silently restore a city after the user clears it.
-      params.set('location', 'all');
-    }
-    const query = params.toString();
-    router.replace(`/workers${query ? `?${query}` : ''}`, { scroll: false });
-  }, [router, searchParams]);
+  const updateCity = useCallback(
+    (nextCity: string) => {
+      locationChoiceMade.current = true;
+      setLocation({
+        city: nextCity,
+        label: nextCity ? `${nextCity}, India` : 'All of India',
+      });
+      const params = new URLSearchParams(searchParams.toString());
+      if (nextCity) {
+        params.set('city', nextCity);
+        params.delete('location');
+      } else {
+        params.delete('city');
+        // Remember an explicit All of India choice so geolocation does not
+        // silently restore a city after the user clears it.
+        params.set('location', 'all');
+      }
+      const query = params.toString();
+      router.replace(`/workers${query ? `?${query}` : ''}`, { scroll: false });
+    },
+    [router, searchParams],
+  );
 
   // Keep the location chip in sync with the URL when returning to this page.
   useEffect(() => {

@@ -304,6 +304,7 @@ export interface ServiceRequestListItem {
   startedAt?: Date | null;
   completedAt?: Date | null;
   statusHistory?: any[];
+  responseTimedOut?: boolean;
   verificationMode?: 'VERIFIED' | 'QUICK';
   checkInOtp?: string;
   checkOutOtp?: string;

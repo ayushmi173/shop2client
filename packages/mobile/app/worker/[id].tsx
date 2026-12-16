@@ -5,7 +5,6 @@ import {
   ScrollView,
   StyleSheet,
   Pressable,
-  ActivityIndicator,
   Alert,
   Linking,
   Share,
@@ -18,7 +17,6 @@ import {
   Card,
   Avatar,
   Badge,
-  Rating,
   Button,
   ShimmerProfile,
   VerifiedBadge,
@@ -68,19 +66,22 @@ export default function WorkerDetailScreen() {
     if (id) {
       fetchWorkerById(id);
     }
-  }, [id]);
+  }, [id, fetchWorkerById]);
+
+  const selectedWorkerId = selectedWorker?.id;
+  const selectedWorkerUserId = selectedWorker?.userId;
 
   useEffect(() => {
-    if (!isAuthenticated || !selectedWorker) return;
+    if (!isAuthenticated || !selectedWorkerId || !selectedWorkerUserId) return;
     let cancelled = false;
     api
-      .get<{ isFavorite: boolean }>(`/favorites/${selectedWorker.userId}/check`)
+      .get<{ isFavorite: boolean }>(`/favorites/${selectedWorkerUserId}/check`)
       .then((res) => {
         if (!cancelled && res.data) setIsFavorite(Boolean(res.data.isFavorite));
       })
       .catch(() => {});
     api
-      .get<{ phone?: string }>(`/workers/${selectedWorker.id}/contact`)
+      .get<{ phone?: string }>(`/workers/${selectedWorkerId}/contact`)
       .then((res) => {
         if (!cancelled && res.data?.phone) setWorkerPhone(res.data.phone);
       })
@@ -88,7 +89,7 @@ export default function WorkerDetailScreen() {
     return () => {
       cancelled = true;
     };
-  }, [isAuthenticated, selectedWorker?.id, selectedWorker?.userId]);
+  }, [isAuthenticated, selectedWorkerId, selectedWorkerUserId]);
 
   const handleFavorite = async () => {
     if (!isAuthenticated) {

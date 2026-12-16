@@ -1,16 +1,11 @@
 import React from 'react';
-import { View, Text, StyleSheet, Pressable, Platform } from 'react-native';
+import { View, Text, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Button, Card } from '../src/components/ui';
 import { colors } from '../src/theme/colors';
-import {
-  spacing,
-  fontSize,
-  fontWeight,
-  borderRadius,
-} from '../src/theme/spacing';
+import { spacing, fontSize, fontWeight } from '../src/theme/spacing';
 
 export default function SubscriptionSuccessScreen() {
   const params = useLocalSearchParams<{

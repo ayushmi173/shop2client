@@ -5,6 +5,7 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { ENV } from '../config';
 import Razorpay from 'razorpay';
 import { PrismaService } from '../prisma';
 import { WorkersService } from '../workers';
@@ -34,13 +35,13 @@ import type {
   CreateDisputeDto,
   ResolveDisputeDto,
 } from './dto';
-import { createPaginatedResponse } from '../common';
+import { AppKeys, createPaginatedResponse } from '../common';
 import { NotificationsService } from '../notifications';
 import { NotificationChannelService } from '../notifications/notification-channel.service';
 import { RealtimeEventsService } from '../notifications/realtime-events.service';
 import { buildQuotationPdf } from './quotation-pdf';
 import { optimizeDataUrlImages } from '../common/images/image-optimizer';
-import { NotificationQueue } from '../jobs';
+import { NotificationQueue, VoiceCallQueue } from '../jobs';
 import {
   createCipheriv,
   createDecipheriv,
@@ -97,13 +98,14 @@ export class ServiceRequestsService {
     private notificationChannels: NotificationChannelService,
     private realtimeEvents: RealtimeEventsService,
     private notificationQueue: NotificationQueue,
+    private voiceCallQueue: VoiceCallQueue,
     private config: ConfigService,
   ) {}
 
   /** Razorpay client for booking payments. Throws until the keys are set. */
   private get razorpay(): Razorpay {
-    const keyId = this.config.get<string>('RAZORPAY_KEY_ID');
-    const keySecret = this.config.get<string>('RAZORPAY_KEY_SECRET');
+    const keyId = this.config.get<string>(ENV.RAZORPAY_KEY_ID);
+    const keySecret = this.config.get<string>(ENV.RAZORPAY_KEY_SECRET);
 
     if (!keyId || !keySecret) {
       throw new BadRequestException(
@@ -252,6 +254,22 @@ export class ServiceRequestsService {
         requestTitle: request.title,
         requestDescription: request.description,
         requestNumber: request.requestNumber,
+      });
+      await this.notificationQueue.addBookingEscalation({
+        requestId: request.id,
+        workerId: dto.workerId,
+        workerPhone: request.worker?.phone ?? '',
+        workerName: `${request.worker?.firstName ?? ''} ${
+          request.worker?.lastName || ''
+        }`.trim(),
+        requestTitle: request.title,
+        requestNumber: request.requestNumber,
+      });
+      // IVR confirmation call: worker presses 1 to accept / 2 to reject.
+      // Mock provider runs when Exotel is not configured (see voice-calls/).
+      await this.voiceCallQueue.enqueueConfirmation({
+        requestId: request.id,
+        attemptNumber: 1,
       });
     } else {
       // Open/broadcast lead: alert up to 10 verified, available pros in this trade.
@@ -676,41 +694,50 @@ export class ServiceRequestsService {
     });
 
     // Atomically transition from PENDING so two concurrent accept/cancel calls
-    // (or two workers claiming an open lead) cannot both succeed.
-    const claimed = await this.prisma.serviceRequest.updateMany({
-      where: {
-        id: requestId,
-        deletedAt: null,
-        status: ServiceRequestStatus.PENDING,
-        OR: [{ workerId: null }, { workerId }],
-      },
-      data: {
-        status: ServiceRequestStatus.ACCEPTED,
-        workerId,
-        acceptedAt: now,
-        estimatedPrice: dto.estimatedPrice,
-        checkInOtpCiphertext: checkInOtp ? this.encryptOtp(checkInOtp) : null,
-        checkOutOtpCiphertext: null,
-        checkInOtpVerified: false,
-        checkOutOtpVerified: false,
-        checkInOtpAttempts: 0,
-        checkOutOtpAttempts: 0,
-        statusHistory: history,
-      },
-    });
-    if (claimed.count === 0) {
-      throw new BadRequestException(
-        'This request is no longer available to accept',
-      );
-    }
+    // (or two workers claiming an open lead) cannot both succeed. Rejecting the
+    // remaining open quotes in the same transaction keeps quote state consistent
+    // with the assignment.
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.serviceRequest.updateMany({
+        where: {
+          id: requestId,
+          deletedAt: null,
+          status: ServiceRequestStatus.PENDING,
+          OR: [{ workerId: null }, { workerId }],
+        },
+        data: {
+          status: ServiceRequestStatus.ACCEPTED,
+          workerId,
+          acceptedAt: now,
+          estimatedPrice: dto.estimatedPrice,
+          checkInOtpCiphertext: checkInOtp ? this.encryptOtp(checkInOtp) : null,
+          checkOutOtpCiphertext: null,
+          checkInOtpVerified: false,
+          checkOutOtpVerified: false,
+          checkInOtpAttempts: 0,
+          checkOutOtpAttempts: 0,
+          statusHistory: history,
+        },
+      });
+      if (claimed.count === 0) {
+        throw new BadRequestException(
+          'This request is no longer available to accept',
+        );
+      }
 
-    const updated = await this.prisma.serviceRequest.findUniqueOrThrow({
-      where: { id: requestId },
-      include: {
-        profession: true,
-        user: { select: { firstName: true, lastName: true } },
-        worker: { select: { firstName: true, lastName: true } },
-      },
+      await tx.serviceQuote.updateMany({
+        where: { requestId, status: 'PENDING' },
+        data: { status: 'REJECTED' },
+      });
+
+      return tx.serviceRequest.findUniqueOrThrow({
+        where: { id: requestId },
+        include: {
+          profession: true,
+          user: { select: { firstName: true, lastName: true } },
+          worker: { select: { firstName: true, lastName: true } },
+        },
+      });
     });
 
     await this.notifications.notify({
@@ -871,16 +898,34 @@ export class ServiceRequestsService {
     }
 
     if (request.customerConfirmedAt) {
+      // Settlement is retryable: an earlier confirmation may have been recorded
+      // while the payment release failed.
+      const settledPayment = await this.settleBookingPayment(requestId).catch(
+        (error) => {
+          this.logger.warn(
+            `Settlement retry failed for request ${request.requestNumber}: ${
+              error instanceof Error ? error.message : String(error)
+            }`,
+          );
+          return null;
+        },
+      );
       return {
         success: true,
         customerConfirmedAt: request.customerConfirmedAt,
+        paymentReleased: Boolean(settledPayment),
       };
     }
 
     const confirmedAt = new Date();
 
-    await this.prisma.serviceRequest.update({
-      where: { id: requestId },
+    // Conditional write makes double-taps idempotent.
+    const confirmed = await this.prisma.serviceRequest.updateMany({
+      where: {
+        id: requestId,
+        customerConfirmedAt: null,
+        status: ServiceRequestStatus.COMPLETED,
+      },
       data: {
         customerConfirmedAt: confirmedAt,
         statusHistory: this.addStatusHistory(
@@ -890,11 +935,29 @@ export class ServiceRequestsService {
         ),
       },
     });
+    if (confirmed.count === 0) {
+      throw new BadRequestException('This request can no longer be confirmed');
+    }
 
     // A customer-confirmed completion releases the held online payment to the
     // worker's ledger. Actual bank payout is handled by the configured Razorpay
     // Route account, but nothing is releasable before this confirmation.
-    const settledPayment = await this.settleBookingPayment(requestId);
+    let settledPayment: Awaited<
+      ReturnType<ServiceRequestsService['settleBookingPayment']>
+    > = null;
+    try {
+      settledPayment = await this.settleBookingPayment(requestId);
+    } catch (error) {
+      // Roll back the confirmation so the customer can retry the release.
+      await this.prisma.serviceRequest.updateMany({
+        where: { id: requestId, customerConfirmedAt: confirmedAt },
+        data: {
+          customerConfirmedAt: null,
+          statusHistory: request.statusHistory as any,
+        },
+      });
+      throw error;
+    }
 
     if (request.workerId) {
       await this.notifications.notify({
@@ -1017,6 +1080,20 @@ export class ServiceRequestsService {
       requestDescription: created.description,
       requestNumber: created.requestNumber,
     });
+    await this.notificationQueue.addBookingEscalation({
+      requestId: created.id,
+      workerId: request.workerId,
+      workerPhone: created.worker?.phone ?? '',
+      workerName: `${created.worker?.firstName ?? ''} ${
+        created.worker?.lastName || ''
+      }`.trim(),
+      requestTitle: created.title,
+      requestNumber: created.requestNumber,
+    });
+    await this.voiceCallQueue.enqueueConfirmation({
+      requestId: created.id,
+      attemptNumber: 1,
+    });
 
     return this.mapToListItem(created, userId);
   }
@@ -1043,24 +1120,27 @@ export class ServiceRequestsService {
       throw new BadRequestException('A paid booking cannot be re-quoted');
     }
 
-    // Cancel any open unpaid Razorpay orders so the customer cannot pay a stale quote.
-    await this.prisma.servicePayment.updateMany({
-      where: { requestId, status: ServicePaymentStatus.CREATED },
-      data: { status: ServicePaymentStatus.CANCELLED },
-    });
+    // Cancel stale unpaid orders and record the new quote in one transaction so
+    // the customer never sees a quote they cannot pay (or a payable stale one).
+    const updated = await this.prisma.$transaction(async (tx) => {
+      await tx.servicePayment.updateMany({
+        where: { requestId, status: ServicePaymentStatus.CREATED },
+        data: { status: ServicePaymentStatus.CANCELLED },
+      });
 
-    const updated = await this.prisma.serviceRequest.update({
-      where: { id: requestId },
-      data: {
-        estimatedPrice: dto.amount,
-        priceConfirmedAt: null,
-        statusHistory: this.addStatusHistory(
-          request.statusHistory as any[],
-          'QUOTED',
-          `Worker quoted ₹${dto.amount}${dto.note ? `: ${dto.note}` : ''}`,
-        ),
-      },
-      include: { profession: true },
+      return tx.serviceRequest.update({
+        where: { id: requestId },
+        data: {
+          estimatedPrice: dto.amount,
+          priceConfirmedAt: null,
+          statusHistory: this.addStatusHistory(
+            request.statusHistory as any[],
+            'QUOTED',
+            `Worker quoted ₹${dto.amount}${dto.note ? `: ${dto.note}` : ''}`,
+          ),
+        },
+        include: { profession: true },
+      });
     });
 
     await this.notifications.notify({
@@ -1544,35 +1624,62 @@ export class ServiceRequestsService {
       durationMinutes: duration,
     });
 
-    const claimed = await this.prisma.serviceRequest.updateMany({
-      where: {
-        id: requestId,
-        deletedAt: null,
-        workerId,
-        status: ServiceRequestStatus.IN_PROGRESS,
-      },
-      data: {
-        status: ServiceRequestStatus.COMPLETED,
-        completedAt: checkedOutAt,
-        checkedOutAt,
-        serviceDurationMinutes: duration,
-        checkOutOtpVerified: request.verificationMode === 'VERIFIED',
-        finalPrice: dto.finalPrice,
-        ...(photos.length > 0 && { completionPhotos: photos }),
-        statusHistory: history,
-      },
+    const workerProfile = await this.prisma.workerProfile.findUnique({
+      where: { userId: workerId },
+      select: { id: true },
     });
-    if (claimed.count === 0) {
+
+    // Completing the job and incrementing the worker's counters must be one
+    // unit: a failed counter update must not leave a completed job uncounted.
+    const claimed = await this.prisma.$transaction(async (tx) => {
+      const result = await tx.serviceRequest.updateMany({
+        where: {
+          id: requestId,
+          deletedAt: null,
+          workerId,
+          status: ServiceRequestStatus.IN_PROGRESS,
+        },
+        data: {
+          status: ServiceRequestStatus.COMPLETED,
+          completedAt: checkedOutAt,
+          checkedOutAt,
+          serviceDurationMinutes: duration,
+          checkOutOtpVerified: request.verificationMode === 'VERIFIED',
+          finalPrice: dto.finalPrice,
+          ...(photos.length > 0 && { completionPhotos: photos }),
+          statusHistory: history,
+        },
+      });
+      if (result.count === 0) return false;
+
+      if (workerProfile) {
+        await tx.workerProfile.update({
+          where: { id: workerProfile.id },
+          data: {
+            completedJobs: { increment: 1 },
+            totalJobs: { increment: 1 },
+          },
+        });
+      }
+      return true;
+    });
+    if (!claimed) {
       throw new BadRequestException('This request is no longer in progress');
     }
     const updated = { status: ServiceRequestStatus.COMPLETED };
 
-    // Update worker stats
-    const workerProfile = await this.prisma.workerProfile.findUnique({
-      where: { userId: workerId },
-    });
+    // Derived stats (rating, trust, tags) are refreshed after commit; the job
+    // counters were already incremented atomically above.
     if (workerProfile) {
-      await this.workersService.updateWorkerStats(workerProfile.id);
+      await this.workersService
+        .updateWorkerStats(workerProfile.id, false)
+        .catch((error) => {
+          this.logger.warn(
+            `Worker stats refresh failed for ${workerProfile.id}: ${
+              error instanceof Error ? error.message : String(error)
+            }`,
+          );
+        });
     }
 
     // Completion doubles as the review prompt: the customer is told the job is
@@ -1640,8 +1747,10 @@ export class ServiceRequestsService {
     }
 
     const paidAt = new Date();
-    const updated = await this.prisma.serviceRequest.update({
-      where: { id: requestId },
+    // Conditional write: a double tap must not overwrite the first recorded
+    // payment (or its reference), and a concurrent online payment wins.
+    const recorded = await this.prisma.serviceRequest.updateMany({
+      where: { id: requestId, paymentStatus: { not: PaymentStatus.PAID } },
       data: {
         paymentStatus: PaymentStatus.PAID,
         paymentMethod: request.paymentMethod ?? 'CASH',
@@ -1655,6 +1764,13 @@ export class ServiceRequestsService {
           }`,
         ),
       },
+    });
+    if (recorded.count === 0) {
+      throw new BadRequestException('This request is already marked as paid');
+    }
+
+    const updated = await this.prisma.serviceRequest.findUniqueOrThrow({
+      where: { id: requestId },
       include: { profession: true },
     });
 
@@ -1765,23 +1881,26 @@ export class ServiceRequestsService {
       serviceRequestId: request.id,
       orderId: order.id,
     });
-    await this.prisma.servicePayment.updateMany({
-      where: {
-        requestId: request.id,
-        status: ServicePaymentStatus.CREATED,
-      },
-      data: { status: ServicePaymentStatus.CANCELLED },
-    });
-
-    await this.prisma.servicePayment.create({
-      data: {
-        requestId: request.id,
-        userId,
-        orderId: order.id,
-        amount: Number(order.amount),
-        currency: order.currency,
-      },
-    });
+    // Persist the ledger atomically: if the new order cannot be stored, the
+    // previous open order must not be left cancelled.
+    await this.prisma.$transaction([
+      this.prisma.servicePayment.updateMany({
+        where: {
+          requestId: request.id,
+          status: ServicePaymentStatus.CREATED,
+        },
+        data: { status: ServicePaymentStatus.CANCELLED },
+      }),
+      this.prisma.servicePayment.create({
+        data: {
+          requestId: request.id,
+          userId,
+          orderId: order.id,
+          amount: Number(order.amount),
+          currency: order.currency,
+        },
+      }),
+    ]);
 
     logSuccess(
       'Payment order created',
@@ -1800,7 +1919,7 @@ export class ServiceRequestsService {
       orderId: order.id,
       amount: Number(order.amount),
       currency: order.currency,
-      keyId: this.config.get<string>('RAZORPAY_KEY_ID') ?? '',
+      keyId: this.config.get<string>(ENV.RAZORPAY_KEY_ID) ?? '',
       description: `Booking ${request.requestNumber}`,
     };
   }
@@ -1866,7 +1985,7 @@ export class ServiceRequestsService {
       throw new BadRequestException('This payment has already been refunded');
     }
 
-    const secret = this.config.get<string>('RAZORPAY_KEY_SECRET');
+    const secret = this.config.get<string>(ENV.RAZORPAY_KEY_SECRET);
     if (!secret) {
       throw new BadRequestException(
         'Online payments are not configured. Set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET.',
@@ -1973,9 +2092,9 @@ export class ServiceRequestsService {
     signature: string,
   ): Promise<{ success: boolean }> {
     logStep('validate_webhook_config');
-    const secret = this.config.get<string>('RAZORPAY_WEBHOOK_SECRET');
+    const secret = this.config.get<string>(ENV.RAZORPAY_WEBHOOK_SECRET);
     if (!secret) {
-      if (this.config.get('NODE_ENV') === 'production') {
+      if (this.config.get(ENV.NODE_ENV) === 'production') {
         throw new BadRequestException(
           'Razorpay webhook secret is not configured',
         );
@@ -2219,6 +2338,15 @@ export class ServiceRequestsService {
         return false;
       }
 
+      // Re-read inside the transaction so the appended history is based on the
+      // committed state, not on a value read before the transaction started.
+      const currentRequest = await tx.serviceRequest.findUnique({
+        where: { id: paymentRecord.requestId },
+      });
+      if (!currentRequest) {
+        throw new BadRequestException('Service request not found');
+      }
+
       // Guard against marking the same booking paid twice across two orders.
       const reqUpdated = await tx.serviceRequest.updateMany({
         where: {
@@ -2231,7 +2359,7 @@ export class ServiceRequestsService {
           paidAt,
           paymentReference: providerId ?? paymentRecord.orderId,
           statusHistory: this.addStatusHistory(
-            request.statusHistory as any[],
+            currentRequest.statusHistory as any[],
             'PAYMENT_RECEIVED',
             `Paid online via Razorpay${providerId ? ` (${providerId})` : ''}`,
           ),
@@ -2282,46 +2410,96 @@ export class ServiceRequestsService {
     refundId?: string,
     refundAmount?: number,
   ) {
-    const paymentRecord = await this.prisma.servicePayment.findFirst({
+    const existingPayment = await this.prisma.servicePayment.findFirst({
       where: { providerPaymentId },
+      select: { id: true },
     });
-    if (!paymentRecord) {
+    if (!existingPayment) {
       this.logger.warn(
         `Refund received for unknown payment ${providerPaymentId}`,
       );
       return null;
     }
 
-    if (paymentRecord.status === ServicePaymentStatus.REFUNDED) {
-      return paymentRecord;
-    }
+    // The ledger row and the booking history must move together, and provider
+    // webhooks retry: a refund id that was already recorded must never be
+    // counted twice. The optimistic guard on `updatedAt` also makes two
+    // concurrent refund callbacks resolve to a single ledger update.
+    const outcome = await this.prisma.$transaction(async (tx) => {
+      const paymentRecord = await tx.servicePayment.findUnique({
+        where: { id: existingPayment.id },
+      });
+      if (!paymentRecord) {
+        return { payment: null, request: null };
+      }
 
-    const request = await this.prisma.serviceRequest.findUnique({
-      where: { id: paymentRecord.requestId },
-    });
-    if (!request) {
-      return null;
-    }
+      if (paymentRecord.status === ServicePaymentStatus.REFUNDED) {
+        return { payment: paymentRecord, request: null };
+      }
 
-    const totalRefunded =
-      (paymentRecord.refundAmount ?? 0) +
-      (refundAmount ?? paymentRecord.amount);
-    const isFullRefund = totalRefunded >= paymentRecord.amount;
+      const metadata =
+        paymentRecord.metadata &&
+        typeof paymentRecord.metadata === 'object' &&
+        !Array.isArray(paymentRecord.metadata)
+          ? (paymentRecord.metadata as Record<string, unknown>)
+          : {};
+      const recordedRefunds = Array.isArray(metadata.refunds)
+        ? (metadata.refunds as Array<{ id?: string | null }>)
+        : [];
 
-    const [updatedPayment] = await this.prisma.$transaction([
-      this.prisma.servicePayment.update({
-        where: { id: paymentRecord.id },
+      if (refundId && recordedRefunds.some((entry) => entry?.id === refundId)) {
+        return { payment: paymentRecord, request: null };
+      }
+
+      const request = await tx.serviceRequest.findUnique({
+        where: { id: paymentRecord.requestId },
+      });
+      if (!request) {
+        return { payment: null, request: null };
+      }
+
+      const refundedNow = refundAmount ?? paymentRecord.amount;
+      const totalRefunded = (paymentRecord.refundAmount ?? 0) + refundedNow;
+      const isFullRefund = totalRefunded >= paymentRecord.amount;
+      const refundedAt = new Date();
+
+      const claimed = await tx.servicePayment.updateMany({
+        where: {
+          id: paymentRecord.id,
+          updatedAt: paymentRecord.updatedAt,
+          status: { not: ServicePaymentStatus.REFUNDED },
+        },
         data: {
           status: isFullRefund
             ? ServicePaymentStatus.REFUNDED
             : paymentRecord.status,
           refundId: refundId ?? paymentRecord.refundId,
           refundAmount: Math.min(paymentRecord.amount, totalRefunded),
-          refundedAt: new Date(),
+          refundedAt,
+          metadata: {
+            ...metadata,
+            refunds: [
+              ...recordedRefunds,
+              {
+                id: refundId ?? null,
+                amount: refundedNow,
+                at: refundedAt.toISOString(),
+              },
+            ],
+          } as Prisma.InputJsonValue,
         },
-      }),
-      this.prisma.serviceRequest.update({
-        where: { id: paymentRecord.requestId },
+      });
+      if (claimed.count === 0) {
+        return {
+          payment: await tx.servicePayment.findUniqueOrThrow({
+            where: { id: paymentRecord.id },
+          }),
+          request: null,
+        };
+      }
+
+      await tx.serviceRequest.update({
+        where: { id: request.id },
         data: {
           ...(isFullRefund
             ? {
@@ -2338,20 +2516,27 @@ export class ServiceRequestsService {
             }${refundId ? ` (${refundId})` : ''}`,
           ),
         },
-      }),
-    ]);
+      });
 
-    if (request.workerId) {
+      return {
+        payment: await tx.servicePayment.findUniqueOrThrow({
+          where: { id: paymentRecord.id },
+        }),
+        request,
+      };
+    });
+
+    if (outcome?.request?.workerId) {
       await this.notifications.notify({
-        userId: request.workerId,
+        userId: outcome.request.workerId,
         type: NotificationType.SYSTEM,
         title: 'Payment refunded',
-        message: `The online payment for "${request.title}" was refunded to the customer.`,
-        data: { requestId: request.id },
+        message: `The online payment for "${outcome.request.title}" was refunded to the customer.`,
+        data: { requestId: outcome.request.id },
       });
     }
 
-    return updatedPayment;
+    return outcome?.payment ?? null;
   }
 
   /**
@@ -2369,8 +2554,10 @@ export class ServiceRequestsService {
       return null;
     }
 
-    const routeAccountId = this.config.get<string>('RAZORPAY_ROUTE_ACCOUNT_ID');
-    if (!routeAccountId && this.config.get('NODE_ENV') === 'production') {
+    const routeAccountId = this.config.get<string>(
+      ENV.RAZORPAY_ROUTE_ACCOUNT_ID,
+    );
+    if (!routeAccountId && this.config.get(ENV.NODE_ENV) === 'production') {
       throw new BadRequestException(
         'Razorpay Route is not configured for settlement',
       );
@@ -2394,21 +2581,55 @@ export class ServiceRequestsService {
         },
       );
 
-      return this.prisma.servicePayment.update({
-        where: { id: paymentRecord.id },
+      const metadata =
+        paymentRecord.metadata &&
+        typeof paymentRecord.metadata === 'object' &&
+        !Array.isArray(paymentRecord.metadata)
+          ? (paymentRecord.metadata as Record<string, unknown>)
+          : {};
+
+      // Only a still-PAID row may be released, so a concurrent refund or a
+      // duplicate confirmation cannot overwrite the payment status.
+      const released = await this.prisma.servicePayment.updateMany({
+        where: {
+          id: paymentRecord.id,
+          status: ServicePaymentStatus.PAID,
+        },
         data: {
           status: ServicePaymentStatus.RELEASED,
           releasedAt: new Date(),
           metadata: {
+            ...metadata,
             routeTransferId: transfer?.items?.[0]?.id ?? transfer?.id ?? null,
-          },
+          } as Prisma.InputJsonValue,
         },
+      });
+      if (released.count === 0) {
+        this.logger.warn(
+          `Settlement was not recorded for payment ${paymentRecord.id}: it is no longer PAID`,
+        );
+      }
+
+      return this.prisma.servicePayment.findUnique({
+        where: { id: paymentRecord.id },
       });
     }
 
-    return this.prisma.servicePayment.update({
+    const released = await this.prisma.servicePayment.updateMany({
+      where: { id: paymentRecord.id, status: ServicePaymentStatus.PAID },
+      data: {
+        status: ServicePaymentStatus.RELEASED,
+        releasedAt: new Date(),
+      },
+    });
+    if (released.count === 0) {
+      this.logger.warn(
+        `Settlement was not recorded for payment ${paymentRecord.id}: it is no longer PAID`,
+      );
+    }
+
+    return this.prisma.servicePayment.findUnique({
       where: { id: paymentRecord.id },
-      data: { status: ServicePaymentStatus.RELEASED, releasedAt: new Date() },
     });
   }
 
@@ -2762,40 +2983,46 @@ export class ServiceRequestsService {
           )
         : null;
 
-    const claimed = await this.prisma.serviceRequest.updateMany({
-      where: {
-        id: requestId,
-        deletedAt: null,
-        status: request.status,
-      },
-      data: {
-        status: ServiceRequestStatus.CANCELLED,
-        cancelledAt: new Date(),
-        cancellationReason: dto.reason,
-        cancelledBy,
-        ...(cancellationFee !== null && { cancellationFee }),
-        statusHistory: this.addStatusHistory(
-          request.statusHistory as any[],
-          'CANCELLED',
-          `Cancelled by ${cancelledBy.toLowerCase()}: ${dto.reason}`,
-        ),
-      },
+    // Cancel the booking and update the worker's counters in one transaction so
+    // a failed counter update cannot leave a half-cancelled booking behind.
+    const claimed = await this.prisma.$transaction(async (tx) => {
+      const result = await tx.serviceRequest.updateMany({
+        where: {
+          id: requestId,
+          deletedAt: null,
+          status: request.status,
+        },
+        data: {
+          status: ServiceRequestStatus.CANCELLED,
+          cancelledAt: new Date(),
+          cancellationReason: dto.reason,
+          cancelledBy,
+          ...(cancellationFee !== null && { cancellationFee }),
+          statusHistory: this.addStatusHistory(
+            request.statusHistory as any[],
+            'CANCELLED',
+            `Cancelled by ${cancelledBy.toLowerCase()}: ${dto.reason}`,
+          ),
+        },
+      });
+      if (result.count === 0) return false;
+
+      // Only increment worker's cancelled job counter when the worker cancels.
+      if (request.workerId && cancelledBy === 'WORKER') {
+        await tx.workerProfile.update({
+          where: { userId: request.workerId },
+          data: {
+            cancelledJobs: { increment: 1 },
+            totalJobs: { increment: 1 },
+          },
+        });
+      }
+      return true;
     });
-    if (claimed.count === 0) {
+    if (!claimed) {
       throw new BadRequestException('This request can no longer be cancelled');
     }
     const updated = { status: ServiceRequestStatus.CANCELLED };
-
-    // Only increment worker's cancelled job counter when the worker cancels.
-    if (request.workerId && cancelledBy === 'WORKER') {
-      await this.prisma.workerProfile.update({
-        where: { userId: request.workerId },
-        data: {
-          cancelledJobs: { increment: 1 },
-          totalJobs: { increment: 1 },
-        },
-      });
-    }
 
     // Refund a captured online payment (net of any applicable late cancellation fee).
     let refund: { id: string; amount: number } | null = null;
@@ -3144,7 +3371,8 @@ export class ServiceRequestsService {
 
   private encryptionKey(): Buffer {
     const secret =
-      this.config.get<string>('JWT_SECRET_KEY') ?? process.env.JWT_SECRET_KEY;
+      this.config.get<string>(ENV.JWT_SECRET_KEY) ??
+      process.env[ENV.JWT_SECRET_KEY];
     if (!secret || secret.length < 32) {
       throw new BadRequestException(
         'Service OTP encryption key is not properly configured',
@@ -3276,9 +3504,7 @@ export class ServiceRequestsService {
         ? parseFloat(request.estimatedPrice)
         : undefined,
       finalPrice:
-        request.finalPrice != null
-          ? parseFloat(request.finalPrice)
-          : undefined,
+        request.finalPrice != null ? parseFloat(request.finalPrice) : undefined,
       priceConfirmedAt: request.priceConfirmedAt,
       paymentStatus: request.paymentStatus,
       paymentMethod: request.paymentMethod,
@@ -3312,7 +3538,7 @@ export class ServiceRequestsService {
       completionPhotos:
         Boolean(viewerUserId) &&
         (isCustomer || request.workerId === viewerUserId)
-          ? (request.completionPhotos ?? [])
+          ? request.completionPhotos ?? []
           : [],
       labourCharges:
         request.labourCharges != null
@@ -3336,6 +3562,11 @@ export class ServiceRequestsService {
       startedAt: request.startedAt,
       completedAt: request.completedAt,
       statusHistory: request.statusHistory,
+      responseTimedOut:
+        Array.isArray(request.statusHistory) &&
+        (request.statusHistory as Array<{ reason?: string }>).some(
+          (entry) => entry.reason === 'WORKER_RESPONSE_TIMEOUT',
+        ),
       verificationMode: request.verificationMode,
       checkInOtp:
         isCustomer && isActive && !request.checkInOtpVerified
@@ -3825,6 +4056,27 @@ export class ServiceRequestsService {
         throw new NotFoundException('Quote not found');
       }
 
+      const acceptedAt = new Date();
+      // Conditional claim inside the transaction prevents two concurrent quote
+      // accepts from both assigning a worker.
+      const claimed = await tx.serviceRequest.updateMany({
+        where: {
+          id: requestId,
+          status: ServiceRequestStatus.PENDING,
+          workerId: null,
+        },
+        data: {
+          workerId: quote.workerId,
+          status: ServiceRequestStatus.ACCEPTED,
+          estimatedPrice: quote.amount,
+          priceConfirmedAt: acceptedAt,
+          acceptedAt,
+        },
+      });
+      if (claimed.count === 0) {
+        throw new BadRequestException('This request has already been assigned');
+      }
+
       await tx.serviceQuote.update({
         where: { id: quote.id },
         data: { status: 'ACCEPTED' },
@@ -3834,16 +4086,7 @@ export class ServiceRequestsService {
         data: { status: 'REJECTED' },
       });
 
-      return tx.serviceRequest.update({
-        where: { id: requestId },
-        data: {
-          workerId: quote.workerId,
-          status: ServiceRequestStatus.ACCEPTED,
-          estimatedPrice: quote.amount,
-          priceConfirmedAt: new Date(),
-          acceptedAt: new Date(),
-        },
-      });
+      return tx.serviceRequest.findUniqueOrThrow({ where: { id: requestId } });
     });
 
     await this.prisma.notification
@@ -3914,13 +4157,12 @@ export class ServiceRequestsService {
 
   private getTrackingSecret(): string {
     const secret =
-      this.config.get<string>('TRACKING_SECRET') ||
-      this.config.get<string>('JWT_SECRET') ||
-      this.config.get<string>('APP_SECRET');
+      this.config.get<string>(ENV.TRACKING_SECRET) ||
+      this.config.get<string>(ENV.JWT_SECRET_KEY);
     if (!secret) {
-      if (this.config.get<string>('NODE_ENV') === 'production') {
+      if (this.config.get<string>(ENV.NODE_ENV) === 'production') {
         throw new Error(
-          'TRACKING_SECRET or JWT_SECRET must be set in production',
+          'TRACKING_SECRET or JWT_SECRET_KEY must be set in production',
         );
       }
       return 'mistripe-live-tracking-secret';
@@ -3933,7 +4175,7 @@ export class ServiceRequestsService {
     userId: string,
   ): string {
     return createHmac('sha256', this.getTrackingSecret())
-      .update(`${requestId}:${userId}:tracking`)
+      .update(AppKeys.trackingShareSeed(requestId, userId))
       .digest('hex')
       .slice(0, 32);
   }
@@ -4327,7 +4569,7 @@ export class ServiceRequestsService {
 
   private generateQuotationToken(requestId: string, userId: string): string {
     return createHmac('sha256', this.getTrackingSecret())
-      .update(`${requestId}:${userId}:quotation-pdf`)
+      .update(AppKeys.quotationPdfSeed(requestId, userId))
       .digest('hex')
       .slice(0, 32);
   }
@@ -4464,9 +4706,7 @@ export class ServiceRequestsService {
 
     const token = this.generateQuotationToken(request.id, request.userId);
     const apiBase = (
-      this.config.get<string>('API_PUBLIC_URL') ||
-      this.config.get<string>('APP_URL') ||
-      'http://localhost:3001'
+      this.config.get<string>(ENV.BACKEND_URL) || 'http://localhost:3001'
     ).replace(/\/$/, '');
     const pdfPath = `/api/v1/service-requests/${request.id}/quotation/pdf/public?token=${token}`;
     const pdfUrl = `${apiBase}${pdfPath}`;

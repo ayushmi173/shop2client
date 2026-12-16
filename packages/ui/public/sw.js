@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mistripe-pwa-v1';
+const CACHE_NAME = 'mistripe-pwa-v2';
 const PRECACHE_URLS = [
   '/offline.html',
   '/site.webmanifest',
@@ -52,11 +52,30 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Static Next.js assets and icons: cache-first, then network
-  if (
-    url.pathname.startsWith('/_next/static/') ||
-    PRECACHE_URLS.includes(url.pathname)
-  ) {
+  // Next.js build artifacts change on every deployment (and on every dev
+  // recompile), so they are network-first. Serving them cache-first would keep
+  // running an old `page.js` after a rebuild — the page would render stale
+  // code, for example /become-a-pro losing the signed-in phone prefill. The
+  // cache is only a fallback for when the network is unavailable.
+  if (url.pathname.startsWith('/_next/static/')) {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          if (response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+          }
+          return response;
+        })
+        .catch(() =>
+          caches.match(request).then((cached) => cached || Response.error()),
+        ),
+    );
+    return;
+  }
+
+  // Icons and the manifest rarely change, so they stay cache-first.
+  if (PRECACHE_URLS.includes(url.pathname)) {
     event.respondWith(
       caches.match(request).then(
         (cached) =>

@@ -10,7 +10,7 @@ import {
   ServiceRequestStatus,
 } from '@prisma/client';
 import { PrismaService } from '../prisma';
-import { RedisService } from '../redis';
+import { RedisKeys, RedisService } from '../redis';
 import { NotificationsService } from '../notifications';
 import { ServiceRequestsService } from '../service-requests';
 import { createLogger } from '../common/logger/app-logger';
@@ -18,7 +18,6 @@ import { Trace } from '../common/logger/trace.decorator';
 import { CreateRecurringDto, UpdateRecurringDto } from './dto';
 
 const MAX_RUNS_PER_TICK = 25;
-const RUN_LOCK_KEY = 'lock:recurring:run';
 const RUN_LOCK_MS = 60_000;
 
 @Injectable()
@@ -158,7 +157,7 @@ export class RecurringService {
   async runDue() {
     const lock = await this.redis
       .getClient()
-      .set(RUN_LOCK_KEY, '1', 'PX', RUN_LOCK_MS, 'NX')
+      .set(RedisKeys.recurringRunLock, '1', 'PX', RUN_LOCK_MS, 'NX')
       .catch(() => null);
     if (!lock) {
       return { ran: 0, skipped: true };
@@ -191,7 +190,7 @@ export class RecurringService {
     } finally {
       await this.redis
         .getClient()
-        .del(RUN_LOCK_KEY)
+        .del(RedisKeys.recurringRunLock)
         .catch(() => undefined);
     }
   }

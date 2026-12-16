@@ -12,10 +12,7 @@ function captureOutput() {
   return { stdout, stderr };
 }
 
-function parseLine(
-  spy: jest.SpyInstance,
-  index = 0,
-): Record<string, any> {
+function parseLine(spy: jest.SpyInstance, index = 0): Record<string, any> {
   const call = spy.mock.calls[index]?.[0];
   return JSON.parse(String(call));
 }
@@ -26,7 +23,7 @@ describe('LoggerService', () => {
   beforeEach(() => {
     process.env.LOG_LEVEL = 'debug';
     process.env.LOG_FORMAT = 'json';
-    process.env.ENVIRONMENT = 'test';
+    process.env.NODE_ENV = 'test';
     process.env.SERVICE_NAME = 'test-api';
     process.env.APP_VERSION = '9.9.9';
     logCore.refresh();

@@ -3,7 +3,6 @@ import { View, StyleSheet, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../src/theme/colors';
 import { useAuthStore } from '../../src/stores/auth';
-import { spacing } from '../../src/theme/spacing';
 
 // Custom tab bar icon with background highlight
 const TabIcon = ({

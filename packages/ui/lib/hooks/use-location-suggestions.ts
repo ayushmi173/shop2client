@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   fetchLocationSuggestions,
   getMatchingCities,
@@ -8,7 +8,7 @@ import {
 } from '@/lib/location-suggestions';
 import { useDebouncedValue } from './use-debounced-value';
 
-const DEBOUNCE_MS = 1000;
+const DEBOUNCE_MS = 450;
 
 export interface UseLocationSuggestionsResult {
   /** Real-time suggestions from API (addresses & places) */
@@ -33,28 +33,38 @@ export function useLocationSuggestions(
     LocationSuggestionItem[]
   >([]);
   const [isLoading, setIsLoading] = useState(false);
+  const requestId = useRef(0);
 
   const staticSuggestions = getMatchingCities(query, 6);
 
   const fetchSuggestions = useCallback(async (q: string) => {
+    const currentRequestId = ++requestId.current;
     if (q.length < 2) {
       setApiSuggestions([]);
+      setIsLoading(false);
       return;
     }
     setIsLoading(true);
     try {
       const results = await fetchLocationSuggestions(q, 8);
-      setApiSuggestions(results);
+      if (currentRequestId === requestId.current) setApiSuggestions(results);
     } catch {
-      setApiSuggestions([]);
+      if (currentRequestId === requestId.current) setApiSuggestions([]);
     } finally {
-      setIsLoading(false);
+      if (currentRequestId === requestId.current) setIsLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      requestId.current += 1;
+      setIsLoading(false);
+      return;
+    }
     fetchSuggestions(debouncedQuery);
+    return () => {
+      requestId.current += 1;
+    };
   }, [debouncedQuery, enabled, fetchSuggestions]);
 
   return {

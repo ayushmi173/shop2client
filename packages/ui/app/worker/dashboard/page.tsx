@@ -727,10 +727,7 @@ export default function WorkerDashboardPage() {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
-          <Button
-            variant="outline"
-            onClick={() => router.push('/workers')}
-          >
+          <Button variant="outline" onClick={() => router.push('/workers')}>
             <Search className="mr-1.5 h-4 w-4" />
             Browse Workers
           </Button>

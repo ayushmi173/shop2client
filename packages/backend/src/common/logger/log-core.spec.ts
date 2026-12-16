@@ -20,7 +20,7 @@ describe('log-core formatting', () => {
   function usePretty(): void {
     process.env.LOG_LEVEL = 'debug';
     process.env.LOG_FORMAT = 'pretty';
-    process.env.ENVIRONMENT = 'test';
+    process.env.NODE_ENV = 'test';
     process.env.NO_COLOR = '1';
     delete process.env.FORCE_COLOR;
     logCore.refresh();

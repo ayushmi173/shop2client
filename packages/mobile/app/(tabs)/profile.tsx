@@ -6,7 +6,7 @@ import {
   StyleSheet,
   Pressable,
   Alert,
-  TextInput,
+  Switch,
 } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -19,6 +19,7 @@ import {
   VerifiedBadge,
 } from '../../src/components/ui';
 import { BrandHeader } from '../../src/components/layout/BrandHeader';
+import { AddressAutocompleteField } from '../../src/components/location/AddressAutocompleteField';
 import { api } from '../../src/lib/api';
 import { triggerHaptic } from '../../src/lib/haptics';
 import {
@@ -90,13 +91,13 @@ function QuickAction({
 export default function ProfileScreen() {
   const { user, isAuthenticated, logout, appMode, setAppMode } = useAuthStore();
   const [savedAddresses, setSavedAddresses] = React.useState<
-    Array<{
+    {
       id: string;
       label: string;
       address: string;
       latitude?: number | null;
       longitude?: number | null;
-    }>
+    }[]
   >([]);
   const [addrLabel, setAddrLabel] = React.useState('Home');
   const [addrText, setAddrText] = React.useState('');
@@ -106,6 +107,8 @@ export default function ProfileScreen() {
   } | null>(null);
   const [addrBusy, setAddrBusy] = React.useState(false);
   const [addrLocating, setAddrLocating] = React.useState(false);
+  const [voiceCallsEnabled, setVoiceCallsEnabled] = React.useState(true);
+  const [voiceCallsSaving, setVoiceCallsSaving] = React.useState(false);
 
   const loadAddresses = React.useCallback(async () => {
     if (!isAuthenticated) return;
@@ -120,6 +123,29 @@ export default function ProfileScreen() {
   React.useEffect(() => {
     void loadAddresses();
   }, [loadAddresses]);
+
+  React.useEffect(() => {
+    if (!isAuthenticated || user?.role !== 'WORKER') return;
+    void api
+      .get<{ voiceCalls?: boolean }>('/notification-preferences')
+      .then((response) =>
+        setVoiceCallsEnabled(response.data?.voiceCalls !== false),
+      )
+      .catch(() => {});
+  }, [isAuthenticated, user?.role]);
+
+  const updateVoiceCalls = async (enabled: boolean) => {
+    setVoiceCallsEnabled(enabled);
+    setVoiceCallsSaving(true);
+    try {
+      await api.patch('/notification-preferences', { voiceCalls: enabled });
+    } catch {
+      setVoiceCallsEnabled(!enabled);
+      Alert.alert('Could not update setting', 'Please try again.');
+    } finally {
+      setVoiceCallsSaving(false);
+    }
+  };
 
   const handleAddAddress = async () => {
     if (!addrLabel.trim() || !addrText.trim()) return;
@@ -544,11 +570,23 @@ export default function ProfileScreen() {
                 </Pressable>
               ))}
             </View>
-            <TextInput
+            <AddressAutocompleteField
+              accessibilityLabel="Full address"
               value={addrText}
               onChangeText={(text) => {
                 setAddrText(text);
                 if (addrCoords) setAddrCoords(null);
+              }}
+              onSelect={(place) => {
+                if (
+                  typeof place.latitude === 'number' &&
+                  typeof place.longitude === 'number'
+                ) {
+                  setAddrCoords({
+                    latitude: place.latitude,
+                    longitude: place.longitude,
+                  });
+                }
               }}
               placeholder="Flat, street, area, city"
               placeholderTextColor={colors.text.tertiary}
@@ -581,6 +619,38 @@ export default function ProfileScreen() {
             />
           </Card>
         </View>
+
+        {user?.role === 'WORKER' && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Booking alerts</Text>
+            <Card variant="outlined" padding="md">
+              <View style={styles.voicePreference}>
+                <View style={styles.voicePreferenceText}>
+                  <Text style={styles.savedAddrLabel}>
+                    Automated booking calls
+                  </Text>
+                  <Text style={styles.rowHint}>
+                    Receive a call if a service request is still waiting for
+                    your response.
+                  </Text>
+                </View>
+                <Switch
+                  accessibilityLabel="Automated booking calls"
+                  value={voiceCallsEnabled}
+                  disabled={voiceCallsSaving}
+                  onValueChange={(enabled) => void updateVoiceCalls(enabled)}
+                  trackColor={{
+                    false: colors.border.medium,
+                    true: colors.primary[300],
+                  }}
+                  thumbColor={
+                    voiceCallsEnabled ? colors.primary[700] : colors.white
+                  }
+                />
+              </View>
+            </Card>
+          </View>
+        )}
 
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Help</Text>
@@ -903,6 +973,12 @@ const styles = StyleSheet.create({
     fontWeight: fontWeight.semibold,
     color: colors.primary[700],
   },
+  voicePreference: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+  },
+  voicePreferenceText: { flex: 1, gap: spacing.xs },
   savedAddrText: {
     fontSize: fontSize.sm,
     color: colors.text.primary,

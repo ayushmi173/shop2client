@@ -22,6 +22,7 @@ import {
   Input,
 } from '@/components/design/ui';
 import { api, API_BASE_URL } from '@/lib/api';
+import { env } from '@/lib/env';
 import {
   CountryCodeSelect,
   formatE164,
@@ -72,9 +73,8 @@ function AuthPageInner() {
   const [devOtp, setDevOtp] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const msg91WidgetId =
-    process.env.NEXT_PUBLIC_MSG91_WIDGET_ID || '366c6d6f3157363735313536';
-  const msg91TokenAuth = process.env.NEXT_PUBLIC_MSG91_TOKEN_AUTH || '';
+  const msg91WidgetId = env.msg91WidgetId;
+  const msg91TokenAuth = env.msg91TokenAuth ?? '';
   const useMsg91Custom = Boolean(msg91TokenAuth);
   const [providers, setProviders] = useState<Record<
     OAuthProvider,
@@ -121,83 +121,6 @@ function AuthPageInner() {
       .catch(() => {
         // Social sign-in is optional; keep the OTP form usable if this fails.
       });
-    const submitPasswordAuth = async () => {
-      if (loading) return;
-      setError('');
-
-      if (isLogin) {
-        if (!identifier.trim() || !password) {
-          setError('Enter your mobile number or email and password.');
-          return;
-        }
-        setLoading(true);
-        try {
-          const response = await api.post<any>('/api/v1/auth/password/login', {
-            identifier: identifier.trim(),
-            password,
-          });
-          if (response.success && response.data) {
-            justAuthenticated.current = true;
-            setAuth(response.data.user, response.data.tokens);
-            router.push(returnUrl);
-          }
-        } catch (err: any) {
-          setError(
-            err?.error?.message || 'Invalid mobile number/email or password.',
-          );
-        } finally {
-          setLoading(false);
-        }
-        return;
-      }
-
-      const trimmedName = firstName.trim();
-      const trimmedEmail = email.trim();
-      const hasPhone = phone.replace(/\D/g, '').length >= 7;
-      const normalized = hasPhone
-        ? formatE164(country.dial, phone)
-        : undefined;
-
-      if (trimmedName.length < 2) {
-        setError('First name must be at least 2 characters.');
-        return;
-      }
-      if (normalized && !/^\+[1-9]\d{6,14}$/.test(normalized)) {
-        setError('Enter a valid mobile number, e.g. +91 98765 43210.');
-        return;
-      }
-      if (!normalized && !trimmedEmail) {
-        setError('Provide at least a mobile number or email address.');
-        return;
-      }
-      if (password.length < 6) {
-        setError('Password must be at least 6 characters.');
-        return;
-      }
-
-      setLoading(true);
-      try {
-        const response = await api.post<any>('/api/v1/auth/password/signup', {
-          firstName: trimmedName,
-          lastName: lastName.trim() || undefined,
-          phone: normalized,
-          email: trimmedEmail || undefined,
-          password,
-        });
-        if (response.success && response.data) {
-          justAuthenticated.current = true;
-          setAuth(response.data.user, response.data.tokens);
-          router.push(returnUrl);
-        }
-      } catch (err: any) {
-        setError(
-          err?.error?.message || 'Could not create account. Please try again.',
-        );
-      } finally {
-        setLoading(false);
-      }
-    };
-
     return () => {
       cancelled = true;
     };

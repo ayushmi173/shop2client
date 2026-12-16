@@ -36,7 +36,7 @@ describe('trace-context', () => {
   beforeEach(() => {
     process.env.LOG_LEVEL = 'debug';
     process.env.LOG_FORMAT = 'json';
-    process.env.ENVIRONMENT = 'test';
+    process.env.NODE_ENV = 'test';
     logCore.refresh();
   });
 

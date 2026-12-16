@@ -22,6 +22,7 @@ import { Card, Button, Input } from '../../src/components/ui';
 import { useWorkerStore } from '../../src/stores/worker';
 import { useAuthStore } from '../../src/stores/auth';
 import { api } from '../../src/lib/api';
+import { AddressAutocompleteField } from '../../src/components/location/AddressAutocompleteField';
 import { colors } from '../../src/theme/colors';
 import {
   spacing,
@@ -545,7 +546,7 @@ export default function WorkerRegisterScreen() {
       return;
     }
     fetchProfessions();
-  }, [isAuthenticated]);
+  }, [isAuthenticated, fetchProfessions]);
 
   const currentStepIndex = STEPS.findIndex((s) => s.key === currentStep);
 
@@ -1088,12 +1089,16 @@ export default function WorkerRegisterScreen() {
             </View>
 
             <Card style={styles.formCard}>
-              <Input
+              <AddressAutocompleteField
+                accessibilityLabel="Street address"
                 label="Street Address"
                 placeholder="e.g., 123 Main Street, Sector 15"
                 value={address}
                 onChangeText={setAddress}
-                leftIcon="home-outline"
+                onSelect={(place) => {
+                  if (place.city) setCity(place.city);
+                  if (place.state) setState(place.state);
+                }}
               />
 
               <View style={styles.inputRow}>

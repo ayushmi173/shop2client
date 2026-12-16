@@ -38,21 +38,21 @@ jobs:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           OPENAI_API_BASE: https://openrouter.ai/api/v1
           OPENAI_MODEL: qwen/qwen3-235b-a22b:free
-          OPENAI_TEMPERATURE: "0.2"
+          OPENAI_TEMPERATURE: '0.2'
 
           # Limit tokens to stay within free tier credit limits
           OPENAI_MAX_TOKENS: 2048
 
           # Automatic PR commands
-          PR_AGENT_COMMANDS: "/describe /review"
+          PR_AGENT_COMMANDS: '/describe /review'
 
           # GitHub Action configuration
-          github_action_config.auto_describe: "true"
-          github_action_config.auto_review: "true"
-          github_action_config.auto_improve: "false"
+          github_action_config.auto_describe: 'true'
+          github_action_config.auto_review: 'true'
+          github_action_config.auto_improve: 'false'
 
           # Trigger configuration (synchronize skipped by PR-Agent design)
           github_action_config.pr_actions: '["opened", "reopened", "ready_for_review", "edited"]'
 
           # Error handling
-          github_action_config.fail_on_command_errors: "false"
+          github_action_config.fail_on_command_errors: 'false'

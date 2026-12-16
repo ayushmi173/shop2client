@@ -6,12 +6,10 @@ import {
   HttpStatus,
 } from '@nestjs/common';
 import { Request, Response } from 'express';
+import { ENV } from '../../config';
 import { createLogger } from '../logger/app-logger';
 import { getRequestContext } from '../context/request-context';
-import {
-  getErrorTrace,
-  wasErrorLoggedByTrace,
-} from '../logger/trace-context';
+import { getErrorTrace, wasErrorLoggedByTrace } from '../logger/trace-context';
 import type { CorrelatedRequest } from '../middleware/request-context.middleware';
 
 type LoggedRequest = Request &
@@ -291,9 +289,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       return;
     }
 
-    const isProduction =
-      process.env.NODE_ENV === 'production' ||
-      process.env.ENVIRONMENT === 'production';
+    const isProduction = process.env[ENV.NODE_ENV] === 'production';
 
     const errorPayload: {
       code: string;

@@ -48,9 +48,7 @@ function Row({
       type="button"
       onClick={onClick}
       className={`flex w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-left text-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 ${
-        active
-          ? 'bg-primary/8 ring-1 ring-primary/25'
-          : 'hover:bg-muted/70'
+        active ? 'bg-primary/8 ring-1 ring-primary/25' : 'hover:bg-muted/70'
       }`}
     >
       <span

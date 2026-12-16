@@ -117,6 +117,7 @@ export interface ServiceRequest {
   title: string;
   description?: string;
   status: RequestStatus;
+  responseTimedOut?: boolean;
   urgency: UrgencyLevel;
   profession: {
     id: string;
@@ -174,12 +175,12 @@ export interface ServiceRequest {
   acceptedAt?: string | null;
   startedAt?: string | null;
   completedAt?: string | null;
-  statusHistory?: Array<{
+  statusHistory?: {
     status?: string;
     timestamp?: string;
     note?: string;
     event?: string;
-  }>;
+  }[];
   createdAt: string;
   updatedAt: string;
 }

@@ -71,9 +71,7 @@ function baseMeta(ctx: ExternalCallContext): LogMeta {
     ...(target.path ? { path: target.path } : {}),
     ...(ctx.timeoutMs !== undefined ? { timeoutMs: ctx.timeoutMs } : {}),
     ...(ctx.attempt !== undefined ? { attempt: ctx.attempt } : {}),
-    ...(ctx.maxAttempts !== undefined
-      ? { maxAttempts: ctx.maxAttempts }
-      : {}),
+    ...(ctx.maxAttempts !== undefined ? { maxAttempts: ctx.maxAttempts } : {}),
     ...(ctx.meta ?? {}),
   };
 }

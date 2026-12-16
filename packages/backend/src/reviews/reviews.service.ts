@@ -6,7 +6,7 @@ import {
   ConflictException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma';
-import { RedisService } from '../redis';
+import { CacheStore } from '../redis';
 import { WorkersService } from '../workers';
 import {
   AuditAction,
@@ -93,7 +93,7 @@ export class ReviewsService {
 
   constructor(
     private prisma: PrismaService,
-    private redis: RedisService,
+    private cacheStore: CacheStore,
     private workersService: WorkersService,
     private notifications: NotificationsService,
   ) {}
@@ -114,72 +114,79 @@ export class ReviewsService {
     rating?: number,
   ) {
     const worker = await this.resolveWorker(workerIdOrUserId);
-    const safeLimit = Math.min(Math.max(limit, 1), 50);
-    const skip = (Math.max(page, 1) - 1) * safeLimit;
+    return this.cacheStore.rememberWorkerReviews(
+      worker.id,
+      { page, limit, sort, rating: rating ?? null },
+      300,
+      async () => {
+        const safeLimit = Math.min(Math.max(limit, 1), 50);
+        const skip = (Math.max(page, 1) - 1) * safeLimit;
 
-    const where = {
-      targetId: worker.userId,
-      status: ReviewStatus.APPROVED,
-      deletedAt: null,
-      ...(rating ? { rating } : {}),
-    };
-
-    const orderBy =
-      sort === 'highest'
-        ? [{ rating: 'desc' as const }, { createdAt: 'desc' as const }]
-        : sort === 'lowest'
-        ? [{ rating: 'asc' as const }, { createdAt: 'desc' as const }]
-        : [{ createdAt: 'desc' as const }];
-
-    const [reviews, total, grouped] = await Promise.all([
-      this.prisma.review.findMany({
-        where,
-        orderBy,
-        skip,
-        take: safeLimit,
-        include: {
-          author: { select: { firstName: true, lastName: true } },
-          serviceRequest: {
-            include: { profession: { select: { name: true } } },
-          },
-        },
-      }),
-      this.prisma.review.count({ where }),
-      this.prisma.review.groupBy({
-        by: ['rating'],
-        where: {
+        const where = {
           targetId: worker.userId,
           status: ReviewStatus.APPROVED,
           deletedAt: null,
-        },
-        _count: { _all: true },
-      }),
-    ]);
+          ...(rating ? { rating } : {}),
+        };
 
-    const summary = this.buildSummary(grouped);
+        const orderBy =
+          sort === 'highest'
+            ? [{ rating: 'desc' as const }, { createdAt: 'desc' as const }]
+            : sort === 'lowest'
+            ? [{ rating: 'asc' as const }, { createdAt: 'desc' as const }]
+            : [{ createdAt: 'desc' as const }];
 
-    const paginated = createPaginatedResponse(
-      reviews.map((review) => ({
-        id: review.id,
-        rating: review.rating,
-        title: review.title,
-        comment: review.comment,
-        authorName: this.abbreviateName(
-          review.author.firstName,
-          review.author.lastName,
-        ),
-        professionName: review.serviceRequest.profession?.name,
-        workerResponse: review.workerResponse,
-        workerRespondedAt: review.workerRespondedAt,
-        helpfulCount: review.helpfulCount,
-        createdAt: review.createdAt,
-      })),
-      Math.max(page, 1),
-      safeLimit,
-      total,
+        const [reviews, total, grouped] = await Promise.all([
+          this.prisma.review.findMany({
+            where,
+            orderBy,
+            skip,
+            take: safeLimit,
+            include: {
+              author: { select: { firstName: true, lastName: true } },
+              serviceRequest: {
+                include: { profession: { select: { name: true } } },
+              },
+            },
+          }),
+          this.prisma.review.count({ where }),
+          this.prisma.review.groupBy({
+            by: ['rating'],
+            where: {
+              targetId: worker.userId,
+              status: ReviewStatus.APPROVED,
+              deletedAt: null,
+            },
+            _count: { _all: true },
+          }),
+        ]);
+
+        const summary = this.buildSummary(grouped);
+
+        const paginated = createPaginatedResponse(
+          reviews.map((review) => ({
+            id: review.id,
+            rating: review.rating,
+            title: review.title,
+            comment: review.comment,
+            authorName: this.abbreviateName(
+              review.author.firstName,
+              review.author.lastName,
+            ),
+            professionName: review.serviceRequest.profession?.name,
+            workerResponse: review.workerResponse,
+            workerRespondedAt: review.workerRespondedAt,
+            helpfulCount: review.helpfulCount,
+            createdAt: review.createdAt,
+          })),
+          Math.max(page, 1),
+          safeLimit,
+          total,
+        );
+
+        return { ...paginated, summary };
+      },
     );
-
-    return { ...paginated, summary };
   }
 
   /**
@@ -495,8 +502,7 @@ export class ReviewsService {
     await this.workersService.recomputeRatingAggregates(
       serviceRequest.workerId,
     );
-    await this.redis.invalidatePattern('worker:*');
-    await this.redis.invalidatePattern('workers:search:*');
+    await this.invalidateReviewCache();
 
     await this.notifications.notify({
       userId: serviceRequest.workerId,
@@ -557,6 +563,7 @@ export class ReviewsService {
       },
     });
 
+    await this.invalidateReviewCache();
     this.logger.log(`Worker ${workerUserId} responded to review ${reviewId}`);
 
     return updated;
@@ -575,19 +582,27 @@ export class ReviewsService {
       throw new NotFoundException('Review not found');
     }
 
+    // The helpful row and the counter are one unit: if the counter increment
+    // failed, a retry would be rejected as a duplicate while the count stayed
+    // wrong.
     try {
-      await this.prisma.reviewHelpful.create({ data: { reviewId, userId } });
-    } catch {
-      throw new ConflictException(
-        'You have already marked this review as helpful',
-      );
+      await this.prisma.$transaction(async (tx) => {
+        await tx.reviewHelpful.create({ data: { reviewId, userId } });
+        await tx.review.update({
+          where: { id: reviewId },
+          data: { helpfulCount: { increment: 1 } },
+        });
+      });
+    } catch (error: any) {
+      if (error?.code === 'P2002') {
+        throw new ConflictException(
+          'You have already marked this review as helpful',
+        );
+      }
+      throw error;
     }
 
-    await this.prisma.review.update({
-      where: { id: reviewId },
-      data: { helpfulCount: { increment: 1 } },
-    });
-
+    await this.invalidateReviewCache();
     return { success: true };
   }
 
@@ -604,27 +619,40 @@ export class ReviewsService {
       throw new NotFoundException('Review not found');
     }
 
-    try {
-      await this.prisma.reviewReport.create({
-        data: { reviewId, reporterId: userId, reason },
-      });
-    } catch {
-      throw new ConflictException('You have already reported this review');
-    }
+    // Record the report, recount and (maybe) flag the review in one unit so the
+    // report count can never drift from the stored reports.
+    const { reportCount, shouldFlag } = await this.prisma.$transaction(
+      async (tx) => {
+        try {
+          await tx.reviewReport.create({
+            data: { reviewId, reporterId: userId, reason },
+          });
+        } catch (error: any) {
+          if (error?.code === 'P2002') {
+            throw new ConflictException(
+              'You have already reported this review',
+            );
+          }
+          throw error;
+        }
 
-    const reportCount = await this.prisma.reviewReport.count({
-      where: { reviewId },
-    });
-    const shouldFlag =
-      reportCount >= 2 && review.status === ReviewStatus.APPROVED;
+        const nextReportCount = await tx.reviewReport.count({
+          where: { reviewId },
+        });
+        const flag =
+          nextReportCount >= 2 && review.status === ReviewStatus.APPROVED;
 
-    await this.prisma.review.update({
-      where: { id: reviewId },
-      data: {
-        reportCount,
-        ...(shouldFlag ? { status: ReviewStatus.FLAGGED } : {}),
+        await tx.review.update({
+          where: { id: reviewId },
+          data: {
+            reportCount: nextReportCount,
+            ...(flag ? { status: ReviewStatus.FLAGGED } : {}),
+          },
+        });
+
+        return { reportCount: nextReportCount, shouldFlag: flag };
       },
-    });
+    );
 
     if (shouldFlag) {
       await this.workersService.recomputeRatingAggregates(review.targetId);
@@ -637,6 +665,9 @@ export class ReviewsService {
       );
     }
 
+    if (shouldFlag) {
+      await this.invalidateReviewCache();
+    }
     return { success: true, reportCount };
   }
 
@@ -670,30 +701,36 @@ export class ReviewsService {
       throw new BadRequestException('A reason is required to remove a review');
     }
 
-    const updated = await this.prisma.review.update({
-      where: { id: reviewId },
-      data: {
-        status: nextStatus,
-        moderatedById: adminId,
-        moderatedAt: new Date(),
-        moderationNote: dto.note ?? null,
-        ...(nextStatus === ReviewStatus.APPROVED ? { reportCount: 0 } : {}),
-      },
-    });
+    // The moderation decision and its audit trail always go together.
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const moderated = await tx.review.update({
+        where: { id: reviewId },
+        data: {
+          status: nextStatus,
+          moderatedById: adminId,
+          moderatedAt: new Date(),
+          moderationNote: dto.note ?? null,
+          ...(nextStatus === ReviewStatus.APPROVED ? { reportCount: 0 } : {}),
+        },
+      });
 
-    await this.prisma.auditLog.create({
-      data: {
-        userId: review.targetId,
-        performedById: adminId,
-        action: AuditAction.MODERATE,
-        entityType: 'Review',
-        entityId: reviewId,
-        oldValue: { status: review.status },
-        newValue: { status: nextStatus, note: dto.note ?? null },
-      },
+      await tx.auditLog.create({
+        data: {
+          userId: review.targetId,
+          performedById: adminId,
+          action: AuditAction.MODERATE,
+          entityType: 'Review',
+          entityId: reviewId,
+          oldValue: { status: review.status },
+          newValue: { status: nextStatus, note: dto.note ?? null },
+        },
+      });
+
+      return moderated;
     });
 
     await this.workersService.recomputeRatingAggregates(review.targetId);
+    await this.invalidateReviewCache();
 
     this.logger.log(
       `Review ${reviewId} moderated by admin ${adminId}: ${review.status} -> ${nextStatus}` +
@@ -709,119 +746,134 @@ export class ReviewsService {
 
   @Trace('Listing the featured reviews')
   async getFeaturedReviews(limit = 3) {
-    const cacheKey = `reviews:featured:${limit}`;
-    const cached = await this.redis.getJson<any[]>(cacheKey);
-    if (cached) return cached;
+    return this.cacheStore.rememberFeaturedReviews(limit, 300, async () => {
+      const reviews = await this.prisma.review.findMany({
+        where: {
+          status: ReviewStatus.APPROVED,
+          deletedAt: null,
+          rating: { gte: 4 },
+          comment: { not: null },
+        },
+        orderBy: [{ rating: 'desc' }, { createdAt: 'desc' }],
+        take: 15,
+        include: {
+          author: { select: { firstName: true, lastName: true } },
+          serviceRequest: {
+            include: { profession: { select: { name: true } } },
+          },
+        },
+      });
 
-    const reviews = await this.prisma.review.findMany({
-      where: {
-        status: ReviewStatus.APPROVED,
-        deletedAt: null,
-        rating: { gte: 4 },
-        comment: { not: null },
-      },
-      orderBy: [{ rating: 'desc' }, { createdAt: 'desc' }],
-      take: 15,
-      include: {
-        author: { select: { firstName: true, lastName: true } },
-        serviceRequest: { include: { profession: { select: { name: true } } } },
-      },
+      const featured = reviews
+        .filter((r) => (r.comment?.trim().length ?? 0) >= 20)
+        .slice(0, limit)
+        .map((r) => ({
+          id: r.id,
+          rating: r.rating,
+          comment: r.comment!.trim(),
+          authorName: this.abbreviateName(
+            r.author.firstName,
+            r.author.lastName,
+          ),
+          professionName:
+            r.serviceRequest.profession?.name ?? 'Local professional',
+          createdAt: r.createdAt,
+        }));
+
+      return featured;
     });
-
-    const featured = reviews
-      .filter((r) => (r.comment?.trim().length ?? 0) >= 20)
-      .slice(0, limit)
-      .map((r) => ({
-        id: r.id,
-        rating: r.rating,
-        comment: r.comment!.trim(),
-        authorName: this.abbreviateName(r.author.firstName, r.author.lastName),
-        professionName:
-          r.serviceRequest.profession?.name ?? 'Local professional',
-        createdAt: r.createdAt,
-      }));
-
-    await this.redis.setJson(cacheKey, featured, 300);
-    return featured;
   }
 
   @Trace('Building the review summary of a worker')
   async getWorkerReviewDigest(workerIdOrUserId: string) {
     const worker = await this.resolveWorker(workerIdOrUserId);
-    const cacheKey = `reviews:digest:${worker.id}`;
-    const cached = await this.redis.getJson<any>(cacheKey);
-    if (cached) return cached;
+    return this.cacheStore.rememberReviewDigest(
+      worker.id,
+      6 * 3600,
+      async () => {
+        const reviews = await this.prisma.review.findMany({
+          where: {
+            targetId: worker.userId,
+            status: ReviewStatus.APPROVED,
+            deletedAt: null,
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 40,
+          select: { rating: true, comment: true },
+        });
 
-    const reviews = await this.prisma.review.findMany({
-      where: {
-        targetId: worker.userId,
-        status: ReviewStatus.APPROVED,
-        deletedAt: null,
+        if (reviews.length === 0) {
+          return {
+            totalReviews: 0,
+            averageRating: 0,
+            highlights: [],
+            summary: 'No verified reviews yet.',
+          };
+        }
+
+        const totalReviews = reviews.length;
+        const averageRating = parseFloat(
+          (
+            reviews.reduce((sum, r) => sum + r.rating, 0) / totalReviews
+          ).toFixed(1),
+        );
+
+        const themePatterns: Array<{ label: string; regex: RegExp }> = [
+          {
+            label: 'On time',
+            regex: /\b(on time|punctual|quick|fast|prompt|time par|jaldi)\b/i,
+          },
+          {
+            label: 'Fair pricing',
+            regex:
+              /\b(fair|reasonable|affordable|honest|sahi rate|kam paisa)\b/i,
+          },
+          { label: 'Clean work', regex: /\b(clean|neat|tidy|saaf|safai)\b/i },
+          {
+            label: 'Skilled & thorough',
+            regex:
+              /\b(skilled|expert|professional|thorough|fixed|perfect|badiya|accha)\b/i,
+          },
+          {
+            label: 'Polite & trustworthy',
+            regex: /\b(polite|friendly|respectful|helpful|trust|courteous)\b/i,
+          },
+        ];
+
+        const joined = reviews.map((r) => r.comment ?? '').join(' ');
+        const highlights = themePatterns
+          .filter((t) => t.regex.test(joined))
+          .map((t) => t.label)
+          .slice(0, 3);
+
+        const positiveShare = Math.round(
+          (reviews.filter((r) => r.rating >= 4).length / totalReviews) * 100,
+        );
+        const summary =
+          highlights.length > 0
+            ? `${positiveShare}% of ${totalReviews} customers rated ${averageRating}/5, praising: ${highlights.join(
+                ', ',
+              )}.`
+            : `${positiveShare}% of ${totalReviews} recent customers rated this professional 4★ or above (avg ${averageRating}/5).`;
+
+        const digest = {
+          totalReviews,
+          averageRating,
+          highlights,
+          summary,
+        };
+        return digest;
       },
-      orderBy: { createdAt: 'desc' },
-      take: 40,
-      select: { rating: true, comment: true },
-    });
-
-    if (reviews.length === 0) {
-      return {
-        totalReviews: 0,
-        averageRating: 0,
-        highlights: [],
-        summary: 'No verified reviews yet.',
-      };
-    }
-
-    const totalReviews = reviews.length;
-    const averageRating = parseFloat(
-      (reviews.reduce((sum, r) => sum + r.rating, 0) / totalReviews).toFixed(1),
     );
-
-    const themePatterns: Array<{ label: string; regex: RegExp }> = [
-      {
-        label: 'On time',
-        regex: /\b(on time|punctual|quick|fast|prompt|time par|jaldi)\b/i,
-      },
-      {
-        label: 'Fair pricing',
-        regex: /\b(fair|reasonable|affordable|honest|sahi rate|kam paisa)\b/i,
-      },
-      { label: 'Clean work', regex: /\b(clean|neat|tidy|saaf|safai)\b/i },
-      {
-        label: 'Skilled & thorough',
-        regex:
-          /\b(skilled|expert|professional|thorough|fixed|perfect|badiya|accha)\b/i,
-      },
-      {
-        label: 'Polite & trustworthy',
-        regex: /\b(polite|friendly|respectful|helpful|trust|courteous)\b/i,
-      },
-    ];
-
-    const joined = reviews.map((r) => r.comment ?? '').join(' ');
-    const highlights = themePatterns
-      .filter((t) => t.regex.test(joined))
-      .map((t) => t.label)
-      .slice(0, 3);
-
-    const positiveShare = Math.round(
-      (reviews.filter((r) => r.rating >= 4).length / totalReviews) * 100,
-    );
-    const summary =
-      highlights.length > 0
-        ? `${positiveShare}% of ${totalReviews} customers rated ${averageRating}/5, praising: ${highlights.join(
-            ', ',
-          )}.`
-        : `${positiveShare}% of ${totalReviews} recent customers rated this professional 4★ or above (avg ${averageRating}/5).`;
-
-    const digest = { totalReviews, averageRating, highlights, summary };
-    await this.redis.setJson(cacheKey, digest, 6 * 3600);
-    return digest;
   }
 
   // ============================================
   // HELPERS
   // ============================================
+
+  private async invalidateReviewCache() {
+    await this.cacheStore.invalidateReviews();
+  }
 
   private async resolveWorker(workerIdOrUserId: string) {
     const worker = await this.prisma.workerProfile.findFirst({

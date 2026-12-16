@@ -182,7 +182,15 @@ export default function QuotesPage() {
     if (isAuthenticated) {
       void loadFeed();
     }
-  }, [authLoading, hydrated, isAuthenticated, user?.role, appMode, router, loadFeed]);
+  }, [
+    authLoading,
+    hydrated,
+    isAuthenticated,
+    user?.role,
+    appMode,
+    router,
+    loadFeed,
+  ]);
 
   // New bids arrive while the page is open, so poll in the background.
   useEffect(() => {
@@ -232,7 +240,7 @@ export default function QuotesPage() {
     }
   };
 
-  const items = feed?.items ?? [];
+  const items = useMemo(() => feed?.items ?? [], [feed?.items]);
   const stats = feed?.stats;
   // Only warn when no pro covers the area. If pros are in range, quotes can
   // still arrive, so the customer does not need a warning.

@@ -162,6 +162,7 @@ export function FilterBar({
                         key={city}
                         type="button"
                         role="option"
+                        aria-selected={false}
                         className="w-full flex items-center gap-2 px-2 py-2 text-left text-sm rounded-lg hover:bg-muted focus:bg-muted focus:outline-none"
                         onClick={() => selectLocation(city)}
                       >
@@ -197,6 +198,7 @@ export function FilterBar({
                         key={`${item.displayName}-${idx}`}
                         type="button"
                         role="option"
+                        aria-selected={false}
                         className="w-full flex items-center gap-2 px-2 py-2 text-left text-sm rounded-lg hover:bg-muted focus:bg-muted focus:outline-none"
                         onClick={() =>
                           selectLocation(
@@ -232,6 +234,7 @@ export function FilterBar({
                           key={city}
                           type="button"
                           role="option"
+                          aria-selected={false}
                           className="w-full flex items-center gap-2 px-2 py-2 text-left text-sm rounded-lg hover:bg-muted focus:bg-muted focus:outline-none"
                           onClick={() => selectLocation(city)}
                         >

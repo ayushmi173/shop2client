@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, StyleSheet, Animated, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { spacing, borderRadius } from '../../theme/spacing';
+import { spacing } from '../../theme/spacing';
 
 interface IllustrationContainerProps {
   icon: keyof typeof Ionicons.glyphMap;
@@ -63,7 +63,7 @@ export const IllustrationContainer: React.FC<IllustrationContainerProps> = ({
         }),
       ]),
     ).start();
-  }, [animated]);
+  }, [animated, floatAnim, scaleAnim]);
 
   const getSizeConfig = () => {
     switch (size) {

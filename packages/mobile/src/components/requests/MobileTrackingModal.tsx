@@ -15,6 +15,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import * as WebBrowser from 'expo-web-browser';
 import { api, API_BASE_URL } from '../../lib/api';
+import { env } from '../../lib/env';
 import { colors } from '../../theme/colors';
 import {
   borderRadius,
@@ -51,7 +52,7 @@ interface TrackingData {
 }
 
 const WEB_BASE_URL =
-  process.env.EXPO_PUBLIC_WEB_URL ||
+  env.webUrl ||
   API_BASE_URL.replace(/\/api\/v1\/?$/, '').replace(':3001', ':3004');
 
 export function MobileTrackingModal({

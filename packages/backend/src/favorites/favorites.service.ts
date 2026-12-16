@@ -4,6 +4,7 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma';
+import { CacheStore } from '../redis';
 import { z } from 'zod';
 import { createPaginatedResponse } from '../common';
 import { createLogger } from '../common/logger/app-logger';
@@ -29,7 +30,7 @@ export type UpdateFavoriteDto = z.infer<typeof UpdateFavoriteSchema>;
 export class FavoritesService {
   private readonly logger = createLogger(FavoritesService.name);
 
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService, private cacheStore: CacheStore) {}
 
   /**
    * Accept either the worker's User.id or WorkerProfile.id and return the User.id.
@@ -118,6 +119,7 @@ export class FavoritesService {
       },
     });
 
+    await this.invalidateFavorites(userId);
     this.logger.log(`User ${userId} favorited worker ${targetWorkerUserId}`);
 
     return this.mapFavorite(favorite);
@@ -144,6 +146,7 @@ export class FavoritesService {
       where: { id: favorite.id },
     });
 
+    await this.invalidateFavorites(userId);
     this.logger.log(
       `User ${userId} removed worker ${favorite.workerId} from favorites`,
     );
@@ -175,6 +178,7 @@ export class FavoritesService {
       data: { note: dto.note },
     });
 
+    await this.invalidateFavorites(userId);
     return updated;
   }
 
@@ -183,54 +187,62 @@ export class FavoritesService {
    */
   @Trace('Listing the favorite workers of the user')
   async getFavorites(userId: string, page = 1, limit = 20) {
-    const skip = (page - 1) * limit;
+    return this.cacheStore.rememberFavorites(
+      userId,
+      page,
+      limit,
+      120,
+      async () => {
+        const skip = (page - 1) * limit;
 
-    const [favorites, total] = await Promise.all([
-      this.prisma.favorite.findMany({
-        where: { userId },
-        orderBy: { createdAt: 'desc' },
-        skip,
-        take: limit,
-        include: {
-          worker: {
-            select: {
-              id: true,
-              firstName: true,
-              lastName: true,
-              avatarUrl: true,
-              phone: true,
-              location: {
-                select: { city: true, state: true },
-              },
-              workerProfile: {
+        const [favorites, total] = await Promise.all([
+          this.prisma.favorite.findMany({
+            where: { userId },
+            orderBy: { createdAt: 'desc' },
+            skip,
+            take: limit,
+            include: {
+              worker: {
                 select: {
                   id: true,
-                  averageRating: true,
-                  totalReviews: true,
-                  verificationStatus: true,
-                  isAvailable: true,
-                  professions: {
-                    include: {
-                      profession: {
-                        select: { name: true, slug: true },
+                  firstName: true,
+                  lastName: true,
+                  avatarUrl: true,
+                  phone: true,
+                  location: {
+                    select: { city: true, state: true },
+                  },
+                  workerProfile: {
+                    select: {
+                      id: true,
+                      averageRating: true,
+                      totalReviews: true,
+                      verificationStatus: true,
+                      isAvailable: true,
+                      professions: {
+                        include: {
+                          profession: {
+                            select: { name: true, slug: true },
+                          },
+                        },
+                        take: 3,
                       },
                     },
-                    take: 3,
                   },
                 },
               },
             },
-          },
-        },
-      }),
-      this.prisma.favorite.count({ where: { userId } }),
-    ]);
+          }),
+          this.prisma.favorite.count({ where: { userId } }),
+        ]);
 
-    return createPaginatedResponse(
-      favorites.map(this.mapFavorite),
-      page,
-      limit,
-      total,
+        return createPaginatedResponse(
+          favorites.map(this.mapFavorite),
+          page,
+          limit,
+          total,
+        );
+      },
     );
   }
 
@@ -290,8 +302,14 @@ export class FavoritesService {
       `Favorites synced for user ${userId} (added=${toAdd.length}, total=${workerIds.length})`,
     );
 
+    await this.invalidateFavorites(userId);
+
     // Return updated favorites
     return this.getFavorites(userId, 1, 100);
+  }
+
+  private async invalidateFavorites(userId: string) {
+    await this.cacheStore.invalidateFavorites(userId);
   }
 
   private mapFavorite(favorite: any) {

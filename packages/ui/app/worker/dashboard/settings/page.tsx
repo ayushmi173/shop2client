@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   ArrowLeft,
@@ -26,6 +26,7 @@ import {
 } from '@/components/design/ui';
 import { Badge } from '@/components/design/ui';
 import { api } from '@/lib/api';
+import { withAccessToken } from '@/lib/media-url';
 import { useAuthStore } from '@/stores/auth';
 
 interface WorkerProfile {
@@ -85,25 +86,7 @@ export default function WorkerSettingsPage() {
   const [emergencyAvailable, setEmergencyAvailable] = useState(false);
   const [leaderboardOptIn, setLeaderboardOptIn] = useState(false);
 
-  useEffect(() => {
-    if (!hydrated) return;
-
-    if (!authLoading && !isAuthenticated) {
-      router.push('/auth?return=/worker/dashboard/settings');
-      return;
-    }
-
-    if (isAuthenticated && !authLoading && user?.role !== 'WORKER') {
-      router.push('/worker/register');
-      return;
-    }
-
-    if (isAuthenticated && hydrated) {
-      fetchProfile();
-    }
-  }, [isAuthenticated, authLoading, hydrated, user, router]);
-
-  const fetchDocuments = async () => {
+  const fetchDocuments = useCallback(async () => {
     try {
       const response = await api.get<WorkerDocument[]>(
         '/api/v1/workers/me/documents',
@@ -114,9 +97,9 @@ export default function WorkerSettingsPage() {
     } catch {
       // Documents are optional here; the profile may not have any uploaded yet.
     }
-  };
+  }, []);
 
-  const fetchProfile = async () => {
+  const fetchProfile = useCallback(async () => {
     try {
       const response = await api.get<WorkerProfile>(
         '/api/v1/workers/me/profile',
@@ -141,7 +124,25 @@ export default function WorkerSettingsPage() {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [fetchDocuments]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+
+    if (!authLoading && !isAuthenticated) {
+      router.push('/auth?return=/worker/dashboard/settings');
+      return;
+    }
+
+    if (isAuthenticated && !authLoading && user?.role !== 'WORKER') {
+      router.push('/worker/register');
+      return;
+    }
+
+    if (isAuthenticated && hydrated) {
+      fetchProfile();
+    }
+  }, [isAuthenticated, authLoading, hydrated, user, router, fetchProfile]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -469,7 +470,7 @@ export default function WorkerSettingsPage() {
                 >
                   <div className="relative h-32 bg-muted">
                     <img
-                      src={doc.documentUrl}
+                      src={withAccessToken(doc.documentUrl)}
                       alt={doc.documentType}
                       className="w-full h-full object-cover"
                     />

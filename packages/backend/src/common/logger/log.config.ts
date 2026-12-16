@@ -1,3 +1,5 @@
+import { ENV } from '../../config';
+
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error' | 'fatal';
 export type LogFormat = 'json' | 'pretty';
 
@@ -69,42 +71,46 @@ export function normalizeLogLevel(value?: string): LogLevel | undefined {
  * level without a code deploy.
  */
 export function getLoggingConfig(): LoggingConfig {
-  const environment = env('ENVIRONMENT') || env('NODE_ENV') || 'development';
-  const isProduction = environment === 'production' || environment === 'staging';
+  const environment = env(ENV.NODE_ENV) || 'development';
+  const isProduction =
+    environment === 'production' || environment === 'staging';
   const level =
-    normalizeLogLevel(env('LOG_LEVEL')) ??
+    normalizeLogLevel(env(ENV.LOG_LEVEL)) ??
     (environment === 'test' ? 'warn' : isProduction ? 'info' : 'debug');
 
   return {
     level,
     format:
-      env('LOG_FORMAT') === 'json'
+      env(ENV.LOG_FORMAT) === 'json'
         ? 'json'
-        : env('LOG_FORMAT') === 'pretty'
-          ? 'pretty'
-          : isProduction
-            ? 'json'
-            : 'pretty',
-    service: env('SERVICE_NAME') || env('APP_NAME') || 'mistripe-api',
+        : env(ENV.LOG_FORMAT) === 'pretty'
+        ? 'pretty'
+        : isProduction
+        ? 'json'
+        : 'pretty',
+    service: env(ENV.SERVICE_NAME) || 'mistripe-api',
     environment,
-    slowRequestMs: numberEnv('SLOW_REQUEST_MS', 1_000),
-    slowQueryMs: numberEnv('PRISMA_SLOW_QUERY_MS', 200),
-    slowExternalMs: numberEnv('SLOW_EXTERNAL_MS', 2_000),
-    logQueries: boolEnv('PRISMA_LOG_QUERIES', !isProduction),
-    logQueryParams: boolEnv('PRISMA_LOG_QUERY_PARAMS', false),
-    debugSql: boolEnv('DEBUG_SQL', false),
-    logHttpRequests: boolEnv('LOG_HTTP_REQUESTS', true),
-    logTraceArgs: boolEnv('LOG_TRACE_ARGS', !isProduction),
-    logTraceResults: boolEnv('LOG_TRACE_RESULTS', !isProduction),
+    slowRequestMs: numberEnv(ENV.SLOW_REQUEST_MS, 1_000),
+    slowQueryMs: numberEnv(ENV.PRISMA_SLOW_QUERY_MS, 200),
+    slowExternalMs: numberEnv(ENV.SLOW_EXTERNAL_MS, 2_000),
+    logQueries: boolEnv(ENV.PRISMA_LOG_QUERIES, !isProduction),
+    logQueryParams: boolEnv(ENV.PRISMA_LOG_QUERY_PARAMS, false),
+    debugSql: boolEnv(ENV.DEBUG_SQL, false),
+    logHttpRequests: boolEnv(ENV.LOG_HTTP_REQUESTS, true),
+    logTraceArgs: boolEnv(ENV.LOG_TRACE_ARGS, !isProduction),
+    logTraceResults: boolEnv(ENV.LOG_TRACE_RESULTS, !isProduction),
     version:
-      env('APP_VERSION') ||
+      env(ENV.APP_VERSION) ||
       env('npm_package_version') ||
       process.env.npm_package_version ||
       'unknown',
   };
 }
 
-export function isLevelEnabled(level: LogLevel, configured = getLoggingConfig().level): boolean {
+export function isLevelEnabled(
+  level: LogLevel,
+  configured = getLoggingConfig().level,
+): boolean {
   return LEVEL_WEIGHT[level] >= LEVEL_WEIGHT[configured];
 }
 

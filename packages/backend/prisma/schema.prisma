@@ -252,13 +252,13 @@ model OAuthAccount {
 model OtpVerification {
   id          String    @id @default(uuid())
   phone       String
-  otp         String
+  otpHash     String
   expiresAt   DateTime
   verified    Boolean   @default(false)
   attempts    Int       @default(0)
   createdAt   DateTime  @default(now())
 
-  @@index([phone, otp])
+  @@index([phone, otpHash])
   @@index([expiresAt])
   @@map("otp_verifications")
 }
@@ -552,6 +552,7 @@ model ServiceRequest {
   payments            ServicePayment[]
   quotes              ServiceQuote[]
   disputes            Dispute[]
+  callAttempts        CallAttempt[]
 
   @@index([userId])
   @@index([workerId])
@@ -560,6 +561,28 @@ model ServiceRequest {
   @@index([createdAt])
   @@index([requestNumber])
   @@map("service_requests")
+}
+
+model CallAttempt {
+  id               String   @id @default(uuid())
+  serviceRequestId String
+  workerId         String
+  provider         String   @default("exotel")
+  providerCallSid  String?  @unique
+  status           String   @default("INITIATED") // INITIATED|ANSWERED|CONFIRMED|REJECTED|NO_ANSWER|BUSY|FAILED|MOCK|IGNORED
+  digitPressed     String?
+  attemptNumber    Int      @default(1)
+  recordingUrl     String?
+  durationSec      Int?
+  error            String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  serviceRequest   ServiceRequest @relation(fields: [serviceRequestId], references: [id], onDelete: Cascade)
+
+  @@index([serviceRequestId])
+  @@index([createdAt])
+  @@map("call_attempts")
 }
 
 model ServiceQuote {
@@ -917,6 +940,7 @@ model NotificationPreference {
   id              String       @id @default(uuid())
   userId          String       @unique
   sms             Boolean      @default(true)
+  voiceCalls      Boolean      @default(true)
   whatsapp        Boolean      @default(true)
   push            Boolean      @default(true)
   inApp           Boolean      @default(true)

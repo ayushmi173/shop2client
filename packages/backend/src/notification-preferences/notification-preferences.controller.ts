@@ -7,6 +7,7 @@ import { NotificationPreferenceService } from './notification-preferences.servic
 
 const UpdatePreferencesSchema = z.object({
   sms: z.boolean().optional(),
+  voiceCalls: z.boolean().optional(),
   whatsapp: z.boolean().optional(),
   push: z.boolean().optional(),
   inApp: z.boolean().optional(),

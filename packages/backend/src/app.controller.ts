@@ -1,11 +1,13 @@
 import { Controller, Get } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { ENV } from './config';
 import { AppService } from './app.service';
 import { PrismaService } from './prisma';
 import { RedisService } from './redis';
 import { Public } from './common/decorators';
 import { logCore } from './common/logger';
 import { getRequestContext } from './common/context/request-context';
+import { isMockNotificationsMisconfigured } from './notifications/mock-mode';
 
 @Controller()
 export class AppController {
@@ -94,43 +96,63 @@ export class AppController {
 
     checks.razorpay = {
       ok: Boolean(
-        this.config.get('RAZORPAY_KEY_ID') &&
-          this.config.get('RAZORPAY_KEY_SECRET'),
+        this.config.get(ENV.RAZORPAY_KEY_ID) &&
+          this.config.get(ENV.RAZORPAY_KEY_SECRET),
       ),
     };
     checks.razorpayWebhook = {
-      ok: Boolean(this.config.get('RAZORPAY_WEBHOOK_SECRET')),
+      ok: Boolean(this.config.get(ENV.RAZORPAY_WEBHOOK_SECRET)),
     };
     checks.razorpayRoute = {
       ok:
-        this.config.get('NODE_ENV') !== 'production' ||
-        Boolean(this.config.get('RAZORPAY_ROUTE_ACCOUNT_ID')),
+        this.config.get(ENV.NODE_ENV) !== 'production' ||
+        Boolean(this.config.get(ENV.RAZORPAY_ROUTE_ACCOUNT_ID)),
     };
 
-    const isProduction = this.config.get('NODE_ENV') === 'production';
-    const smsProvider = this.config.get('SMS_PROVIDER', 'mock');
+    const isProduction = this.config.get(ENV.NODE_ENV) === 'production';
+    const smsProvider = this.config.get(ENV.SMS_PROVIDER, 'mock');
     checks.sms = {
       ok:
         !isProduction ||
         (smsProvider !== 'mock' &&
           Boolean(
-            this.config.get('MSG91_AUTHKEY') ||
-              (this.config.get('TWILIO_ACCOUNT_SID') &&
-                this.config.get('TWILIO_AUTH_TOKEN') &&
-                this.config.get('TWILIO_PHONE_NUMBER')),
+            (smsProvider === 'msg91' && this.config.get(ENV.MSG91_AUTHKEY)) ||
+              (smsProvider === 'twilio' &&
+                this.config.get(ENV.TWILIO_ACCOUNT_SID) &&
+                this.config.get(ENV.TWILIO_AUTH_TOKEN) &&
+                this.config.get(ENV.TWILIO_PHONE_NUMBER)) ||
+              (smsProvider === 'exotel' &&
+                this.config.get(ENV.EXOTEL_ACCOUNT_SID) &&
+                this.config.get(ENV.EXOTEL_API_KEY) &&
+                this.config.get(ENV.EXOTEL_API_SECRET) &&
+                (this.config.get(ENV.EXOTEL_SENDER_ID) ||
+                  this.config.get(ENV.EXOTEL_VIRTUAL_NUMBER))),
           )),
     };
     checks.whatsapp = {
       ok:
         !isProduction ||
         Boolean(
-          this.config.get('WHATSAPP_ACCESS_TOKEN') &&
-            this.config.get('WHATSAPP_PHONE_NUMBER_ID'),
+          this.config.get(ENV.WHATSAPP_ACCESS_TOKEN) &&
+            this.config.get(ENV.WHATSAPP_PHONE_NUMBER_ID),
         ),
     };
     checks.push = {
-      ok: !isProduction || Boolean(this.config.get('EXPO_ACCESS_TOKEN')),
+      ok: !isProduction || Boolean(this.config.get(ENV.EXPO_ACCESS_TOKEN)),
     };
+
+    // Mocks are ignored in production, but leaving the flag set is still a
+    // misconfiguration: it can mask a provider that later falls back to mock.
+    checks.notificationMocks = isMockNotificationsMisconfigured(
+      this.config.get(ENV.NODE_ENV),
+      this.config.get(ENV.ALLOW_MOCK_NOTIFICATIONS),
+    )
+      ? {
+          ok: false,
+          error:
+            'ALLOW_MOCK_NOTIFICATIONS must not be set in production; it is ignored',
+        }
+      : { ok: true };
 
     const ok = Object.values(checks).every((check) => check.ok);
     return {

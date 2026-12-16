@@ -50,7 +50,7 @@ describe('@Trace', () => {
   beforeEach(() => {
     process.env.LOG_LEVEL = 'debug';
     process.env.LOG_FORMAT = 'json';
-    process.env.ENVIRONMENT = 'test';
+    process.env.NODE_ENV = 'test';
     process.env.LOG_TRACE_ARGS = 'true';
     process.env.LOG_TRACE_RESULTS = 'true';
     logCore.refresh();
@@ -114,8 +114,12 @@ describe('@Trace', () => {
     await new QuietService().ping('u-1');
 
     const output = records(stdout);
-    expect(output.find((r) => r.event === 'trace.start')?.metadata).toBeUndefined();
-    expect(output.find((r) => r.event === 'trace.end')?.metadata).toBeUndefined();
+    expect(
+      output.find((r) => r.event === 'trace.start')?.metadata,
+    ).toBeUndefined();
+    expect(
+      output.find((r) => r.event === 'trace.end')?.metadata,
+    ).toBeUndefined();
   });
 
   it('logs a 5xx error once even through nested decorated calls', async () => {

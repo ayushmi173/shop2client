@@ -19,7 +19,12 @@ import { isMsg91Enabled, sendMsg91Otp } from '../../src/lib/msg91';
 import { useAuthStore } from '../../src/stores/auth';
 import { useTranslation } from '../../src/hooks/useTranslation';
 import { BrandMark } from '../../src/components/layout/BrandMark';
-import { CountryPicker, COUNTRIES, type Country } from '../../src/components/CountryPicker';
+import {
+  CountryPicker,
+  COUNTRIES,
+  isValidPhoneDigits,
+  type Country,
+} from '../../src/components/CountryPicker';
 import { colors } from '../../src/theme/colors';
 import {
   spacing,
@@ -46,7 +51,7 @@ export default function SignUpScreen() {
 
   const digits = phone.replace(/\D/g, '');
   const canContinue =
-    fullName.trim().length > 1 && digits.length === 10 && agreed;
+    fullName.trim().length > 1 && isValidPhoneDigits(country, digits) && agreed;
 
   const handleContinue = async () => {
     if (!canContinue) {
@@ -56,12 +61,15 @@ export default function SignUpScreen() {
     setIsLoading(true);
     try {
       if (isMsg91Enabled()) {
-        const msg91 = await sendMsg91Otp(`${country.dial.replace('+','')}${digits}`);
+        const msg91 = await sendMsg91Otp(
+          `${country.dial.replace('+', '')}${digits}`,
+        );
         if (msg91.success && msg91.reqId) {
           router.push({
             pathname: '/auth/otp',
             params: {
               phone: digits,
+              dial: country.dial,
               name: fullName.trim(),
               email: email.trim(),
               reqId: msg91.reqId,
@@ -78,13 +86,17 @@ export default function SignUpScreen() {
             pathname: '/auth/otp',
             params: {
               phone: digits,
+              dial: country.dial,
               name: fullName.trim(),
               email: email.trim(),
               ...(result.devOtp ? { devOtp: result.devOtp } : {}),
             },
           });
         } else {
-          Alert.alert(t('common.error'), result.message ?? t('common.tryAgain'));
+          Alert.alert(
+            t('common.error'),
+            result.message ?? t('common.tryAgain'),
+          );
         }
       }
     } catch (error) {
@@ -174,11 +186,11 @@ export default function SignUpScreen() {
               placeholder={t('auth.placeholderPhone')}
               placeholderTextColor={colors.secondary[400]}
               value={phone}
-              onChangeText={setPhone}
+              onChangeText={(value) => setPhone(value.replace(/\D/g, ''))}
               onFocus={() => setFocusedField('phone')}
               onBlur={() => setFocusedField(null)}
               keyboardType="phone-pad"
-              maxLength={10}
+              maxLength={country.code === 'IN' ? 10 : 15}
             />
           </View>
 

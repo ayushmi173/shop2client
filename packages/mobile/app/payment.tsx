@@ -1,11 +1,11 @@
 import React from 'react';
-import { View, Text, StyleSheet, Pressable, Platform } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as WebBrowser from 'expo-web-browser';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Button } from '../src/components/ui';
-import { Spinner, PageLoader } from '../src/components/ui';
+import { PageLoader } from '../src/components/ui';
 import { colors } from '../src/theme/colors';
 import {
   spacing,
@@ -27,7 +27,7 @@ export default function PaymentScreen() {
     description?: string;
   }>();
 
-  const [loading, setLoading] = React.useState(false);
+  const [, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const hasLaunchedRef = React.useRef(false);
 
@@ -39,10 +39,16 @@ export default function PaymentScreen() {
   const tier = params.tier ?? '';
   const requestId = params.requestId ?? '';
 
+  // Auto-launch the checkout once per order. The handler is kept in a ref so
+  // this effect only depends on orderId instead of every prop it reads.
+  const openCheckoutRef = React.useRef<() => Promise<void>>(async () => {});
+  React.useEffect(() => {
+    openCheckoutRef.current = openCheckout;
+  });
   React.useEffect(() => {
     if (!hasLaunchedRef.current && orderId) {
       hasLaunchedRef.current = true;
-      void openCheckout();
+      void openCheckoutRef.current();
     }
   }, [orderId]);
 
@@ -186,7 +192,6 @@ export default function PaymentScreen() {
     </SafeAreaView>
   );
 }
-
 
 const styles = StyleSheet.create({
   container: {

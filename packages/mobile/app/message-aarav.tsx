@@ -57,7 +57,24 @@ function formatDuration(seconds: number): string {
 
 /** Small player shown inside the bubble for a voice note. */
 function VoiceMessage({ url, mine }: { url: string; mine: boolean }) {
-  const player = useAudioPlayer({ uri: url });
+  // Voice files require auth; the player source authenticates via query
+  // token (backend only accepts it on media paths).
+  const [authToken, setAuthToken] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    let active = true;
+    void api.getAccessToken().then((token) => {
+      if (active) setAuthToken(token);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+  const authedUrl = authToken
+    ? `${url}${url.includes('?') ? '&' : '?'}access_token=${encodeURIComponent(
+        authToken,
+      )}`
+    : url;
+  const player = useAudioPlayer({ uri: authedUrl });
   const status = useAudioPlayerStatus(player);
   const total = status.duration || 0;
   const progress = total > 0 ? Math.min(1, status.currentTime / total) : 0;
@@ -148,13 +165,13 @@ export default function MessageAaravScreen() {
     if (!conversationId || isWorkerMode) return;
     api
       .get<
-        Array<{
+        {
           id: string;
           participant?: {
             avatarUrl?: string | null;
             workerProfileId?: string | null;
           };
-        }>
+        }[]
       >('/messages/conversations')
       .then((response) => {
         const conversation = (response.data ?? []).find(

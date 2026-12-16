@@ -1,12 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  Pressable,
-  Animated,
-  Platform,
-} from 'react-native';
+import { View, Text, StyleSheet, Pressable, Animated } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { Carousel } from '../ui/Carousel';
@@ -105,7 +98,7 @@ const FloatingElement = ({
         }),
       ]),
     ).start();
-  }, []);
+  }, [delay, range, translateY]);
 
   return (
     <Animated.View style={{ transform: [{ translateY }] }}>
@@ -186,7 +179,7 @@ const IconDisplay = ({
         }),
       ]),
     ).start();
-  }, []);
+  }, [pulseAnim]);
 
   return (
     <View style={styles.iconDisplayWrapper}>

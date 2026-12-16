@@ -20,13 +20,7 @@ import DateTimePicker, {
 import { router, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import {
-  Card,
-  Button,
-  Badge,
-  Avatar,
-  VerifiedBadge,
-} from '../src/components/ui';
+import { Card, Button, Avatar, VerifiedBadge } from '../src/components/ui';
 import { PageLoader } from '../src/components/ui/Spinner';
 import { api } from '../src/lib/api';
 import { useAuthStore } from '../src/stores/auth';
@@ -88,13 +82,13 @@ export default function BookServiceScreen() {
     longitude: number;
   } | null>(null);
   const [savedAddresses, setSavedAddresses] = React.useState<
-    Array<{
+    {
       id: string;
       label: string;
       address: string;
       latitude?: number | null;
       longitude?: number | null;
-    }>
+    }[]
   >([]);
   const [addressSuggestions, setAddressSuggestions] = React.useState<
     PlaceSuggestion[]
@@ -144,7 +138,7 @@ export default function BookServiceScreen() {
     }
   };
 
-  const useCurrentLocation = async () => {
+  const applyCurrentLocation = async () => {
     if (locatingAddress) return;
     setLocatingAddress(true);
     setAddressOpen(false);
@@ -194,7 +188,7 @@ export default function BookServiceScreen() {
   const [payOnline, setPayOnline] = React.useState(false);
   const [worker, setWorker] = React.useState<WorkerDetail | null>(null);
   const [professions, setProfessions] = React.useState<
-    Array<{ id: string; name: string }>
+    { id: string; name: string }[]
   >([]);
   const [selectedProfessionId, setSelectedProfessionId] = React.useState('');
   const [workerPhone, setWorkerPhone] = React.useState('');
@@ -202,7 +196,7 @@ export default function BookServiceScreen() {
   React.useEffect(() => {
     if (params.workerId) return;
     api
-      .get<Array<{ id: string; name: string }>>('/professions')
+      .get<{ id: string; name: string }[]>('/professions')
       .then((res) => {
         if (Array.isArray(res.data) && res.data.length > 0) {
           setProfessions(res.data);
@@ -312,7 +306,7 @@ export default function BookServiceScreen() {
       cancelled = true;
       setIsLoadingWorker(false);
     };
-  }, [params.workerId]);
+  }, [params.workerId, isAuthenticated]);
 
   const handleConfirmBooking = async () => {
     if (!isAuthenticated) {
@@ -955,7 +949,7 @@ export default function BookServiceScreen() {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Use current location"
-              onPress={() => void useCurrentLocation()}
+              onPress={() => void applyCurrentLocation()}
               disabled={locatingAddress}
               style={styles.currentLocationRow}
             >

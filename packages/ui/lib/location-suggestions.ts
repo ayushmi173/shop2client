@@ -4,6 +4,8 @@
  * NEXT_PUBLIC_GOOGLE_MAPS_API_KEY is set, with Photon (Komoot) as fallback.
  */
 
+import { env } from './env';
+
 export interface LocationSuggestionItem {
   displayName: string;
   city?: string;
@@ -17,11 +19,12 @@ export interface LocationSuggestionItem {
 const PHOTON_API = 'https://photon.komoot.io/api/';
 const GOOGLE_PLACES_AUTOCOMPLETE_API =
   'https://places.googleapis.com/v1/places:autocomplete';
+const GOOGLE_PLACE_DETAILS_API = 'https://places.googleapis.com/v1/places/';
 const GOOGLE_GEOCODE_API = 'https://maps.googleapis.com/maps/api/geocode/json';
 const MIN_QUERY_LENGTH = 2;
 
 function getGoogleMapsApiKey(): string {
-  return process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY?.trim() ?? '';
+  return env.googleMapsApiKey ?? '';
 }
 
 /** Build display string from Photon feature properties */
@@ -57,6 +60,7 @@ async function fetchGoogleLocationSuggestions(
       body: JSON.stringify({
         input: query,
         languageCode: 'en',
+        includedRegionCodes: ['in'],
       }),
     });
 
@@ -121,7 +125,11 @@ export async function fetchLocationSuggestions(
 
   const apiKey = getGoogleMapsApiKey();
   if (apiKey) {
-    const googleResults = await fetchGoogleLocationSuggestions(q, limit, apiKey);
+    const googleResults = await fetchGoogleLocationSuggestions(
+      q,
+      limit,
+      apiKey,
+    );
     if (googleResults !== null) return googleResults;
   }
 
@@ -163,6 +171,48 @@ export async function fetchLocationSuggestions(
       longitude: coords ? coords[0] : undefined,
     };
   });
+}
+
+/**
+ * Resolves a Google Places prediction to an exact address and coordinates.
+ * Photon suggestions already include coordinates and return unchanged.
+ */
+export async function resolveLocationSuggestion(
+  suggestion: LocationSuggestionItem,
+): Promise<LocationSuggestionItem> {
+  if (
+    typeof suggestion.latitude === 'number' &&
+    typeof suggestion.longitude === 'number'
+  ) {
+    return suggestion;
+  }
+  const apiKey = getGoogleMapsApiKey();
+  if (!apiKey || !suggestion.placeId) return suggestion;
+
+  try {
+    const res = await fetch(
+      `${GOOGLE_PLACE_DETAILS_API}${encodeURIComponent(suggestion.placeId)}`,
+      {
+        headers: {
+          'X-Goog-Api-Key': apiKey,
+          'X-Goog-FieldMask': 'location,formattedAddress',
+        },
+      },
+    );
+    if (!res.ok) return suggestion;
+    const data = (await res.json()) as {
+      location?: { latitude?: number; longitude?: number };
+      formattedAddress?: string;
+    };
+    return {
+      ...suggestion,
+      displayName: data.formattedAddress || suggestion.displayName,
+      latitude: data.location?.latitude,
+      longitude: data.location?.longitude,
+    };
+  } catch {
+    return suggestion;
+  }
 }
 
 async function reverseGeocodeGoogle(

@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useForm, type FieldErrors } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -31,7 +31,12 @@ import {
 import { Badge } from '@/components/design/ui';
 import { CameraCapture } from '@/components/ui/camera-capture';
 import { AadhaarUpload } from '@/components/ui/aadhaar-upload';
+import { AddressAutocompleteInput } from '@/components/shared/address-autocomplete-input';
 import { api } from '@/lib/api';
+import {
+  CountryFlag,
+  splitPhoneWithCountry,
+} from '@/components/ui/country-code-select';
 import { useAuthStore } from '@/stores/auth';
 import type { AuthResponse } from '@/types';
 
@@ -80,6 +85,7 @@ function WorkerRegisterPageInner() {
   // Onboarding links carry the number and the service, e.g.
   // /worker/register?phone=7860414242&profession=Plumber
   const requestedPhone = searchParams.get('phone')?.trim() ?? '';
+  const requestedPhoneSplit = splitPhoneWithCountry(requestedPhone || null);
   const requestedProfession = searchParams.get('profession')?.trim() ?? '';
   const {
     user,
@@ -118,6 +124,47 @@ function WorkerRegisterPageInner() {
       emergencyAvailable: false,
     },
   });
+
+  // Preselect the profession from the onboarding link so the worker does not
+  // have to search for the service they were invited for.
+  const applyRequestedProfession = useCallback(
+    (list: Profession[]) => {
+    if (!requestedProfession || list.length === 0) return;
+
+    const wanted = requestedProfession.toLowerCase();
+    const match =
+      list.find((item) => item.slug.toLowerCase() === wanted) ??
+      list.find((item) => item.name.toLowerCase() === wanted) ??
+      list.find(
+        (item) =>
+          item.name.toLowerCase().includes(wanted) ||
+          wanted.includes(item.name.toLowerCase()),
+      );
+
+    if (!match) return;
+
+    setSelectedProfessions((prev) =>
+      prev.includes(match.id) ? prev : [...prev, match.id],
+    );
+    setPrimaryProfession(match.id);
+    setMatchedProfession(match.id);
+    // The service is already chosen, so start on the profile step.
+    setStep((current) => (current === 1 ? 2 : current));
+    },
+    [requestedProfession],
+  );
+
+  const fetchProfessions = useCallback(async () => {
+    try {
+      const response = await api.get<Profession[]>('/api/v1/professions');
+      if (response.success && response.data) {
+        setProfessions(response.data);
+        applyRequestedProfession(response.data);
+      }
+    } catch (error) {
+      console.error('Failed to fetch professions:', error);
+    }
+  }, [applyRequestedProfession]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -174,45 +221,8 @@ function WorkerRegisterPageInner() {
     router,
     requestedPhone,
     requestedProfession,
+    fetchProfessions,
   ]);
-
-  // Preselect the profession from the onboarding link so the worker does not
-  // have to search for the service they were invited for.
-  const applyRequestedProfession = (list: Profession[]) => {
-    if (!requestedProfession || list.length === 0) return;
-
-    const wanted = requestedProfession.toLowerCase();
-    const match =
-      list.find((item) => item.slug.toLowerCase() === wanted) ??
-      list.find((item) => item.name.toLowerCase() === wanted) ??
-      list.find(
-        (item) =>
-          item.name.toLowerCase().includes(wanted) ||
-          wanted.includes(item.name.toLowerCase()),
-      );
-
-    if (!match) return;
-
-    setSelectedProfessions((prev) =>
-      prev.includes(match.id) ? prev : [...prev, match.id],
-    );
-    setPrimaryProfession(match.id);
-    setMatchedProfession(match.id);
-    // The service is already chosen, so start on the profile step.
-    setStep((current) => (current === 1 ? 2 : current));
-  };
-
-  const fetchProfessions = async () => {
-    try {
-      const response = await api.get<Profession[]>('/api/v1/professions');
-      if (response.success && response.data) {
-        setProfessions(response.data);
-        applyRequestedProfession(response.data);
-      }
-    } catch (error) {
-      console.error('Failed to fetch professions:', error);
-    }
-  };
 
   const toggleProfession = (id: string) => {
     setSelectedProfessions((prev) => {
@@ -398,7 +408,17 @@ function WorkerRegisterPageInner() {
                 </>
               )}
               {requestedPhone && (
-                <> · Mobile: +91 {requestedPhone.replace(/^\+?91/, '')}</>
+                <>
+                  {' · Mobile: '}
+                  <span className="inline-flex items-center gap-1.5 align-middle">
+                    <CountryFlag
+                      code={requestedPhoneSplit.country.code}
+                      flag={requestedPhoneSplit.country.flag}
+                    />
+                    {requestedPhoneSplit.country.dial}{' '}
+                    {requestedPhoneSplit.digits}
+                  </span>
+                </>
               )}
             </div>
           )}
@@ -681,8 +701,35 @@ function WorkerRegisterPageInner() {
 
               <div>
                 <label className="text-sm font-medium">Address *</label>
-                <Input
-                  {...form.register('address')}
+                <AddressAutocompleteInput
+                  aria-label="Street address or area"
+                  value={form.watch('address')}
+                  onChange={(value) =>
+                    form.setValue('address', value, { shouldValidate: true })
+                  }
+                  onSelect={(suggestion) => {
+                    if (
+                      typeof suggestion.latitude === 'number' &&
+                      typeof suggestion.longitude === 'number'
+                    ) {
+                      form.setValue('latitude', suggestion.latitude, {
+                        shouldValidate: true,
+                      });
+                      form.setValue('longitude', suggestion.longitude, {
+                        shouldValidate: true,
+                      });
+                    }
+                    if (suggestion.city) {
+                      form.setValue('city', suggestion.city, {
+                        shouldValidate: true,
+                      });
+                    }
+                    if (suggestion.state) {
+                      form.setValue('state', suggestion.state, {
+                        shouldValidate: true,
+                      });
+                    }
+                  }}
                   placeholder="Street address or area"
                   className="mt-1.5"
                 />

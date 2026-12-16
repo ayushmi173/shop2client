@@ -6,4 +6,6 @@ export * from './filters';
 export * from './interceptors';
 export * from './middleware';
 export * from './context';
+export * from './security';
 export * from './logger';
+export * from './constants';

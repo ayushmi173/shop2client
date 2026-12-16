@@ -16,6 +16,8 @@ import {
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { compressImageFile } from '@/lib/image-compress';
+import { useLanguageStore } from '@/stores/language';
+import { AiLanguageToggle } from './ai-language-toggle';
 import { Button } from '@/components/design/ui';
 
 interface IntakeResult {
@@ -31,6 +33,14 @@ interface IntakeResult {
     median: number;
     unit: 'visit' | 'hour';
   } | null;
+  troubleshooting?: {
+    id: string;
+    professionSlug: string;
+    caution: string | null;
+    steps: Array<{ title: string; detail: string }>;
+    followUp: string;
+  } | null;
+  troubleshootingNote?: string | null;
 }
 
 interface ChatEntry {
@@ -49,6 +59,8 @@ const QUICK_PROMPTS = [
 
 export function MistripeAiWidget() {
   const pathname = usePathname();
+  const language = useLanguageStore((state) => state.language);
+  const isHindi = language === 'hi';
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
@@ -58,7 +70,9 @@ export function MistripeAiWidget() {
     {
       id: 'welcome',
       role: 'assistant',
-      text: 'Hi! Tell me what needs fixing (English, Hindi, or Hinglish) or send a photo/voice note — I’ll match you with the right pro.',
+      text: isHindi
+        ? 'नमस्ते! बताइए क्या ठीक करवाना है (हिंदी, English, या Hinglish) या फ़ोटो/वॉइस नोट भेजिए — मैं सही प्रो से मिलाऊँगा।'
+        : 'Hi! Tell me what needs fixing (English, Hindi, or Hinglish) or send a photo/voice note — I’ll match you with the right pro.',
     },
   ]);
 
@@ -78,6 +92,22 @@ export function MistripeAiWidget() {
       document.body.style.overflow = previous;
     };
   }, [open]);
+
+  // Keep the greeting in the currently chosen reply language.
+  useEffect(() => {
+    setEntries((prev) =>
+      prev.map((entry) =>
+        entry.id === 'welcome'
+          ? {
+              ...entry,
+              text: isHindi
+                ? 'नमस्ते! बताइए क्या ठीक करवाना है (हिंदी, English, या Hinglish) या फ़ोटो/वॉइस नोट भेजिए — मैं सही प्रो से मिलाऊँगा।'
+                : 'Hi! Tell me what needs fixing (English, Hindi, or Hinglish) or send a photo/voice note — I’ll match you with the right pro.',
+            }
+          : entry,
+      ),
+    );
+  }, [isHindi]);
 
   if (pathname === '/ai' || pathname?.startsWith('/admin')) {
     return null;
@@ -111,8 +141,9 @@ export function MistripeAiWidget() {
               photo: currentPhoto || undefined,
               audio: audio?.base64,
               audioMime: audio?.mime,
+              language,
             }
-          : { text };
+          : { text, language };
 
       const res = await api.post<IntakeResult>(endpoint, payload);
       if (res.success && res.data) {
@@ -222,6 +253,11 @@ export function MistripeAiWidget() {
             </button>
           </div>
 
+          {/* Reply-language picker — chosen before the first question */}
+          <div className="border-b border-border bg-muted/40 px-3.5 py-2">
+            <AiLanguageToggle />
+          </div>
+
           {/* Messages */}
           <div className="flex-1 space-y-3 overflow-y-auto overscroll-contain bg-muted/20 p-3.5">
             {entries.map((entry) => (
@@ -244,6 +280,49 @@ export function MistripeAiWidget() {
                     <p className="text-xs leading-5 text-foreground">
                       {entry.result.summary}
                     </p>
+                    {!entry.result.troubleshooting &&
+                      entry.result.troubleshootingNote && (
+                        <p className="rounded-lg bg-muted/60 px-2.5 py-1.5 text-[11px] leading-4 text-muted-foreground">
+                          {entry.result.troubleshootingNote}
+                        </p>
+                      )}
+                    {entry.result.troubleshooting && (
+                      <div className="rounded-xl border border-emerald-200/70 bg-emerald-50/60 p-2.5">
+                        <p className="text-[11px] font-semibold text-emerald-900">
+                          Try these safe steps first
+                        </p>
+                        {entry.result.troubleshooting.caution && (
+                          <p className="mt-1.5 rounded-md bg-amber-50 px-2 py-1.5 text-[10px] leading-4 text-amber-900">
+                            {entry.result.troubleshooting.caution}
+                          </p>
+                        )}
+                        <ol className="mt-2 space-y-1.5">
+                          {entry.result.troubleshooting.steps.map(
+                            (step, index) => (
+                              <li
+                                key={step.title}
+                                className="flex gap-1.5 text-[11px] leading-4"
+                              >
+                                <span className="flex size-4 shrink-0 items-center justify-center rounded-full bg-emerald-600/10 text-[9px] font-semibold text-emerald-800">
+                                  {index + 1}
+                                </span>
+                                <span className="min-w-0">
+                                  <span className="block font-medium">
+                                    {step.title}
+                                  </span>
+                                  <span className="mt-0.5 block text-[10px] leading-4 text-muted-foreground">
+                                    {step.detail}
+                                  </span>
+                                </span>
+                              </li>
+                            ),
+                          )}
+                        </ol>
+                        <p className="mt-2 text-[10px] leading-4 text-emerald-900/75">
+                          {entry.result.troubleshooting.followUp}
+                        </p>
+                      </div>
+                    )}
                     {entry.result.profession ? (
                       <div className="rounded-xl border border-primary/20 bg-primary/5 p-2.5">
                         <div className="flex items-center gap-2 text-xs font-semibold text-primary">
@@ -365,7 +444,7 @@ export function MistripeAiWidget() {
                     void submitQuery();
                   }
                 }}
-                placeholder="Describe the problem"
+                placeholder={isHindi ? 'समस्या बताइए' : 'Describe the problem'}
                 className="h-11 min-w-0 flex-1 rounded-lg border border-input bg-background px-2.5 text-base outline-none focus:ring-1 focus:ring-ring sm:h-9 sm:text-xs"
               />
               <Button

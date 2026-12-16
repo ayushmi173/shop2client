@@ -87,7 +87,7 @@ async function reverseGeocodeWithPhoton(latitude: number, longitude: number) {
     ).finally(() => clearTimeout(timer));
     if (res.ok) {
       const data = (await res.json()) as {
-        features?: Array<{
+        features?: {
           properties?: {
             name?: string;
             street?: string;
@@ -100,7 +100,7 @@ async function reverseGeocodeWithPhoton(latitude: number, longitude: number) {
             state?: string;
             postcode?: string;
           };
-        }>;
+        }[];
       };
       const props = data.features?.[0]?.properties;
       const city =

@@ -433,9 +433,7 @@ export function summarizeValue(value: unknown, depth = 0): unknown {
     return {
       type: 'array',
       length: value.length,
-      sample: value
-        .slice(0, 3)
-        .map((item) => summarizeValue(item, depth + 1)),
+      sample: value.slice(0, 3).map((item) => summarizeValue(item, depth + 1)),
     };
   }
 
@@ -470,10 +468,7 @@ export function summarizeValue(value: unknown, depth = 0): unknown {
 }
 
 /** Map positional arguments to their source parameter names when possible. */
-export function summarizeArgs(
-  args: unknown[],
-  names: string[] = [],
-): LogMeta {
+export function summarizeArgs(args: unknown[], names: string[] = []): LogMeta {
   const result: LogMeta = {};
   args.slice(0, 12).forEach((arg, index) => {
     const name = names[index] || `arg${index}`;

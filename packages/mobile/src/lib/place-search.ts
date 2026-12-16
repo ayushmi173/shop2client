@@ -4,9 +4,13 @@
  * EXPO_PUBLIC_GOOGLE_MAPS_API_KEY is set, with Photon (Komoot) as fallback.
  */
 
+import { env } from './env';
+
 export interface PlaceSuggestion {
   id: string;
   displayName: string;
+  city?: string;
+  state?: string;
   latitude?: number;
   longitude?: number;
 }
@@ -20,7 +24,7 @@ const GOOGLE_GEOCODE_API = 'https://maps.googleapis.com/maps/api/geocode/json';
 const MIN_QUERY_LENGTH = 3;
 
 function googleMapsApiKey(): string {
-  return (process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY ?? '').trim();
+  return env.googleMapsApiKey;
 }
 
 function formatPhotonName(props: {
@@ -63,7 +67,7 @@ async function searchWithGoogle(
     if (!res.ok) return null;
 
     const data = (await res.json()) as {
-      suggestions?: Array<{
+      suggestions?: {
         placePrediction?: {
           placeId?: string;
           text?: { text?: string };
@@ -72,7 +76,7 @@ async function searchWithGoogle(
             secondaryText?: { text?: string };
           };
         };
-      }>;
+      }[];
     };
 
     return (data.suggestions ?? [])
@@ -89,7 +93,18 @@ async function searchWithGoogle(
             .filter(Boolean)
             .join(', ');
         if (!displayName) return null;
-        return { id: prediction.placeId, displayName };
+        const secondaryText =
+          prediction.structuredFormat?.secondaryText?.text ?? '';
+        const locationParts = secondaryText
+          .split(',')
+          .map((part) => part.trim())
+          .filter(Boolean);
+        return {
+          id: prediction.placeId,
+          displayName,
+          city: locationParts[0],
+          state: locationParts[1],
+        };
       })
       .filter((item): item is PlaceSuggestion => item !== null);
   } catch {
@@ -113,12 +128,12 @@ async function searchWithPhoton(
     if (!res.ok) return [];
 
     const data = (await res.json()) as {
-      features?: Array<{
+      features?: {
         properties?: Parameters<typeof formatPhotonName>[0] & {
           osmid?: number;
         };
         geometry?: { coordinates?: [number, number] };
-      }>;
+      }[];
     };
 
     return (data.features ?? []).map((feature, index) => {
@@ -129,6 +144,8 @@ async function searchWithPhoton(
           ? String(props.osmid)
           : `${index}-${props.name ?? query}`,
         displayName: formatPhotonName(props),
+        city: props.city || props.town || props.village || props.district,
+        state: props.state,
         latitude: coords ? coords[1] : undefined,
         longitude: coords ? coords[0] : undefined,
       };
@@ -196,6 +213,7 @@ export async function resolvePlace(
     }
 
     return {
+      ...suggestion,
       id: suggestion.id,
       displayName: data.formattedAddress || suggestion.displayName,
       latitude: data.location.latitude,
@@ -223,7 +241,7 @@ export async function reverseGeocodePlace(
       if (res.ok) {
         const data = (await res.json()) as {
           status?: string;
-          results?: Array<{ place_id?: string; formatted_address?: string }>;
+          results?: { place_id?: string; formatted_address?: string }[];
         };
         const first = data.results?.[0];
         if (data.status === 'OK' && first?.formatted_address) {
@@ -251,7 +269,7 @@ export async function reverseGeocodePlace(
     });
     if (!res.ok) return null;
     const data = (await res.json()) as {
-      features?: Array<{ properties?: Parameters<typeof formatPhotonName>[0] }>;
+      features?: { properties?: Parameters<typeof formatPhotonName>[0] }[];
     };
     const props = data.features?.[0]?.properties;
     if (!props) return null;

@@ -5,8 +5,9 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { ENV } from '../../config';
 import { randomBytes } from 'crypto';
-import { RedisService } from '../../redis';
+import { RedisKeys, RedisService } from '../../redis';
 import { AuthService } from './auth.service';
 import { OAuthProvider } from '../dto';
 import { createLogger } from '../../common/logger/app-logger';
@@ -88,13 +89,13 @@ export class OAuthService {
   isConfigured(provider: OAuthProvider): boolean {
     if (provider === 'google') {
       return Boolean(
-        this.config.get('GOOGLE_CLIENT_ID') &&
-          this.config.get('GOOGLE_CLIENT_SECRET'),
+        this.config.get(ENV.GOOGLE_CLIENT_ID) &&
+          this.config.get(ENV.GOOGLE_CLIENT_SECRET),
       );
     }
     return Boolean(
-      this.config.get('FACEBOOK_APP_ID') &&
-        this.config.get('FACEBOOK_APP_SECRET'),
+      this.config.get(ENV.FACEBOOK_APP_ID) &&
+        this.config.get(ENV.FACEBOOK_APP_SECRET),
     );
   }
 
@@ -113,7 +114,7 @@ export class OAuthService {
     const returnTo = this.sanitizeReturnTo(options.returnTo);
 
     await this.redis.setJson<OAuthStateRecord>(
-      `oauth:state:${state}`,
+      RedisKeys.oauthState(state),
       { provider, redirectUri, returnTo },
       STATE_TTL_SECONDS,
     );
@@ -130,7 +131,7 @@ export class OAuthService {
       return url.toString();
     }
 
-    const version = this.config.get('FACEBOOK_GRAPH_VERSION', 'v24.0');
+    const version = this.config.get(ENV.FACEBOOK_GRAPH_VERSION, 'v24.0');
     const url = new URL(`https://www.facebook.com/${version}/dialog/oauth`);
     url.searchParams.set('client_id', config.clientId);
     url.searchParams.set('redirect_uri', config.callbackUrl);
@@ -169,7 +170,7 @@ export class OAuthService {
     });
     const exchangeCode = randomBytes(32).toString('hex');
     await this.redis.setJson<OAuthExchangeRecord>(
-      `oauth:exchange:${exchangeCode}`,
+      RedisKeys.oauthExchange(exchangeCode),
       { userId: user.id, isNewUser, returnTo: stateRecord.returnTo },
       EXCHANGE_TTL_SECONDS,
     );
@@ -181,7 +182,7 @@ export class OAuthService {
   @Trace('Exchanging the one-time code for app tokens')
   async exchangeCode(code: string): Promise<OAuthExchangeResult> {
     logStep('load_one_time_code');
-    const key = `oauth:exchange:${code}`;
+    const key = RedisKeys.oauthExchange(code);
     const record = await this.redis.getJson<OAuthExchangeRecord>(key);
     if (!record) {
       throw new UnauthorizedException(
@@ -221,10 +222,10 @@ export class OAuthService {
   ): Promise<string> {
     if (state) {
       const record = await this.redis.getJson<OAuthStateRecord>(
-        `oauth:state:${state}`,
+        RedisKeys.oauthState(state),
       );
       if (record && record.provider === provider) {
-        await this.redis.del(`oauth:state:${state}`);
+        await this.redis.del(RedisKeys.oauthState(state));
         return record.redirectUri;
       }
     }
@@ -309,7 +310,7 @@ export class OAuthService {
 
   private async fetchFacebookProfile(code: string): Promise<OAuthProfile> {
     const config = this.providerConfig('facebook');
-    const version = this.config.get('FACEBOOK_GRAPH_VERSION', 'v24.0');
+    const version = this.config.get(ENV.FACEBOOK_GRAPH_VERSION, 'v24.0');
 
     const tokenUrl = new URL(
       `https://graph.facebook.com/${version}/oauth/access_token`,
@@ -484,7 +485,7 @@ export class OAuthService {
     if (!state) {
       throw new BadRequestException('Missing OAuth state');
     }
-    const key = `oauth:state:${state}`;
+    const key = RedisKeys.oauthState(state);
     const record = await this.redis.getJson<OAuthStateRecord>(key);
     if (!record || record.provider !== provider) {
       throw new UnauthorizedException(
@@ -497,13 +498,13 @@ export class OAuthService {
 
   private providerConfig(provider: OAuthProvider): ProviderConfig {
     const backendUrl = this.config.get(
-      'BACKEND_URL',
-      `http://localhost:${this.config.get('BACKEND_PORT', 3001)}`,
+      ENV.BACKEND_URL,
+      `http://localhost:${this.config.get(ENV.BACKEND_PORT, 3001)}`,
     );
 
     if (provider === 'google') {
-      const clientId = this.config.get<string>('GOOGLE_CLIENT_ID');
-      const clientSecret = this.config.get<string>('GOOGLE_CLIENT_SECRET');
+      const clientId = this.config.get<string>(ENV.GOOGLE_CLIENT_ID);
+      const clientSecret = this.config.get<string>(ENV.GOOGLE_CLIENT_SECRET);
       if (!clientId || !clientSecret) {
         throw new ServiceUnavailableException(
           'Google sign-in is not configured on this server',
@@ -513,13 +514,13 @@ export class OAuthService {
         clientId,
         clientSecret,
         callbackUrl:
-          this.config.get<string>('GOOGLE_CALLBACK_URL') ||
+          this.config.get<string>(ENV.GOOGLE_CALLBACK_URL) ||
           `${backendUrl}/api/v1/auth/oauth/google/callback`,
       };
     }
 
-    const appId = this.config.get<string>('FACEBOOK_APP_ID');
-    const appSecret = this.config.get<string>('FACEBOOK_APP_SECRET');
+    const appId = this.config.get<string>(ENV.FACEBOOK_APP_ID);
+    const appSecret = this.config.get<string>(ENV.FACEBOOK_APP_SECRET);
     if (!appId || !appSecret) {
       throw new ServiceUnavailableException(
         'Facebook sign-in is not configured on this server',
@@ -529,7 +530,7 @@ export class OAuthService {
       clientId: appId,
       clientSecret: appSecret,
       callbackUrl:
-        this.config.get<string>('FACEBOOK_CALLBACK_URL') ||
+        this.config.get<string>(ENV.FACEBOOK_CALLBACK_URL) ||
         `${backendUrl}/api/v1/auth/oauth/facebook/callback`,
     };
   }
@@ -556,9 +557,8 @@ export class OAuthService {
   private isAllowedFrontendOrigin(url: URL): boolean {
     const allowed = new Set<string>();
     const configured = [
-      this.config.get<string>('FRONTEND_URL') ||
-        this.config.get<string>('UI_URL'),
-      ...(this.config.get<string>('OAUTH_ALLOWED_ORIGINS') || '').split(','),
+      this.config.get<string>(ENV.FRONTEND_URL),
+      ...(this.config.get<string>(ENV.OAUTH_ALLOWED_ORIGINS) || '').split(','),
     ];
 
     for (const entry of configured) {
@@ -574,7 +574,7 @@ export class OAuthService {
     if (allowed.has(url.origin)) return true;
 
     // Local development: any localhost port and temporary tunnel host is fine.
-    if (this.config.get('NODE_ENV') !== 'production') {
+    if (this.config.get(ENV.NODE_ENV) !== 'production') {
       const hostname = url.hostname;
       if (
         ['localhost', '127.0.0.1', '::1', '[::1]'].includes(hostname) &&
@@ -595,7 +595,7 @@ export class OAuthService {
 
   private defaultFrontendCallback(): string {
     const frontendUrl = this.config.get<string>(
-      'FRONTEND_URL',
+      ENV.FRONTEND_URL,
       'http://localhost:3000',
     );
     return `${frontendUrl.replace(/\/+$/, '')}/auth/callback`;
